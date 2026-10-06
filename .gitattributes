@@ -6,3 +6,6 @@
 .claude/rules/**/*.md text eol=lf
 # The golden layout files: byte for byte what the generator writes (\n line ends, WASM-21), so git never changes them.
 tests/MSFSBlindAssist.Tests/Layouts/**/*.json text eol=lf
+
+# Shell scripts run under Git Bash: a CRLF checkout (core.autocrlf=true) leaves a carriage return on every line and bash refuses them.
+*.sh text eol=lf
