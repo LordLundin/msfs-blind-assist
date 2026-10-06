@@ -1,0 +1,110 @@
+using MSFSBlindAssist.Accessibility;
+using MSFSBlindAssist.Dev;
+using Xunit;
+
+namespace MSFSBlindAssist.Tests;
+
+public class DevSpeechLogTests
+{
+    private static readonly DateTime T = new(2026, 10, 6, 14, 3, 7, 250);
+
+    [Fact]
+    public void A_cursor_returns_only_newer_lines_and_the_next_cursor()
+    {
+        var log = new DevSpeechLog();
+        log.Add(SpeechKind.Interrupt, "Heading 270", T);
+        log.Add(SpeechKind.Queued, "Gear down", T);
+
+        string all = log.Render(0, out long next);
+        Assert.Equal("0 14:03:07.250 INTERRUPT: Heading 270\n1 14:03:07.250 queue: Gear down\n", all);
+        Assert.Equal(2, next);
+
+        log.Add(SpeechKind.Polite, "Gear down", T);
+        Assert.Equal("2 14:03:07.250 say: Gear down\n", log.Render(next, out next));
+        Assert.Equal(3, next);
+        Assert.Equal("", log.Render(next, out _));
+    }
+
+    [Fact]
+    public void Evicted_lines_are_reported_never_skipped_silently()
+    {
+        var log = new DevSpeechLog(capacity: 2);
+        for (int i = 0; i < 5; i++) log.Add(SpeechKind.Polite, "line " + i, T);
+
+        string text = log.Render(1, out long next);
+        Assert.StartsWith("# 2 older line(s) evicted\n3 ", text);
+        Assert.Contains("line 4", text);
+        Assert.Equal(5, next);
+    }
+
+    [Fact]
+    public void Empty_text_is_not_recorded_and_newlines_are_flattened()
+    {
+        var log = new DevSpeechLog();
+        log.Add(SpeechKind.Polite, "", T);
+        log.Add(SpeechKind.Polite, "a\r\nb", T);
+        Assert.Equal("0 14:03:07.250 say: a  b\n", log.Render(0, out long next));
+        Assert.Equal(1, next);
+    }
+}
+
+public class DevRequestTests
+{
+    [Fact]
+    public void Parses_path_query_and_headers()
+    {
+        var r = DevRequest.ParseHead("POST /ui/?form=Taxi%20Assist&do=select&value=Gate+A9&items HTTP/1.1\r\nHost: 127.0.0.1:8790\r\nX-Dev-Token: abc\r\nContent-Length: 4");
+        Assert.NotNull(r);
+        Assert.Equal("POST", r!.Method);
+        Assert.Equal("/ui", r.Path);
+        Assert.Equal("Taxi Assist", r.Q("form"));
+        Assert.Equal("Gate A9", r.Q("value"));
+        Assert.True(r.Flag("items"));
+        Assert.False(r.Flag("hidden"));
+        Assert.Equal("abc", r.Headers["x-dev-token"]);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("GET")]
+    [InlineData("GET nopath HTTP/1.1")]
+    public void Rejects_a_malformed_request_line(string head) => Assert.Null(DevRequest.ParseHead(head));
+
+    [Fact]
+    public void Root_path_stays_root() => Assert.Equal("/", DevRequest.ParseHead("GET / HTTP/1.1")!.Path);
+}
+
+public class DevAccessTests
+{
+    private static DevRequest Req(params string[] headers) =>
+        DevRequest.ParseHead("GET /state HTTP/1.1\r\n" + string.Join("\r\n", headers))!;
+
+    [Fact]
+    public void The_right_token_from_loopback_passes() =>
+        Assert.Null(DevAccess.Check(Req("Host: 127.0.0.1:8790", "X-Dev-Token: secret"), "secret", tokenRequired: true));
+
+    [Fact]
+    public void A_missing_or_wrong_token_is_refused()
+    {
+        Assert.Equal(401, DevAccess.Check(Req("Host: localhost:8790"), "secret", true)!.Value.Status);
+        Assert.Equal(401, DevAccess.Check(Req("Host: localhost:8790", "X-Dev-Token: guess"), "secret", true)!.Value.Status);
+    }
+
+    [Fact]
+    public void Health_needs_no_token() =>
+        Assert.Null(DevAccess.Check(Req("Host: 127.0.0.1"), "secret", tokenRequired: false));
+
+    [Fact]
+    public void A_browser_page_is_refused_even_with_the_token() =>
+        Assert.Equal(403, DevAccess.Check(Req("Host: 127.0.0.1:8790", "Origin: https://example.com", "X-Dev-Token: secret"), "secret", true)!.Value.Status);
+
+    [Theory]
+    [InlineData("evil.example:8790")]
+    [InlineData("127.0.0.1.evil.example")]
+    public void A_rebound_host_name_is_refused(string host) =>
+        Assert.Equal(403, DevAccess.Check(Req("Host: " + host, "X-Dev-Token: secret"), "secret", true)!.Value.Status);
+
+    [Fact]
+    public void An_ipv6_loopback_host_passes() =>
+        Assert.Null(DevAccess.Check(Req("Host: [::1]:8790", "X-Dev-Token: secret"), "secret", true));
+}

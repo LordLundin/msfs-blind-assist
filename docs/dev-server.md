@@ -1,0 +1,65 @@
+# Developer server
+
+A loopback HTTP server inside the running app, so a developer (or Claude) can check what MSFS Blind Assist does without someone at the keyboard reporting back: what it said, what a window shows, what the screen reader is handed, what a variable reads, and what happens when a hotkey fires. The idea comes from the dev servers in [rashadnaqeeb](https://github.com/rashadnaqeeb)'s game accessibility mods (`VisionNotIncluded`, `NonVisualCalculus`).
+
+It exists **only in a Debug build**, and even there starts only when switched on. A Release build carries neither the server nor the C# compiler `/eval` uses.
+
+## Switching it on
+
+1. Build Debug: `dotnet build MSFSBlindAssist.sln -c Debug`. The exe is `MSFSBlindAssist\bin\x64\Debug\net10.0-windows\MSFSBlindAssist.exe`.
+2. Either start it with the environment variable `MSFSBA_DEV=1`, or create an empty file named `enable` in `%APPDATA%\MSFSBlindAssist\dev`. The file works however the app is launched (shortcut, Explorer); delete it to switch the server off.
+3. On start the server writes `devserver.port` (default 8790, `MSFSBA_DEV_PORT` to change) and a fresh random `devserver.token` into that folder, and logs `Developer server on http://127.0.0.1:8790` to `debug.log`. The token is deleted when the app closes.
+
+`MSFSBA_DEV_QUIET=1` starts it quiet: everything the app says is recorded but not spoken, so a driver that launched the app does not talk over the person at the keyboard. `/quiet?on=0` turns speech back on. Quiet mutes only the app's own announcements; the screen reader still reads focused windows as normal.
+
+The easy way is `tools/devserver.sh` (Git Bash): `launch [--loud]`, `get <route>`, `post <route> [body]`, `eval '<C#>'`, `speech [wait_ms]` (keeps its own cursor), `stop`.
+
+## Security
+
+`/eval` runs any C# inside the app, so the server is locked down even on a developer machine:
+
+- It binds `127.0.0.1` only.
+- Every route but `/health` needs the `X-Dev-Token` header with the token from the dev folder. Only a process that can read the user's own `%APPDATA%` can get it.
+- A request carrying an `Origin` header is refused, and so is any `Host` that is not loopback. A web page in a browser can send a plain POST to `127.0.0.1` without asking anyone, but it always sends `Origin`, cannot add the token header without a CORS preflight this server never answers, and a DNS-rebinding page arrives with its own host name.
+
+## Routes
+
+`F` is a window: an index from `/forms`, a type name (`TaxiAssistForm`), part of its title, or `active` (the default). `C` is a control inside it: its `Name`, its `AccessibleName`, its text, or `focused` (the default).
+
+| Route | What it does |
+| --- | --- |
+| `GET /health` | Liveness, process id, version. No token needed. |
+| `GET /help` | The route list. |
+| `GET /speech?since=N&wait=MS` | Every line the app handed to its announcer since cursor `N`, as `index time kind: text`; the last line is `next N` for the following call. `wait` holds the request (up to 30 s) until a new line arrives. Kinds: `INTERRUPT` (AnnounceImmediate), `say` (Announce, including a queued line as it is spoken), `queue` (put in the queue), `suppressed` (dropped by the announcer's grace period). |
+| `POST /quiet?on=1\|0` | Record speech without speaking it, or speak again. |
+| `GET /state` | Aircraft, SimConnect and calc-path state, position, announcer and hotkey-mode state. |
+| `GET /forms` | Open windows by index, hidden and active ones marked. |
+| `GET /form?form=F&items=1&hidden=1` | A window's control tree: type, name, accessible name and role, value (text, selected item and count, checked state…), disabled or hidden, `*` on the focused control. `items=1` lists every item of a list, combo, list view or tree. |
+| `GET /focus?form=F` | The focused control of a window. |
+| `GET /msaa?form=F&control=C&depth=D&max=N&invisible=1` | The window's MSAA accessibility tree: what a screen reader is handed, as the native proxies (and a WebView2's browser) report it, not as the WinForms objects hold it. Use it for reading order, labels and the flyPad/EFB pages. |
+| `POST /ui?form=F&control=C&do=A&value=V` | Acts on a control the way a user would, so the app's own handlers run. `focus`; `click` (buttons, checkboxes); `select` (combo, list, tab, numeric box, slider; `value` is item text or an index — a combo also gets `SelectionChangeCommitted`, which the panel combos act on); `settext`; `type` (characters, as typed); `key` (one key without modifiers, by its `Keys` name: `Enter`, `Escape`, `Down`, `F2`…). |
+| `GET /vars?filter=S&max=N` | The current aircraft's variables with their cached value and its description. |
+| `GET /var?key=K&refresh=1` | One variable in detail; `refresh` asks the sim again (read once more for the answer). |
+| `GET /hotkeys?filter=S` | Hotkey action names. |
+| `POST /hotkey?action=A` | Runs a hotkey action exactly as if its key had been pressed (output and input mode are just the way to reach one). |
+| `POST /eval` | Body is C#, run on the UI thread. Script state is kept between calls (`?reset=1` starts over). Globals: `Main` (MainForm), `Sim` (SimConnectManager), `Aircraft` (the current definition), `Announcer`, `Out`/`Print(x)`, and `Get(obj, "member")`, `Set(obj, "member", value)`, `Call(obj, "method", args…)`, `Type("Name")` to reach private and internal members by reflection. |
+
+## What it can and cannot see
+
+- `/speech` hears only the app's own announcements. What the screen reader says about a focused control never passes through the app: check that with `/form` (what the control holds) and `/msaa` (what the screen reader is handed).
+- `/msaa` is MSAA. NVDA reads some controls through UI Automation instead, so a node can look right here and still read differently. Capturing NVDA's own speech needs an NVDA add-on; not built yet.
+- `key` cannot hold modifiers (it posts messages; Windows reads Ctrl/Alt/Shift from the real keyboard). Fire global hotkeys with `/hotkey` instead.
+- Anything about an aircraft needs the simulator running with that aircraft loaded; the server only removes the "press this and tell me what it said" step.
+
+## Typical session
+
+```bash
+tools/devserver.sh launch                    # Debug build, server on, quiet
+tools/devserver.sh get /state
+tools/devserver.sh post "/hotkey?action=ReadHeading"
+tools/devserver.sh speech 2000               # what it said
+tools/devserver.sh get "/form?form=active&items=1"
+tools/devserver.sh get "/msaa?form=FbwEfbForm&max=400"
+tools/devserver.sh eval 'Sim.GetCachedVariableValue("A32NX_AUTOTHRUST_STATUS")'
+tools/devserver.sh stop
+```

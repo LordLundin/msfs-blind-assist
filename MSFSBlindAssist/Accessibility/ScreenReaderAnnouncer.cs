@@ -236,6 +236,13 @@ public class ScreenReaderAnnouncer : IDisposable
                 return;
             // Initial-detect grace: drop automatic announcements (not user hotkeys).
             if (Suppressed || OwnerMute)
+            {
+                DevSpeechTap.Report(SpeechKind.Suppressed, message);
+                return;
+            }
+
+            DevSpeechTap.Report(SpeechKind.Polite, message);
+            if (DevSpeechTap.Muted)
                 return;
 
             // Log.Debug("Accessibility", $"[ScreenReaderAnnouncer] Announce called - Mode: {currentMode}, Message: {message}");
@@ -298,6 +305,10 @@ public class ScreenReaderAnnouncer : IDisposable
             if (OwnerMute)
                 return;
 
+            DevSpeechTap.Report(SpeechKind.Interrupt, message);
+            if (DevSpeechTap.Muted)
+                return;
+
             // Log.Debug("Accessibility", $"[ScreenReaderAnnouncer] AnnounceImmediate called - Mode: {currentMode}, Message: {message}");
 
             try
@@ -358,7 +369,12 @@ public class ScreenReaderAnnouncer : IDisposable
             if (string.IsNullOrEmpty(message))
                 return;
             if (Suppressed || OwnerMute)
+            {
+                DevSpeechTap.Report(SpeechKind.Suppressed, message);
                 return;
+            }
+
+            DevSpeechTap.Report(SpeechKind.Queued, message);
 
             lock (announcementQueue)
             {

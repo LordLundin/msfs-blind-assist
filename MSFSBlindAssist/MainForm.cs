@@ -509,6 +509,9 @@ public partial class MainForm : Form
         // Set up form after load
         this.Load += MainForm_Load;
 
+        // Developer server: Debug builds only, and only when switched on (docs/dev-server.md).
+        this.Load += (_, _) => StartDevServer();
+
         // The update check runs off Shown, not Load: the window is already up, so the
         // dialog has a parent and the message pump is running for the queued announcer.
         // It never blocks startup — the HTTP call is awaited after the form is visible.
@@ -1410,6 +1413,9 @@ public partial class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        // First, so no developer request reaches a half-torn-down app.
+        Dev.DevServer.Stop();
+
         // Stop and dispose all timers to prevent them firing during/after shutdown
         eventBatchTimer?.Stop();
         eventBatchTimer?.Dispose();

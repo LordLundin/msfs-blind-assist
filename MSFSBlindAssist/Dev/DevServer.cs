@@ -1,0 +1,322 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using MSFSBlindAssist.Accessibility;
+using MSFSBlindAssist.Hotkeys;
+using MSFSBlindAssist.Utils;
+using MSFSBlindAssist.Utils.Logging;
+
+namespace MSFSBlindAssist.Dev;
+
+/// <summary>What the developer server needs from the running app. MainForm implements it.</summary>
+internal interface IDevHost
+{
+    /// <summary>The UI thread's control, used to marshal every UI and app-state call.</summary>
+    Control Ui { get; }
+
+    /// <summary>A few lines on the app's state: aircraft, connection, version.</summary>
+    string DescribeState();
+
+    /// <summary>The current aircraft's variables, by key.</summary>
+    IReadOnlyDictionary<string, SimConnect.SimVarDefinition> Variables { get; }
+
+    double? CachedValue(string key);
+
+    void RequestVariable(string key);
+
+    /// <summary>Runs a hotkey action exactly as if its key had been pressed.</summary>
+    void TriggerHotkey(HotkeyAction action);
+
+    /// <summary>The object scripts sent to /eval see as their globals.</summary>
+    object EvalGlobals { get; }
+}
+
+/// <summary>
+/// The developer server: a loopback HTTP endpoint through which a developer, or Claude, can
+/// read what the app says, inspect and drive its windows, read variables, fire hotkeys and run
+/// C# against the live app. It exists ONLY in a Debug build, and even there starts only when
+/// switched on (the <c>MSFSBA_DEV=1</c> environment variable or an <c>enable</c> file in the dev
+/// folder). Every request but <c>/health</c> needs the token written to the dev folder at start.
+/// Full guide: docs/dev-server.md.
+/// </summary>
+internal sealed class DevServer
+{
+    public const string EnableEnv = "MSFSBA_DEV";
+    public const string PortEnv = "MSFSBA_DEV_PORT";
+    public const string QuietEnv = "MSFSBA_DEV_QUIET";
+    public const int DefaultPort = 8790;
+    public const string EnableFile = "enable";
+    public const string TokenFile = "devserver.token";
+    public const string PortFile = "devserver.port";
+
+    private static DevServer? _instance;
+
+    private readonly IDevHost _host;
+    private readonly DevSpeechLog _speech = new();
+    private readonly string _token;
+    private readonly DevEval _eval;
+    private DevHttpServer? _http;
+
+    private DevServer(IDevHost host)
+    {
+        _host = host;
+        _token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        _eval = new DevEval(host);
+    }
+
+    /// <summary>%APPDATA%\MSFSBlindAssist\dev, beside the logs folder.</summary>
+    public static string Folder => Path.Combine(Path.GetDirectoryName(AppLogs.Dir)!, "dev");
+
+    /// <summary>
+    /// Starts the server when this is a Debug build and it is switched on; otherwise does
+    /// nothing at all. Never throws: a failure is logged and the app runs as normal.
+    /// </summary>
+    public static void TryStart(IDevHost host)
+    {
+#if DEBUG
+        try
+        {
+            string? how = Environment.GetEnvironmentVariable(EnableEnv) == "1" ? "environment"
+                : File.Exists(Path.Combine(Folder, EnableFile)) ? "enable file" : null;
+            if (how == null || _instance != null) return;
+
+            int port = DefaultPort;
+            if (int.TryParse(Environment.GetEnvironmentVariable(PortEnv), NumberStyles.Integer, CultureInfo.InvariantCulture, out int p) && p > 0)
+                port = p;
+
+            var server = new DevServer(host);
+            server._http = new DevHttpServer(port, server.Handle);
+            server._http.Start();
+
+            Directory.CreateDirectory(Folder);
+            File.WriteAllText(Path.Combine(Folder, TokenFile), server._token);
+            File.WriteAllText(Path.Combine(Folder, PortFile), server._http.Port.ToString(CultureInfo.InvariantCulture));
+
+            DevSpeechTap.Observer = (kind, text) => server._speech.Add(kind, text, DateTime.Now);
+            // A driver that launches the app itself can start it quiet, so it does not talk
+            // over the person at the keyboard; /quiet?on=0 turns speech back on.
+            if (Environment.GetEnvironmentVariable(QuietEnv) == "1") DevSpeechTap.Muted = true;
+            _instance = server;
+            Log.Info("DevServer", $"Developer server on http://127.0.0.1:{server._http.Port} (switched on by {how}); token in {Folder}");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("DevServer", $"Developer server failed to start: {ex.Message}");
+        }
+#endif
+    }
+
+    public static void Stop()
+    {
+        var s = _instance;
+        if (s == null) return;
+        _instance = null;
+        DevSpeechTap.Observer = null;
+        DevSpeechTap.Muted = false;
+        s._http?.Stop();
+        try { File.Delete(Path.Combine(Folder, TokenFile)); } catch { }
+    }
+
+    // ---- dispatch ----------------------------------------------------------------------------
+
+    private DevResponse Handle(DevRequest r)
+    {
+        bool open = r.Path.Equals("/health", StringComparison.OrdinalIgnoreCase);
+        if (DevAccess.Check(r, _token, tokenRequired: !open) is { } refused) return refused;
+
+        switch (r.Path.ToLowerInvariant())
+        {
+            case "/health": return DevResponse.Ok($"ok pid={Environment.ProcessId} version={Services.AppVersion.DisplayString}");
+            case "/": case "/help": return DevResponse.Ok(Help);
+            case "/speech": return Speech(r);
+            case "/quiet": return Quiet(r);
+            case "/state": return OnUi(() => _host.DescribeState());
+            case "/forms": return OnUi(DevFormInspector.DescribeForms);
+            case "/form": return OnUi(() => WithForm(r, f => DevFormInspector.DescribeForm(f, r.Flag("hidden"), r.Flag("items"))));
+            case "/focus": return OnUi(() => WithForm(r, f => DevFormInspector.Focused(f) is { } c
+                ? f.GetType().Name + ": " + DevFormInspector.DescribeOne(c, r.Flag("items")) : f.GetType().Name + ": nothing focused"));
+            case "/msaa": return Msaa(r);
+            case "/ui": return Ui(r);
+            case "/vars": return OnUi(() => Vars(r));
+            case "/var": return OnUi(() => Var(r));
+            case "/hotkeys": return DevResponse.Ok(string.Join("\n", Enum.GetNames<HotkeyAction>()
+                .Where(n => r.Q("filter") is not { } f || n.Contains(f, StringComparison.OrdinalIgnoreCase))));
+            case "/hotkey": return Hotkey(r);
+            case "/eval": return Eval(r);
+            default: return DevResponse.Error(404, $"no route {r.Path}; GET /help lists them");
+        }
+    }
+
+    private const string Help = """
+        MSFS Blind Assist developer server. Send the token from the dev folder as X-Dev-Token.
+        GET  /health                          liveness (no token needed)
+        GET  /speech?since=N&wait=MS          lines the app spoke since cursor N; wait= holds the
+                                              request up to MS ms for a new line. Last line: "next N".
+        POST /quiet?on=1|0                    record speech but do not speak it (off by default)
+        GET  /state                           aircraft, connection, version
+        GET  /forms                           open windows, by index
+        GET  /form?form=F&items=1&hidden=1    a window's controls; * marks the focused one
+        GET  /focus?form=F                    the focused control of a window
+        GET  /msaa?form=F&control=C&depth=D&max=N&invisible=1
+                                              the accessibility tree a screen reader is handed
+        POST /ui?form=F&control=C&do=A&value=V
+                                              A = focus | click | select | settext | type | key
+        GET  /vars?filter=S&max=N             variables of the current aircraft with cached values
+        GET  /var?key=K&refresh=1             one variable; refresh asks the sim again
+        GET  /hotkeys?filter=S                hotkey action names
+        POST /hotkey?action=A                 run a hotkey action as if pressed
+        POST /eval                            body = C# run in the app (state kept between calls;
+                                              ?reset=1 starts over). Globals: Main, Sim, Aircraft,
+                                              Announcer, Get(obj,"member"), Call(obj,"method",args)
+        F = an index from /forms, a type name, part of a title, or "active" (default).
+        C = a control's Name, AccessibleName or text, or "focused" (default).
+        """;
+
+    // ---- routes ------------------------------------------------------------------------------
+
+    private DevResponse Speech(DevRequest r)
+    {
+        long since = long.TryParse(r.Q("since"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long s) ? s : 0;
+        int wait = int.TryParse(r.Q("wait"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int w) ? Math.Clamp(w, 0, 30000) : 0;
+        var deadline = DateTime.UtcNow.AddMilliseconds(wait);
+        while (wait > 0 && _speech.Next <= since && DateTime.UtcNow < deadline)
+            Thread.Sleep(50);
+        string text = _speech.Render(since, out long next);
+        return DevResponse.Ok(text + "next " + next.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private static DevResponse Quiet(DevRequest r)
+    {
+        if (r.Q("on") is { } on) DevSpeechTap.Muted = on is "1" or "true";
+        return DevResponse.Ok(DevSpeechTap.Muted ? "quiet: speech is recorded, not spoken" : "quiet off: speech is spoken");
+    }
+
+    private DevResponse Msaa(DevRequest r)
+    {
+        int depth = int.TryParse(r.Q("depth"), out int d) ? Math.Clamp(d, 1, 200) : 60;
+        int max = int.TryParse(r.Q("max"), out int m) ? Math.Clamp(m, 1, 20000) : 3000;
+        IntPtr hwnd = IntPtr.Zero;
+        string? err = null;
+        var got = OnUi(() =>
+        {
+            var form = DevFormInspector.FindForm(r.Q("form"));
+            if (form == null) { err = "no such form"; return ""; }
+            if (r.Q("control") is { } spec)
+            {
+                var c = DevFormInspector.FindControl(form, spec);
+                if (c == null) { err = "no such control"; return ""; }
+                hwnd = c.Handle;
+            }
+            else hwnd = form.Handle;
+            return "";
+        });
+        if (got.Status != 200) return got;
+        if (err != null) return DevResponse.Error(404, err);
+        // Walked on the UI thread: the app's own accessibility objects live there, and a
+        // walk from another thread would block on it anyway.
+        return OnUi(() => DevMsaaWalker.Walk(hwnd, depth, max, r.Flag("invisible")), timeoutMs: 60000);
+    }
+
+    private DevResponse Ui(DevRequest r)
+    {
+        string? action = r.Q("do");
+        if (string.IsNullOrEmpty(action)) return DevResponse.Error(400, "do= is required (focus, click, select, settext, type, key)");
+        string? value = r.Q("value") ?? (r.Body.Length > 0 ? r.Body : null);
+        return OnUi(() => WithForm(r, f =>
+            DevFormInspector.FindControl(f, r.Q("control")) is { } c
+                ? DevFormInspector.Act(f, c, action, value)
+                : "error: no such control"));
+    }
+
+    private string Vars(DevRequest r)
+    {
+        string? filter = r.Q("filter");
+        int max = int.TryParse(r.Q("max"), out int m) ? m : 500;
+        var sb = new StringBuilder();
+        int n = 0;
+        foreach (var (key, def) in _host.Variables.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (filter != null && !key.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                && !def.DisplayName.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                && !def.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
+            if (n++ >= max) { sb.Append("# more; raise max=\n"); break; }
+            sb.Append(VarLine(key, def)).Append('\n');
+        }
+        return n == 0 ? "no variables match\n" : sb.ToString();
+    }
+
+    private string Var(DevRequest r)
+    {
+        string? key = r.Q("key");
+        if (key == null || !_host.Variables.TryGetValue(key, out var def)) return "error: no variable with that key\n";
+        if (r.Flag("refresh")) _host.RequestVariable(key);
+        return VarLine(key, def) + "\n  sim name: " + def.Name + "  type: " + def.Type + "  units: " + def.Units
+            + "  update: " + def.UpdateFrequency + (def.IsAnnounced ? "  announced" : "")
+            + (r.Flag("refresh") ? "\n  (refresh requested; read again for the answer)" : "") + "\n";
+    }
+
+    private string VarLine(string key, SimConnect.SimVarDefinition def)
+    {
+        double? v = _host.CachedValue(key);
+        string value = v is { } x ? x.ToString("R", CultureInfo.InvariantCulture) : "(no value)";
+        string desc = v is { } y && def.ValueDescriptions.TryGetValue(y, out var d) ? $" \"{d}\"" : "";
+        return $"{key} = {value}{desc}  ({def.DisplayName})";
+    }
+
+    private DevResponse Hotkey(DevRequest r)
+    {
+        string? name = r.Q("action") ?? r.Body.Trim();
+        if (string.IsNullOrEmpty(name) || !Enum.TryParse(name, ignoreCase: true, out HotkeyAction action))
+            return DevResponse.Error(400, "action= must be a HotkeyAction name (GET /hotkeys lists them)");
+        return OnUi(() => { _host.TriggerHotkey(action); return "triggered " + action; });
+    }
+
+    private DevResponse Eval(DevRequest r)
+    {
+        if (!r.Method.Equals("POST", StringComparison.Ordinal)) return DevResponse.Error(400, "POST the C# source as the body");
+        if (r.Flag("reset")) _eval.Reset();
+        if (string.IsNullOrWhiteSpace(r.Body)) return DevResponse.Ok(r.Flag("reset") ? "reset" : "empty body");
+        var task = OnUiAsync(() => _eval.RunAsync(r.Body));
+        return task;
+    }
+
+    // ---- UI thread -------------------------------------------------------------------------
+
+    private static string WithForm(DevRequest r, Func<Form, string> work)
+    {
+        var form = DevFormInspector.FindForm(r.Q("form"));
+        return form == null ? "error: no such form (GET /forms lists them)\n" : work(form);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> on the UI thread and waits for it. A UI thread busy for
+    /// longer than the timeout gets an error back rather than a hung request; the work still
+    /// runs when the thread frees up.
+    /// </summary>
+    private DevResponse OnUi(Func<string> work, int timeoutMs = 15000) =>
+        OnUiAsync(() => Task.FromResult(work()), timeoutMs);
+
+    private DevResponse OnUiAsync(Func<Task<string>> work, int timeoutMs = 30000)
+    {
+        var ui = _host.Ui;
+        if (ui.IsDisposed || !ui.IsHandleCreated) return DevResponse.Error(503, "the app is closing");
+        var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            ui.BeginInvoke(new Action(async () =>
+            {
+                try { done.TrySetResult(await work()); }
+                catch (Exception ex) { done.TrySetException(ex); }
+            }));
+        }
+        catch (InvalidOperationException)
+        {
+            return DevResponse.Error(503, "the app is closing");
+        }
+        if (!done.Task.Wait(timeoutMs))
+            return DevResponse.Error(504, $"the UI thread did not finish within {timeoutMs} ms (busy, a modal dialog, or a hang)");
+        if (done.Task.IsFaulted)
+            return DevResponse.Error(500, done.Task.Exception!.InnerException?.ToString() ?? "failed");
+        return DevResponse.Ok(done.Task.Result);
+    }
+}
