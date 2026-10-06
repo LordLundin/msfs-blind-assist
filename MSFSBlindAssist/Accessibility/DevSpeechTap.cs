@@ -1,0 +1,42 @@
+namespace MSFSBlindAssist.Accessibility;
+
+/// <summary>How a line reached (or failed to reach) <see cref="ScreenReaderAnnouncer"/>.</summary>
+public enum SpeechKind
+{
+    /// <summary><c>Announce</c>: spoken without interrupting (also a queued line leaving the queue).</summary>
+    Polite,
+    /// <summary><c>AnnounceImmediate</c>: spoken, interrupting whatever was being said.</summary>
+    Interrupt,
+    /// <summary><c>AnnounceWithQueue</c>: placed in the queue; a <see cref="Polite"/> line follows when it is spoken.</summary>
+    Queued,
+    /// <summary>Dropped by <see cref="ScreenReaderAnnouncer.Suppressed"/> before it was spoken or queued.</summary>
+    Suppressed,
+}
+
+/// <summary>
+/// The one hook the developer server (<c>Dev/DevServer</c>) uses to hear what the app says.
+/// The developer driver cannot hear the screen reader, so every line handed to the announcer
+/// is reported here first. With no observer attached (every normal run, and every Release
+/// build, where the server never starts) this costs one null check per announcement.
+/// It sees only the app's OWN speech: what a screen reader reads from a focused control
+/// never passes through the announcer.
+/// </summary>
+public static class DevSpeechTap
+{
+    /// <summary>Set by the developer server while it runs; null otherwise.</summary>
+    public static Action<SpeechKind, string>? Observer { get; set; }
+
+    /// <summary>
+    /// When true, the announcer records each line and then says nothing, so a developer
+    /// driving the app does not talk over the person at the keyboard. Only the developer
+    /// server sets it.
+    /// </summary>
+    public static bool Muted { get; set; }
+
+    internal static void Report(SpeechKind kind, string message)
+    {
+        var observer = Observer;
+        if (observer == null) return;
+        try { observer(kind, message); } catch { /* a diagnostic hook must never break speech */ }
+    }
+}

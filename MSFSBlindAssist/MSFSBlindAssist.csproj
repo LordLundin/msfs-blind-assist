@@ -121,6 +121,12 @@
     <PackageReference Include="TimeZoneConverter" Version="7.2.0" />
   </ItemGroup>
 
+  <!-- The developer server's /eval (Dev/DevEval.cs). Debug only: a Release build carries no
+       compiler and no developer server (docs/dev-server.md). -->
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="4.8.0" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- Content Files -->
     <None Update="SimConnect.cfg">
