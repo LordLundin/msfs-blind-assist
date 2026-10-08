@@ -2,12 +2,12 @@
 
 A loopback HTTP server inside the running app, so a developer (or Claude) can check what MSFS Blind Assist does without someone at the keyboard reporting back: what it said, what a window shows, what the screen reader is handed, what a variable reads, and what happens when a hotkey fires. The idea comes from the dev servers in [rashadnaqeeb](https://github.com/rashadnaqeeb)'s game accessibility mods (`VisionNotIncluded`, `NonVisualCalculus`).
 
-It exists **only in a Debug build**, and even there starts only when switched on. A Release build carries neither the server nor the C# compiler `/eval` uses.
+It exists **only in a Debug build**, where it starts with the app. A Release build carries neither the server nor the C# compiler `/eval` uses.
 
-## Switching it on
+## Starting it
 
 1. Build Debug: `dotnet build MSFSBlindAssist.sln -c Debug`. The exe is `MSFSBlindAssist\bin\x64\Debug\net10.0-windows\MSFSBlindAssist.exe`.
-2. Either start it with the environment variable `MSFSBA_DEV=1`, or create an empty file named `enable` in `%APPDATA%\MSFSBlindAssist\dev`. The file works however the app is launched (shortcut, Explorer); delete it to switch the server off.
+2. Start that exe however you like: the server starts with it. Set the environment variable `MSFSBA_DEV=0` to keep it off for one run.
 3. On start the server writes `devserver.port` (default 8790, `MSFSBA_DEV_PORT` to change) and a fresh random `devserver.token` into that folder, and logs `Developer server on http://127.0.0.1:8790` to `debug.log`. The token is deleted when the app closes.
 
 `MSFSBA_DEV_QUIET=1` starts it quiet: everything the app says is recorded but not spoken, so a driver that launched the app does not talk over the person at the keyboard. `/quiet?on=0` turns speech back on. Quiet mutes only the app's own announcements; the screen reader still reads focused windows as normal.
