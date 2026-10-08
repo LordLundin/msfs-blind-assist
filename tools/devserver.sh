@@ -25,7 +25,7 @@ case "$cmd" in
   launch)
     [[ -f "$EXE" ]] || { echo "build first: dotnet build MSFSBlindAssist.sln -c Debug" >&2; exit 1; }
     quiet=1; [[ "${1:-}" == "--loud" ]] && quiet=0
-    MSFSBA_DEV=1 MSFSBA_DEV_QUIET=$quiet "$EXE" >/dev/null 2>&1 &
+    MSFSBA_DEV_QUIET=$quiet "$EXE" >/dev/null 2>&1 &
     disown || true
     for _ in $(seq 1 40); do
       if curl -sf "$(base)/health" >/dev/null 2>&1; then curl -s "$(base)/health"; rm -f "$DEV_DIR/speech.cursor"; exit 0; fi

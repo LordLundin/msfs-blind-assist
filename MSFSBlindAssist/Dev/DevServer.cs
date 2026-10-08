@@ -34,9 +34,9 @@ internal interface IDevHost
 /// <summary>
 /// The developer server: a loopback HTTP endpoint through which a developer, or Claude, can
 /// read what the app says, inspect and drive its windows, read variables, fire hotkeys and run
-/// C# against the live app. It exists ONLY in a Debug build, and even there starts only when
-/// switched on (the <c>MSFSBA_DEV=1</c> environment variable or an <c>enable</c> file in the dev
-/// folder). Every request but <c>/health</c> needs the token written to the dev folder at start.
+/// C# against the live app. It exists ONLY in a Debug build, where it starts with the app unless
+/// <c>MSFSBA_DEV=0</c> is set. Every request but <c>/health</c> needs the token written to the dev
+/// folder at start.
 /// Full guide: docs/dev-server.md.
 /// </summary>
 internal sealed class DevServer
@@ -45,7 +45,6 @@ internal sealed class DevServer
     public const string PortEnv = "MSFSBA_DEV_PORT";
     public const string QuietEnv = "MSFSBA_DEV_QUIET";
     public const int DefaultPort = 8790;
-    public const string EnableFile = "enable";
     public const string TokenFile = "devserver.token";
     public const string PortFile = "devserver.port";
 
@@ -68,7 +67,7 @@ internal sealed class DevServer
     public static string Folder => Path.Combine(Path.GetDirectoryName(AppLogs.Dir)!, "dev");
 
     /// <summary>
-    /// Starts the server when this is a Debug build and it is switched on; otherwise does
+    /// Starts the server in a Debug build unless MSFSBA_DEV=0; in a Release build does
     /// nothing at all. Never throws: a failure is logged and the app runs as normal.
     /// </summary>
     public static void TryStart(IDevHost host)
@@ -76,9 +75,8 @@ internal sealed class DevServer
 #if DEBUG
         try
         {
-            string? how = Environment.GetEnvironmentVariable(EnableEnv) == "1" ? "environment"
-                : File.Exists(Path.Combine(Folder, EnableFile)) ? "enable file" : null;
-            if (how == null || _instance != null) return;
+            // On in every Debug build; MSFSBA_DEV=0 keeps it off for one run.
+            if (Environment.GetEnvironmentVariable(EnableEnv) == "0" || _instance != null) return;
 
             int port = DefaultPort;
             if (int.TryParse(Environment.GetEnvironmentVariable(PortEnv), NumberStyles.Integer, CultureInfo.InvariantCulture, out int p) && p > 0)
@@ -97,7 +95,7 @@ internal sealed class DevServer
             // over the person at the keyboard; /quiet?on=0 turns speech back on.
             if (Environment.GetEnvironmentVariable(QuietEnv) == "1") DevSpeechTap.Muted = true;
             _instance = server;
-            Log.Info("DevServer", $"Developer server on http://127.0.0.1:{server._http.Port} (switched on by {how}); token in {Folder}");
+            Log.Info("DevServer", $"Developer server on http://127.0.0.1:{server._http.Port}; token in {Folder}");
         }
         catch (Exception ex)
         {
