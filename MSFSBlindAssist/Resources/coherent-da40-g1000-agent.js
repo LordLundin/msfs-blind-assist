@@ -2666,8 +2666,18 @@
             cell = cell.parentElement;
         }
 
+        // ⚠️ A CLIMB THAT REACHES THE FIELD'S OWN -label HAS LEFT ITS ROW. Select Departure and
+        // Select Arrival draw "Departure", its selector, "Runway", its selector, "Transition",
+        // its selector as siblings of one container (PFD.js slctproc-*). Stripping one value from
+        // that container left the others' labels and values: every field read "Departure Runway
+        // Transition: NONE" at ESGT (2026-10-27), and the runway "ArrivalARQU1LRunway
+        // TransitionARQUS: 03" at ESGG (2026-10-30). A text test cannot catch it (the welded
+        // text has no spaces to find the label by), so the test is structural: once the climb
+        // holds the label element, that label is the name.
+        var ownLabel = A.M.siblingLabelOf(host, true);
         var e2 = host.parentElement;
         for (var d = 0; d < 6 && e2; d++) {
+            if (ownLabel && e2.contains(ownLabel)) return spacedText(ownLabel);
             // ⚠️ A LABEL LIVES IN THE FIELD'S OWN ROW, NEVER ABOVE THE LIST THE ROW IS IN.
             // A page menu's rows are self-describing ("Engine Damage: ON") and have no label
             // node at all, so the climb walked out of the row into the menu's list and took
@@ -2719,10 +2729,10 @@
     /// of one container, each label classed -label (PFD.js slct-appr-*), so labelOf's climb
     /// found no name and the fields read bare: "ILS Y 03", "VECTORS", "Off", "blank" (ESGG,
     /// 2026-10-26). The nearest -label before the field's cell names it, which also gives the
-    /// minimums value, after its toggle, the MINS label. Only a field the climb left unnamed
-    /// comes here, so no page that reads today changes. A rule, not a list: the departure and
-    /// arrival dialogs pair the same way (A.procChoiceLines).
-    A.M.siblingLabelOf = function (host) {
+    /// minimums value, after its toggle, the MINS label. A rule, not a list: the departure and
+    /// arrival dialogs pair the same way (A.procChoiceLines), and labelOf's climb stops at it.
+    /// <paramref name="asElement"/> answers the label element (or null) instead of its text.
+    A.M.siblingLabelOf = function (host, asElement) {
         // Six levels, not three: the minimums value is a digit editor nested inside its
         // -value cell, and three levels never reached the cell (ESGG, 2026-10-26). A box or
         // a list is the edge of the field's own row, so the search stops there.
@@ -2734,12 +2744,12 @@
                 if (!hasClassContaining(sib, "-label") || !visible(sib)) continue;
                 if (sib.querySelector(".highlight-select")) break;
                 var st = spacedText(sib);
-                if (st && st.length <= 48 && /[A-Za-z]/.test(st)) return st;
+                if (st && st.length <= 48 && /[A-Za-z]/.test(st)) return asElement ? sib : st;
                 break;
             }
             cell = cell.parentElement;
         }
-        return "";
+        return asElement ? null : "";
     };
 
     /// The BOX a field lives in - "Date / Time", "Display Units", "Nearest Airport".
