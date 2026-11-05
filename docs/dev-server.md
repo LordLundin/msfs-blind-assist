@@ -58,6 +58,8 @@ Things a check needed that no route gives yet, with the workaround used. Each is
 - **A variable's display text** (2026-11-04, FBW unit checks). `/var` gives the cached value, not what a panel row shows. Workaround: `eval 'Aircraft.TryGetDisplayOverride(k, Sim.GetCachedVariableValue(k) ?? 0, out string t); t'`. A display override that reads sibling variables through the definition's panel handle (`_displaySim`, set in `OnDisplayPanelShown`) reads "nothing yet" until a panel has been shown; `Call(Aircraft, "OnDisplayPanelShown", "PFD", Sim)` sets it.
 - **A fresh value in one call** (2026-11-04). `/var?refresh=1` asks the sim and returns the old cached value at once; the answer lands about a second later. Workaround: `refresh=1`, wait, read again.
 - **Reading or writing an L:var in a unit** (2026-11-04). The app reads an on-request L:var raw (as "number"), so neither `/var` nor `eval` can show what the sim converts a value to, and nothing writes a test value. Workaround: `tools/coherent-eval.ps1 -Title A380X_Clock -ExprFile <file>` with `SimVar.GetSimVarValue/SetSimVarValue` (a view MSFSBA does not hold; pass the JS as a file, `-Expr` quoting breaks under Windows PowerShell). A write reads back on the next call, not the same one.
+- **A virtual-mode list view** (2026-11-05, Location Info). `/form?items=1` throws on a `ListView` with `VirtualMode` (its item collection cannot be enumerated). Workaround: `/msaa?control=<list>` for the rows, or `eval` with the list's `Items[i]` indexer.
+- **Control names with spaces** (2026-11-05). `control=Show filters and search` in a `/ui` URL fails silently: encode the spaces (`Show%20filters%20and%20search`).
 
 ## Typical session
 
