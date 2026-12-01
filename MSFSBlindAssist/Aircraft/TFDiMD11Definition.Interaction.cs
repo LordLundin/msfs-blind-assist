@@ -1075,26 +1075,25 @@ public partial class TFDiMD11Definition
     }
 
     /// <summary>
-    /// A hold-to-test button (<see cref="Md11TestButtons"/>): cover lifted first when guarded,
-    /// then DOWN, held, UP. The lights the test brings on speak for themselves through the lamp
-    /// path.
-    ///
-    /// Eight of the eleven are stateless, so their press feedback is silent and the lights are
-    /// the whole read-out. The other three carry a lamp state block of their own — cargo fire and
-    /// smoke, hydraulic, cargo door — so those DO speak a feedback sentence ("…: Test" or
-    /// "…: On"), composed from whatever their lamp reads at the settle and corrected by the lamp
-    /// if it lands later.
+    /// The trim knobs still moving from a press: held, or gliding to where the press sent them until
+    /// the read-back finds them settled. A press while its knob is in here is dropped, so a held-down
+    /// key cannot queue clicks or holds that outrun the trim (review of #346: two seconds of key repeat
+    /// queued enough aileron clicks to run the trim to its 10° stop).
     /// </summary>
-    /// <summary>The trim knobs a hold is still turning: a press while one runs is dropped, so a held-down key cannot queue holds that outlast it.</summary>
-    private readonly HashSet<string> _trimHolding = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _trimBusy = new(StringComparer.Ordinal);
 
-    /// <summary>Per trim knob, the latest press — only its read-back speaks. Written on the UI thread, also read by the settle loop off it.</summary>
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _trimReadBackSeq = new(StringComparer.Ordinal);
+    /// <summary>
+    /// The busy knobs whose dropped press has already said "still moving": said once per busy spell,
+    /// so key repeat (about 30 presses a second) is one sentence, not a stream. Cleared with the busy mark.
+    /// </summary>
+    private readonly HashSet<string> _trimDropSpoken = new(StringComparer.Ordinal);
 
     /// <summary>
     /// One trim button press (<see cref="Md11TrimButtons"/>): the knob held or clicked through its own
-    /// CEVENTs, then the trim read back once in TFDi's words ("Rudder Trim: 0.3 degrees Nose Left").
-    /// Refused aloud when nothing would land ([MD11-16]). UI thread.
+    /// CEVENTs, then the trim read back once it settles, in TFDi's words ("Rudder Trim: 0.3 degrees Nose
+    /// Left"). A press while that knob is still moving is dropped, aloud once ("Aileron Trim still
+    /// moving"): the pilot's own press is refused aloud like every MD-11 write ([MD11-16]). Refused
+    /// aloud when nothing would land. UI thread.
     /// </summary>
     private void PressTrim(Md11TrimButton trim, SimConnectManager sim, ScreenReaderAnnouncer announcer)
     {
@@ -1106,104 +1105,156 @@ public partial class TFDiMD11Definition
             return;
         }
         var control = trim.Control;
-
-        if (!trim.IsHold)
+        lock (_trimBusy)
         {
-            int seq = NextTrimReadBack(control);
-            int backlogMs = bus.BacklogMs;   // sampled before the click joins the queue
-            if (!FireControlEvent(control.NodeId, trim.DownEvent))
+            if (!_trimBusy.Add(control.NodeId))
             {
-                announcer.Announce(Md11Fcp.Unavailable(trim.Label));
-                return;
-            }
-            _ = ReadBackTrimAsync(control, seq, Md11EventBus.ReadBackDelayMs(Md11TrimButtons.SettleMs, backlogMs), sim, announcer);
-            return;
-        }
-
-        lock (_trimHolding)
-        {
-            if (!_trimHolding.Add(control.NodeId))
-            {
-                Log.Debug("MD11", $"{trim.Key}: dropped — {control.NodeId} is still being held.");
+                Log.Debug("MD11", $"{trim.Key}: dropped — {control.NodeId} is still moving.");
+                if (_trimDropSpoken.Add(control.NodeId)) announcer.Announce(Md11TrimButtons.StillMoving(control));
                 return;
             }
         }
-        // Only an ACCEPTED press takes the read-back: a dropped one moved nothing, and taking it before
-        // the busy check silenced the hold that did run (key repeat drops the last press every time).
-        _ = HoldTrimAsync(trim, NextTrimReadBack(control), bus, sim, announcer);
-    }
-
-    /// <summary>Marks a press of <paramref name="control"/> as the latest, whose read-back is the one that speaks. UI thread.</summary>
-    private int NextTrimReadBack(Md11Control control)
-        => _trimReadBackSeq.AddOrUpdate(control.NodeId, 1, (_, last) => last + 1);
-
-    private async Task HoldTrimAsync(Md11TrimButton trim, int seq, Md11EventBus bus, SimConnectManager sim, ScreenReaderAnnouncer announcer)
-    {
-        var control = trim.Control;
-        bool taken = false;
-        try
-        {
-            taken = await bus.TryPressAndHoldAsync(control, Md11TrimButtons.HoldMs, trim.DownEvent, trim.UpEvents).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            Log.Debug("MD11", $"Trim hold for {trim.Key} threw: {ex.Message}");
-        }
-        finally
-        {
-            lock (_trimHolding) _trimHolding.Remove(control.NodeId);
-        }
-        if (!taken)
-        {
-            OnUiThread(() => announcer.Announce(Md11Fcp.Unavailable(trim.Label)));
-            return;
-        }
-        // No readout of its own (Long Trim): the stabiliser trim is already announced from the stock
-        // ELEVATOR TRIM POSITION, so a read-back here would say the same thing twice ([CORE-7]).
-        if (control.Readout == null) return;
-        // The UP is queued now; the settle is measured from when it is WRITTEN.
-        await ReadBackTrimAsync(control, seq, Md11EventBus.ReadBackDelayMs(Md11TrimButtons.SettleMs, bus.BacklogMs), sim, announcer).ConfigureAwait(false);
+        _ = RunTrimPressAsync(trim, bus, sim, announcer);
     }
 
     /// <summary>
-    /// The trim's read-back: after <paramref name="delayMs"/>, the trim's var on its next DELIVERY
-    /// ([MD11-9]), through TFDi's readout. Nothing delivered is no evidence: a log line, no speech. A
-    /// newer press of the same knob owns the read-back; a context reset or aircraft switch drops it;
-    /// a Ctrl+M mute of the trim row is honoured ([MD11-18]). The delivery also relabels the row.
+    /// The press itself, with its knob marked busy (<see cref="_trimBusy"/>) from the press until its
+    /// read-back is done, whichever way that ends. Starts on the UI thread; never throws.
     /// </summary>
-    private Task ReadBackTrimAsync(Md11Control control, int seq, int delayMs, SimConnectManager sim, ScreenReaderAnnouncer announcer)
+    private async Task RunTrimPressAsync(Md11TrimButton trim, Md11EventBus bus, SimConnectManager sim, ScreenReaderAnnouncer announcer)
+    {
+        var control = trim.Control;
+        int generation = _announceGeneration;
+        try
+        {
+            if (!trim.IsHold)
+            {
+                int backlogMs = bus.BacklogMs;   // sampled before the click joins the queue
+                if (!FireControlEvent(control.NodeId, trim.DownEvent))
+                {
+                    announcer.Announce(Md11Fcp.Unavailable(trim.Label));   // still on the UI thread: nothing awaited yet
+                    return;
+                }
+                await ReadBackTrimAsync(control, Md11EventBus.ReadBackDelayMs(Md11TrimButtons.SettleMs, backlogMs), sim, announcer).ConfigureAwait(false);
+                return;
+            }
+
+            bool taken = false;
+            try
+            {
+                taken = await bus.TryPressAndHoldAsync(control, Md11TrimButtons.HoldMs, trim.DownEvent, trim.UpEvents).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log.Debug("MD11", $"Trim hold for {trim.Key} threw: {ex.Message}");
+            }
+            if (!taken)
+            {
+                // A hold refused because an aircraft switch or reconnect disposed the bus under it is
+                // no news about this aircraft: the generation guard every deferred read-back has.
+                OnUiThread(() =>
+                {
+                    if (generation == _announceGeneration) announcer.Announce(Md11Fcp.Unavailable(trim.Label));
+                });
+                return;
+            }
+            // The UP is queued now; the settle is measured from when it is WRITTEN.
+            int delayMs = Md11EventBus.ReadBackDelayMs(Md11TrimButtons.SettleMs, bus.BacklogMs);
+            if (control.Readout != null)
+                await ReadBackTrimAsync(control, delayMs, sim, announcer).ConfigureAwait(false);
+            else if (_stabTrimRows.Contains(control.NodeId))
+                await ReadBackStabTrimAsync(control, delayMs, sim, announcer).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Log.Debug("MD11", $"Trim press for {trim.Key} threw: {ex.Message}");
+        }
+        finally
+        {
+            lock (_trimBusy)
+            {
+                _trimBusy.Remove(control.NodeId);
+                _trimDropSpoken.Remove(control.NodeId);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The trim's read-back: after <paramref name="delayMs"/>, the trim's var once it settles
+    /// (<see cref="ReadSettledAsync"/>, every read a DELIVERY, [MD11-9]), through TFDi's readout.
+    /// Nothing delivered, or still moving at the ceiling, is no evidence: a log line, no speech. A
+    /// context reset or aircraft switch drops it. The trim rows are read on request and are no Monitor
+    /// Manager rows, so there is no Ctrl+M mute to check. The delivery also relabels the row.
+    /// </summary>
+    private Task ReadBackTrimAsync(Md11Control control, int delayMs, SimConnectManager sim, ScreenReaderAnnouncer announcer)
         => DeferToUiThreadAsync(delayMs, async () =>
         {
-            // The trim GLIDES to its new value (an aileron click takes about a second), so one read
-            // after a fixed wait caught it mid-move: 25.457 on its way to 26 was spoken "0.2 degrees
-            // Right Wing Down" (live, 2026-11-06). Read until two deliveries in a row agree, bounded.
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            double? read = await sim.ReadFreshAsync(control.NodeId, BatchReadBackTimeoutMs).ConfigureAwait(false);
-            int reads = 1;
-            while (read is double previous && sw.ElapsedMilliseconds < Md11TrimButtons.SettleCeilingMs)
-            {
-                await Task.Delay(Md11TrimButtons.SettlePollMs).ConfigureAwait(false);
-                if (_trimReadBackSeq.TryGetValue(control.NodeId, out var newer) && newer != seq) return null;   // a newer press reads instead
-                var next = await sim.ReadFreshAsync(control.NodeId, BatchReadBackTimeoutMs).ConfigureAwait(false);
-                reads++;
-                if (next is not double now) break;
-                read = now;
-                if (Md11TrimButtons.HasSettled(previous, now)) break;
-            }
-            Log.Debug("MD11", $"Trim read-back: {control.StateVar}={read?.ToString("0.###", CultureInfo.InvariantCulture) ?? "null"} "
-                + $"(press {seq}, {reads} reads, {sw.ElapsedMilliseconds} ms).");
-            if (read is not double value) return null;
+            var (settled, moving) = await ReadSettledAsync(control.NodeId, control.StateVar, Md11TrimButtons.TrimVarTolerance, sim).ConfigureAwait(false);
+            if (moving) return () => announcer.Announce(Md11TrimButtons.StillMoving(control));
+            if (settled is not double value) return null;
             var sentence = Md11TrimButtons.ReadBackSentence(control,
                 name => string.Equals(name, control.StateVar, StringComparison.OrdinalIgnoreCase) ? value : ReadStateVar(name));
             if (sentence == null) return null;
-            return () =>
-            {
-                if (_trimReadBackSeq.TryGetValue(control.NodeId, out var latest) && latest != seq) return;   // a newer press speaks instead
-                if (Settings.SettingsManager.Current.Md11DisabledMonitorVariablesSet.Contains(control.NodeId)) return;
-                announcer.Announce(sentence);
-            };
+            return () => announcer.Announce(sentence);
         }, "Trim read-back threw", "Trim read-back (UI-thread tail) threw", guardGeneration: true);
 
+    /// <summary>
+    /// The Long Trim read-back: the stabiliser trim once it settles, "Stabilizer Trim: Trim up 3.0".
+    /// Spoken only while trim announcements are off: with them on, the stock trim announcement already
+    /// says where it ended up, and a read-back would say it twice ([CORE-7]). With them off, a press
+    /// that was taken and one that was dropped sounded the same (review of #346). The stock trim jitters
+    /// about 0.01° on hydraulics, so it settles within <see cref="BaseAircraftDefinition.TrimHysteresis"/>,
+    /// the trim announcement's own band, never the TFDi trim vars' 0.001. Both on/off checks and the
+    /// Ctrl+M mute of the trim row ([MD11-18]) are made on the UI thread, where the toggle is written.
+    /// </summary>
+    private Task ReadBackStabTrimAsync(Md11Control control, int delayMs, SimConnectManager sim, ScreenReaderAnnouncer announcer)
+        => DeferToUiThreadAsync(delayMs, async () =>
+        {
+            var (settled, moving) = await ReadSettledAsync(ElevatorTrimKey, ElevatorTrimKey, TrimHysteresis, sim).ConfigureAwait(false);
+            if (settled is not double value && !moving) return null;
+            var sentence = moving
+                ? Md11TrimButtons.StillMoving(control)   // the autopilot still trimming, say: never a mid-move value
+                : Md11TrimButtons.StabTrimReadBackSentence(control, DescribeElevatorTrim(settled!.Value).Phrase);
+            return () =>
+            {
+                if (_trimAnnouncementsEnabled) return;   // on: the stock trim announcement says it
+                if (Settings.SettingsManager.Current.Md11DisabledMonitorVariablesSet.Contains(ElevatorTrimKey)) return;
+                announcer.Announce(sentence);
+            };
+        }, "Long Trim read-back threw", "Long Trim read-back (UI-thread tail) threw", guardGeneration: true);
+
+    /// <summary>
+    /// Reads <paramref name="key"/> fresh until two deliveries in a row agree within
+    /// <paramref name="tolerance"/> (<see cref="Md11TrimButtons.ReadUntilSettledAsync"/>). The trim
+    /// GLIDES to its new value (an aileron click takes about a second), and one read after a fixed wait
+    /// caught it mid-move: 25.457 on its way to 26 was spoken "0.2 degrees Right Wing Down" (live,
+    /// 2026-11-06). <c>Settled</c> is null unless two reads agreed; <c>StillMoving</c> is true when
+    /// every read delivered but the trim was still moving at <see cref="Md11TrimButtons.SettleCeilingMs"/>
+    /// (a pilot's press is then answered "still moving", [CORE-7]); a read that delivered nothing is
+    /// neither, and no evidence ([MD11-9]).
+    /// </summary>
+    private static async Task<(double? Settled, bool StillMoving)> ReadSettledAsync(string key, string logName, double tolerance, SimConnectManager sim)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var (value, last, reads) = await Md11TrimButtons.ReadUntilSettledAsync(
+            () => sim.ReadFreshAsync(key, BatchReadBackTimeoutMs), tolerance,
+            () => sw.ElapsedMilliseconds, () => Task.Delay(Md11TrimButtons.SettlePollMs)).ConfigureAwait(false);
+        Log.Debug("MD11", $"Trim read-back: {logName}={last?.ToString("0.###", CultureInfo.InvariantCulture) ?? "null"} "
+            + $"({(value != null ? "settled" : "not settled")}, {reads} reads, {sw.ElapsedMilliseconds} ms).");
+        return (value, value == null && last != null);
+    }
+
+    /// <summary>
+    /// A hold-to-test button (<see cref="Md11TestButtons"/>): cover lifted first when guarded,
+    /// then DOWN, held, UP. The lights the test brings on speak for themselves through the lamp
+    /// path.
+    ///
+    /// Eight of the eleven are stateless, so their press feedback is silent and the lights are
+    /// the whole read-out. The other three carry a lamp state block of their own — cargo fire and
+    /// smoke, hydraulic, cargo door — so those DO speak a feedback sentence ("…: Test" or
+    /// "…: On"), composed from whatever their lamp reads at the settle and corrected by the lamp
+    /// if it lands later.
+    /// </summary>
     private async Task HoldTestButtonAsync(Md11Control control, SimConnectManager sim, bool guarded)
     {
         try
