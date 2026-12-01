@@ -23,6 +23,9 @@ Loaded when Claude reads matching code. Background: docs/aircraft-definitions.md
 - [VAR-7] Two var keys may share a `Name`, but NEVER when both are `Continuous` and batched: the batch sorts by name, so duplicates shift every later struct slot. Use ONE var and derive extra announcements, or exclude a copy from the batch (`VarNameCollisionTests`). Full: docs/invariants/variable-definitions.md#var-7
 - [VAR-8] A def that announces from inside `ProcessSimVarUpdate` needs the `announcer.Suppressed` wrap for Ctrl+M mutes (which airframes: `Services/DefAnnounceMuteSets` alone); a branch speaking a call-out ANOTHER row owns must be in `IsMuteWrapExempt` and check each row itself. Full: docs/invariants/variable-definitions.md#var-8
 - [VAR-9] A var `ProcessSimVarUpdate` consumes silently (a hotkey-readout or dialog cache, never spoken) must also set `ExcludeFromMonitorManager = true` (HS787: list it in `CacheOnlyVariables`), or it earns a Ctrl+M checkbox that mutes nothing. Full: docs/invariants/variable-definitions.md#var-9
+- [DA40S-3] An L:var is `Units = "number"`; scale it with `SimVarDefinition.Scale`. Full: docs/invariants/variable-definitions.md#da40s-3
+- [DA40S-4] `ABS_AMBIENT_TEMPERATURE` is kelvin: use the `AMBIENT TEMPERATURE` SimVar. Full: docs/invariants/variable-definitions.md#da40s-4
+- [DA40S-6] A non-percentage control never sets `RenderAsSlider` (0-100); `HelpText` reaches the pilot on buttons only. Full: docs/invariants/variable-definitions.md#da40s-6
 
 Mirrored from visual-guidance.md (it governs `VisualGuidanceProfile` in IAircraftDefinition.cs; change it there and here together):
 - [VG-15] Never collapse `GlideslopeAltitudeBiasFt` and `FlareAltitudeBiasFt` into one shared constant: they apply in different code paths (glideslope error vs phase detection) and were measured separately. Full: docs/invariants/visual-guidance.md#vg-15
@@ -36,8 +39,3 @@ Mirrored from core-simconnect.md (it governs SendEvent callers in the aircraft d
 Mirrored from simconnect-data.md (they govern the definitions that issue `RequestDataOnSimObject` themselves: the base class, the Fenix and the FBW A320, whose raw `(DATA_REQUESTS)defId` cast picks an id; change them there and here together):
 - [SIM-5] `SimConnectManager.RequestVariable` must stay safe from ANY thread: off the UI thread it POSTS itself there (`UiThreadGate`; a post refused at shutdown is dropped, never run inline). Never read `continuousVariableIndexMap` or issue `RequestDataOnSimObject` from a pool thread directly. Full: docs/invariants/simconnect-data.md#sim-5
 - [SIM-6] Request ids 341–348 (camera reads), 505–508 (guidance frames) and 600–607 (ground-traffic sweeps) are reserved: never assign one elsewhere, and grep for raw `(DATA_REQUESTS)` casts before choosing a new id, because a reused id REPLACES the existing request. Pinned by `GroundTrafficRequestIdTests` and `CameraReadWaitersTests`. Full: docs/invariants/simconnect-data.md#sim-6
-
-From the DA40 work, for every definition:
-- [DA40S-3] An L:var is `Units = "number"`; scale it with `SimVarDefinition.Scale`. Full: docs/invariants/variable-definitions.md#da40s-3
-- [DA40S-4] `ABS_AMBIENT_TEMPERATURE` is kelvin: use the `AMBIENT TEMPERATURE` SimVar. Full: docs/invariants/variable-definitions.md#da40s-4
-- [DA40S-6] A non-percentage control never sets `RenderAsSlider` (0-100); `HelpText` reaches the pilot on buttons only. Full: docs/invariants/variable-definitions.md#da40s-6
