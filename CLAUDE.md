@@ -25,10 +25,7 @@ The app runs from `MSFSBlindAssist\bin\x64\{Debug|Release}\net10.0-windows\`. Pr
 Pure-logic code is covered by an xUnit characterization suite at `tests/MSFSBlindAssist.Tests`
 (run: `dotnet test tests/MSFSBlindAssist.Tests/MSFSBlindAssist.Tests.csproj -c Debug -p:Platform=x64`).
 CI (`.github/workflows/tests.yml`) runs it on every PR and on pushes to main.
-Sim-facing behavior cannot be unit-tested: when changing SimConnect/UI paths, build, then
-describe an in-sim test plan in the PR — the human owner of the repo runs it. New pure logic
-(formatters, parsers, geometry, classifiers) should get characterization tests; don't add
-speculative tests for sim-driven paths.
+The repo's owner runs a PR's in-sim test plan; don't add speculative tests for sim-driven paths.
 
 - [CORE-5] Sim-facing paths are verified only in a live sim: a PR touching them describes an in-sim test plan. Pure logic gets characterization tests in `tests/MSFSBlindAssist.Tests` (CI-enforced). Full: docs/invariants/core.md#core-5
 
@@ -156,10 +153,9 @@ Each area's rules load automatically when Claude reads its code; their full text
 | [ifly-737.md](docs/ifly-737.md) | iFly 737 MAX8: SDK shared memory + WM_COPYDATA, no MobiFlight, no L:var writes except named clickspot replays | ifly-737 |
 | [hs787.md](docs/hs787.md) | HorizonSim 787-9: CDU, IRS, EICAS over the Coherent debugger | hs787 |
 | [md11.md](docs/md11.md) | TFDi MD-11: CEVENT transport, control state, layout, the control-map generator | md11, md11-controls |
-| [da40.md](docs/da40.md) | COWS Diamond DA40 NG and XLS: panels, gauge arcs, the FADEC power lever, the G1000 display window; XLS variables in [da40-xls-variables.md](docs/da40-xls-variables.md) | da40, da40-airframe, da40-ng-engine, da40-xls-engine, da40-g1000, da40-avionics, da40-shared-code |
-| [checklists.md](docs/checklists.md) | The aircraft's own checklist read out of its package (`NativeChecklistReader`), which the DA40 First Officer's read-backs are built from | checklists |
 | [b757.md](docs/b757.md) | BlueBird 757-200: generated control map, calculator writes, CDU over the Comm Bus, the tablet and displays read from WASM memory | b757, b757-controls, b757-radios, b757-readouts, b757-cdu, b757-first-officer, b757-ehsi, b757-adi |
-| [first-officer.md](docs/first-officer.md) | The screen-reader First Officer: flows, checklists, auto managers, per-aircraft profiles (PMDG 777/737, iFly 737, Fenix, FBW A32NX/A380, Headwind A330, MD-11, BlueBird 757, COWS DA40) | first-officer, first-officer-automation, first-officer-boeing, first-officer-airbus, first-officer-da40 |
+| [da40.md](docs/da40.md) | COWS DA40 NG and XLS | da40, da40-airframe, da40-ng-engine, da40-xls-engine, da40-g1000, da40-avionics, da40-shared-code |
+| [first-officer.md](docs/first-officer.md) | The screen-reader First Officer: flows, checklists, auto managers, per-aircraft profiles; package checklists: [checklists.md](docs/checklists.md) | first-officer, first-officer-automation, first-officer-boeing, first-officer-airbus, first-officer-da40, checklists |
 | [gemini.md](docs/gemini.md) | AI providers (Gemini or Claude): display reads, scene and route description, route briefing | ai-display, route-briefing |
 | [location-data.md](docs/location-data.md) | Output C and Location Info (Shift+L): the offline GeoNames + Natural Earth download, its database and lookups | location-data |
 | [user-guide.md](docs/user-guide.md) | The pilot's user guide in `guide/`: writing it, how the website and the Help menu publish it, the one-page build, the PR line (CORE-19) | user-guide |

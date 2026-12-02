@@ -27,9 +27,8 @@ public class FoDepartureGroupsTests
     {
         new object[] { "PMDG 777" }, new object[] { "PMDG 737" }, new object[] { "iFly 737 MAX8" },
         new object[] { "Fenix A320" }, new object[] { "FBW A32NX" }, new object[] { "Headwind A330" },
-        new object[] { "FBW A380" }, new object[] { "TFDi MD-11" },
+        new object[] { "FBW A380" }, new object[] { "TFDi MD-11" }, new object[] { "BlueBird 757" },
         new object[] { "DA40-NG" }, new object[] { "DA40-XLS" },
-        new object[] { "BlueBird 757" },
     };
 
     internal static string[] GroupIds(string profile) => profile switch
