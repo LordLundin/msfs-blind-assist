@@ -65,8 +65,8 @@ public class TransitionAltimetersTests
             TransitionAltimeters.ReminderInstead(X.DescendToQnh, autoAltimetersEnabled: false));
 
     /// <summary>Every First Officer phase monitor reads the setting (beyond declaring it) and
-    /// speaks the no-plan reminder through the shared helper, so the setting reaches every
-    /// monitor (the COWS DA40's one serves both airframes) and any new one. Fails when a monitor declares the property but never reads it.</summary>
+    /// speaks the no-plan reminder through the shared helper, so the setting reaches all ten
+    /// monitors (the COWS DA40's one serves both airframes; the BlueBird 757's came with #358) and any new one. Fails when a monitor declares the property but never reads it.</summary>
     [Fact]
     public void EveryPhaseMonitor_GatesItsAltimeterWritesOnTheSetting()
     {
