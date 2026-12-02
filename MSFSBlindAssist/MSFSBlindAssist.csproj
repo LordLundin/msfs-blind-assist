@@ -86,10 +86,25 @@
   <!-- The GitHub repository (owner/name) whose releases the update check reads. release.yml and
        preview.yml pass -p:UpdateRepository=${{ github.repository }}, so a build checks the repository
        that published it, and a fork's build never offers the parent's releases. A local build passes
-       none and UpdateService falls back to its default. -->
+       none: it takes the repository its source was cloned from (the `origin` remote on GitHub), so a
+       fork's own build checks the fork too. Only a build with neither (no git, or an origin that is
+       not on GitHub) falls back to UpdateService's default. -->
   <ItemGroup Condition="'$(UpdateRepository)' != ''">
     <AssemblyMetadata Include="UpdateRepository" Value="$(UpdateRepository)" />
   </ItemGroup>
+
+  <Target Name="UpdateRepositoryFromOrigin" BeforeTargets="GetAssemblyAttributes" Condition="'$(UpdateRepository)' == ''">
+    <Exec Command="git remote get-url origin" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_OriginUrl" />
+      <Output TaskParameter="ExitCode" PropertyName="_OriginExit" />
+    </Exec>
+    <PropertyGroup Condition="'$(_OriginExit)' == '0'">
+      <_OriginRepository>$([System.Text.RegularExpressions.Regex]::Match($(_OriginUrl.Trim()), 'github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?/?$').Groups[1].Value)</_OriginRepository>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_OriginRepository)' != ''">
+      <AssemblyMetadata Include="UpdateRepository" Value="$(_OriginRepository)" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <!-- External SDK Reference -->
