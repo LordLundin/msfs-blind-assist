@@ -11,7 +11,8 @@ public class UpdateService
     // than this repository will ever need — there is exactly one rolling preview.
     // The repository is the one the build was published from (the UpdateRepository assembly
     // metadata, set by release.yml and preview.yml from github.repository), so a fork's build
-    // checks the fork. A local build carries none and checks DefaultRepository.
+    // checks the fork. A local build takes its clone's `origin` remote (the csproj's
+    // UpdateRepositoryFromOrigin target); only one with no GitHub origin checks DefaultRepository.
     internal const string DefaultRepository = "oasis1701/msfs-blind-assist";
 
     internal static string ReleasesApiUrl(string repository) =>

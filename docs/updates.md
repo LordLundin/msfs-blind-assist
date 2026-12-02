@@ -109,7 +109,10 @@ neither the key nor a parent fails the run.
 Both workflows build with `-p:UpdateRepository=${{ github.repository }}`, which the csproj writes
 into the `UpdateRepository` assembly metadata; `UpdateService.Repository` reads it, so a build checks
 for updates in the repository that published it and a fork's build never offers the parent's
-releases. A local build carries none and checks `UpdateService.DefaultRepository`.
+releases. A local build passes none: the csproj's `UpdateRepositoryFromOrigin` target takes the
+repository of the clone's `origin` remote (owner/name from a GitHub URL), so a fork's own build
+checks the fork too. Only a build with no git, or an origin not on GitHub, checks
+`UpdateService.DefaultRepository`.
 
 Five things there are load-bearing:
 
