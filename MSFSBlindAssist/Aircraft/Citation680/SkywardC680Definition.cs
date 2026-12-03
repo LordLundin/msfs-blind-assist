@@ -283,11 +283,26 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     /// <summary>Reuse an open window by id, else create, track and show it.</summary>
     private void ShowWindow(string id, Func<Form> factory)
     {
-        if (_windows.TryGetValue(id, out var existing) && !existing.IsDisposed) { existing.Show(); existing.Activate(); return; }
+        if (_windows.TryGetValue(id, out var existing) && !existing.IsDisposed) { BringForward(existing); return; }
         var w = factory();
         _windows[id] = w;
         w.FormClosed += (_, _) => _windows.Remove(id);
+        BringForward(w);
+    }
+
+    /// <summary>
+    /// A hotkey fires while the sim has the foreground, so a plain Show() opens the window behind
+    /// it, where the screen reader never sees it. Same sequence as BBS757DisplayForm.ShowForm and
+    /// ValueInputForm's Load: the TopMost toggle is what lifts it over the sim.
+    /// </summary>
+    private static void BringForward(Form w)
+    {
+        if (w.WindowState == FormWindowState.Minimized) w.WindowState = FormWindowState.Normal;
         w.Show();
+        w.BringToFront();
+        w.Activate();
+        w.TopMost = true;
+        w.TopMost = false;
     }
 
     /// <summary>Releases every window this definition opened; MainForm calls it on an aircraft switch.</summary>
