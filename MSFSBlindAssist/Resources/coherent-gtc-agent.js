@@ -280,7 +280,11 @@
   // Radios, COM1/2 and their standbys, MIC, MON) and the button bar at the bottom (.button-bar:
   // XPDR, squawk, Back, Home, MSG, Full/Half). They are listed AFTER the page's own buttons, each
   // under its own marker row, so the page content comes first (measured 2026-09-10).
+  // The bar's Enter (WT's `enter-button`, labelled by the page through enterButtonLabel) belongs to
+  // the page that shows it, so it is listed with the page's buttons and Ctrl+R's hidden bars never
+  // take it away: a lookup could not be confirmed with the bars hidden (live, 2026-12-03).
   function barOf(e) {
+    if (ancestorWith(e, "enter-button")) return "";
     var p = e.parentNode;
     while (p && p !== document) {
       if (hasClass(p, "gtc-nav-com-top-bar")) return "top";
