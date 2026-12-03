@@ -101,15 +101,35 @@
   // A slide-out popup (the VNAV Constraint menu) leaves the title bar on the page underneath and
   // carries its own .gtc-panel-title (measured 2026-09-15), so the topmost live popup's panel title
   // wins; a full popup such as the Enter Time keypad does move the title bar.
+  // Only a SLIDE-OUT carries its title that way: a full popup's .gtc-panel-title can be a group
+  // heading inside it (the leg altitude keypad's "Mode" over Flight Level / MSL / AGL, while the
+  // bar said "Enter Altitude"; measured 2026-12-03).
   function livePopupTitle() {
-    var top = findTopPopup(); if (!top) return "";
+    var top = findTopPopup(); if (!top || !/-slideout-/.test(String(top.className))) return "";
     var h = top.querySelector(".gtc-panel-title");
     return h ? txt(h) : "";
   }
+  // A popup that sets no title leaves the bar on an EMPTY slot (`empty-title`), and the fallback
+  // below then read the page underneath: the Airport / Waypoint Identifier Lookup keyboard names
+  // itself only in its own `.wpt-dialog-input-label` (measured 2026-12-03, MSFS 2020, WT G3000
+  // 1.2.3), and was read as "Active Flight Plan". That label is the prompt only until a key is
+  // typed; then it names the match ("Heathrow", or "BRAZIL" for EG001). So the label the popup
+  // OPENED with is its title, kept while that popup stays on top, and the live label stays a row.
+  function popupHeading() {
+    var top = findTopPopup();
+    if (!top) { A._headFor = null; return ""; }
+    if (A._headFor !== top) {
+      var h = top.querySelector(".wpt-dialog-input-label");
+      A._headFor = top; A._head = h && visible(h) ? txt(h) : "";
+    }
+    return A._head;
+  }
   A.title = function () {
+    var ph = popupHeading();
     var pt = livePopupTitle(); if (pt) return pt;
     var bar = document.querySelector(".gtc-view-title");
     if (bar) {
+      if (hasClass(bar, "empty-title") && ph) return ph;
       var m = /show-title-(\d+)/.exec(String(bar.className));
       if (m) { var slot = bar.querySelector(".gtc-view-title-inner-text.title-" + m[1]); if (slot && txt(slot)) return txt(slot); }
     }
@@ -169,7 +189,7 @@
     // Normal | On | Off"; Traffic "On" / "Standby"), so it reads "selected", never "On, on".
     var sbar = e.querySelector(".toggle-status-bar");
     var lit = !!sbar && hasClass(sbar, "toggle-status-bar-on");
-    if (hasClass(e, "touch-button-set-value") || (hasClass(e, "touch-button-toggle") && STATE_WORD.test(base))) {
+    if (hasClass(e, "touch-button-set-value") || (hasClass(e, "touch-button-toggle") && (STATE_WORD.test(base) || toggleChoice(e)))) {
       if (lit) label += ", selected";
     } else if (hasClass(e, "touch-button-toggle")) {
       if (sbar) label += lit ? ", on" : ", off";
@@ -197,10 +217,28 @@
       var peers = row.querySelectorAll(".touch-button, .bg-img-touch-button");
       if (peers.length >= 2 && peers.length <= 4 && peers[0] !== e && sameLine(peers[0], e)) {
         var firstBase = labelOf(peers[0]);
-        if (firstBase && firstBase !== base) return firstBase + ": " + label;
+        // A first button that is itself a bare value names nothing: the keypads lay their digits out
+        // three to a row, and "2" read "1: 2" (measured 2026-12-03 on the Airport Identifier Lookup).
+        if (firstBase && firstBase !== base && !BARE_VALUE.test(firstBase)) return firstBase + ": " + label;
       }
     }
     return label;
+  }
+  // A set of toggles that is one choice, told by structure rather than by its words: twin toggles
+  // (the same classes) under a group title, exactly one lit. The Timer's "Count: Up | Down" read
+  // "Up, on" / "Down, off" (measured 2026-12-03). TAWS Inhibit and GPWS Inhibit are twin toggles
+  // too, but independent and untitled, so the title is required.
+  function toggleClasses(b) { return String(b.className).replace(/\btouch-button-disabled\b/g, "").replace(/\s+/g, " ").trim(); }
+  function toggleChoice(e) {
+    var p = e.parentNode; if (!p || p.nodeType !== 1 || hasClass(p, "list-item")) return false;
+    var cls = toggleClasses(e), twins = 0, litCount = 0;
+    for (var c = p.firstElementChild; c; c = c.nextElementSibling) {
+      if (!hasClass(c, "touch-button-toggle") || toggleClasses(c) !== cls) continue;
+      twins++;
+      var sb = c.querySelector(".toggle-status-bar"); if (sb && hasClass(sb, "toggle-status-bar-on")) litCount++;
+    }
+    if (twins < 2 || litCount !== 1) return false;
+    return !!groupLabel(e);   // marks the title, as decorate's own groupLabel call does next
   }
   var STATE_WORD = /^(On|Off|Normal|Auto|Standby|Enabled?|Disabled?|Manual|Dim|Bright|Norm)$/i;
   var BARE_VALUE = /^(blank|[-−+]?[\d.,:]+\s*(KT|KTS|NM|FT|M|MIN|SEC|S|LB|LBS|KG|GAL|%|°|FPM|MHZ|KHZ|HPA|IN)?|Settings|Options|Setup|Edit)$/i;
@@ -275,7 +313,8 @@
   // is the crossed-out constraint VNAV cannot meet. The FPA box shows the phase word (CLIMB)
   // instead of an angle when it carries show-phase; the speed display's at/above/below and
   // ias/mach classes give the speed constraint. A between constraint's line 2 is the lower bound.
-  function legSummary(item) {
+  // part: undefined = the whole leg; "alt" = only its altitude; "spd" = only its FPA / speed.
+  function legSummary(item, part) {
     var parts = [];
     var name = one(item, ".leg-name"), sub = one(item, ".leg-sub-label"), sup = one(item, ".leg-super-label");
     parts.push(sub && sub !== name ? name + " " + sub : name);
@@ -287,6 +326,7 @@
     var exit = one(item, ".airway-exit-text");
     if (exit) { if (exit.indexOf(name) === 0) parts[0] = exit; else parts.push(/\bexit\b/i.test(exit) ? exit : "exit " + exit); }
 
+    var headN = parts.length;
     var box = item.querySelector(".flight-plan-altitude-box");
     var disp = box && !hasClass(box, "hidden") ? box.querySelector(".altitude-constraint-display") : null;
     if (disp) {
@@ -306,6 +346,7 @@
       }
     }
 
+    var altN = parts.length;
     var sbox = item.querySelector(".flight-plan-fpa-speed-box");
     if (sbox && !hasClass(sbox, "touch-button-hidden")) {
       var fpa = sbox.querySelector(".flight-path-angle-display");
@@ -326,13 +367,26 @@
         }
       }
     }
+    if (part === "alt") return parts.slice(headN, altN).join(", ");
+    if (part === "spd") return parts.slice(altN).join(", ");
     return parts.join(", ");
   }
 
+  // A keyboard's "123..." / "ABC..." layout toggle: `keyboard-mode` on the waypoint lookup keyboard,
+  // `mode-button` inside a `.keyboard-dialog` (WT GTC.js, 2020 1.2.3). The pilot types every key,
+  // so it is never listed (the user's choice, 2026-12-03).
+  function isLayoutToggle(e) { return hasClass(e, "keyboard-mode") || (hasClass(e, "mode-button") && !!ancestorWith(e, "keyboard-dialog")); }
+  function liveLayoutToggle() {
+    var ts = document.querySelectorAll(".keyboard-mode, .keyboard-dialog .mode-button");
+    for (var i = 0; i < ts.length; i++) if (!isHidden(ts[i]) && !isDisabled(ts[i])) return ts[i];
+    return null;
+  }
   // Order: an open popup's buttons (what the pilot just opened), the page's own, the radio bar, the
-  // bottom bar. A flight-plan leg is ONE row (its waypoint button, labelled with the whole leg);
-  // its altitude and FPA/speed boxes are appended after every listed button, unlisted, and the
-  // leg row names their indices so the window can press them (A / S).
+  // bottom bar. A flight-plan leg is ONE row, its waypoint button labelled with the whole leg and
+  // marked `menu` when it has boxes; its altitude and FPA/speed boxes are kept after every listed
+  // button, unlisted, and reached through A.legBoxes / A.legBox (the window's context menu). The
+  // user chose one row per leg with a context menu (2026-12-03), after rows under each leg took too
+  // much room.
   A.buttons = function () {
     // _stamp marks group titles on page elements; those marks outlive a re-installed agent, so a new
     // install starts at a random value rather than 1 (the EFB agent hid a whole table that way).
@@ -347,19 +401,23 @@
           var lb = { el: e, label: legSummary(leg), enabled: !isDisabled(e), bar: "", leg: leg };
           (inPopup(e) ? popup : main).push(lb);
         } else if (ancestorWith(e, "flight-plan-altitude-box") || hasClass(e, "flight-plan-fpa-speed-box")) {
-          sub.push({ el: e, label: "", enabled: !isDisabled(e), bar: "sub", leg: leg, kind: hasClass(e, "flight-plan-fpa-speed-box") ? "spd" : "alt" });
+          var kind = hasClass(e, "flight-plan-fpa-speed-box") ? "spd" : "alt";
+          var said = legSummary(leg, kind);
+          sub.push({ el: e, label: (kind === "alt" ? "Altitude: " : "Speed and angle: ") + (said || "none"), enabled: !isDisabled(e), bar: "sub", leg: leg, kind: kind });
         }
         continue;
       }
+      if (isLayoutToggle(e)) continue;   // typing never needs it: A.press flips the layout itself
       var base = labelOf(e), t = decorate(e, base); if (!t) continue;
       var b = { el: e, label: t, base: base, enabled: !isDisabled(e), bar: barOf(e) };
       (b.bar === "top" ? top : b.bar === "bottom" ? bottom : inPopup(e) ? popup : main).push(b);
     }
+    // A leg with boxes says so (the window shows a context-menu token); altitude sorts first.
+    sub.sort(function (x, y) { return x.kind === y.kind ? 0 : x.kind === "alt" ? -1 : 1; });
+    var legs = popup.concat(main);
+    for (var j = 0; j < legs.length; j++) if (legs[j].leg) for (var q = 0; q < sub.length; q++) if (sub[q].leg === legs[j].leg) { legs[j].menu = true; break; }
     var out = popup.concat(main, top, bottom, sub);
     for (var k = 0; k < out.length; k++) out[k].i = k;
-    for (var s = 0; s < sub.length; s++) {
-      for (var m = 0; m < out.length; m++) if (out[m].leg === sub[s].leg && out[m].bar === "") { out[m][sub[s].kind] = sub[s].i; break; }
-    }
     A._buttons = out; return out;
   };
 
@@ -398,7 +456,17 @@
       if (ownedByRowButton(e)) continue;   // a list row's text and volume are spoken on its buttons
       if (ancestorWithProp(e, "__msfsbaGroupTitle", A._stamp)) continue;   // a group title is spoken on its buttons
       if (ancestorWithProp(e, "__msfsbaPair", pairStamp)) continue;   // already read as "caption: value"
-      items.push({ t: t, x: Math.round(r.left), y: Math.round(r.top + r.height / 2), pop: inPopup(e) ? 0 : 1, p: e, o: items.length });
+      // An entry field draws one element per character slot (`.cursor-input-slots`): typed EGLL read
+      // "E | G | L | L | blank | blank" and a frequency "1 | 2 | 4 | . | 8 | 5 | 0" (measured
+      // 2026-12-03). The field is ONE item, its characters joined, its empty "_" slots dropped.
+      var slots = ancestorWith(e, "cursor-input-slots");
+      if (slots) {
+        var ch = t === "blank" ? "" : t, f = null;
+        for (var fi = items.length - 1; fi >= 0; fi--) if (items[fi].slots === slots) { f = items[fi]; break; }
+        if (f) { f.t = f.t === "blank" ? (ch || "blank") : f.t + ch; continue; }
+        t = ch || "blank";
+      }
+      items.push({ t: t, x: Math.round(r.left), y: Math.round(r.top + r.height / 2), pop: inPopup(e) ? 0 : 1, p: e, o: items.length, slots: slots });
     }
     // Same parent keeps document order (x ties inside one element); otherwise row, then x.
     items.sort(function (a, b) { return (a.pop - b.pop) || (Math.round(a.y / 14) - Math.round(b.y / 14)) || (a.p === b.p ? a.o - b.o : a.x - b.x); });
@@ -416,26 +484,59 @@
     var p = e; while (p && p !== document) { if (p[prop] === value) return p; p = p.parentNode; }
     return null;
   }
-  // The label bar draws the knob push/hold hints with arrow glyphs ("Push:1–2 Hold:↕").
+  // The label bar draws the knob push/hold hints with arrow glyphs ("Push:1–2 Hold:↕"). ↕ is the
+  // only one the WT G3000 uses (every label in its GTC.js, 2020 1.2.3) and means hold to swap
+  // active and standby (a long push swapped COM1, measured 2026-12-03); stripping it left a bare
+  // "Hold". It reads "swap"; any other arrow is dropped, as before.
+  function knobText(e) {
+    // "COM1 Freq\nPush:1–2 Hold:↕" → "COM1 Freq, push 1–2, hold swap".
+    // innerText only: the map knob's hidden "Pane" text is not on screen.
+    var t = clean(String(e.innerText !== undefined ? e.innerText : e.textContent).replace(/↕/g, "swap").replace(/[←-⇿]/g, "").replace(/\n/g, " "));
+    return t.replace(/\s*\b(Push|Hold):\s*/g, function (m, w) { return ", " + w.toLowerCase() + " "; }).replace(/^, /, "").replace(/\s+,/g, ",").trim();
+  }
   A.knobLabel = function () {
     var d = document.querySelector(".label-bar-label.dual-knob");
     var c = document.querySelector(".label-bar-label.center-knob");
-    function k(e) { return e ? txt(e).replace(/[←-⇿]/g, "").replace(/:\s*(?=\s|$)/g, "").replace(/\s+/g, " ").trim() : ""; }
-    return k(d) + " / " + k(c);
+    return (d ? knobText(d) : "") + " / " + (c ? knobText(c) : "");
+  };
+  // Every knob the label bar names, in its order: "<kind>|<label>". The kind is the label's own
+  // class (dual-knob, center-knob, map-knob); a knob with an empty label does nothing on this page
+  // and is left out (PFD Home's map knob, measured 2026-12-03).
+  A.knobs = function () {
+    var out = [], ls = document.querySelectorAll(".label-bar-label.knob");
+    for (var i = 0; i < ls.length; i++) {
+      var m = /\b([a-z]+-knob)\b/.exec(String(ls[i].className)); if (!m) continue;
+      var t = knobText(ls[i]); if (!t || !visible(ls[i])) continue;
+      out.push(m[1] + "|" + t);
+    }
+    return out;
   };
 
+  // A dark screen: the sim's own power element (#Electricity, every VCockpit instrument's) carries
+  // state="off" and is display:none, while its title bar still holds the last page's text, which was
+  // read as "Active Flight Plan" with the avionics off (measured 2026-12-03, MSFS 2020).
+  // Which popup is on top, as a number ("0" for none): a popup can open without changing the title
+  // (Remove Waypoint's "Remove LARGA?" confirmation still reads "Waypoint Options"; measured
+  // 2026-12-03), and the window must still move its cursor to the new layer. The mark is an expando
+  // on the popup element, so it starts from a RANDOM value per install (C680-10).
+  function layerId() {
+    var t = findTopPopup(); if (!t) return "0";
+    if (typeof t.__msfsbaLayer !== "number") { A._layerSeq = (A._layerSeq || Math.floor(Math.random() * 1e9) * 1000) + 1; t.__msfsbaLayer = A._layerSeq; }
+    return String(t.__msfsbaLayer);
+  }
+  function screenOff() { var e = document.getElementById("Electricity"); return !!e && e.getAttribute("state") === "off"; }
   A.scrape = function () {
     try {
-      var rows = ["Page: " + A.title()];
+      if (screenOff()) return JSON.stringify({ ok: true, rows: ["Screen: off"] });
+      var rows = ["Page: " + A.title(), "Layer: " + layerId()];
       var bs = A.buttons(); var lastBar = "";   // buttons first: labelling them marks the group titles the text rows then skip
       var text = A.rows(); for (var i = 0; i < text.length; i++) rows.push(text[i]);
       for (var k = 0; k < bs.length; k++) {
-        if (bs[k].bar === "sub") break;   // a leg's altitude / FPA-speed boxes: pressed through the leg row, never listed
+        if (bs[k].bar === "sub") break;   // a leg's boxes: reached through its context menu, never listed
         if (bs[k].bar !== lastBar) { rows.push(bs[k].bar === "top" ? "Radio bar:" : "Bottom bar:"); lastBar = bs[k].bar; }
-        var extra = (bs[k].alt !== undefined || bs[k].spd !== undefined) ? " {alt=" + (bs[k].alt !== undefined ? bs[k].alt : -1) + ";spd=" + (bs[k].spd !== undefined ? bs[k].spd : -1) + "}" : "";
-        rows.push("[" + bs[k].label + "]" + (bs[k].enabled ? "" : " (disabled)") + extra);
+        rows.push("[" + bs[k].label + "]" + (bs[k].enabled ? "" : " (disabled)") + (bs[k].menu ? " (menu)" : ""));
       }
-      rows.push("Knobs: " + A.knobLabel());
+      var ks = A.knobs(); for (var q = 0; q < ks.length; q++) rows.push("Knob: " + ks[q]);   // walked with Ctrl+Left/Right, never listed
       return JSON.stringify({ ok: true, rows: rows });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
   };
@@ -449,7 +550,7 @@
   // By the label the pilot hears OR the button's own text: callers name buttons by their text
   // ("Home", "Aircraft Systems", a synoptic, a keyboard key), and the spoken label may carry ", on",
   // " tab" or a list row's text in front. The exact spoken label wins over a text-only match.
-  A.press = function (label) {
+  function pressOnce(label) {
     var bs = A.buttons(), byText = null;
     for (var i = 0; i < bs.length; i++) {
       if (!bs[i].enabled) continue;
@@ -458,6 +559,58 @@
     }
     if (byText) { clickEl(byText.el); return "ok"; }
     return "none";
+  }
+  // A typed character the keyboard does not show on its current layout: flip the layout with its
+  // own (unlisted) toggle, press, and flip back if the character is on neither layout.
+  A.press = function (label) {
+    var r = pressOnce(label); if (r !== "none" || String(label).length !== 1) return r;
+    var t = liveLayoutToggle(); if (!t) return r;
+    clickEl(t); r = pressOnce(label);
+    if (r === "none") clickEl(t);
+    return r;
+  };
+  // A leg's boxes, by the leg row's label as the list shows it: "alt|Altitude: at 4000 feet" lines,
+  // altitude first. Read fresh at the moment the menu opens, never from an index the list holds.
+  function legByLabel(label) {
+    var bs = A.buttons();
+    for (var i = 0; i < bs.length; i++) if (bs[i].leg && bs[i].bar !== "sub" && bs[i].label === label) return { leg: bs[i].leg, all: bs };
+    return null;
+  }
+  A.legBoxes = function (label) {
+    var f = legByLabel(label); if (!f) return "";
+    var out = [];
+    for (var i = 0; i < f.all.length; i++) if (f.all[i].bar === "sub" && f.all[i].leg === f.leg) out.push(f.all[i].kind + "|" + f.all[i].label + (f.all[i].enabled ? "" : " (disabled)"));
+    return out.join("\n");
+  };
+  A.legBox = function (label, kind) {
+    var f = legByLabel(label); if (!f) return "stale";
+    for (var i = 0; i < f.all.length; i++) {
+      var b = f.all[i];
+      if (b.bar === "sub" && b.leg === f.leg && b.kind === kind) { if (!b.enabled) return "disabled"; clickEl(b.el); return "ok"; }
+    }
+    return "none";
+  };
+  // A knob action by the knob's label-bar kind. The kind → H: event family is the one fixed map:
+  // the WT GTC's events exist only in its code (GTC.js, 2020 1.2.3: RightKnob_Small/Large_INC/DEC,
+  // RightKnob_Push(_Long), MiddleKnob_INC/DEC/Push, Joystick_INC/DEC/Push/Up/Down/Left/Right).
+  // "inc2"/"dec2" turn a dual knob's outer ring; a kind without the action answers "none".
+  var KNOB_EVENTS = {
+    "dual-knob": { inc: "RightKnob_Small_INC", dec: "RightKnob_Small_DEC", inc2: "RightKnob_Large_INC", dec2: "RightKnob_Large_DEC", push: "RightKnob_Push", hold: "RightKnob_Push_Long" },
+    "center-knob": { inc: "MiddleKnob_INC", dec: "MiddleKnob_DEC", push: "MiddleKnob_Push" },
+    "map-knob": { inc: "Joystick_INC", dec: "Joystick_DEC", push: "Joystick_Push", up: "Joystick_Up", down: "Joystick_Down", left: "Joystick_Left", right: "Joystick_Right" }
+  };
+  A.knobAct = function (kind, action) {
+    var ev = KNOB_EVENTS[kind] && KNOB_EVENTS[kind][action];
+    return ev ? A.knob(ev) : "none";
+  };
+  // What a turn changed when the page shows nothing: a radio volume knob's label names its radio
+  // ("Pilot COM1 Volume"), and the sim's "<COM|NAV> VOLUME:<n>" holds the value (the GTC's own
+  // Audio & Radios page reads com_volume_n / nav_volume_n, which are those variables).
+  A.knobValue = function (kind) {
+    var ls = document.querySelectorAll(".label-bar-label." + kind); if (!ls.length) return "";
+    var m = /\b(COM|NAV)(\d)\s+Volume\b/i.exec(knobText(ls[0])); if (!m) return "";
+    var v = SimVar.GetSimVarValue(m[1].toUpperCase() + " VOLUME:" + m[2], "percent");
+    return typeof v === "number" ? "volume " + Math.round(v) + "%" : "";
   };
   A.knob = function (name) { var ev = "H:AS3000_TSC_Vertical_" + gtcIndex() + "_" + name; SimVar.SetSimVarValue(ev, "number", 1); return ev; };
   A.state = function () { return JSON.stringify({ title: A.title(), knobs: A.knobLabel(), gtc: gtcIndex() }); };

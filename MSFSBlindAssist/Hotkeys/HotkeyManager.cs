@@ -56,6 +56,10 @@ public class HotkeyManager : IDisposable
         private const int HOTKEY_SHOW_RMP = 9242;         // Ctrl+Shift+R (A380 Radio Management Panel) — input mode
         private const int HOTKEY_C680_OTHER_MFD_GTC = 9270; // Ctrl+Shift+M (Citation Sovereign+: the other seat's MFD touchscreen) — input mode
         private const int HOTKEY_C680_OTHER_PFD_GTC = 9271; // Alt+Shift+R (Citation Sovereign+: the other seat's PFD touchscreen) — input mode
+        private const int HOTKEY_C680_MFD_GTC_ALT = 9272;   // Alt+M (Citation Sovereign+: the crew seat's MFD touchscreen) — input mode
+        private const int HOTKEY_C680_PFD_GTC_ALT = 9273;   // Alt+P (Citation Sovereign+: the crew seat's PFD touchscreen) — input mode
+        private const int HOTKEY_C680_OTHER_MFD_GTC_ALT = 9274; // Alt+Shift+M (Citation Sovereign+: the other seat's MFD touchscreen) — input mode
+        private const int HOTKEY_C680_OTHER_PFD_GTC_ALT = 9275; // Alt+Shift+P (Citation Sovereign+: the other seat's PFD touchscreen) — input mode
         private const int HOTKEY_SHOW_DCDU = 9251;        // Ctrl+Shift+D (A32NX DCDU / CPDLC window) — input mode
         private const int HOTKEY_VATSIM_MUTE = 9252;      // Alt+V (Toggle VATSIM announcements) — output mode
         private const int HOTKEY_VOLANTA = 9253;          // Shift+O (Volanta live map window) — output mode
@@ -679,10 +683,18 @@ public class HotkeyManager : IDisposable
                             TriggerHotkey(HotkeyAction.ShowRMP);
                             break;
                         case HOTKEY_C680_OTHER_MFD_GTC:
+                        case HOTKEY_C680_OTHER_MFD_GTC_ALT:
                             TriggerHotkey(HotkeyAction.ShowC680OtherMfdTouchscreen);
                             break;
                         case HOTKEY_C680_OTHER_PFD_GTC:
+                        case HOTKEY_C680_OTHER_PFD_GTC_ALT:
                             TriggerHotkey(HotkeyAction.ShowC680OtherPfdTouchscreen);
+                            break;
+                        case HOTKEY_C680_MFD_GTC_ALT:
+                            TriggerHotkey(HotkeyAction.ShowC680MfdTouchscreen);
+                            break;
+                        case HOTKEY_C680_PFD_GTC_ALT:
+                            TriggerHotkey(HotkeyAction.ShowC680PfdTouchscreen);
                             break;
                         case HOTKEY_SHOW_DCDU:
                             TriggerHotkey(HotkeyAction.ShowDCDU);
@@ -1054,6 +1066,11 @@ public class HotkeyManager : IDisposable
             RegisterHotKey(windowHandle, HOTKEY_SHOW_RMP, MOD_CONTROL | MOD_SHIFT, 0x52);  // Ctrl+Shift+R (A380 Radio Management Panel)
             RegisterHotKey(windowHandle, HOTKEY_C680_OTHER_MFD_GTC, MOD_CONTROL | MOD_SHIFT, 0x4D); // Ctrl+Shift+M (Sovereign+ other-seat MFD touchscreen)
             RegisterHotKey(windowHandle, HOTKEY_C680_OTHER_PFD_GTC, MOD_ALT | MOD_SHIFT, 0x52);     // Alt+Shift+R (Sovereign+ other-seat PFD touchscreen)
+            // Alt+M / Alt+P are free in Input mode: Output mode's Alt+M / Alt+P (read MFD / PFD) are the other, exclusive mode's.
+            RegisterHotKey(windowHandle, HOTKEY_C680_MFD_GTC_ALT, MOD_ALT, 0x4D);                   // Alt+M (Sovereign+ crew-seat MFD touchscreen)
+            RegisterHotKey(windowHandle, HOTKEY_C680_PFD_GTC_ALT, MOD_ALT, 0x50);                   // Alt+P (Sovereign+ crew-seat PFD touchscreen)
+            RegisterHotKey(windowHandle, HOTKEY_C680_OTHER_MFD_GTC_ALT, MOD_ALT | MOD_SHIFT, 0x4D); // Alt+Shift+M (Sovereign+ other-seat MFD touchscreen)
+            RegisterHotKey(windowHandle, HOTKEY_C680_OTHER_PFD_GTC_ALT, MOD_ALT | MOD_SHIFT, 0x50); // Alt+Shift+P (Sovereign+ other-seat PFD touchscreen)
             RegisterHotKey(windowHandle, HOTKEY_SHOW_DCDU, MOD_CONTROL | MOD_SHIFT, 0x44); // Ctrl+Shift+D (A32NX DCDU / CPDLC window)
             RegisterHotKey(windowHandle, HOTKEY_SHOW_AIRCRAFT_WINDOWS, MOD_CONTROL | MOD_SHIFT, 0x46); // Ctrl+Shift+F (Fenix windows list)
 
@@ -1119,6 +1136,10 @@ public class HotkeyManager : IDisposable
             UnregisterHotKey(windowHandle, HOTKEY_SHOW_RMP);
             UnregisterHotKey(windowHandle, HOTKEY_C680_OTHER_MFD_GTC);
             UnregisterHotKey(windowHandle, HOTKEY_C680_OTHER_PFD_GTC);
+            UnregisterHotKey(windowHandle, HOTKEY_C680_MFD_GTC_ALT);
+            UnregisterHotKey(windowHandle, HOTKEY_C680_PFD_GTC_ALT);
+            UnregisterHotKey(windowHandle, HOTKEY_C680_OTHER_MFD_GTC_ALT);
+            UnregisterHotKey(windowHandle, HOTKEY_C680_OTHER_PFD_GTC_ALT);
             UnregisterHotKey(windowHandle, HOTKEY_SHOW_DCDU);
             UnregisterHotKey(windowHandle, HOTKEY_SHOW_AIRCRAFT_WINDOWS);
 
@@ -1481,6 +1502,8 @@ public class HotkeyManager : IDisposable
         ShowRMP,
         ShowC680OtherMfdTouchscreen,
         ShowC680OtherPfdTouchscreen,
+        ShowC680MfdTouchscreen,
+        ShowC680PfdTouchscreen,
         ShowDCDU,
         ShowOANS,
         ReadNearestCity,

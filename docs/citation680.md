@@ -64,8 +64,8 @@ Access, Services, Payload and Settings tabs, in the EFB window (Shift+T).
 
 | Key | Window |
 |---|---|
-| Shift+M / Ctrl+Shift+R (input) | The crew seat's MFD / PFD touchscreen: the page title, its text, one row per button, the knob labels. Enter presses, typing presses keyboard keys, Ctrl/Alt arrows turn the knobs, Ctrl+Home / Ctrl+Backspace / Ctrl+G press Home / Back / MSG, F2 speaks the page title and its text. On Active Flight Plan each leg is one row; A opens its altitude constraint, S its speed and flight path angle. A Side combo swaps to the other seat's unit. |
-| Ctrl+Shift+M / Alt+Shift+R (input) | The other seat's touchscreens (for shared cockpit or a copilot). |
+| Alt+M / Alt+P, also Shift+M / Ctrl+Shift+R (input) | The crew seat's MFD / PFD touchscreen: the page title, its text, one row per button. Enter presses, typing presses keyboard keys, Ctrl+Left/Right walk the label bar's knobs and Ctrl+Up/Down turn the selected one (Shift: the outer ring; Ctrl+Enter / Ctrl+Shift+Enter push / hold), speaking the row the turn changed or, for a radio volume knob, the sim's `<COM|NAV> VOLUME:n`; Alt+arrows pan the map, Ctrl+Home / Ctrl+Backspace / Ctrl+G press Home / Back / MSG, F2 speaks the page title and its text. On Active Flight Plan each leg is one row ending "(menu)": the Applications key or Shift+F10 lists its Altitude and Speed and angle boxes. Ctrl+F / F3 / Shift+F3 search the list; the row under the cursor is spoken when it changes by itself. A Side combo swaps to the other seat's unit. |
+| Alt+Shift+M / Alt+Shift+P, also Ctrl+Shift+M / Alt+Shift+R (input) | The other seat's touchscreens (for shared cockpit or a copilot). |
 | Ctrl+Shift+C (output) | The MFD touchscreen opened on its Checklist page. |
 | Shift+T (input) | The vendor EFB in the shared tablet window (the flyPad's, PMDG's, MD-11's): a web page in browse mode. The page buttons ("Services (current page)") and the page's tab buttons ("Access (selected)") come first, then a heading with the tab's name and the page: service cards, doors and on/off settings are check boxes, a setting's choices are a radio group named by the setting ("Weight Units": Metric, Imperial; the EFB takes the choice stopped on), section and panel titles are headings, and each setting's description follows it. Checklists has a "Checklist" choice list of the chosen category's checklists (Abnormal has 243, by CAS message); each step is a check box that ticks it on the EFB, a step with continuation lines one box, a run of memory items one "Memory items done" box. Payload has a check box per seat ("Pilot occupied") and the FUEL QTY total, left and right as text boxes; Manual Brightness is a slider. A greyed-out control reads "dimmed" and a press says "Unavailable". A value the EFB takes on a keypad (SimBrief User ID, the ACARS keys, Cargo Bay) is a text box: type and press Enter, and BA opens the keypad, presses the keys and Set, and says what the field then reads; leaving without Enter changes nothing. Any other popup reads as its own page, its entry one text box (Enter types it), then its buttons. F5 re-reads. |
 | Ctrl+P (input) | The autopilot buttons. |
@@ -212,17 +212,24 @@ altimeters (or `std`).
   - Labels and text rows are built from TEXT NODES, not leaf elements — "4000<span>FT</span>"
     lost its number and "EGNX" "-" "EKCH" (adjacent text nodes) needs joining with no separator,
     while "Wind REQ<br>ALT" keeps its space.
-  - A flight-plan leg row's altitude and FPA/speed boxes are appended to `A._buttons` AFTER every
-    listed button and never listed, so the rows' button indices stay dense; the leg row carries
-    `{alt=N;spd=M}` (stripped from the displayed text by `C680GtcRows.Parse`). The altitude box's
-    touch button has no text — a label-less-button filter drops it, which is why A and S exist.
+  - A flight-plan leg is one row, ending "(menu)" when it has boxes; the context-menu key lists
+    "Altitude: at or above 810 feet" and "Speed and angle: climb" ("none" when empty) and presses
+    the chosen box by the leg's label (`A.legBoxes` / `A.legBox`). The boxes' touch buttons have
+    no text, so they are named from the leg's own summary.
   - The meaning of the altitude display comes from the WT G3000 v2 source
     (`FlightPlanLegData.isAltitudeCyan` / `altDescDisplay`): cyan = designated, `-unused` = no
     constraint (a number there is the VNAV prediction). Do not guess colours from other Garmins.
   - State (measured in flight 2026-09-15): `touch-button-set-value` is a CHOICE and a
     `touch-button-toggle` whose text is a state word (On / Off / Normal / Auto / Standby) behaves as
     one — both read ", selected" when `toggle-status-bar-on`, nothing otherwise; only a real toggle
-    reads ", on" / ", off". Never render "On, on".
+    reads ", on" / ", off". Never render "On, on". Twin toggles (same classes) under a group
+    title with exactly one lit are one choice too (Timer "Count: Up | Down", 2026-12-03); TAWS
+    Inhibit / GPWS Inhibit are untitled twins and stay on/off.
+  - The knob label's ↕ (the only arrow the WT GTC uses) reads "swap": hold to swap active and
+    standby. Other arrows are dropped.
+  - A popup that sets no title leaves the title bar `empty-title`: the Airport / Waypoint
+    Identifier Lookup's title is the `.wpt-dialog-input-label` it opened with (the label then
+    names the match). An entry field's `.cursor-input-slots` read as one value ("EGLL").
   - A group title is ONLY a `<label>` or a class ending in `title`, placed BEFORE the group's first
     button. "-label" classes are value captions (Landing Data's "Landing Weight" after its buttons,
     Weight and Fuel's `wf-label-value-row`) and named unrelated buttons when they were accepted.

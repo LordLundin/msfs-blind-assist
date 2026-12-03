@@ -11,10 +11,10 @@ Tip: The Crew Seat (Simulation section) decides which touchscreens open and whic
 
 DISPLAY WINDOWS - Input mode (left bracket), unless marked Output
 
-  Shift+M         MFD touchscreen (GTC) for your seat
-  Ctrl+Shift+M    MFD touchscreen for the OTHER seat
-  Ctrl+Shift+R    PFD touchscreen (GTC) for your seat
-  Alt+Shift+R     PFD touchscreen for the OTHER seat
+  Alt+M           MFD touchscreen (GTC) for your seat (also Shift+M)
+  Alt+Shift+M     MFD touchscreen for the OTHER seat (also Ctrl+Shift+M)
+  Alt+P           PFD touchscreen (GTC) for your seat (also Ctrl+Shift+R)
+  Alt+Shift+P     PFD touchscreen for the OTHER seat (also Alt+Shift+R)
   Shift+T         Vendor EFB (Home, Services, Flight, Checklists, Settings)
   Ctrl+P          Autopilot buttons window
   Alt+E           CAS messages and engine indications (Output mode)
@@ -26,16 +26,21 @@ Inside a touchscreen window:
   Enter           Press the selected button
   Letters/digits  Press the on-screen keys while a keyboard or keypad page is up
   Backspace/Space Backspace / space on a keyboard page
-  Ctrl+Left/Right Small (inner) knob decrease / increase
-  Ctrl+Up/Down    Large (outer) knob increase / decrease
-  Ctrl+Enter      Push the knob; Ctrl+Shift+Enter push and hold
-  Alt+Up/Down     Middle knob increase / decrease; Alt+Enter push it
-  Ctrl+Shift+Arrows  Joystick nudge; Ctrl+Shift+Space joystick push
+  Ctrl+Left/Right Step through the page's knobs; each says what it does on this page
+                  ("COM1 Freq, push 1-2, hold swap", "Pilot COM1 Volume", "Pane - Range +")
+  Ctrl+Up/Down    Turn the selected knob up / down; you hear what changed ("STBY 124.855",
+                  "volume 100%")
+  Ctrl+Shift+Up/Down  Turn the outer ring of the dual knob (bigger steps)
+  Ctrl+Enter      Push the selected knob; Ctrl+Shift+Enter push and hold (swap)
+  Alt+Arrows      Pan the map, on a page whose map knob is in use
   Ctrl+Home       Home page; Ctrl+Backspace Back; Ctrl+G MSG
   Ctrl+R          Hide or show the radio bar and the bottom bar (XPDR, Back, Home, MSG)
                   that every page carries; they are listed after the page's own buttons
-  A               On an Active Flight Plan leg row: open that leg's altitude constraint
-  S               On an Active Flight Plan leg row: open that leg's speed and flight path angle
+  Applications key (or Shift+F10)
+                  On a row ending "(menu)" - an Active Flight Plan leg - a menu of that leg's
+                  Altitude and Speed and angle; pick one to open it
+  Ctrl+F          Find text in the list; F3 next match, Shift+F3 previous
+  Changes         When the row under the cursor changes by itself, its new text is spoken
   Side combo      Switch the window to the other seat's unit
   F2              Speak the page title and its text (not the buttons)
   F5              Re-read the screen; Escape closes

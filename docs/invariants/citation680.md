@@ -32,7 +32,8 @@ Each section is the complete text of one rule. Its one-line form, under the same
 
 ## C680-8
 
-- A flight-plan leg row's altitude and FPA/speed boxes are appended to `A._buttons` AFTER every listed button and never listed, so the rows' button indices stay dense; the leg row carries `{alt=N;spd=M}` (stripped from the displayed text by `C680GtcRows.Parse`). The altitude box's touch button has no text — a label-less-button filter drops it, which is why A and S exist.
+- A flight-plan leg is ONE row, its waypoint button labelled with the whole leg and marked " (menu)" when it has boxes. Its altitude and FPA/speed boxes are kept in `A._buttons` AFTER every listed button (bar "sub"), never listed, so listed indices stay dense. The window's context menu (Applications key / Shift+F10) asks `A.legBoxes(label)` for "Altitude: …" / "Speed and angle: …" (`legSummary(item, "alt" | "spd")`, "none" when empty) and presses one with `A.legBox(label, kind)`: by the leg's LABEL, read fresh, because the list's indices go stale between polls. The boxes' touch buttons have no text, which is why they are named from the leg.
+- History (2026-12-03): the A / S keys over a `{alt=N;spd=M}` suffix were replaced by rows under each leg, which took too much room; the user then chose one row per leg with a context menu.
 - The meaning of the altitude display comes from the WT G3000 v2 source (`FlightPlanLegData.isAltitudeCyan` / `altDescDisplay`): cyan = designated, `-unused` = no constraint (a number there is the VNAV prediction). Do not guess colours from other Garmins. → [citation680.md](../citation680.md)
 
 ## C680-9
@@ -43,7 +44,7 @@ Each section is the complete text of one rule. Its one-line form, under the same
 
 ## C680-10
 
-- Marks left on page elements (`__msfsbaGroupTitle`, `__msfsbaPair`) are stamped from a RANDOM start per install: they outlive a re-installed agent, and counting from 1 again collides with the old marks and hides content.
+- Marks left on page elements (`__msfsbaGroupTitle`, `__msfsbaPair`, and `__msfsbaLayer`, the top popup's number the window resets its cursor on) are stamped from a RANDOM start per install: they outlive a re-installed agent, and counting from 1 again collides with the old marks and hides content.
 - EFB `scrapeId` starts at a RANDOM value per install. Ownership marks are expando properties on page elements and survive a re-install; counting from 0 made read N of a new install match read N of the old one, and the whole Payload weight table vanished. → [citation680.md](../citation680.md)
 
 ## C680-11

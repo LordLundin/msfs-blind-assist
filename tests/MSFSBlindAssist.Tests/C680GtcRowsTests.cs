@@ -10,7 +10,8 @@ public class C680GtcRowsTests
     private static readonly string[] SpeedBugs =
     {
         "Page: Speed Bugs", "Takeoff", "Landing", "Pilot COM1 Volume | COM1 Freq Push:1-2 Hold:", "[Audio & Radios]", "[Intercom] (disabled)",
-        "[All On]", "[All Off] (disabled)", "[V1]", "[110 KT]", "[Back]", "[Home]", "Knobs: COM1 Freq Push:1-2 Hold: / Pilot COM1 Volume"
+        "[All On]", "[All Off] (disabled)", "[V1]", "[110 KT]", "[Back]", "[Home]",
+        "Knob: dual-knob|COM1 Freq, push 1–2, hold swap", "Knob: center-knob|Pilot COM1 Volume"
     };
 
     [Fact]
@@ -25,8 +26,10 @@ public class C680GtcRowsTests
         Assert.Equal(C680GtcRows.Kind.Button, allOff.Kind);
         Assert.False(allOff.Enabled);
         Assert.Equal(3, allOff.ButtonIndex);   // fourth [ ] row → index 3 in the agent's button list
-        Assert.Equal(C680GtcRows.Kind.Knobs, rows[^1].Kind);
-        Assert.Equal("COM1 Freq Push:1-2 Hold: / Pilot COM1 Volume", rows[^1].Label);
+        var knobs = C680GtcRows.Knobs(rows);
+        Assert.Equal(new[] { "dual-knob", "center-knob" }, knobs.Select(k => k.KnobKind).ToArray());
+        Assert.Equal("COM1 Freq, push 1–2, hold swap", knobs[0].Label);
+        Assert.DoesNotContain(C680GtcRows.Listed(rows), r => r.Kind == C680GtcRows.Kind.Knob);   // walked, never listed
     }
 
     [Fact]
@@ -34,9 +37,61 @@ public class C680GtcRowsTests
     {
         var kb = C680GtcRows.Parse(new[] { "Page: Add Origin", "[A]", "[B]", "[C]", "[Backspace]", "[Enter]" });
         Assert.True(C680GtcRows.IsKeyboardPage(kb));
-        var pad = C680GtcRows.Parse(new[] { "Page: Transponder", "[0]", "[9]", "[Enter]" });
+        var pad = C680GtcRows.Parse(new[] { "Page: COM1 Standby", "[0]", "[1]", "[9]", "[Enter]" });
         Assert.True(C680GtcRows.IsKeyboardPage(pad));
         Assert.False(C680GtcRows.IsKeyboardPage(C680GtcRows.Parse(SpeedBugs)));
+    }
+
+    [Fact]
+    public void AKeyboardPageListsOnlyTheKeysTypingDoesNotPress()
+    {
+        // The Waypoint Identifier Lookup as the agent read it, 2026-12-03 (MSFS 2020).
+        var page = C680GtcRows.Parse(new[]
+        {
+            "Page: Waypoint Identifier Lookup", "blank | Waypoint Identifier Lookup", "[A]", "[B]", "[Find]", "[123...]", "[Backspace]",
+            "[C]", "[N]", "[1]", "[2]", "[0]", "[SPC] (disabled)", "Bottom bar:", "[Back]", "[Enter]", "Knob: dual-knob|Data Entry, push Enter"
+        });
+        var listed = C680GtcRows.Listed(page);
+        Assert.Equal(new[] { "Waypoint Identifier Lookup", "blank | Waypoint Identifier Lookup", "Find", "123...", "Bottom bar:", "Back", "Enter" },
+            listed.Select(r => r.Label).ToArray());
+        Assert.Equal(2, listed.Single(r => r.Label == "Find").ButtonIndex);   // A 0, B 1, Find 2: the agent's index survives the filter
+
+        // The Transponder keypad is octal: 0–7 only (2026-12-03).
+        var transponder = C680GtcRows.Parse(new[] { "Page: Transponder", "7000", "[BKSP]", "[0]", "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "[IDENT]", "[VFR]", "[Enter]" });
+        Assert.True(C680GtcRows.IsKeyboardPage(transponder));
+        Assert.Equal(new[] { "IDENT", "VFR", "Enter" }, C680GtcRows.Listed(transponder).Where(r => r.Kind == C680GtcRows.Kind.Button).Select(r => r.Label).ToArray());
+
+        var home = C680GtcRows.Parse(new[] { "Page: Waypoint Info", "[Airport]", "[VOR]", "[A]" });   // not a keyboard: nothing hidden
+        Assert.Equal(4, C680GtcRows.Listed(home).Count);
+    }
+
+    [Fact]
+    public void BackspaceSpeaksWhatItRemovedAndAPointIsNothingOnAKeypadWithoutOne()
+    {
+        var before = C680GtcRows.Parse(new[] { "Page: Waypoint Identifier Lookup", "EGLL | Heathrow", "[Find]" });
+        var after = C680GtcRows.Parse(new[] { "Page: Waypoint Identifier Lookup", "EGL | London", "[Find]" });
+        Assert.Equal("L", C680GtcRows.RemovedByBackspace(before, after));
+        var last = C680GtcRows.Parse(new[] { "Page: Transponder", "7" });
+        var empty = C680GtcRows.Parse(new[] { "Page: Transponder", "blank" });
+        Assert.Equal("7", C680GtcRows.RemovedByBackspace(last, empty));
+        Assert.Equal("", C680GtcRows.RemovedByBackspace(empty, empty));
+        Assert.True(C680GtcRows.IsBackspaceKey("BKSP"));
+
+        var com = C680GtcRows.Parse(new[] { "Page: COM1 Standby", "124.850", "[0]", "[1]", "[9]", "[BKSP]", "[XFER]" });
+        Assert.Null(C680GtcRows.KeyToButtonLabel(Keys.OemPeriod, keyboardUp: true, com));   // the COM keypad places the decimal itself
+        Assert.Equal(".", C680GtcRows.KeyToButtonLabel(Keys.OemPeriod, keyboardUp: true));
+    }
+
+    [Fact]
+    public void FindRowSearchesForwardAndBackWrappingRound()
+    {
+        var lines = new[] { "Page: Active Flight Plan", "[EGLL Heathrow]", "[Altitude, none]", "[ESGG Landvetter]", "[EGLL ILS 27L]" };
+        Assert.Equal(1, C680GtcRows.FindRow(lines, "egll", -1, forward: true));    // from the top, case ignored
+        Assert.Equal(4, C680GtcRows.FindRow(lines, "EGLL", 1, forward: true));     // next
+        Assert.Equal(1, C680GtcRows.FindRow(lines, "EGLL", 4, forward: true));     // wraps
+        Assert.Equal(4, C680GtcRows.FindRow(lines, "EGLL", 1, forward: false));    // previous wraps back
+        Assert.Equal(3, C680GtcRows.FindRow(lines, "ESGG", 3, forward: true));     // the only match is found again
+        Assert.Equal(-1, C680GtcRows.FindRow(lines, "KJFK", 0, forward: true));
     }
 
     [Fact]
@@ -52,9 +107,9 @@ public class C680GtcRowsTests
     [Fact]
     public void BarsCanBeHiddenWithoutMovingButtonIndices()
     {
-        var rows = C680GtcRows.Parse(new[] { "Page: Services", "[Music] (disabled)", "[ACARS]", "Radio bar:", "[Audio & Radios]", "[COM1 124.850]", "Bottom bar:", "[Back]", "[Home]", "Knobs: a / b" });
+        var rows = C680GtcRows.Parse(new[] { "Page: Services", "[Music] (disabled)", "[ACARS]", "Radio bar:", "[Audio & Radios]", "[COM1 124.850]", "Bottom bar:", "[Back]", "[Home]", "Knob: center-knob|b" });
         var kept = C680GtcRows.WithoutBars(rows);
-        Assert.Equal(new[] { "Page: Services", "[Music] (disabled)", "[ACARS]", "Knobs: a / b" }, kept.Select(r => r.Raw).ToArray());
+        Assert.Equal(new[] { "Page: Services", "[Music] (disabled)", "[ACARS]", "Knob: center-knob|b" }, kept.Select(r => r.Raw).ToArray());
         Assert.Equal(1, kept.Single(r => r.Label == "ACARS").ButtonIndex);
         Assert.Equal(4, rows.Single(r => r.Label == "Back").ButtonIndex);
     }
@@ -66,6 +121,15 @@ public class C680GtcRowsTests
         Assert.Equal("Nav Source LOC1", C680GtcRows.SpokenAfterPress(after, 1, "Nav Source FMS"));
         Assert.Equal("Bearing 1 OFF", C680GtcRows.SpokenAfterPress(after, 2, "Bearing 1 OFF"));
         Assert.Equal("Home", C680GtcRows.SpokenAfterPress(after, -1, "Home"));
+        Assert.Equal("Nav Source LOC1", C680GtcRows.SpokenAfterPress(after, 1, "Nav Source FMS", rowCountBefore: 3));
+    }
+
+    [Fact]
+    public void APressThatChangedTheRowCountSpeaksWhatWasPressed()
+    {
+        // Add Origin opened a keyboard under the same title; row 6 became Backspace (2026-12-03, MSFS 2020).
+        var after = C680GtcRows.Parse(new[] { "Page: Active Flight Plan", "blank", "[A]", "[B]", "[Find]", "[123...]", "[Backspace]", "[C]" });
+        Assert.Equal("Add Origin", C680GtcRows.SpokenAfterPress(after, 6, "Add Origin", rowCountBefore: 29));
     }
 
     [Fact]
@@ -75,61 +139,41 @@ public class C680GtcRowsTests
         Assert.Equal("7", C680GtcRows.KeyToButtonLabel(Keys.D7, keyboardUp: true));
         Assert.Equal("7", C680GtcRows.KeyToButtonLabel(Keys.NumPad7, keyboardUp: true));
         Assert.Equal("Backspace", C680GtcRows.KeyToButtonLabel(Keys.Back, keyboardUp: true));
-        Assert.Equal("Enter", C680GtcRows.KeyToButtonLabel(Keys.Enter, keyboardUp: true));
+        Assert.Null(C680GtcRows.KeyToButtonLabel(Keys.Enter, keyboardUp: true));   // Enter presses the selected row, even on a keyboard (2026-12-03)
         Assert.Null(C680GtcRows.KeyToButtonLabel(Keys.K, keyboardUp: false));
         Assert.Null(C680GtcRows.KeyToButtonLabel(Keys.Control | Keys.K, keyboardUp: true));   // chords are never typing
     }
 
-    // Rows the agent produced on the live Active Flight Plan page (EGNX–EKCH), 2026-09-15.
+    // The Active Flight Plan as the agent lists it (EGLL, ESGG, MSFS 2020, 2026-12-03): one row per
+    // leg, a leg with boxes marked "(menu)".
     private static readonly string[] FlightPlan =
     {
-        "Page: Active Flight Plan", "EGNX / EKCH | ALT | FPA/SPD", "[PROC]", "[Standby Flight Plan] (disabled)",
-        "[Departure – EGNX–RW27.TNT2N]", "[RW27] {alt=-1;spd=54}",
-        "[EME01, active leg, fly-over, at or above 810 feet, climb] {alt=55;spd=56}",
-        "[ABEGI, at or below 4000 feet, angle -3.00 degrees, at 220 knots] {alt=95;spd=96}",
-        "Bottom bar:", "[Back]", "Knobs: a / b"
+        "Page: Active Flight Plan", "EGLL / blank | ALT | FPA/SPD", "[PROC]", "[Standby Flight Plan] (disabled)",
+        "[Origin - EGLL Select Runway]", "[ESGG Landvetter] (menu)", "[EGLL Heathrow, active leg] (menu)",
+        "[MANSEQ] (disabled) (menu)", "[Add Enroute Waypoint]", "Bottom bar:", "[Back]", "Knob: center-knob|b"
     };
 
     [Fact]
-    public void AFlightPlanLegRowCarriesItsBoxIndicesAndHidesTheSuffix()
+    public void ALegWithBoxesIsOneRowCarryingTheMenuToken()
     {
         var rows = C680GtcRows.Parse(FlightPlan);
-        var eme = rows.Single(r => r.Label.StartsWith("EME01", StringComparison.Ordinal));
-        Assert.Equal("EME01, active leg, fly-over, at or above 810 feet, climb", eme.Label);
-        Assert.Equal("[EME01, active leg, fly-over, at or above 810 feet, climb]", eme.Display);
-        Assert.True(eme.IsFlightPlanLeg);
-        Assert.Equal(55, eme.AltButtonIndex);
-        Assert.Equal(56, eme.SpeedButtonIndex);
-        Assert.Equal(4, eme.ButtonIndex);   // the leg button keeps its place among the listed buttons
-
-        var rwy = rows.Single(r => r.Label == "RW27");
-        Assert.Equal(-1, rwy.AltButtonIndex);   // a runway leg has no altitude box
-        Assert.Equal(54, rwy.SpeedButtonIndex);
-
-        var proc = rows.Single(r => r.Label == "PROC");
-        Assert.False(proc.IsFlightPlanLeg);
-        Assert.Equal("[PROC]", proc.Display);
-        Assert.False(rows.Single(r => r.Label == "Standby Flight Plan").Enabled);
+        var egll = rows.Single(r => r.Label == "EGLL Heathrow, active leg");   // the label the agent looks the leg up by
+        Assert.True(egll.HasMenu);
+        Assert.Equal("[EGLL Heathrow, active leg] (menu)", egll.Display);   // the token the pilot hears
+        Assert.Equal(4, egll.ButtonIndex);
+        var manseq = rows.Single(r => r.Label == "MANSEQ");
+        Assert.False(manseq.Enabled);
+        Assert.True(manseq.HasMenu);
+        Assert.False(rows.Single(r => r.Label == "PROC").HasMenu);
+        Assert.Equal("[Standby Flight Plan] (disabled)", rows.Single(r => r.Label == "Standby Flight Plan").Display);
     }
 
     [Fact]
-    public void ADisabledLegRowStillParsesItsIndices()
+    public void LegBoxesParseForTheContextMenu()
     {
-        var row = C680GtcRows.Parse(new[] { "[MANSEQ] (disabled) {alt=-1;spd=97}" }).Single();
-        Assert.Equal("MANSEQ", row.Label);
-        Assert.False(row.Enabled);
-        Assert.Equal(97, row.SpeedButtonIndex);
-        Assert.Equal("[MANSEQ] (disabled)", row.Display);
-    }
-
-    [Fact]
-    public void AAndSPressTheLegBoxesOnlyOffKeyboardPages()
-    {
-        Assert.Equal("altitude", C680GtcRows.KeyToLegBox(Keys.A, keyboardUp: false));
-        Assert.Equal("speed", C680GtcRows.KeyToLegBox(Keys.S, keyboardUp: false));
-        Assert.Null(C680GtcRows.KeyToLegBox(Keys.A, keyboardUp: true));   // letters type on a keyboard page
-        Assert.Null(C680GtcRows.KeyToLegBox(Keys.Shift | Keys.A, keyboardUp: false));
-        Assert.Null(C680GtcRows.KeyToLegBox(Keys.D, keyboardUp: false));
+        var boxes = C680GtcRows.ParseLegBoxes("alt|Altitude: at or above 810 feet\nspd|Speed and angle: none (disabled)");
+        Assert.Equal(new[] { ("alt", "Altitude: at or above 810 feet", true), ("spd", "Speed and angle: none", false) }, boxes.ToArray());
+        Assert.Empty(C680GtcRows.ParseLegBoxes(""));
     }
 
     [Fact]
@@ -139,7 +183,7 @@ public class C680GtcRowsTests
         var rows = C680GtcRows.Parse(new[]
         {
             "Page: Weight and Fuel", "Est. Landing Weight | blank | LB", "minus | 0 | LB", "[Landing tab, selected]", "[Fuel Reserves 0 GAL]",
-            "Radio bar:", "[COM1 124.850]", "Bottom bar:", "[Back]", "Knobs: a / b"
+            "Radio bar:", "[COM1 124.850]", "Bottom bar:", "[Back]", "Knob: center-knob|b"
         });
         Assert.Equal("Weight and Fuel. Est. Landing Weight, blank, LB. minus, 0, LB", C680GtcRows.PageSummary(rows));
     }
@@ -147,21 +191,33 @@ public class C680GtcRowsTests
     [Fact]
     public void PageSummaryOfAButtonOnlyPageCountsItsOwnButtons()
     {
-        var rows = C680GtcRows.Parse(new[] { "Page: Services", "[Music] (disabled)", "[ACARS]", "Bottom bar:", "[Back]", "[Home]", "Knobs: a / b" });
+        var rows = C680GtcRows.Parse(new[] { "Page: Services", "[Music] (disabled)", "[ACARS]", "Bottom bar:", "[Back]", "[Home]", "Knob: center-knob|b" });
         Assert.Equal("Services. 2 buttons", C680GtcRows.PageSummary(rows));
     }
 
     [Fact]
-    public void KnobChordsMapToTheVerticalGtcEvents()
+    public void KnobChordsWalkTurnPushAndHold()
     {
-        Assert.Equal("RightKnob_Small_INC", C680GtcRows.KeyToKnob(Keys.Control | Keys.Right));
-        Assert.Equal("RightKnob_Large_DEC", C680GtcRows.KeyToKnob(Keys.Control | Keys.Down));
-        Assert.Equal("RightKnob_Push", C680GtcRows.KeyToKnob(Keys.Control | Keys.Enter));
-        Assert.Equal("RightKnob_Push_Long", C680GtcRows.KeyToKnob(Keys.Control | Keys.Shift | Keys.Enter));
-        Assert.Equal("MiddleKnob_INC", C680GtcRows.KeyToKnob(Keys.Alt | Keys.Up));
-        Assert.Equal("MiddleKnob_Push", C680GtcRows.KeyToKnob(Keys.Alt | Keys.Enter));
-        Assert.Equal("Joystick_Left", C680GtcRows.KeyToKnob(Keys.Control | Keys.Shift | Keys.Left));
-        Assert.Null(C680GtcRows.KeyToKnob(Keys.Right));
-        Assert.Equal("right knob small increase", C680GtcRows.DescribeKnob("RightKnob_Small_INC"));
+        Assert.Equal("prev", C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Left));
+        Assert.Equal("next", C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Right));
+        Assert.Equal("inc", C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Up));
+        Assert.Equal("dec", C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Down));
+        Assert.Equal("inc2", C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Shift | Keys.Up));
+        Assert.Equal("dec2", C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Shift | Keys.Down));
+        Assert.Equal("push", C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Enter));
+        Assert.Equal("hold", C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Shift | Keys.Enter));
+        Assert.Equal("left", C680GtcRows.KeyToKnobCommand(Keys.Alt | Keys.Left));
+        Assert.Null(C680GtcRows.KeyToKnobCommand(Keys.Right));
+        Assert.Null(C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Shift | Keys.Left));
+    }
+
+    [Fact]
+    public void ATurnSpeaksTheRowItChanged()
+    {
+        // PFD Home, RightKnob_Small_INC: STBY 124.850 → 124.855 (2026-12-03, MSFS 2020).
+        var before = C680GtcRows.Parse(new[] { "Page: PFD Home", "Radio bar:", "[COM1 121.500]", "[STBY 124.850]", "[COM2 121.500]", "[STBY 124.850]", "Knob: dual-knob|COM1 Freq" });
+        var after = C680GtcRows.Parse(new[] { "Page: PFD Home", "Radio bar:", "[COM1 121.500]", "[STBY 124.855]", "[COM2 121.500]", "[STBY 124.850]", "Knob: dual-knob|COM1 Freq" });
+        Assert.Equal("STBY 124.855", C680GtcRows.ChangedAfterTurn(before, after));
+        Assert.Equal("", C680GtcRows.ChangedAfterTurn(before, before));   // a volume knob on a page that shows no volume
     }
 }

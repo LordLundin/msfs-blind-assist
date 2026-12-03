@@ -5,27 +5,26 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// <summary>
 /// The touchscreen window's row model and key map. Rows come from coherent-gtc-agent.js:
 /// "Page: X", text rows, "[Label]" / "[Label] (disabled)" button rows in the agent's button
-/// order, and a final "Knobs: …" row. Pure, so the key map is testable without a form.
+/// order, and one "Knob: kind|label" row per knob the label bar names (walked, never listed).
+/// Pure, so the key map is testable without a form.
 /// </summary>
 public static class C680GtcRows
 {
-    public enum Kind { Title, Text, Button, Knobs }
+    public enum Kind { Title, Text, Button, Knob, Layer }
 
     /// <summary>
-    /// One row. <see cref="Display"/> is what the list shows (the raw row without the agent's
-    /// machine suffix). A flight-plan leg row carries the agent indices of its altitude box and its
-    /// FPA/speed box (-1 when the leg has none — a runway or a manual-sequence leg has no altitude
-    /// box), pressed with A and S.
+    /// One row; <see cref="Display"/> is what the list shows. A flight-plan leg with altitude and
+    /// FPA/speed boxes is one row ending in "(menu)" (<see cref="HasMenu"/>): the context-menu key
+    /// lists its boxes (C680-8).
     /// </summary>
-    public sealed record GtcRow(Kind Kind, string Label, bool Enabled, int ButtonIndex, string Raw, int AltButtonIndex = -1, int SpeedButtonIndex = -1)
+    public sealed record GtcRow(Kind Kind, string Label, bool Enabled, int ButtonIndex, string Raw, string KnobKind = "", bool HasMenu = false)
     {
         public string Display { get; init; } = Raw;
-        public bool IsFlightPlanLeg => AltButtonIndex >= 0 || SpeedButtonIndex >= 0;
     }
 
     private const string DisabledSuffix = " (disabled)";
-    private static readonly System.Text.RegularExpressions.Regex LegSuffix =
-        new(@" \{alt=(-?\d+);spd=(-?\d+)\}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    /// <summary>The token a row with a context menu ends in, as the list shows it.</summary>
+    public const string MenuSuffix = " (menu)";
 
     public static IReadOnlyList<GtcRow> Parse(IReadOnlyList<string> rows)
     {
@@ -35,38 +34,39 @@ public static class C680GtcRows
         {
             if (raw.StartsWith("Page: ", StringComparison.Ordinal))
                 list.Add(new GtcRow(Kind.Title, raw.Substring(6), true, -1, raw));
-            else if (raw.StartsWith("Knobs: ", StringComparison.Ordinal))
-                list.Add(new GtcRow(Kind.Knobs, raw.Substring(7), true, -1, raw));
+            else if (raw.StartsWith("Layer: ", StringComparison.Ordinal))
+                list.Add(new GtcRow(Kind.Layer, raw.Substring(7), true, -1, raw));
+            else if (raw.StartsWith("Knob: ", StringComparison.Ordinal))
+            {
+                string body = raw.Substring(6); int bar = body.IndexOf('|');
+                list.Add(new GtcRow(Kind.Knob, bar >= 0 ? body.Substring(bar + 1) : body, true, -1, raw, KnobKind: bar >= 0 ? body.Substring(0, bar) : ""));
+            }
             else if (raw.StartsWith("[", StringComparison.Ordinal))
             {
-                // "[label] (disabled) {alt=N;spd=M}" — the leg suffix is last, then the disabled flag.
-                int alt = -1, spd = -1; string shown = raw;
-                var m = LegSuffix.Match(raw);
-                if (m.Success)
-                {
-                    alt = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
-                    spd = int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
-                    shown = raw.Substring(0, m.Index);
-                }
-                bool disabled = shown.EndsWith(DisabledSuffix, StringComparison.Ordinal);
-                string body = disabled ? shown.Substring(0, shown.Length - DisabledSuffix.Length) : shown;
+                // "[label]", then " (disabled)", then " (menu)".
+                bool menu = raw.EndsWith(MenuSuffix, StringComparison.Ordinal);
+                string rest = menu ? raw.Substring(0, raw.Length - MenuSuffix.Length) : raw;
+                bool disabled = rest.EndsWith(DisabledSuffix, StringComparison.Ordinal);
+                string body = disabled ? rest.Substring(0, rest.Length - DisabledSuffix.Length) : rest;
                 string label = body.Length >= 2 && body.EndsWith("]", StringComparison.Ordinal) ? body.Substring(1, body.Length - 2) : body;
-                list.Add(new GtcRow(Kind.Button, label, !disabled, button++, raw, alt, spd) { Display = shown });
+                list.Add(new GtcRow(Kind.Button, label, !disabled, button++, raw, HasMenu: menu));
             }
             else list.Add(new GtcRow(Kind.Text, raw, true, -1, raw));
         }
         return list;
     }
 
-    /// <summary>
-    /// A (altitude constraint) / S (speed and flight path angle) on a flight-plan leg row → which box
-    /// to press, or null. Never while a keyboard or keypad page is up, where letters type.
-    /// </summary>
-    public static string? KeyToLegBox(Keys key, bool keyboardUp)
-    {
-        if (keyboardUp || (key & (Keys.Control | Keys.Alt | Keys.Shift)) != 0) return null;
-        return (key & Keys.KeyCode) switch { Keys.A => "altitude", Keys.S => "speed", _ => null };
-    }
+    /// <summary>The agent's whole answer for a dark screen (its #Electricity state is "off").</summary>
+    public const string ScreenOffRow = "Screen: off";
+
+    /// <summary>True when the scrape says the screen has no power.</summary>
+    public static bool IsScreenOff(IReadOnlyList<string> rows) => rows.Count == 1 && rows[0] == ScreenOffRow;
+
+    /// <summary>Which popup is on top ("0" for none), so a popup that keeps the title still counts as new.</summary>
+    public static string LayerOf(IReadOnlyList<GtcRow> rows) => rows.FirstOrDefault(r => r.Kind == Kind.Layer)?.Label ?? "";
+
+    /// <summary>The first text row after the title (a confirmation's question, "Remove LARGA?"), or "".</summary>
+    public static string FirstText(IReadOnlyList<GtcRow> rows) => rows.FirstOrDefault(r => r.Kind == Kind.Text && r.Raw != "Radio bar:" && r.Raw != "Bottom bar:")?.Label.Replace(" | ", ", ") ?? "";
 
     /// <summary>The page title, or an empty string when the scrape carried none.</summary>
     public static string TitleOf(IReadOnlyList<GtcRow> rows)
@@ -81,7 +81,9 @@ public static class C680GtcRows
     {
         var labels = ButtonLabels(rows);
         bool letters = labels.Contains("A") && labels.Contains("B") && labels.Contains("C");
-        bool digits = labels.Contains("0") && labels.Contains("9") && (labels.Contains("Enter") || labels.Contains("BKSP") || labels.Contains("Backspace"));
+        // 0 and 1, not 9: the Transponder keypad has only 0–7 (octal), and asking for 9 left typed
+        // digits dead on it (measured 2026-12-03).
+        bool digits = labels.Contains("0") && labels.Contains("1") && (labels.Contains("Enter") || labels.Contains("BKSP") || labels.Contains("Backspace"));
         return letters || digits;
     }
 
@@ -101,12 +103,55 @@ public static class C680GtcRows
         return k switch
         {
             Keys.Back => rows != null && !ButtonLabels(rows).Contains("Backspace") && ButtonLabels(rows).Contains("BKSP") ? "BKSP" : "Backspace",
-            Keys.Enter => "Enter",
             Keys.Space => "SPC",
-            Keys.OemPeriod or Keys.Decimal => ".",
+            // A keypad with no "." key places the decimal itself (the COM keypad: 118700 reads
+            // 118.700), so a typed point is nothing to press there (measured 2026-12-03).
+            Keys.OemPeriod or Keys.Decimal => rows != null && !ButtonLabels(rows).Contains(".") ? null : ".",
             _ => null
         };
     }
+
+    // The keys a pilot types: letters, digits, the decimal point, Backspace and Space. Enter is not
+    // one of them: it stays listed (the user's choice, 2026-12-03).
+    private static readonly Keys[] TypedKeys =
+        Enumerable.Range(0, 26).Select(i => Keys.A + i)
+            .Concat(Enumerable.Range(0, 10).Select(i => Keys.D0 + i))
+            .Concat(new[] { Keys.OemPeriod, Keys.Back, Keys.Space }).ToArray();
+
+    /// <summary>
+    /// On a keyboard or keypad page, a button that typing presses (worked out from
+    /// <see cref="KeyToButtonLabel"/>, so the two never disagree); false on any other page.
+    /// </summary>
+    public static bool IsTypedKey(GtcRow row, IReadOnlyList<GtcRow> page)
+    {
+        if (row.Kind != Kind.Button || !IsKeyboardPage(page)) return false;
+        foreach (var k in TypedKeys)
+            if (KeyToButtonLabel(k, keyboardUp: true, page) == row.Label) return true;
+        return false;
+    }
+
+    /// <summary>The on-screen key a typed Backspace presses ("Backspace" or "BKSP").</summary>
+    public static bool IsBackspaceKey(string label) => label is "Backspace" or "BKSP";   // the two spellings KeyToButtonLabel gives
+
+    /// <summary>
+    /// What a Backspace removed from an entry field: the first text row whose leading cell
+    /// ("EGLL" in "EGLL | Heathrow") lost characters off its end ("EGLL" → "EGL" gives "L"; the
+    /// last character gone, "E" → "blank", gives "E"). Empty when no field shrank.
+    /// </summary>
+    public static string RemovedByBackspace(IReadOnlyList<GtcRow> before, IReadOnlyList<GtcRow> after)
+    {
+        var b = before.Where(r => r.Kind == Kind.Text).Select(r => FirstCell(r.Label)).ToList();
+        var a = after.Where(r => r.Kind == Kind.Text).Select(r => FirstCell(r.Label)).ToList();
+        for (int i = 0; i < Math.Min(a.Count, b.Count); i++)
+        {
+            if (a[i] == b[i] || b[i] == "blank") continue;
+            string now = a[i] == "blank" ? "" : a[i];
+            if (b[i].Length > now.Length && b[i].StartsWith(now, StringComparison.Ordinal)) return b[i].Substring(now.Length);
+        }
+        return "";
+    }
+
+    private static string FirstCell(string label) { int bar = label.IndexOf(" | ", StringComparison.Ordinal); return bar >= 0 ? label.Substring(0, bar) : label; }
 
     private static HashSet<string> ButtonLabels(IReadOnlyList<GtcRow> rows)
         => rows.Where(r => r.Kind == Kind.Button).Select(r => r.Label).ToHashSet(StringComparer.Ordinal);
@@ -114,7 +159,7 @@ public static class C680GtcRows
     /// <summary>
     /// The rows without the two persistent bars every GTC page carries — the agent marks them with
     /// "Radio bar:" (Audio &amp; Radios, COM/MIC/MON) and "Bottom bar:" (XPDR, Back, Home, MSG) and
-    /// lists them after the page's own buttons, before the Knobs row. Button indices are the agent's
+    /// lists them after the page's own buttons, before the knob rows. Button indices are the agent's
     /// and survive the filter, so a kept row still presses the right button.
     /// </summary>
     public static IReadOnlyList<GtcRow> WithoutBars(IReadOnlyList<GtcRow> rows)
@@ -123,7 +168,7 @@ public static class C680GtcRows
         foreach (var r in rows)
         {
             if (r.Kind == Kind.Text && (r.Raw == "Radio bar:" || r.Raw == "Bottom bar:")) { inBar = true; continue; }
-            if (r.Kind == Kind.Knobs) inBar = false;
+            if (r.Kind == Kind.Knob) inBar = false;
             if (!inBar) list.Add(r);
         }
         return list;
@@ -134,8 +179,12 @@ public static class C680GtcRows
     /// the row at the pressed index is a button whose label moved ("Nav Source FMS" → "Nav Source
     /// LOC1", "Bearing 1 OFF" → "Bearing 1 NAV1"), else the label that was pressed.
     /// </summary>
-    public static string SpokenAfterPress(IReadOnlyList<GtcRow> rows, int pressedIndex, string pressedLabel)
+    /// Only when the page kept its row count: a press that added or removed rows (a popup opening
+    /// with no title of its own) shifted another button onto the index, and "Backspace" was spoken
+    /// for Add Origin (measured 2026-12-03).
+    public static string SpokenAfterPress(IReadOnlyList<GtcRow> rows, int pressedIndex, string pressedLabel, int rowCountBefore = -1)
     {
+        if (rowCountBefore >= 0 && rowCountBefore != rows.Count) return pressedLabel;
         if (pressedIndex >= 0 && pressedIndex < rows.Count && rows[pressedIndex].Kind == Kind.Button && rows[pressedIndex].Label != pressedLabel)
             return rows[pressedIndex].Label;
         return pressedLabel;
@@ -155,7 +204,7 @@ public static class C680GtcRows
         foreach (var r in rows)
         {
             if (r.Kind == Kind.Text && (r.Raw == "Radio bar:" || r.Raw == "Bottom bar:")) { inBar = true; continue; }
-            if (r.Kind == Kind.Knobs) inBar = false;
+            if (r.Kind == Kind.Knob) inBar = false;
             if (inBar) continue;
             if (r.Kind == Kind.Text) parts.Add(r.Label.Replace(" | ", ", "));
             else if (r.Kind == Kind.Button) buttons++;
@@ -164,22 +213,88 @@ public static class C680GtcRows
         return string.Join(". ", parts);
     }
 
-    /// <summary>Knob and joystick chords → the H: event suffix for a VERTICAL GTC (the Sovereign's four are all vertical).</summary>
-    public static string? KeyToKnob(Keys key)
+    /// <summary>
+    /// The rows the list shows: every row but the knobs (walked with Ctrl+Left/Right) and, on a
+    /// keyboard or keypad page, the keys typing presses (the lookup keyboard put Find, 123... and
+    /// Backspace between B and C; the user chose to type and hide them, 2026-12-03). Pass the whole
+    /// page as <paramref name="page"/> when <paramref name="rows"/> is already filtered.
+    /// </summary>
+    public static IReadOnlyList<GtcRow> Listed(IReadOnlyList<GtcRow> rows, IReadOnlyList<GtcRow>? page = null)
+    {
+        page ??= rows;
+        return rows.Where(r => r.Kind != Kind.Knob && r.Kind != Kind.Layer && !IsTypedKey(r, page)).ToList();
+    }
+
+    /// <summary>
+    /// Search the list: the row index of the next (or previous) row containing
+    /// <paramref name="text"/>, case ignored, starting AFTER <paramref name="from"/> and wrapping
+    /// round; -1 when no row has it. Pass from = -1 forward to search from the top.
+    /// </summary>
+    public static int FindRow(IReadOnlyList<string> lines, string text, int from, bool forward)
+    {
+        int n = lines.Count; if (n == 0 || string.IsNullOrWhiteSpace(text)) return -1;
+        for (int step = 1; step <= n; step++)
+        {
+            int i = ((forward ? from + step : from - step) % n + n) % n;
+            if (lines[i].Contains(text.Trim(), StringComparison.OrdinalIgnoreCase)) return i;
+        }
+        return -1;
+    }
+
+    /// <summary>The knobs the label bar names on this page, in its order.</summary>
+    public static IReadOnlyList<GtcRow> Knobs(IReadOnlyList<GtcRow> rows) => rows.Where(r => r.Kind == Kind.Knob).ToList();
+
+    /// <summary>
+    /// A knob chord → the command: Ctrl+Left / Ctrl+Right step to the previous / next knob ("prev",
+    /// "next"); Ctrl+Up / Ctrl+Down turn the selected knob ("inc", "dec"), with Shift its outer ring
+    /// ("inc2", "dec2"); Ctrl+Enter pushes ("push"), Ctrl+Shift+Enter holds ("hold"); Alt+arrows pan
+    /// the map ("up", "down", "left", "right"). The agent maps a command to the knob's own event.
+    /// </summary>
+    public static string? KeyToKnobCommand(Keys key)
     {
         bool ctrl = (key & Keys.Control) != 0, shift = (key & Keys.Shift) != 0, alt = (key & Keys.Alt) != 0;
         var k = key & Keys.KeyCode;
+        if (ctrl && !alt && !shift)
+            return k switch { Keys.Left => "prev", Keys.Right => "next", Keys.Up => "inc", Keys.Down => "dec", Keys.Enter => "push", _ => null };
         if (ctrl && shift && !alt)
-            return k switch { Keys.Up => "Joystick_Up", Keys.Down => "Joystick_Down", Keys.Left => "Joystick_Left", Keys.Right => "Joystick_Right", Keys.Space => "Joystick_Push", Keys.Enter => "RightKnob_Push_Long", _ => null };
-        if (ctrl && !shift && !alt)
-            return k switch { Keys.Right => "RightKnob_Small_INC", Keys.Left => "RightKnob_Small_DEC", Keys.Up => "RightKnob_Large_INC", Keys.Down => "RightKnob_Large_DEC", Keys.Enter => "RightKnob_Push", _ => null };
+            return k switch { Keys.Up => "inc2", Keys.Down => "dec2", Keys.Enter => "hold", _ => null };
         if (alt && !ctrl && !shift)
-            return k switch { Keys.Up => "MiddleKnob_INC", Keys.Down => "MiddleKnob_DEC", Keys.Enter => "MiddleKnob_Push", _ => null };
+            return k switch { Keys.Up => "up", Keys.Down => "down", Keys.Left => "left", Keys.Right => "right", _ => null };
         return null;
     }
 
-    /// <summary>What the pilot hears for a knob chord: "right knob small increase".</summary>
-    public static string DescribeKnob(string knob)
-        => knob.Replace("RightKnob", "right knob").Replace("MiddleKnob", "middle knob").Replace("_", " ")
-               .Replace("INC", "increase").Replace("DEC", "decrease").ToLowerInvariant();
+    /// <summary>
+    /// What a knob turn changed: the rows the page shows after it that it did not show before
+    /// ("STBY 124.855" after "STBY 124.850"), brackets dropped, joined. Empty when nothing visible
+    /// changed (a volume knob on a page with no volume).
+    /// </summary>
+    public static string ChangedAfterTurn(IReadOnlyList<GtcRow> before, IReadOnlyList<GtcRow> after)
+    {
+        var old = before.Where(r => r.Kind is not (Kind.Knob or Kind.Layer)).Select(r => r.Raw).GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
+        var changed = new List<string>();
+        foreach (var r in after)
+        {
+            if (r.Kind is Kind.Knob or Kind.Layer) continue;
+            if (old.TryGetValue(r.Raw, out int n) && n > 0) { old[r.Raw] = n - 1; continue; }
+            changed.Add(r.Kind == Kind.Button ? r.Label : r.Label.Replace(" | ", ", "));
+        }
+        return string.Join(". ", changed);
+    }
+
+    /// <summary>
+    /// The agent's answer for a leg's boxes, "alt|Altitude: at 4000 feet" lines → (kind, label,
+    /// enabled) for the context menu, in the agent's order (altitude first).
+    /// </summary>
+    public static IReadOnlyList<(string Kind, string Label, bool Enabled)> ParseLegBoxes(string answer)
+    {
+        var list = new List<(string, string, bool)>();
+        foreach (var line in (answer ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int bar = line.IndexOf('|'); if (bar <= 0) continue;
+            string label = line.Substring(bar + 1).TrimEnd('\r');
+            bool disabled = label.EndsWith(DisabledSuffix, StringComparison.Ordinal);
+            list.Add((line.Substring(0, bar), disabled ? label.Substring(0, label.Length - DisabledSuffix.Length) : label, !disabled));
+        }
+        return list;
+    }
 }

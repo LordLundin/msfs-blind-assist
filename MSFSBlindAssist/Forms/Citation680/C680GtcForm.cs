@@ -7,11 +7,14 @@ namespace MSFSBlindAssist.Forms.Citation680;
 
 /// <summary>
 /// One G5000 touchscreen controller (GTC) as a list: the page title, its text, one row per
-/// button and the knob labels, read through coherent-gtc-agent.js over the Coherent debugger.
-/// Enter on a button row presses it; on an Active Flight Plan leg row (one row per leg, reading
-/// the waypoint, its altitude and its speed / flight path angle) A opens the leg's altitude
-/// constraint and S its speed and angle; on a keyboard or keypad page typed keys press the
-/// on-screen keys; Ctrl/Alt arrow chords turn the knobs; Ctrl+Home / Ctrl+Backspace / Ctrl+G
+/// button (the knobs are walked, not listed), read through coherent-gtc-agent.js over the Coherent debugger.
+/// Enter on a button row presses it; on Active Flight Plan each leg is one row (the waypoint, its
+/// altitude and its speed / flight path angle) ending "(menu)", and the context-menu key lists its
+/// altitude and speed-and-angle boxes; Ctrl+F / F3 / Shift+F3 search the list; the row under the
+/// cursor is spoken when it changes by itself; on a keyboard or keypad page typed keys press the
+/// on-screen keys; Ctrl+Left/Right walk the knobs the label bar names and Ctrl+Up/Down turn the
+/// selected one (Shift: the outer ring), Ctrl+Enter / Ctrl+Shift+Enter push / hold it, each turn
+/// speaking what it changed; Alt+arrows pan the map; Ctrl+Home / Ctrl+Backspace / Ctrl+G
 /// press Home / Back / MSG; Ctrl+R hides or shows the two persistent bars (radios, XPDR / Back /
 /// Home / MSG) every page carries; F2 speaks the page title and its text; F5 re-reads; Escape closes. The Side combo swaps the window
 /// to the other seat's unit (PFD GTC 1 or 4, MFD GTC 2 or 3).
@@ -26,6 +29,7 @@ public sealed class C680GtcForm : Form
     // after it also has the new page's buttons at their final positions for the next click.
     private const int PressSettleMs = 400;
     private const int KeySettleMs = 250;     // a typed key on a keyboard page
+    private const int FieldSettleMs = 350;   // more, before reading an entry field back: its fill-in lags
     private readonly bool _isMfd;
     private C680Seat.Side _seat;
     private readonly ScreenReaderAnnouncer _announcer;
@@ -34,7 +38,14 @@ public sealed class C680GtcForm : Form
     private readonly DisplayListBox _list;
     private readonly ComboBox _side;
     private CoherentDisplayClient? _client;
-    private IReadOnlyList<C680GtcRows.GtcRow> _rows = Array.Empty<C680GtcRows.GtcRow>();
+    private IReadOnlyList<C680GtcRows.GtcRow> _rows = Array.Empty<C680GtcRows.GtcRow>();   // the listed rows: no knobs
+    private IReadOnlyList<C680GtcRows.GtcRow> _knobs = Array.Empty<C680GtcRows.GtcRow>();
+    private bool _screenOff;   // the agent reported the screen dark (no avionics power)
+    private DateTime _lastActEnd = DateTime.MinValue;   // when the pilot's last press settled
+    private string _typed = "";   // what the pilot typed into the current entry field, for Backspace
+    private static readonly TimeSpan OwnChangeWindow = TimeSpan.FromSeconds(1.5);   // a later poll's change still counts as the press's
+    private IReadOnlyList<C680GtcRows.GtcRow> _page = Array.Empty<C680GtcRows.GtcRow>();   // every row, typed keys included: what typing presses
+    private string _knobKind = "";   // the selected knob, by its label-bar kind, so it survives a page change
     private string _lastTitle = "";
     private bool _everConnected;
     private string? _pendingPage;
@@ -68,8 +79,8 @@ public sealed class C680GtcForm : Form
             Location = new Point(12, 44), Size = new Size(520, 520), Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
             AccessibleName = "Touchscreen", SuppressTypeAhead = true, TabIndex = 0
         };
-        _list.SetText("Connecting to the touchscreen. It is dark until the aircraft has power and both AVN buttons are on; Coherent allows one connection per screen.");
         Controls.Add(sideLabel); Controls.Add(_side); Controls.Add(_list);
+        ShowStatus("connecting");
 
         Shown += (_, _) => { _list.Focus(); Connect(); };
         FormClosing += (_, _) =>
@@ -77,6 +88,16 @@ public sealed class C680GtcForm : Form
             _client?.Dispose(); _client = null;
             if (_previousWindow != IntPtr.Zero) SetForegroundWindow(_previousWindow);
         };
+    }
+
+    /// <summary>
+    /// One selected line naming the screen and its state ("MFD touchscreen, connecting"): a
+    /// listbox with nothing selected made NVDA add "not selected" to the old placeholder sentence.
+    /// </summary>
+    private void ShowStatus(string state)
+    {
+        _list.SetText($"{(_isMfd ? "MFD" : "PFD")} touchscreen, {state}");
+        if (_list.Items.Count > 0) _list.SelectedIndex = 0;
     }
 
     private string WindowTitle() => $"{(_isMfd ? "MFD" : "PFD")} Touchscreen, {_seat} side";
@@ -92,7 +113,23 @@ public sealed class C680GtcForm : Form
         client.RowsUpdated += rows =>
         {
             if (_acting) return;
+            bool wasOff = _screenOff;
+            int selBefore = _list.SelectedIndex;
+            string? rowBefore = selBefore >= 0 && selBefore < _list.Items.Count ? _list.Items[selBefore]?.ToString() : null;
+            string titleBefore = C680GtcRows.TitleOf(_rows);
             ApplyRows(rows);
+            // The row under the cursor changed by itself (an ACARS request's "Uplink in progress"
+            // turning into "Ready for Import"): speak its new text once. Not within a moment of the
+            // pilot's own press, whose result Act already spoke (the user's choice, 2026-12-03).
+            if (_everConnected && !_screenOff && rowBefore != null && C680GtcRows.TitleOf(_rows) == titleBefore
+                && _list.SelectedIndex == selBefore && selBefore < _list.Items.Count
+                && DateTime.UtcNow - _lastActEnd > OwnChangeWindow)
+            {
+                string? rowNow = _list.Items[selBefore]?.ToString();
+                if (rowNow != null && rowNow != rowBefore) _announcer.Announce(rowNow);
+            }
+            // Power lost while the window is open is a background change: say it once.
+            if (_everConnected && _screenOff && !wasOff) _announcer.Announce($"{(_isMfd ? "MFD" : "PFD")} touchscreen, not powered");
             string title = C680GtcRows.TitleOf(_rows);
             if (_everConnected && title != _lastTitle && title.Length > 0) _announcer.Announce(title);
             _lastTitle = title;
@@ -106,10 +143,31 @@ public sealed class C680GtcForm : Form
 
     private void ApplyRows(IReadOnlyList<string> rows)
     {
+        if (C680GtcRows.IsScreenOff(rows))
+        {
+            bool already = _screenOff;
+            _screenOff = true;
+            _rows = _page = _knobs = Array.Empty<C680GtcRows.GtcRow>();
+            if (!already) ShowStatus("not powered");
+            return;
+        }
+        _screenOff = false;
         var parsed = C680GtcRows.Parse(rows);
-        _rows = _hideBars ? C680GtcRows.WithoutBars(parsed) : parsed;
+        string oldTitle = C680GtcRows.TitleOf(_rows);
+        string oldLayer = C680GtcRows.LayerOf(_page), newLayer = C680GtcRows.LayerOf(parsed);
+        _knobs = C680GtcRows.Knobs(parsed);
+        _page = parsed;
+        _rows = C680GtcRows.Listed(_hideBars ? C680GtcRows.WithoutBars(parsed) : parsed, parsed);
+        string newTitle = C680GtcRows.TitleOf(_rows);
         int keep = _list.SelectedIndex;
         _list.SetLines(_rows.Select(r => r.Display).ToList());
+        // A new page starts at its top: the old row number pointed into a different page (MFD Home's
+        // row 22 became COM1, Add Origin's row 6 became Backspace; measured 2026-12-03).
+        // So does a popup that keeps the title (Remove Waypoint's "Remove LARGA?" left the cursor on
+        // row 8, in the radio bar), told by the agent's layer number.
+        bool newPage = oldTitle.Length > 0 && newTitle.Length > 0 && newTitle != oldTitle;
+        bool layerMoved = oldLayer.Length > 0 && newLayer.Length > 0 && newLayer != oldLayer;
+        if ((newPage || layerMoved) && _list.Items.Count > 0) { _typed = ""; _list.SelectedIndex = 0; return; }
         if (keep >= 0 && keep < _list.Items.Count && _list.SelectedIndex < 0) _list.SelectedIndex = keep;
         if (_list.SelectedIndex < 0 && _list.Items.Count > 0) _list.SelectedIndex = 0;
     }
@@ -139,31 +197,22 @@ public sealed class C680GtcForm : Form
             _announcer.AnnounceImmediate(_hideBars ? "Radio and bottom bars hidden" : "Radio and bottom bars shown");
             return;
         }
+        if (e.KeyData == (Keys.Control | Keys.F)) { e.Handled = true; e.SuppressKeyPress = true; AskFind(); return; }
+        if (e.KeyData == Keys.Apps || e.KeyData == (Keys.Shift | Keys.F10)) { e.Handled = true; e.SuppressKeyPress = true; await ShowRowMenu(); return; }
+        if (e.KeyCode == Keys.F3 && !e.Control && !e.Alt) { e.Handled = true; FindNext(forward: !e.Shift); return; }
         if (_side.Focused && !e.Control && !e.Alt) { base.OnKeyDown(e); return; }   // let the combo take its own keys
 
-        var knob = C680GtcRows.KeyToKnob(e.KeyData);
-        if (knob != null) { e.Handled = true; e.SuppressKeyPress = true; await Act($"__MSFSBA_GTC.knob('{knob}')", C680GtcRows.DescribeKnob(knob)); return; }
+        var knob = C680GtcRows.KeyToKnobCommand(e.KeyData);
+        if (knob != null) { e.Handled = true; e.SuppressKeyPress = true; await Knob(knob); return; }
         if (e.KeyData == (Keys.Control | Keys.Home)) { e.Handled = true; await Act("__MSFSBA_GTC.press('Home')", "Home"); return; }
-        if (e.KeyData == (Keys.Control | Keys.Back)) { e.Handled = true; await Act("__MSFSBA_GTC.press('Back')", "Back"); return; }
+        // Back turns into Cancel once a key is typed on a lookup keyboard (measured 2026-12-03).
+        if (e.KeyData == (Keys.Control | Keys.Back)) { e.Handled = true; await Act("(__MSFSBA_GTC.press('Back') === 'ok' ? 'ok' : __MSFSBA_GTC.press('Cancel'))", "Back"); return; }
         if (e.KeyData == (Keys.Control | Keys.G)) { e.Handled = true; await Act("__MSFSBA_GTC.press('MSG')", "MSG"); return; }
 
-        bool keyboard = C680GtcRows.IsKeyboardPage(_rows);
-        var box = C680GtcRows.KeyToLegBox(e.KeyData, keyboard);
-        if (box != null)
-        {
-            int i = _list.SelectedIndex;
-            if (i >= 0 && i < _rows.Count && _rows[i].IsFlightPlanLeg)
-            {
-                e.Handled = true; e.SuppressKeyPress = true;
-                var leg = _rows[i];
-                int index = box == "altitude" ? leg.AltButtonIndex : leg.SpeedButtonIndex;
-                string what = box == "altitude" ? "altitude constraint" : "speed and flight path angle";
-                if (index < 0) { _announcer.AnnounceImmediate($"This leg has no {what}"); return; }
-                await Act($"__MSFSBA_GTC.click({index})", what);
-                return;
-            }
-        }
-        if (e.KeyData == Keys.Enter && !keyboard)
+        bool keyboard = C680GtcRows.IsKeyboardPage(_page);
+        // Enter presses the selected row, on a keyboard page too: the screen's own Enter is a listed
+        // row, and Enter on Find used to press it instead (the user's choice, 2026-12-03).
+        if (e.KeyData == Keys.Enter)
         {
             int i = _list.SelectedIndex;
             if (i >= 0 && i < _rows.Count && _rows[i].Kind == C680GtcRows.Kind.Button)
@@ -175,11 +224,47 @@ public sealed class C680GtcForm : Form
                 return;
             }
         }
-        var label = C680GtcRows.KeyToButtonLabel(e.KeyData, keyboard, _rows);
+        var label = C680GtcRows.KeyToButtonLabel(e.KeyData, keyboard, _page);
         if (label != null)
         {
             e.Handled = true; e.SuppressKeyPress = true;
-            await Act($"__MSFSBA_GTC.press({Js(label)})", label, speakTitleChange: false, settleMs: KeySettleMs);
+            if (C680GtcRows.IsBackspaceKey(label))
+            {
+                // Typing is silent, but what a Backspace removed is spoken (the user's ask, 2026-12-03).
+                // What the pilot typed is remembered: the lookup fills in a match as you type ("EGK"
+                // shows "EGKA"), so the field's text alone cannot say which letter went. A field the
+                // pilot did not type into here (a frequency already showing) falls back to its text.
+                var before = _page;
+                if (!await Act($"__MSFSBA_GTC.press({Js(label)})", label, speak: false, settleMs: KeySettleMs)) return;
+                string removed;
+                if (_typed.Length > 0) { removed = _typed.Substring(_typed.Length - 1); _typed = _typed.Substring(0, _typed.Length - 1); }
+                else removed = C680GtcRows.RemovedByBackspace(before, _page);
+                if (removed.Length > 0) _announcer.AnnounceImmediate(removed == " " ? "space" : removed);
+                return;
+            }
+            // With the cursor on the entry field, the field is read back as it changes ("EGKA,
+            // Shoreham"): typing is otherwise silent (the user's ask, 2026-12-03).
+            int at = _list.SelectedIndex;
+            string? fieldBefore = at >= 0 && at < _list.Items.Count ? _list.Items[at]?.ToString() : null;
+            if (await Act($"__MSFSBA_GTC.press({Js(label)})", label, speakTitleChange: false, settleMs: KeySettleMs))
+            {
+                _typed += label == "SPC" ? " " : label;
+                if (fieldBefore != null && at < _rows.Count && _rows[at].Kind == C680GtcRows.Kind.Text && _client != null)
+                {
+                    // The lookup's fill-in settles a few frames after the key ("EGK, BRAZIL" before
+                    // "EGKA, Shoreham", measured 2026-12-03): read once more before speaking.
+                    await Task.Delay(FieldSettleMs);
+                    ApplyRows(await _client.ScrapeNowAsync());
+                }
+                string? fieldNow = _list.SelectedIndex == at && at < _list.Items.Count ? _list.Items[at]?.ToString() : null;
+                if (fieldBefore != null && fieldNow != null && fieldNow != fieldBefore && at < _rows.Count && _rows[at].Kind == C680GtcRows.Kind.Text)
+                    _announcer.AnnounceImmediate(fieldNow.Replace(" | ", ", "));
+            }
+            return;
+        }
+        if (keyboard && (e.KeyCode is Keys.OemPeriod or Keys.Decimal) && !e.Control && !e.Alt)
+        {
+            e.Handled = true; e.SuppressKeyPress = true;   // this keypad places the decimal itself
             return;
         }
         base.OnKeyDown(e);
@@ -190,28 +275,143 @@ public sealed class C680GtcForm : Form
     /// for a pressed row whose button was relabelled by the press ("Nav Source FMS" → "Nav Source
     /// LOC1"), the new label; else what was pressed.
     /// </summary>
-    private async Task Act(string expr, string spoken, bool speak = true, bool speakTitleChange = true, int pressedIndex = -1, int settleMs = PressSettleMs)
+    /// <returns>True when the touchscreen took the action.</returns>
+    private async Task<bool> Act(string expr, string spoken, bool speak = true, bool speakTitleChange = true, int pressedIndex = -1, int settleMs = PressSettleMs)
     {
-        if (_client == null) return;
+        if (_client == null) return false;
         _acting = true;
+        int countBefore = _rows.Count;
+        string layerBefore = C680GtcRows.LayerOf(_page);
         try
         {
             string r = await _client.InvokeAsync(expr);
-            if (r == "none" || r == "stale") { _announcer.AnnounceImmediate(spoken + " is not on this page"); return; }
-            if (r.Length == 0) { _announcer.AnnounceImmediate("The touchscreen did not answer"); return; }
+            if (r == "none" || r == "stale") { _announcer.AnnounceImmediate(spoken + " is not on this page"); return false; }
+            if (r.Length == 0) { _announcer.AnnounceImmediate("The touchscreen did not answer"); return false; }
             await Task.Delay(settleMs);
             var rows = await _client.ScrapeNowAsync();
             ApplyRows(rows);
             string title = C680GtcRows.TitleOf(_rows);
             bool titleChanged = title != _lastTitle && title.Length > 0;
             _lastTitle = title;
-            if (!speak) return;
+            // A popup that opened under the same title ("Remove LARGA?" over Waypoint Options): its own text.
+            string layer = C680GtcRows.LayerOf(_page);
+            string popupText = layer != layerBefore && layer is not ("" or "0") ? C680GtcRows.FirstText(_rows) : "";
+            if (!speak) return true;
             if (titleChanged && speakTitleChange) _announcer.AnnounceImmediate(title);
             else if (!speakTitleChange) { /* typed key: the screen reader already spoke the keystroke */ }
-            else _announcer.AnnounceImmediate(C680GtcRows.SpokenAfterPress(_rows, pressedIndex, spoken));
+            else if (popupText.Length > 0) _announcer.AnnounceImmediate(popupText);
+            else _announcer.AnnounceImmediate(C680GtcRows.SpokenAfterPress(_rows, pressedIndex, spoken, countBefore));
+            return true;
         }
-        finally { _acting = false; }
+        finally { _acting = false; _lastActEnd = DateTime.UtcNow; }
     }
+
+    /// <summary>
+    /// Walk, turn, push or hold the knobs the label bar names on this page. A turn speaks what it
+    /// changed on the page ("STBY 124.855"), else what the agent reads for the knob (a radio
+    /// volume), else the knob's name; a push or hold is spoken like a press.
+    /// </summary>
+    private async Task Knob(string command)
+    {
+        if (_client == null) return;
+        if (_knobs.Count == 0) { _announcer.AnnounceImmediate("No knobs on this page"); return; }
+        int at = Math.Max(0, _knobs.ToList().FindIndex(k => k.KnobKind == _knobKind));
+        if (command is "prev" or "next")
+        {
+            at = (at + (command == "next" ? 1 : _knobs.Count - 1)) % _knobs.Count;
+            _knobKind = _knobs[at].KnobKind;
+            _announcer.AnnounceImmediate(_knobs[at].Label);
+            return;
+        }
+        if (command is "up" or "down" or "left" or "right")
+        {
+            var map = _knobs.FirstOrDefault(k => k.KnobKind == "map-knob");
+            if (map == null) { _announcer.AnnounceImmediate("No map on this page"); return; }
+            at = _knobs.ToList().IndexOf(map);
+        }
+        var selected = _knobs[at];
+        _knobKind = selected.KnobKind;
+        if (command is "push" or "hold")
+        {
+            await Act($"__MSFSBA_GTC.knobAct({Js(selected.KnobKind)}, {Js(command)})", $"{selected.Label}, {command}", settleMs: KeySettleMs);
+            return;
+        }
+        var before = _rows;
+        _acting = true;
+        try
+        {
+            string r = await _client.InvokeAsync($"__MSFSBA_GTC.knobAct({Js(selected.KnobKind)}, {Js(command)})");
+            if (r == "none") { _announcer.AnnounceImmediate(command is "inc2" or "dec2" ? $"{selected.Label} has one ring" : $"{selected.Label} does not do that"); return; }
+            if (r.Length == 0) { _announcer.AnnounceImmediate("The touchscreen did not answer"); return; }
+            await Task.Delay(KeySettleMs);
+            ApplyRows(await _client.ScrapeNowAsync());
+            string said = C680GtcRows.ChangedAfterTurn(before, _rows);
+            if (said.Length == 0) said = await _client.InvokeAsync($"__MSFSBA_GTC.knobValue({Js(selected.KnobKind)})");
+            if (said.Length == 0) said = selected.Label;
+            _announcer.AnnounceImmediate(said);
+        }
+        finally { _acting = false; _lastActEnd = DateTime.UtcNow; }
+    }
+
+    /// <summary>
+    /// The context menu of a row marked "(menu)": a flight-plan leg's altitude and speed-and-angle
+    /// boxes, read from the page as the menu opens and pressed by the leg's label, never by an index
+    /// the list held (C680-8; agreed with the user 2026-12-03).
+    /// </summary>
+    private async Task ShowRowMenu()
+    {
+        if (_client == null) return;
+        int i = _list.SelectedIndex;
+        if (i < 0 || i >= _rows.Count || !_rows[i].HasMenu) { _announcer.AnnounceImmediate("No menu on this row"); return; }
+        string leg = _rows[i].Label;
+        var boxes = C680GtcRows.ParseLegBoxes(await _client.InvokeAsync($"__MSFSBA_GTC.legBoxes({Js(leg)})"));
+        if (boxes.Count == 0) { _announcer.AnnounceImmediate("This leg's boxes are not on the page any more"); return; }
+        var menu = new ContextMenuStrip();
+        foreach (var (kind, label, enabled) in boxes)
+        {
+            var item = new ToolStripMenuItem(label) { Enabled = enabled };
+            string k = kind;
+            item.Click += async (_, _) => await Act($"__MSFSBA_GTC.legBox({Js(leg)}, {Js(k)})", label);
+            menu.Items.Add(item);
+        }
+        // Disposed after its click has run; the window may be gone by then.
+        menu.Closed += (_, _) => { try { BeginInvoke(new Action(() => menu.Dispose())); } catch (InvalidOperationException) { menu.Dispose(); } };
+        var r = _list.GetItemRectangle(i);
+        menu.Show(_list, new Point(r.Left + 20, r.Bottom));
+        menu.Items.Cast<ToolStripItem>().FirstOrDefault(x => x.Enabled)?.Select();
+        // KNOWN (2026-12-03): NVDA says nothing when this menu opens, with or without the selection
+        // above, and a sent Down key did not help either (removed). Root cause not found; on the
+        // C680 list.
+    }
+
+    // Search in the list (agreed with the user 2026-12-03): Ctrl+F asks, F3 / Shift+F3 move on.
+    private string _findText = "";
+
+    private void AskFind()
+    {
+        using var dialog = new ValueInputForm("Find in touchscreen", "Text to find", "any text", _announcer,
+            s => string.IsNullOrWhiteSpace(s) ? (false, "Type some text to find") : (true, ""));
+        if (dialog.ShowDialog(this) != DialogResult.OK || !dialog.IsValidInput) { _list.Focus(); return; }
+        _findText = dialog.InputValue.Trim();
+        _list.Focus();
+        GoToMatch(C680GtcRows.FindRow(Lines(), _findText, -1, forward: true));
+    }
+
+    private void FindNext(bool forward)
+    {
+        if (_findText.Length == 0) { AskFind(); return; }
+        GoToMatch(C680GtcRows.FindRow(Lines(), _findText, _list.SelectedIndex, forward));
+    }
+
+    /// <summary>Selecting the row is what the screen reader speaks; only a miss is announced.</summary>
+    private void GoToMatch(int i)
+    {
+        if (i < 0) { _announcer.AnnounceImmediate($"{_findText} not found"); return; }
+        if (i == _list.SelectedIndex) _announcer.AnnounceImmediate($"Only match: {_list.Items[i]}");
+        else _list.SelectedIndex = i;
+    }
+
+    private List<string> Lines() => _list.Items.Cast<object>().Select(o => o?.ToString() ?? "").ToList();
 
     private static string Js(string s) => "'" + s.Replace("\\", "\\\\").Replace("'", "\\'") + "'";
 }
