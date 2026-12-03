@@ -16,8 +16,9 @@ never decides, gates or auto-completes a pilot action.
 - **Every display is HTML on the Coherent debugger** (port 19999): two PFDs, the MFD, four
   touchscreen controllers (GTC 1 pilot PFD, 2 left MFD, 3 right MFD, 4 copilot PFD), the
   standby instrument, the vendor EFB, a cabin display. Each view accepts ONE inspector socket,
-  so each MSFSBA window owns its view's client and the definition holds the one MFD client the
-  engine strip and the synoptic reader share.
+  so each MSFSBA window owns its view's client; the definition holds the one MFD client the
+  engine strip and the synoptic reader share, and the vendor EFB's client
+  (`CoherentPmdgEfbClient.ForC680()`), which the shared tablet window uses (Shift+T).
 - **The vendor plugin intercepts several stock events** (generators, APU generator, autopilot
   disconnect, autothrottle, pitch trim) and keeps some switch state privately. The generator
   and APU generator switches are driven through their own input events
@@ -66,7 +67,7 @@ Access, Services, Payload and Settings tabs, in the EFB window (Shift+T).
 | Alt+N / Alt+P, also Shift+M / Ctrl+Shift+R (input) | The crew seat's MFD / PFD touchscreen: the page title, its text, one row per button. Enter presses, typing presses keyboard keys, Ctrl+Left/Right walk the label bar's knobs and Ctrl+Up/Down turn the selected one (Shift: the outer ring; Ctrl+Enter / Ctrl+Shift+Enter push / hold), speaking the row the turn changed or, for a radio volume knob, the sim's `<COM|NAV> VOLUME:n`; Alt+arrows pan the map, Ctrl+Home / Ctrl+Backspace / Ctrl+G press Home / Back / MSG, F2 speaks the page title and its text. On Active Flight Plan each leg row is followed by its "Altitude, …" and "Speed and angle, …" rows; Enter on one opens that box. A Side combo swaps to the other seat's unit. |
 | Alt+Shift+N / Alt+Shift+P, also Ctrl+Shift+M / Alt+Shift+R (input) | The other seat's touchscreens (for shared cockpit or a copilot). |
 | Ctrl+Shift+C (output) | The MFD touchscreen opened on its Checklist page. |
-| Shift+T (input) | The vendor EFB: Page, Tab and Section combos over the page's rows (Section lists the chosen checklist category's checklists — Abnormal has 243, by CAS message); Enter toggles a service card, door or setting, or presses a button. |
+| Shift+T (input) | The vendor EFB in the shared tablet window (the flyPad's, PMDG's, MD-11's): a web page in browse mode. The page buttons ("Services (current page)") and the page's tab buttons ("Access (selected)") come first, then a heading with the tab's name and the page: service cards, doors and on/off settings are check boxes, a setting's choices are a radio group named by the setting ("Weight Units": Metric, Imperial; the EFB takes the choice stopped on), section titles are headings. Checklists has a "Checklist" choice list of the chosen category's checklists (Abnormal has 243, by CAS message). A greyed-out control reads "dimmed" and a press says "Unavailable". A value the EFB takes on a keypad (SimBrief User ID, the ACARS keys, Cargo Bay) is a text box: type and press Enter, and BA opens the keypad, presses the keys and Set, and says what the field then reads; leaving without Enter changes nothing. Any other popup reads as its own page, its entry one text box (Enter types it), then its buttons. F5 re-reads. |
 | Ctrl+P (input) | The autopilot buttons. |
 | Alt+E (output) | The CAS list (warnings first) above the engine strip, live. |
 | Alt+S (output) | The crew seat's MFD half — a synoptic or the checklist — with a Page combo that selects it through the touchscreen. |
@@ -120,21 +121,21 @@ speed knob does on the real aircraft; the "Speed Source" switch (FMS / Manual) i
 Autopilot panel and in the Ctrl+P window.
 
 **SimBrief flight plans.** Log in once on the EFB (Shift+T → Settings → 3rd Party Options: the
-"[*]" button under SimBrief User ID opens a keypad; type the ID, Set ID; "Log In / Go to
+SimBrief User ID text box: type the ID and press Enter; "Log In / Go to
 Charts" for Navigraph). The flight plans then live where the real aircraft keeps them: MFD
 touchscreen → Services → ACARS → Flight Plan Request lists the account's generated plans, one
 row each ("BVI4MF, EGNX-EKCH, Ready for Request, Request"): Request fetches a plan, and once
 its row reads "Ready for Import", Import loads it into the FMS. Refresh List re-reads the
-account. The EFB's Flight page has its own "[Fetch SimBrief OFP]"; the OFP then reads one line
-per row.
+account. The EFB's Flight page has its own "Fetch SimBrief OFP" button; the OFP then reads as
+preformatted text, one line per row.
 
 **The EFB, page by page** (Shift+T). Home leads with the cover alerts — "Pitot Tube Covers
-installed" with "[Remove Pitot Tube Covers]" and "[Dismiss … alert]" beneath it — then the
+installed" with "Remove Pitot Tube Covers" and "Dismiss … alert" buttons beneath it — then the
 route, aircraft, weather and "Flight: ground speed 0 kts, altitude 294 ft, heading 299, fuel
-3876 kg". Services → Access reads each door "Main Cabin Door: closed" (Enter opens it) with a
-row that jumps to its service tab; O2 / N2 reads "Left tank: 1814 PSI"; Payload reads the fuel
+3876 kg". Services → Access has a check box per door, "Main Cabin Door open", with a button
+that jumps to its service tab; O2 / N2 reads "Left tank: 1814 PSI"; Payload reads the fuel
 column, then the weight and balance column. Checklists read one checklist at a time: pick the
-category in Tab and the checklist in Section; steps read "3. APU GEN: ON", with memory items,
+category with its tab button and the checklist in the Checklist list; steps read "3. APU GEN: ON", with memory items,
 conditions ("Condition: If Message Remains"), CAUTION / WARNING / NOTE and table rows marked; a
 checklist headed by a PFD annunciation says so ("AP, PFD warning, A1"), and where the aircraft's
 own EFB lost an item's text it says "(item missing from the aircraft's EFB)". Payload reads "Fuel
@@ -250,9 +251,26 @@ altimeters (or `std`).
     alerts' Remove and Dismiss buttons have nothing else.
   - A paragraph with inline highlights is read whole, in markup order, or the highlights sort
     onto their own lines and leave holes in the sentence.
-  - `act()` answers "noaction" for a text-only row and "none" when the control is gone; the
-    window speaks the result through `C680EfbRows.SpokenAfterAct`, never by re-reading the same
-    list position (a removed cover's alert shifts every row below it).
+  - The agent speaks the shared EFB contract (`scrape()` → `{ok, page, elements}`,
+    `clickElement(idx)`, `setValue(idx, text)`), read by `CoherentPmdgEfbClient.ForC680()` and
+    rendered by `FbwEfbForm`. A control's idx is stamped on its element once, so a press reaches
+    the control the pilot pressed, or none when it has gone, never whatever now sits at that list
+    position (a removed cover's alert shifts every line below it).
+  - Greyed-out controls are read from the vendor's own marks (`disabled`, the cards'
+    `ground-service-disabled` / `access-panel-disabled`, the terminals' pointer-events:none, all
+    set by `_applyGroundOpsState` whenever the aircraft is airborne or above 2 kt) and refused.
+  - A value the EFB takes on a keypad is found by structure, never by a list of ids: a `<button>`
+    whose only child is a span with an id ending `-value` (`payload-13-value`, `simbrief-id-value`,
+    `cpdlc-key-value`, `siai-key-value`). It reads as an Enter-only text box named by the nearest
+    title or label around it, with its unit; Enter runs `A.typeInto`: press the button, type on the
+    keypad it opened, press its confirm button. A button that opens no keypad is marked and reads as a
+    button again. A placeholder ("Insert Key here", "------") reads as an empty box.
+  - A setting's choices (`.settings-selector-btn`) are one `radiogroup` element (FPD-14): the window
+    posts only the choice the pilot stops on, and `setValue` presses that choice's button by label.
+  - A keypad popup's entry is one Enter-only text box (`commit: "enter"`): `A.typeEntry` checks
+    every character has a key before pressing any, presses Clear, then the keys (the string
+    keyboard's CAPS to match each letter's case), and the next reads carry "… reads 4711" as an
+    alert for six seconds so the typed value is spoken once.
   - `scrapeId` starts at a RANDOM value per install. Ownership marks are expando properties on
     page elements and survive a re-install; counting from 0 made read N of a new install match
     read N of the old one, and the whole Payload weight table vanished.

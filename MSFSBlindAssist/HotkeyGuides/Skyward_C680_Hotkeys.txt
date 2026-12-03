@@ -56,10 +56,16 @@ Inside a touchscreen window:
   From Utilities > Initialization, Weight and Fuel and Takeoff Data show Next instead of Home
   in the bottom bar: use Back (Ctrl+Backspace) to leave.
 
-Inside the EFB window:
-  Page / Tab / Section combos   Change page, tab and (Checklists) the checklist to read
-  Enter           Toggle the card, door or setting on the selected row, or press its button
-  F5 / Escape     Re-read / close
+Inside the EFB window (a web page: read it in browse mode, H moves by heading):
+  Page and tab buttons   At the top: "Services (current page)", "Access (selected)"
+  Check boxes     Service cards, doors and on/off settings; Space toggles
+  Radio groups    A setting's choices ("Weight Units": Metric, Imperial); the EFB takes the one you stop on
+  Text boxes      SimBrief User ID, the ACARS keys, Cargo Bay: type, Enter; BA types it on the EFB's keypad
+  Buttons         The page's buttons
+  Checklist list  (Checklists) the checklist to read, in the chosen category
+  Dimmed          A greyed-out control (ground services in flight or moving); pressing says Unavailable
+  Other popups    One text box: type the value, press Enter, then press the popup's Set button
+  F5 / Alt+F4     Re-read / close
   Home lists the cover alerts first, each with Remove and Dismiss buttons: remove the pitot,
   AOA and wheel chock covers there (or on Services > Ground) before flight.
 
