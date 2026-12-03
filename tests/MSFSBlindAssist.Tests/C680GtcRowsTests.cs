@@ -220,4 +220,45 @@ public class C680GtcRowsTests
         Assert.Equal("STBY 124.855", C680GtcRows.ChangedAfterTurn(before, after));
         Assert.Equal("", C680GtcRows.ChangedAfterTurn(before, before));   // a volume knob on a page that shows no volume
     }
+
+    private static C680GtcRows.GtcRow Row(string raw) => C680GtcRows.Parse(new[] { raw })[0];
+
+    [Fact]
+    public void ACursorRowThatChangesSoonAfterAPressIsSpoken()
+    {
+        // Live 2026-12-03: Request read back "In Progress | Cancel", and the row turned
+        // "Ready for Import | Import" within 1.5 s; a time window after the press silenced it.
+        var pressed = Row("[In Progress | Cancel]");
+        var ready = Row("[Ready for Import | Import]");
+        Assert.Equal("Ready for Import, Import", C680GtcRows.CursorRowChange(pressed, ready, justSpoken: "In Progress, Cancel"));
+    }
+
+    [Fact]
+    public void ACursorRowChangeIsNotSpokenTwice()
+    {
+        var before = Row("[Nav Source FMS]");
+        var after = Row("[Nav Source LOC1]");
+        Assert.Equal("", C680GtcRows.CursorRowChange(before, after, justSpoken: "Nav Source LOC1"));   // the press read it back
+        Assert.Equal("", C680GtcRows.CursorRowChange(after, after));   // no change
+        Assert.Equal("", C680GtcRows.CursorRowChange(null, after));
+    }
+
+    [Fact]
+    public void APopupThatOpensOrClosesByItselfUnderTheSameTitleIsSpoken()
+    {
+        var page = C680GtcRows.Parse(new[] { "Page: Waypoint Options", "Layer: 0", "[Remove]" });
+        var popup = C680GtcRows.Parse(new[] { "Page: Waypoint Options", "Layer: 5", "Remove LARGA?", "[OK]", "[Cancel]" });
+        Assert.Equal("Remove LARGA?", C680GtcRows.LayerChangeSpeech("0", "Waypoint Options", popup, C680GtcRows.Listed(popup)));
+        Assert.Equal("Waypoint Options", C680GtcRows.LayerChangeSpeech("5", "Waypoint Options", page, C680GtcRows.Listed(page)));   // closed again
+        Assert.Equal("", C680GtcRows.LayerChangeSpeech("0", "Waypoint Options", page, C680GtcRows.Listed(page)));   // nothing moved
+        Assert.Equal("", C680GtcRows.LayerChangeSpeech("0", "Active Flight Plan", popup, C680GtcRows.Listed(popup)));   // a new page: its title is spoken already
+    }
+
+    [Fact]
+    public void AnEntryFieldReadsWithCommasAfterBackspace()
+    {
+        Assert.Equal("EGK, BRAZIL", C680GtcRows.CursorRowChange(Row("EGKA | Shoreham"), Row("EGK | BRAZIL")));
+        Assert.Equal("", C680GtcRows.CursorRowChange(Row("EGKA | Shoreham"), Row("EGKA | Shoreham")));   // the lookup filled the same match back in
+        Assert.Equal("Import, disabled", C680GtcRows.RowSpeech(Row("[Import] (disabled)")));
+    }
 }

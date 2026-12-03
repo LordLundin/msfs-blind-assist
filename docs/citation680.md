@@ -215,7 +215,14 @@ altimeters (or `std`).
   - A flight-plan leg is one row, ending "(menu)" when it has boxes; the context-menu key lists
     "Altitude: at or above 810 feet" and "Speed and angle: climb" ("none" when empty) and presses
     the chosen box by the leg's label (`A.legBoxes` / `A.legBox`). The boxes' touch buttons have
-    no text, so they are named from the leg's own summary.
+    no text, so they are named from the leg's own summary. The menu's first item is selected
+    100 ms after it opens (`MenuFocusDelayMs`): NVDA drops a focus event raised in the same instant
+    as the menu opens, so selecting it at once (or one message later) opened the menu silently;
+    20 to 100 ms later NVDA reads it every time (NVDA's input/output log, 2026-12-03).
+  - The row under the cursor is spoken whenever it changes, also within a moment of a press,
+    unless it reads exactly as the press's read-back (`C680GtcRows.CursorRowChange`). A 1.5 s
+    silence after every press hid an ACARS request's "Ready for Import" (2026-12-03). Backspace
+    on an entry field speaks the removed letter, then the field (queued behind the letter).
   - The meaning of the altitude display comes from the WT G3000 v2 source
     (`FlightPlanLegData.isAltitudeCyan` / `altDescDisplay`): cyan = designated, `-unused` = no
     constraint (a number there is the VNAV prediction). Do not guess colours from other Garmins.

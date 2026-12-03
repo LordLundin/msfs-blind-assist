@@ -41,9 +41,14 @@ public sealed class C680GtcForm : Form
     private IReadOnlyList<C680GtcRows.GtcRow> _rows = Array.Empty<C680GtcRows.GtcRow>();   // the listed rows: no knobs
     private IReadOnlyList<C680GtcRows.GtcRow> _knobs = Array.Empty<C680GtcRows.GtcRow>();
     private bool _screenOff;   // the agent reported the screen dark (no avionics power)
-    private DateTime _lastActEnd = DateTime.MinValue;   // when the pilot's last press settled
+    private string _justSpoken = "";   // the last press read-back, so a poll that brings the same text does not repeat it
+    private DateTime _justSpokenAt = DateTime.MinValue;
     private string _typed = "";   // what the pilot typed into the current entry field, for Backspace
-    private static readonly TimeSpan OwnChangeWindow = TimeSpan.FromSeconds(1.5);   // a later poll's change still counts as the press's
+    private static readonly TimeSpan OwnChangeWindow = TimeSpan.FromSeconds(1.5);   // how long a read-back counts as just spoken
+    // NVDA drops a menu item's focus event raised in the same instant its menu opens: selecting it at
+    // once or one message later was never read, 20 to 100 ms later always (measured 2026-12-03 in
+    // NVDA's own log, a stand-alone ContextMenuStrip on a list; the menu window is visible at once).
+    private const int MenuFocusDelayMs = 100;
     private IReadOnlyList<C680GtcRows.GtcRow> _page = Array.Empty<C680GtcRows.GtcRow>();   // every row, typed keys included: what typing presses
     private string _knobKind = "";   // the selected knob, by its label-bar kind, so it survives a page change
     private string _lastTitle = "";
@@ -115,18 +120,23 @@ public sealed class C680GtcForm : Form
             if (_acting) return;
             bool wasOff = _screenOff;
             int selBefore = _list.SelectedIndex;
-            string? rowBefore = selBefore >= 0 && selBefore < _list.Items.Count ? _list.Items[selBefore]?.ToString() : null;
+            var rowBefore = RowAt(selBefore);
             string titleBefore = C680GtcRows.TitleOf(_rows);
+            string layerBefore = C680GtcRows.LayerOf(_page);
             ApplyRows(rows);
-            // The row under the cursor changed by itself (an ACARS request's "Uplink in progress"
-            // turning into "Ready for Import"): speak its new text once. Not within a moment of the
-            // pilot's own press, whose result Act already spoke (the user's choice, 2026-12-03).
-            if (_everConnected && !_screenOff && rowBefore != null && C680GtcRows.TitleOf(_rows) == titleBefore
-                && _list.SelectedIndex == selBefore && selBefore < _list.Items.Count
-                && DateTime.UtcNow - _lastActEnd > OwnChangeWindow)
+            // A popup opened or closed by itself under the same title: ApplyRows moved the cursor to
+            // the top, so say where it went (the popup's text, or the page's title once it closed),
+            // as a press that opens one does (the user's go-ahead to try it, 2026-12-03).
+            string layerSaid = _everConnected && !_screenOff ? C680GtcRows.LayerChangeSpeech(layerBefore, titleBefore, _page, _rows) : "";
+            if (layerSaid.Length > 0) _announcer.Announce(layerSaid);
+            // The row under the cursor changed by itself (an ACARS request's "In Progress" turning
+            // "Ready for Import"): speak its new text once, unless it is the press read-back just
+            // spoken. A time window after every press silenced this change, which came within 1.5 s
+            // of the request (live, 2026-12-03).
+            else if (_everConnected && !_screenOff && C680GtcRows.TitleOf(_rows) == titleBefore && _list.SelectedIndex == selBefore)
             {
-                string? rowNow = _list.Items[selBefore]?.ToString();
-                if (rowNow != null && rowNow != rowBefore) _announcer.Announce(rowNow);
+                string said = C680GtcRows.CursorRowChange(rowBefore, RowAt(selBefore), JustSpoken());
+                if (said.Length > 0) _announcer.Announce(said);
             }
             // Power lost while the window is open is a background change: say it once.
             if (_everConnected && _screenOff && !wasOff) _announcer.Announce($"{(_isMfd ? "MFD" : "PFD")} touchscreen, not powered");
@@ -139,6 +149,39 @@ public sealed class C680GtcForm : Form
         client.Error += msg => { if (!_everConnected) _list.SetText(msg); };
         _client = client;
         client.Start();
+    }
+
+    private C680GtcRows.GtcRow? RowAt(int i) => i >= 0 && i < _rows.Count ? _rows[i] : null;
+
+    private string JustSpoken() => DateTime.UtcNow - _justSpokenAt <= OwnChangeWindow ? _justSpoken : "";
+
+    /// <summary>A press or turn read-back: spoken at once, and remembered so a poll does not repeat it.</summary>
+    private void SayResult(string text)
+    {
+        _justSpoken = text; _justSpokenAt = DateTime.UtcNow;
+        _announcer.AnnounceImmediate(text);
+    }
+
+    /// <summary>
+    /// After a typed key or Backspace with the cursor on an entry field: wait for the lookup's fill-in
+    /// to settle ("EGK, BRAZIL" before "EGKA, Shoreham", measured 2026-12-03), read once more, and
+    /// speak the field if it changed. Polls are held off meanwhile, so the change is spoken once.
+    /// </summary>
+    private async Task SpeakFieldAfterKey(int at, C680GtcRows.GtcRow? before, bool interrupt)
+    {
+        if (before == null || before.Kind != C680GtcRows.Kind.Text || _client == null) return;
+        _acting = true;
+        try
+        {
+            await Task.Delay(FieldSettleMs);
+            ApplyRows(await _client.ScrapeNowAsync());
+        }
+        finally { _acting = false; }
+        if (_list.SelectedIndex != at) return;
+        string said = C680GtcRows.CursorRowChange(before, RowAt(at));
+        if (said.Length == 0) return;
+        if (interrupt) SayResult(said);
+        else { _justSpoken = said; _justSpokenAt = DateTime.UtcNow; _announcer.Announce(said); }
     }
 
     private void ApplyRows(IReadOnlyList<string> rows)
@@ -234,31 +277,27 @@ public sealed class C680GtcForm : Form
                 // What the pilot typed is remembered: the lookup fills in a match as you type ("EGK"
                 // shows "EGKA"), so the field's text alone cannot say which letter went. A field the
                 // pilot did not type into here (a frequency already showing) falls back to its text.
+                // Then, with the cursor on the field, the field as it now reads, after the letter: a
+                // change on the cursor row is spoken (the user, 2026-12-03).
                 var before = _page;
+                int bsAt = _list.SelectedIndex;
+                var fieldBeforeBs = RowAt(bsAt);
                 if (!await Act($"__MSFSBA_GTC.press({Js(label)})", label, speak: false, settleMs: KeySettleMs)) return;
                 string removed;
                 if (_typed.Length > 0) { removed = _typed.Substring(_typed.Length - 1); _typed = _typed.Substring(0, _typed.Length - 1); }
                 else removed = C680GtcRows.RemovedByBackspace(before, _page);
-                if (removed.Length > 0) _announcer.AnnounceImmediate(removed == " " ? "space" : removed);
+                if (removed.Length > 0) SayResult(removed == " " ? "space" : removed);
+                await SpeakFieldAfterKey(bsAt, fieldBeforeBs, interrupt: false);
                 return;
             }
             // With the cursor on the entry field, the field is read back as it changes ("EGKA,
             // Shoreham"): typing is otherwise silent (the user's ask, 2026-12-03).
             int at = _list.SelectedIndex;
-            string? fieldBefore = at >= 0 && at < _list.Items.Count ? _list.Items[at]?.ToString() : null;
+            var fieldBefore = RowAt(at);
             if (await Act($"__MSFSBA_GTC.press({Js(label)})", label, speakTitleChange: false, settleMs: KeySettleMs))
             {
                 _typed += label == "SPC" ? " " : label;
-                if (fieldBefore != null && at < _rows.Count && _rows[at].Kind == C680GtcRows.Kind.Text && _client != null)
-                {
-                    // The lookup's fill-in settles a few frames after the key ("EGK, BRAZIL" before
-                    // "EGKA, Shoreham", measured 2026-12-03): read once more before speaking.
-                    await Task.Delay(FieldSettleMs);
-                    ApplyRows(await _client.ScrapeNowAsync());
-                }
-                string? fieldNow = _list.SelectedIndex == at && at < _list.Items.Count ? _list.Items[at]?.ToString() : null;
-                if (fieldBefore != null && fieldNow != null && fieldNow != fieldBefore && at < _rows.Count && _rows[at].Kind == C680GtcRows.Kind.Text)
-                    _announcer.AnnounceImmediate(fieldNow.Replace(" | ", ", "));
+                await SpeakFieldAfterKey(at, fieldBefore, interrupt: true);
             }
             return;
         }
@@ -297,13 +336,13 @@ public sealed class C680GtcForm : Form
             string layer = C680GtcRows.LayerOf(_page);
             string popupText = layer != layerBefore && layer is not ("" or "0") ? C680GtcRows.FirstText(_rows) : "";
             if (!speak) return true;
-            if (titleChanged && speakTitleChange) _announcer.AnnounceImmediate(title);
+            if (titleChanged && speakTitleChange) SayResult(title);
             else if (!speakTitleChange) { /* typed key: the screen reader already spoke the keystroke */ }
-            else if (popupText.Length > 0) _announcer.AnnounceImmediate(popupText);
-            else _announcer.AnnounceImmediate(C680GtcRows.SpokenAfterPress(_rows, pressedIndex, spoken, countBefore));
+            else if (popupText.Length > 0) SayResult(popupText);
+            else SayResult(C680GtcRows.SpokenAfterPress(_rows, pressedIndex, spoken, countBefore));
             return true;
         }
-        finally { _acting = false; _lastActEnd = DateTime.UtcNow; }
+        finally { _acting = false; }
     }
 
     /// <summary>
@@ -348,9 +387,9 @@ public sealed class C680GtcForm : Form
             string said = C680GtcRows.ChangedAfterTurn(before, _rows);
             if (said.Length == 0) said = await _client.InvokeAsync($"__MSFSBA_GTC.knobValue({Js(selected.KnobKind)})");
             if (said.Length == 0) said = selected.Label;
-            _announcer.AnnounceImmediate(said);
+            SayResult(said);
         }
-        finally { _acting = false; _lastActEnd = DateTime.UtcNow; }
+        finally { _acting = false; }
     }
 
     /// <summary>
@@ -378,10 +417,11 @@ public sealed class C680GtcForm : Form
         menu.Closed += (_, _) => { try { BeginInvoke(new Action(() => menu.Dispose())); } catch (InvalidOperationException) { menu.Dispose(); } };
         var r = _list.GetItemRectangle(i);
         menu.Show(_list, new Point(r.Left + 20, r.Bottom));
+        // The first item is selected a moment later, so NVDA reads it as the menu opens (see
+        // MenuFocusDelayMs); not when the pilot already moved in the menu or closed it.
+        await Task.Delay(MenuFocusDelayMs);
+        if (menu.IsDisposed || !menu.Visible || menu.Items.Cast<ToolStripItem>().Any(x => x.Selected)) return;
         menu.Items.Cast<ToolStripItem>().FirstOrDefault(x => x.Enabled)?.Select();
-        // KNOWN (2026-12-03): NVDA says nothing when this menu opens, with or without the selection
-        // above, and a sent Down key did not help either (removed). Root cause not found; on the
-        // C680 list.
     }
 
     // Search in the list (agreed with the user 2026-12-03): Ctrl+F asks, F3 / Shift+F3 move on.
