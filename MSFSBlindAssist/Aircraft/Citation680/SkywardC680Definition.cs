@@ -290,10 +290,34 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         w.Show();
     }
 
+    // The vendor EFB (Shift+T) in the shared tablet window, over the one inspector socket its view
+    // takes (C680-4). The window hides on close and the socket stays open, idle, until the aircraft
+    // is switched; the page is read only while the window shows.
+    private CoherentPmdgEfbClient? _efbClient;
+    private Forms.FBWA380.FbwEfbForm? _efbForm;
+
+    private void ShowEfb(ScreenReaderAnnouncer ann)
+    {
+        if (_efbClient == null) { _efbClient = CoherentPmdgEfbClient.ForC680(); _efbClient.Start(); }
+        if (_efbForm == null || _efbForm.IsDisposed)
+        {
+            var client = _efbClient;
+            var f = new Forms.FBWA380.FbwEfbForm(client, ann, "Citation Sovereign+ EFB", "EFB", "EFB");
+            f.VisibleChanged += (_, _) => client.SetActive(!f.IsDisposed && f.Visible);
+            _efbForm = f;
+        }
+        _efbClient.SetActive(true);   // covers a re-show of a window already visible
+        _efbForm.ShowForm();
+    }
+
     /// <summary>Releases every window this definition opened; MainForm calls it on an aircraft switch.</summary>
     public void DisposeWindows()
     {
         StopCasMonitor();
+        try { _efbForm?.Dispose(); } catch { }
+        _efbForm = null;
+        try { _efbClient?.Dispose(); } catch { }
+        _efbClient = null;
         foreach (var w in _windows.Values)
         {
             try { if (!w.IsDisposed) w.Close(); } catch { }

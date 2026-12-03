@@ -153,6 +153,15 @@ namespace MSFSBlindAssist.SimConnect
             => new("Electronic Flight Bag", "coherent-sim-tablet-agent.js", "__MSFSBA_SIM_TABLET", side: null);
 
         /// <summary>
+        /// The Skyward Citation Sovereign+ (C680) vendor EFB: ONE view, "VCockpit09 - EFB" (panel.cfg
+        /// VCockpit09, html_ui/.../C680/EFB/EFB.html), an in-sim instrument page on both simulators, so
+        /// no side probe. Its reader keeps the C680's own page readers (columns, checklists, cover
+        /// alerts) and hands the page over in this contract.
+        /// </summary>
+        public static CoherentPmdgEfbClient ForC680()
+            => new(" - EFB", "coherent-c680-efb-agent.js", "__MSFSBA_C680_EFB", side: null);
+
+        /// <summary>
         /// Asked first on every click from the form, with the element's agent idx: true means the
         /// owner handled the press itself and the click is not sent to the page. The sim tablet's
         /// synthetic "Load latest SimBrief plan" button is the one user: the app fetches the plan.
@@ -575,6 +584,9 @@ namespace MSFSBlindAssist.SimConnect
                     // whose label carries changing state. Present only when stamped, so a key-less
                     // agent's push is unchanged.
                     if (!string.IsNullOrEmpty(elements[i].key)) data[$"items.{i}.key"] = elements[i].key!;
+                    // "enter": a text box that posts its value only on Enter (the C680 keypad entry,
+                    // which types on the pad's keys). Present only when stamped, as above.
+                    if (!string.IsNullOrEmpty(elements[i].commit)) data[$"items.{i}.commit"] = elements[i].commit!;
                     // Options for a real <select>; unit-separator joined.
                     if (elements[i].options is { Count: > 0 })
                         data[$"items.{i}.options"] = string.Join(OptionSeparator, elements[i].options!);
@@ -609,6 +621,7 @@ namespace MSFSBlindAssist.SimConnect
                   .Append('/').Append(e.kind).Append('/').Append(e.level)
                   .Append('/').Append(e.disabled ? '1' : '0')
                   .Append('/').Append(e.key)
+                  .Append('/').Append(e.commit)
                   .Append('/').Append(e.options is { Count: > 0 } ? string.Join(OptionSeparator, e.options!) : "")
                   .Append('|');
             return sb.ToString();
@@ -786,6 +799,8 @@ namespace MSFSBlindAssist.SimConnect
             // Agent-stamped reconcile key for an element whose label carries changing state (the MD-11
             // reader only). The shell keys the node by it instead of the label; absent everywhere else.
             public string? key { get; set; }
+            // "enter" on a text box that posts only on Enter (the C680 keypad entry); absent elsewhere.
+            public string? commit { get; set; }
             public List<string>? options { get; set; }
             public double? min { get; set; }
             public double? max { get; set; }

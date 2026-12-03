@@ -1,6 +1,8 @@
 // coherent-c680-efb-agent.js — MSFSBA in-page agent for the Skyward Citation Sovereign+ vendor
-// EFB (the "VCockpit - EFB" view). Installed by CoherentDisplayClient through Runtime.evaluate
-// (no injection) and read through the shared __MSFSBA_DISP.scrape() contract.
+// EFB (the "VCockpit - EFB" view). Installed by CoherentPmdgEfbClient.ForC680() through
+// Runtime.evaluate (no injection) and read through the shared EFB element contract that the
+// tablet window (FbwEfbForm) renders as a web page: scrape() -> {ok, page, elements[]},
+// clickElement(idx), setValue(idx, text).
 //
 // Measured 2026-09-09/10: pages are #menu-bar .menu-item[data-page] (home, ground, flight,
 // checklists, settings) and #page-container .page.active; each page's tabs are .sub-nav-item
@@ -12,35 +14,50 @@
 //
 // Measured 2026-09-15 (reading order and the page-specific layouts):
 // - Pages lay blocks SIDE BY SIDE (Payload: FUEL QTY | WEIGHT & BALANCE; Hydraulics: RESERVOIR |
-//   PRESSURE), so reading strictly by screen row interleaved the columns ("Payload | 0 kg | 1964 |
-//   1964"). Items are ordered by COLUMN first: a container whose visible children include two
-//   tall (>= 60 px) blocks that sit beside each other is a column container, and each item's key
-//   is its path of column indices; absolutely positioned children (the Access panels over the
-//   aircraft picture) are placed by position instead.
+//   PRESSURE), so reading strictly by screen row interleaved the columns. Items are ordered by
+//   COLUMN first: a container whose visible children include two tall (>= 60 px) blocks that sit
+//   beside each other is a column container, and each item's key is its path of column left edges;
+//   absolutely positioned children (the Access panels over the aircraft picture) are placed by
+//   position instead.
 // - Text is gathered from TEXT NODES: a leaf-element walk lost "relevant key is shown." after an
 //   inline element and could not see a card's own prose.
-// - Home: .hw widgets (.hw-head title; .hw-stat = value ABOVE label) read "FLIGHT: GS kts 0, …";
-//   .cover-alert rows ("Wheel Chocks installed") carry icon-only Remove cover / Dismiss buttons
-//   named only by data-tip, which were invisible to a text walk — a pilot could not remove the
-//   pitot covers from the Home page.
+// - Home: .hw widgets (.hw-head title; .hw-stat = value ABOVE label) read "Flight: ground speed 0
+//   kts, …"; .cover-alert rows carry icon-only Remove cover / Dismiss buttons named only by data-tip.
 // - Services > Access: .access-panel = title + input[type=checkbox] (the door's L:var, checked =
 //   open) + a button to the linked Services tab.
 // - Services > O2 / N2: .gas-gauge-card = label + an SVG dial whose reading is the text element
 //   with an id ending "-value-svg"; the dial's tick labels are noise.
-// - Flight: the OFP is <pre id="ofp-text"> of ~2,100 lines: one row per line.
+// - Flight: the OFP is <pre id="ofp-text"> of ~2,100 lines: one preformatted element.
 // - Checklists: every category is pre-rendered (Abnormal ~9,800 elements, Emergency ~9,300), so a
 //   whole-page walk every poll is expensive. That page has its own reader that touches ONE
-//   section: sections() lists #cl-nav-sections .cl-nav-section-item (data-cl-scroll-target =
-//   the .cl-checklist-group id), goSection() picks one.
-// ES5 ONLY (Chromium 49). Returns "MSFSBA_DISP_INSTALLED".
+//   section, picked in the "Checklist" choice list (#cl-nav-sections .cl-nav-section-item,
+//   data-cl-scroll-target = the .cl-checklist-group id).
+//
+// Vendor facts (EFB.js 1.0.7, read 2026-12-03):
+// - Ground operations are allowed only on the ground below 3 kt (isGroundOpsAllowed). Otherwise
+//   _applyGroundOpsState sets `disabled` on every service-card and Access switch (their card gets
+//   ground-service-disabled / access-panel-disabled), on the O2/N2, hydraulic, water and lavatory
+//   buttons, and pointer-events:none on the battery terminals. Those controls read "dimmed" here
+//   and a press on one is refused, never sent.
+// - Keypad popups (.payload-keyboard-overlay, .navigraph-keyboard-overlay, #string-keyboard-overlay
+//   with .string-kb-visible) have a .keyboard-display, digit keys [data-number], letter/digit keys
+//   [data-key] (upper case; the string keyboard's case follows its CAPS button), a decimal key
+//   [data-decimal] on the water and lavatory pads, Clear (empties the entry), Cancel and a confirm
+//   button. The entry is offered as one text box: Enter types it on the keys (A.typeEntry).
+// ES5 ONLY (Chromium 49). Returns "MSFSBA_C680_EFB_INSTALLED".
 (function () {
   "use strict";
-  var A = {}; A.VERSION = 2; A._acts = []; A._clTarget = "";
-  // Ownership marks are expando properties left on page elements, and they outlive this agent: a
-  // re-install (reconnect, a second window) must not start counting where an earlier install's marks
-  // already sit, or read N of the new agent matches read N of the old one and silently hides content
-  // (the whole Payload weight table vanished that way, measured 2026-09-15). Start at random.
+  var A = {}; A.VERSION = 3; A._clTarget = ""; A._map = {};
+  // Marks left on page elements outlive this agent: a re-install (reconnect) must not start counting
+  // where an earlier install's marks already sit, or read N of the new agent matches read N of the old
+  // one and silently hides content (C680-10). Ownership marks and control idx stamps start at random.
   var scrapeId = Math.floor(Math.random() * 1e9) * 1000;
+  var idxOwner = (Math.floor(Math.random() * 1e6) + 1) * 1000, nextIdx = idxOwner;
+  var SECTION_IDX = 1, ENTRY_IDX = 2;   // the two synthetic controls; stamps start at 1000 or more
+  var TYPED_FLASH_MS = 6000;            // how long the "entry reads …" line stays after typing
+  var FULL_EVERY = 10;                  // an unchanged read still sends everything every 10th poll
+  A._lastJson = ""; A._unchangedRun = 0; A._typed = null;
+
   function clean(s) { return String(s || "").replace(/\s+/g, " ").trim(); }
   function txt(e) { return clean(e.innerText || e.textContent || ""); }
   function visible(e) {
@@ -55,6 +72,9 @@
   }
   function page() { return document.querySelector("#page-container .page.active") || document.querySelector(".page.active") || document.body; }
   function one(root, sel) { var e = root.querySelector(sel); return e ? txt(e) : ""; }
+  function cap(s) { s = String(s || ""); return s.charAt(0) + s.slice(1).toLowerCase(); }
+  function inside(e, sel) { var p = e; while (p && p !== document) { if (p.matches && p.matches(sel)) return p; p = p.parentNode; } return null; }
+
   // A keypad / keyboard popup ("Set SimBrief User ID": digits, Clear, Cancel, Set ID) sits OUTSIDE
   // the page container; while one is up it is what the pilot must see and press.
   function overlay() {
@@ -74,26 +94,56 @@
     return true;
   }
   function insideButton(e) { var p = e; while (p && p !== document) { if (isButton(p)) return true; p = p.parentNode; } return false; }
-  function inside(e, sel) { var p = e; while (p && p !== document) { if (p.matches && p.matches(sel)) return p; p = p.parentNode; } return null; }
   // A button's name: its text, else the tooltip / title / aria-label an icon-only button carries.
   function buttonLabel(e) {
     var t = txt(e);
     if (!t) t = clean(e.getAttribute("data-tip") || e.getAttribute("title") || e.getAttribute("aria-label") || "");
     return t;
   }
-  function selectedSuffix(e) { return hasClass(e, "active") || hasClass(e, "selected") ? ", selected" : ""; }
+  function selectedSuffix(e) { return hasClass(e, "active") || hasClass(e, "selected") ? " (selected)" : ""; }
+  // The vendor greys a control out by its `disabled` property and, for the ground-service and Access
+  // switches, a class on the card (_applyGroundOpsState).
+  function isDisabled(e) {
+    if (e.disabled === true || hasClass(e, "disabled")) return true;
+    return !!inside(e, ".ground-service-disabled, .access-panel-disabled");
+  }
   // Text of a subtree from its text nodes; directly adjacent text nodes join with no separator.
-  function textOf(root, sep) {
+  function textOf(root, sep, skip) {
     var out = [], last = null; var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null, false); var n;
     while ((n = w.nextNode())) {
       var raw = String(n.nodeValue || ""); if (!clean(raw)) continue;
       var p = n.parentNode; if (p && p.nodeType === 1 && p !== root && !visible(p)) continue;
+      if (skip && skip(p)) continue;
       if (p === last && out.length && n.previousSibling && n.previousSibling.nodeType === 3) out[out.length - 1] += raw;
       else out.push(raw);
       last = p;
     }
     var parts = []; for (var i = 0; i < out.length; i++) { var t = clean(out[i]); if (t) parts.push(t); }
     return parts.join(sep === undefined ? " " : sep);
+  }
+
+  // ---- elements of the contract ----------------------------------------------------------------
+  // A control's idx is stamped on its DOM element once and kept, so a press made against an older
+  // read still reaches the same control, or none when it has gone (never whatever now sits at that
+  // position). A._map is rebuilt every read: idx -> { el, how }.
+  function stamp(e) {
+    if (e.__msfsbaIdxOwner !== idxOwner) { e.__msfsbaIdx = ++nextIdx; e.__msfsbaIdxOwner = idxOwner; }
+    return e.__msfsbaIdx;
+  }
+  function reg(e, how) { var i = stamp(e); A._map[i] = { el: e, how: how }; return i; }
+  function textItem(t, key) { var it = { kind: "text", text: t }; if (key) it.key = key; return it; }
+  function headItem(t, level, key) { var it = { kind: "heading", text: t, level: level }; if (key) it.key = key; return it; }
+  // how: "mouse" (the mousedown/mouseup/click triple, for the vendor's styled divs) or "click"
+  // (el.click(), for the selector choices and checkboxes).
+  function btnItem(el, label, how, key, announce) {
+    var it = { kind: "button", text: label, clickable: true, disabled: isDisabled(el), idx: reg(el, how || "mouse") };
+    if (key) it.key = key;
+    if (announce) it.announceChange = true;
+    return it;
+  }
+  function tabItem(el, label, key) { return { kind: "tab", text: label, clickable: true, idx: reg(el, "mouse"), key: key }; }
+  function cbItem(el, label) {
+    return { kind: "checkbox", controlType: "checkbox", text: label, value: el.checked ? "true" : "false", disabled: isDisabled(el), idx: reg(el, "check") };
   }
 
   // ---- column-aware ordering -------------------------------------------------------------------
@@ -135,34 +185,34 @@
   }
   function sameKey(a, b) { if (a.length !== b.length) return false; for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
 
-  A.pages = function () {
-    var out = []; var mi = document.querySelectorAll("#menu-bar .menu-item");
-    for (var i = 0; i < mi.length; i++) out.push({ id: mi[i].getAttribute("data-page") || "", label: txt(mi[i]), active: hasClass(mi[i], "active") });
-    return JSON.stringify(out);
-  };
-  A.goPage = function (id) {
+  // ---- navigation: the pages, the active page's tabs ---------------------------------------------
+  // From textContent: innerText spaced out the subscripts of "O<sub>2</sub> / N<sub>2</sub>".
+  function navText(e) { return clean(e.textContent); }
+  function pageName() { var mi = document.querySelector("#menu-bar .menu-item.active"); return mi ? navText(mi) : ""; }
+  function tabName(p) { var sn = p.querySelectorAll(".sub-nav-item"); for (var s = 0; s < sn.length; s++) if (hasClass(sn[s], "active")) return navText(sn[s]); return ""; }
+  function navItems(p, out) {
     var mi = document.querySelectorAll("#menu-bar .menu-item");
-    for (var i = 0; i < mi.length; i++) if (mi[i].getAttribute("data-page") === id) { clickEl(mi[i]); return "ok"; }
-    return "none";
-  };
-  A.tabs = function () {
-    var out = []; var sn = page().querySelectorAll(".sub-nav-item");
-    for (var i = 0; i < sn.length; i++) if (visible(sn[i])) out.push({ label: txt(sn[i]), active: hasClass(sn[i], "active") });
-    return JSON.stringify(out);
-  };
-  A.goTab = function (label) {
-    var sn = page().querySelectorAll(".sub-nav-item");
-    for (var i = 0; i < sn.length; i++) if (visible(sn[i]) && txt(sn[i]) === label) { clickEl(sn[i]); return "ok"; }
-    return "none";
-  };
+    for (var i = 0; i < mi.length; i++) {
+      var lab = navText(mi[i]); if (!lab) continue;
+      out.push(tabItem(mi[i], lab + (hasClass(mi[i], "active") ? " (current page)" : ""), "page:" + (mi[i].getAttribute("data-page") || lab)));
+    }
+    var sn = p.querySelectorAll(".sub-nav-item");
+    for (var j = 0; j < sn.length; j++) {
+      if (!visible(sn[j])) continue;
+      var tl = navText(sn[j]); if (!tl) continue;
+      out.push(tabItem(sn[j], tl + (hasClass(sn[j], "active") ? " (selected)" : ""), "tab:" + tl));
+    }
+  }
 
   // ---- checklists --------------------------------------------------------------------------------
   function isChecklists(p) { return p && p.id === "checklists-page"; }
   function navSections() {
-    var out = [], ns = document.querySelectorAll("#cl-nav-sections .cl-nav-section-item");
+    var out = [], seen = {}, ns = document.querySelectorAll("#cl-nav-sections .cl-nav-section-item");
     for (var i = 0; i < ns.length; i++) {
       var id = ns[i].getAttribute("data-cl-scroll-target") || ""; if (!id || !document.getElementById(id)) continue;
-      out.push({ id: id, label: txt(ns[i]), active: hasClass(ns[i], "active"), el: ns[i] });
+      // A choice is picked by its label, so a label the category repeats gets a number.
+      var lab = txt(ns[i]) || id; var n = (seen[lab] = (seen[lab] || 0) + 1);
+      out.push({ id: id, label: n > 1 ? lab + " (" + n + ")" : lab, active: hasClass(ns[i], "active"), el: ns[i] });
     }
     return out;
   }
@@ -171,71 +221,51 @@
     for (var j = 0; j < secs.length; j++) if (secs[j].active) return j;
     return secs.length ? 0 : -1;
   }
-  A.sections = function () {
-    if (!isChecklists(page())) return "[]";
-    var secs = navSections(), cur = currentSection(secs), out = [];
-    for (var i = 0; i < secs.length; i++) out.push({ id: secs[i].id, label: secs[i].label, active: i === cur });
-    return JSON.stringify(out);
-  };
-  A.goSection = function (id) {
-    var secs = navSections();
-    for (var i = 0; i < secs.length; i++) if (secs[i].id === id) { A._clTarget = id; clickEl(secs[i].el); return "ok"; }
-    return "none";
-  };
   // Checklist text is read from textContent: the vendor draws some content only when its category is
   // showing, and a visibility test would drop a header built of SVG message boxes. The vendor's
   // renderer also leaves the literal text "undefined" where it lost an item (Abnormal "This CAS
   // message indicates:" followed by three "undefined" lines, measured 2026-09-15) — said as missing.
   var MISSING = "(item missing from the aircraft's EFB)";
   function clText(e) { var t = clean(e ? e.textContent : ""); return t === "undefined" ? MISSING : t; }
+  // Rows are items: a heading row is a level-3 heading, everything else a line of text.
   function checklistRows(node, rows) {
     var kids = node.children;
     for (var i = 0; i < kids.length; i++) {
       var c = kids[i];
       if (hasClass(c, "checklist-item")) {
         var num = clText(c.querySelector(".checklist-number")), action = clText(c.querySelector(".checklist-action")), state = clText(c.querySelector(".checklist-state"));
-        if (hasClass(c, "checklist-bullet")) { rows.push("• " + action); continue; }
+        if (hasClass(c, "checklist-bullet")) { rows.push(textItem("• " + action)); continue; }
         var row = (num ? num + " " : "") + action;
         if (state && !hasClass(c, "checklist-no-state")) row += ": " + state;
         if (hasClass(c, "checklist-memory")) row += ", memory item";
-        rows.push(row);
+        rows.push(textItem(row));
       } else if (hasClass(c, "checklist-division")) {
         var lv = /checklist-division-(\d)/.exec(String(c.className)); var level = lv ? parseInt(lv[1], 10) : 1;
-        rows.push((level > 1 ? "Condition, level " + level + ": " : "Condition: ") + clText(c.querySelector(".division-text")));
+        rows.push(textItem((level > 1 ? "Condition, level " + level + ": " : "Condition: ") + clText(c.querySelector(".division-text"))));
       } else if (hasClass(c, "checklist-tag-row")) {
-        rows.push(clText(c) + ":");   // CAUTION / WARNING
+        rows.push(textItem(clText(c) + ":"));   // CAUTION / WARNING
       } else if (hasClass(c, "checklist-divider")) {
         // "NOTE" introduces the rows after it; anything else is a heading, often dash-decorated
         // ("-WHEN PASSING 10'000'-", "- - WHEN CLEARED TO LAND - -", "MAXIMUM GLIDE AIRSPEED (KIAS)").
         var dt = clText(c).replace(/^[-–—\s]+|[-–—\s]+$/g, "");
-        if (/^(NOTES?|CAUTION|WARNING)$/i.test(dt)) rows.push(dt + ":"); else if (dt) rows.push("Heading: " + dt);
+        if (/^(NOTES?|CAUTION|WARNING)$/i.test(dt)) rows.push(textItem(dt + ":")); else if (dt) rows.push(headItem(dt, 3));
       } else if (hasClass(c, "checklist-subtitle")) {
-        rows.push("Heading: " + clText(c));
+        rows.push(headItem(clText(c), 3));
       } else if (hasClass(c, "checklist-plain")) {
-        var pt = clText(c); if (pt) rows.push(pt);
+        var pt = clText(c); if (pt) rows.push(textItem(pt));
       } else if (hasClass(c, "checklist-table-container")) {
         var trs = c.querySelectorAll("tr");
         for (var t = 0; t < trs.length; t++) {
           var cells = [], cs = trs[t].children;
           for (var k = 0; k < cs.length; k++) { var ct = clText(cs[k]); if (ct) cells.push(ct); }
-          if (cells.length) rows.push(cells.join(" | "));
+          if (cells.length) rows.push(textItem(cells.join(" | ")));
         }
       } else if (c.children.length) {
         checklistRows(c, rows);   // memory groups, division content, anything nesting the above
       } else {
-        var lt = clText(c); if (lt) rows.push(lt);
+        var lt = clText(c); if (lt) rows.push(textItem(lt));
       }
     }
-  }
-  function scrapeChecklists(p, tab) {
-    var rows = ["Page: Checklists" + (tab ? ", " + tab : "")], secs = navSections(), cur = currentSection(secs);
-    if (cur < 0) { rows.push("No checklist sections on this tab"); A._acts = [null, null]; return JSON.stringify({ ok: true, rows: rows }); }
-    var g = groupRows(document.getElementById(secs[cur].id), secs[cur].label);
-    rows.push("Section: " + g.title + " (" + (cur + 1) + " of " + secs.length + ")");
-    for (var r = 0; r < g.rows.length; r++) rows.push(g.rows[r]);
-    var acts = []; for (var i = 0; i < rows.length; i++) acts.push(null);
-    A._acts = acts;
-    return JSON.stringify({ ok: true, rows: rows });
   }
   // One checklist: its header ("title, severity, code") and body rows. Header severity is
   // cl-cas-{warning,caution,advisory} with two variants (measured over all 354 checklists,
@@ -253,79 +283,133 @@
     var body = group.querySelector(".cl-group-body"); if (body) checklistRows(body, rows);
     return { title: title + (kind ? ", " + kind : "") + (code ? ", " + code : ""), rows: rows };
   }
+  function checklistItems(out) {
+    var secs = navSections(), cur = currentSection(secs);
+    if (cur < 0) { out.push(textItem("No checklists on this tab")); return; }
+    var labels = []; for (var i = 0; i < secs.length; i++) labels.push(secs[i].label);
+    out.push({ kind: "select", controlType: "select", text: "Checklist", value: secs[cur].label, options: labels, idx: SECTION_IDX, key: "cl-select" });
+    var g = groupRows(document.getElementById(secs[cur].id), secs[cur].label);
+    out.push(headItem(g.title + " (" + (cur + 1) + " of " + secs.length + ")", 2, "cl-title"));
+    for (var r = 0; r < g.rows.length; r++) out.push(g.rows[r]);
+  }
   // Diagnostic: any checklist by its group id, whichever category is showing (audits every section
   // without scrolling the EFB).
   A.readChecklist = function (id) {
     var g = document.getElementById(id); if (!g) return "none";
-    var r = groupRows(g, ""); return JSON.stringify({ title: r.title, rows: r.rows });
+    var r = groupRows(g, ""), t = [];
+    for (var i = 0; i < r.rows.length; i++) t.push((r.rows[i].level ? "Heading: " : "") + r.rows[i].text);
+    return JSON.stringify({ title: r.title, rows: t });
   };
 
   // ---- popups ----------------------------------------------------------------------------------
-  function scrapeOverlay(ov) {
-    var rows = []; var acts = [null];
-    var head = ov.querySelector("[class*='header'], [class*='title']"); rows.push("Popup: " + (head ? txt(head) : txt(ov).slice(0, 40)));
-    var disp = ov.querySelector("[class*='display']"); if (disp) { rows.push("Entry: " + (txt(disp) || "(empty)")); acts.push(null); }
-    var items = []; var els = ov.querySelectorAll("*");
+  function popupHeader(ov) { var head = ov.querySelector(".keyboard-header, [class*='header'], [class*='title']"); return head ? txt(head) : txt(ov).slice(0, 40); }
+  function entryDisplay(ov) { return ov.querySelector(".keyboard-display") || ov.querySelector("[class*='display']"); }
+  // The keypad's own keys: typing replaces them, so they are not listed while the entry box is.
+  function isPadKey(e) {
+    return e.hasAttribute("data-number") || e.hasAttribute("data-key") || e.hasAttribute("data-decimal") ||
+      hasClass(e, "clear") || hasClass(e, "paste") || e.id === "string-caps-btn";
+  }
+  function popupItems(ov, out) {
+    var head = popupHeader(ov), disp = entryDisplay(ov);
+    if (disp) {
+      out.push({ kind: "input", controlType: "text", text: head || "Entry", value: txt(disp), clickable: true, commit: "enter", idx: ENTRY_IDX, key: "entry" });
+      // What the keys put in the entry, said once after typing (CORE-7: a typed value is confirmed).
+      if (A._typed && A._typed.ov === ov && new Date().getTime() - A._typed.at < TYPED_FLASH_MS)
+        out.push({ kind: "alert", text: (head || "Entry") + " reads " + (txt(disp) || "nothing"), key: "typed:" + A._typed.n });
+    } else {
+      // A message popup (the SimBrief aircraft warning): its words are an alert, spoken as it appears.
+      var msg = textOf(ov, " ", function (p) { return insideButton(p); });
+      if (msg) out.push({ kind: "alert", text: msg, key: "popup" });
+    }
+    var items = [], els = ov.querySelectorAll("*");
     for (var i = 0; i < els.length; i++) {
       var e = els[i]; if (!visible(e) || !isButton(e)) continue;
-      if (e.querySelector && Array.prototype.some.call(e.querySelectorAll("*"), isButton)) continue;
+      if (disp && isPadKey(e)) continue;
+      if (Array.prototype.some.call(e.querySelectorAll("*"), isButton)) continue;
       var t = buttonLabel(e); if (!t) continue;
-      var r = e.getBoundingClientRect(); items.push({ t: "[" + t + "]", x: Math.round(r.left), y: Math.round(r.top + r.height / 2), act: { el: e, kind: "button" } });
+      var r = e.getBoundingClientRect(); items.push({ y: Math.round(r.top + r.height / 2), x: Math.round(r.left), it: btnItem(e, t) });
     }
     items.sort(function (a, b) { return (Math.round(a.y / 16) - Math.round(b.y / 16)) || (a.x - b.x); });
-    for (var j = 0; j < items.length; j++) { rows.push(items[j].t); acts.push(items[j].act); }
-    A._acts = acts;
-    return JSON.stringify({ ok: true, rows: rows });
+    for (var j = 0; j < items.length; j++) out.push(items[j].it);
   }
+  // Types `value` on the popup's keys: Clear, then one key per character. Every character is checked
+  // for a key first, so a value with a character the pad lacks presses nothing. The string keyboard's
+  // letters follow its CAPS button, which is pressed to match each letter's case.
+  A.typeEntry = function (value) {
+    var ov = overlay(); if (!ov || !entryDisplay(ov)) return "none";
+    var s = String(value || "").replace(/\s+/g, ""), keys = [], i;
+    function keyFor(ch) {
+      if (ch === ".") return ov.querySelector("[data-decimal]");
+      return ov.querySelector("[data-number='" + ch + "']") || ov.querySelector("[data-key='" + ch.toUpperCase() + "']");
+    }
+    for (i = 0; i < s.length; i++) { var k = keyFor(s.charAt(i)); if (!k) return "nokey:" + s.charAt(i); keys.push(k); }
+    var clear = ov.querySelector(".keyboard-control-btn.clear"); if (clear) clear.click();
+    var caps = ov.querySelector("#string-caps-btn"), capsLabel = ov.querySelector("#string-caps-label");
+    for (i = 0; i < keys.length; i++) {
+      var ch = s.charAt(i);
+      if (caps && /[a-z]/i.test(ch)) {
+        var on = !capsLabel || /ON/.test(capsLabel.textContent || "");
+        if (on !== (ch === ch.toUpperCase())) caps.click();
+      }
+      keys[i].click();
+    }
+    A._typed = { ov: ov, at: new Date().getTime(), n: (A._typed ? A._typed.n : 0) + 1 };
+    return "ok";
+  };
 
   // ---- owned blocks: page-specific layouts read as whole units ----------------------------------
-  // Each builder returns { el, rows: [ {t, act} ] }; the block is placed in reading order by its
-  // element, and nothing inside it is read again by the generic walk.
-  function btnRow(el, label) { return { t: "[" + label + "]", act: { el: el, kind: "button" } }; }
+  // Each builder owns its element; the block is placed in reading order by that element, and
+  // nothing inside it is read again by the generic walk.
   var STAT_NAMES = { GS: "ground speed", ALT: "altitude", HDG: "heading", FUEL: "fuel" };
   function blocksOf(p) {
     var blocks = [];
-    function own(el, rows) { el.__msfsbaOwned = scrapeId; if (rows.length) blocks.push({ el: el, rows: rows }); }
+    function own(el, items) { el.__msfsbaOwned = scrapeId; if (items.length) blocks.push({ el: el, items: items }); }
     var i, q;
-    // Services cards: a checkbox card reads "Title: on/off"; a card of selector choices (Settings >
-    // ATC network) reads its prose then one row per choice; any other card its title then buttons.
+    // Services cards: a checkbox card is one check box named by its title; a card of selector
+    // choices (Settings > ATC network) reads its title, prose and one button per choice; any other
+    // card its title then buttons.
     var cards = p.querySelectorAll(".ground-service-card");
     for (i = 0; i < cards.length; i++) {
       var card = cards[i]; if (!visible(card)) continue;
       var rows = []; var cb = card.querySelector("input[type=checkbox]");
       var titleEl = card.querySelector(".ground-service-title, .card-title, h3, h4");
       var sel = card.querySelectorAll(".settings-selector-btn");
-      if (cb && !sel.length) rows.push({ t: (titleEl ? txt(titleEl) : textOf(card).slice(0, 60)) + ": " + (cb.checked ? "on" : "off"), act: { el: cb, kind: "checkbox" } });
+      if (cb && !sel.length) rows.push(cbItem(cb, titleEl ? txt(titleEl) : textOf(card).slice(0, 60)));
       else {
         var heading = titleEl ? txt(titleEl) : "";
-        if (heading) rows.push({ t: heading, act: null });
+        if (heading) rows.push(headItem(heading, 3));
         var desc = card.querySelectorAll(".ground-service-description");
-        for (q = 0; q < desc.length; q++) if (visible(desc[q])) { var dt = textOf(desc[q]); if (dt) rows.push({ t: dt, act: null }); }
-        for (q = 0; q < sel.length; q++) if (visible(sel[q])) rows.push(btnRow(sel[q], txt(sel[q]) + selectedSuffix(sel[q])));
+        for (q = 0; q < desc.length; q++) if (visible(desc[q])) { var dt = textOf(desc[q]); if (dt) rows.push(textItem(dt)); }
+        for (q = 0; q < sel.length; q++) if (visible(sel[q])) rows.push(btnItem(sel[q], txt(sel[q]) + selectedSuffix(sel[q]), "click"));
         var cbs = card.querySelectorAll("*");
         for (q = 0; q < cbs.length; q++) {
           var be = cbs[q]; if (!visible(be) || !isButton(be) || hasClass(be, "settings-selector-btn")) continue;   // selector choices were listed above (they are real <button>s)
           if (Array.prototype.some.call(be.querySelectorAll("*"), isButton)) continue;
-          var bl = buttonLabel(be); if (bl) rows.push(btnRow(be, bl + selectedSuffix(be)));
+          var bl = buttonLabel(be); if (bl) rows.push(btnItem(be, bl + selectedSuffix(be)));
         }
-        if (!rows.length) { var ct = textOf(card); if (ct) rows.push({ t: ct, act: null }); }
+        if (!rows.length) { var ct = textOf(card); if (ct) rows.push(textItem(ct)); }
       }
       own(card, rows);
     }
-    // Settings rows.
+    // Settings rows: a check box, or one button per choice ("Units: Metric (selected)").
     var srows = p.querySelectorAll(".settings-option-row");
     for (i = 0; i < srows.length; i++) {
       var row = srows[i]; if (!visible(row) || row.__msfsbaOwned === scrapeId || inside(row, ".ground-service-card")) continue;
       var t = row.querySelector(".settings-option-title"); var rn = t ? txt(t) : textOf(row).slice(0, 40);
       var rcb = row.querySelector("input[type=checkbox]"); var btns = row.querySelectorAll(".settings-selector-btn");
       var rr = [];
-      if (rcb) rr.push({ t: rn + ": " + (rcb.checked ? "on" : "off"), act: { el: rcb, kind: "checkbox" } });
-      else if (btns.length) {
-        var opts = [], activeIdx = -1;
-        for (var b = 0; b < btns.length; b++) { opts.push(txt(btns[b]) + (hasClass(btns[b], "active") ? "*" : "")); if (hasClass(btns[b], "active")) activeIdx = b; }
-        rr.push({ t: rn + ": " + opts.join(" / "), act: { el: btns[(activeIdx + 1) % btns.length], kind: "selector" } });
+      if (rcb) rr.push(cbItem(rcb, rn));
+      else if (btns.length) { for (var b = 0; b < btns.length; b++) rr.push(btnItem(btns[b], rn + ": " + txt(btns[b]) + selectedSuffix(btns[b]), "click")); }
+      else {
+        var rest = textOf(row).replace(rn, "").trim();
+        rr.push(textItem(rn + (rest ? ": " + rest : "")));
+        // A row whose value opens a keypad ("SimBrief User ID: ****** [*]") keeps its button.
+        var rbs = row.querySelectorAll("*");
+        for (q = 0; q < rbs.length; q++) {
+          var rb = rbs[q]; if (!visible(rb) || !isButton(rb) || Array.prototype.some.call(rb.querySelectorAll("*"), isButton)) continue;
+          var rbl = buttonLabel(rb); if (rbl) rr.push(btnItem(rb, rn + ": " + rbl));
+        }
       }
-      else rr.push({ t: rn + ": " + textOf(row).replace(rn, "").trim(), act: null });
       own(row, rr);
     }
     // Home widgets. The map widget is a canvas with icon zoom buttons: nothing to read.
@@ -348,27 +432,27 @@
         var dep = one(hw, "#departure"), arr = one(hw, "#arrival"), rem = one(hw, "#home-tl-remaining");
         parts = [dep + " to " + arr]; if (rem) parts.push(rem);
       }
-      own(hw, [{ t: (head ? head.charAt(0) + head.slice(1).toLowerCase() + ": " : "") + parts.join(", "), act: null }]);
+      own(hw, [textItem((head ? cap(head) + ": " : "") + parts.join(", "), "hw:" + (hw.id || head))]);
     }
     // Home cover alerts: the alert, then its icon-only Remove cover / Dismiss buttons.
     var alerts = p.querySelectorAll(".cover-alert");
     for (i = 0; i < alerts.length; i++) {
       var al = alerts[i]; if (!visible(al)) continue;
       var lab = one(al, ".cover-alert-label"), what = lab.replace(/\s+installed$/i, "");
-      var ar = [{ t: lab, act: null }];
+      var ar = [textItem(lab)];
       var rm = al.querySelector(".cover-alert-btn-remove"), ds = al.querySelector(".cover-alert-btn-dismiss");
-      if (rm && visible(rm)) ar.push(btnRow(rm, "Remove " + what));
-      if (ds && visible(ds)) ar.push(btnRow(ds, "Dismiss " + what + " alert"));
+      if (rm && visible(rm)) ar.push(btnItem(rm, "Remove " + what));
+      if (ds && visible(ds)) ar.push(btnItem(ds, "Dismiss " + what + " alert"));
       own(al, ar);
     }
-    // Services > Access panels (placed over the aircraft picture).
+    // Services > Access panels (placed over the aircraft picture): the door's switch, checked = open.
     var aps = p.querySelectorAll(".access-panel");
     for (i = 0; i < aps.length; i++) {
       var ap = aps[i]; if (!visible(ap)) continue;
       var at = one(ap, ".access-panel-title"), acb = ap.querySelector("input[type=checkbox]"), abtn = ap.querySelector(".access-panel-button");
       var apr = [];
-      if (acb) apr.push({ t: at + ": " + (acb.checked ? "open" : "closed"), act: { el: acb, kind: "checkbox" } });
-      if (abtn && visible(abtn)) apr.push(btnRow(abtn, at + ": go to " + txt(abtn)));
+      if (acb) apr.push(cbItem(acb, at + " open"));
+      if (abtn && visible(abtn)) apr.push(btnItem(abtn, at + ": go to " + txt(abtn)));
       own(ap, apr);
     }
     // Services > O2 / N2 gauges.
@@ -376,33 +460,33 @@
     for (i = 0; i < gs.length; i++) {
       var g = gs[i]; if (!visible(g)) continue;
       var gl = one(g, ".gas-gauge-label"), val = g.querySelector("[id$='-value-svg']");
-      var gr = [{ t: gl.charAt(0) + gl.slice(1).toLowerCase() + ": " + (val ? clean(val.textContent) + " PSI" : "no reading"), act: null }];
+      var gr = [textItem(cap(gl) + ": " + (val ? clean(val.textContent) + " PSI" : "no reading"), "gas:" + gl)];
       var fb = g.querySelectorAll("button");
-      for (q = 0; q < fb.length; q++) if (visible(fb[q])) gr.push(btnRow(fb[q], buttonLabel(fb[q])));
+      for (q = 0; q < fb.length; q++) if (visible(fb[q])) gr.push(btnItem(fb[q], buttonLabel(fb[q])));
       own(g, gr);
     }
     // Services > Payload (measured 2026-09-15): the FUEL QTY panel's two tank figures carry no text
-    // label, only ids; a payload station (Cargo Bay) is label + unit + a value button; the SimBrief
-    // import chips sit either side of a bare "+".
+    // label, only ids; a payload station (Cargo Bay) is label + unit + a value button that opens a
+    // keypad; the SimBrief import chips sit either side of a bare "+".
     var fq = p.querySelector(".fuel-qty-panel");
     if (fq && visible(fq)) {
       var unit = one(fq, "#fuel-qty-unit-label");
-      own(fq, [{ t: "Fuel quantity: total " + one(fq, "#fuel-qty-total") + " " + unit + ", left " + one(fq, "#fuel-qty-left") + ", right " + one(fq, "#fuel-qty-right"), act: null }]);
+      own(fq, [textItem("Fuel quantity: total " + one(fq, "#fuel-qty-total") + " " + unit + ", left " + one(fq, "#fuel-qty-left") + ", right " + one(fq, "#fuel-qty-right"), "fuelqty")]);
     }
     var stations = p.querySelectorAll("[class*='payload-station-']");
     for (i = 0; i < stations.length; i++) {
       var st = stations[i]; if (!visible(st) || !/(^|\s)payload-station-\d+(\s|$)/.test(String(st.className))) continue;
       var sb = st.querySelector("button");
       var sl = one(st, ".payload-station-label"), su = one(st, ".payload-unit-display");
-      own(st, sb ? [btnRow(sb, sl + ": " + txt(sb) + (su ? " " + su : ""))] : [{ t: sl + ": " + textOf(st), act: null }]);
+      own(st, sb ? [btnItem(sb, sl + ": " + txt(sb) + (su ? " " + su : ""), "mouse", "station:" + sl)] : [textItem(sl + ": " + textOf(st), "station:" + sl)]);
     }
     var imp = p.querySelector(".simbrief-import-compound");
     if (imp && visible(imp)) {
       var ir = [], chips = imp.querySelectorAll("button");
-      for (q = 0; q < chips.length; q++) if (visible(chips[q])) ir.push(btnRow(chips[q], "SimBrief Import: " + txt(chips[q])));
+      for (q = 0; q < chips.length; q++) if (visible(chips[q])) ir.push(btnItem(chips[q], "SimBrief Import: " + txt(chips[q])));
       own(imp, ir);
     }
-    // Any table (the Payload WEIGHT & BALANCE table): one row per table row, cells joined, so a
+    // Any table (the Payload WEIGHT & BALANCE table): one line per table row, cells joined, so a
     // cell drawn taller than its neighbours ("Gross Weight" over "31582 lbs") stays with its row.
     var tables = p.querySelectorAll("table");
     for (i = 0; i < tables.length; i++) {
@@ -413,29 +497,35 @@
         if (Array.prototype.some.call(trs[q].querySelectorAll("*"), function (x) { return x.__msfsbaOwned === scrapeId; })) continue;   // a row holding a block another reader owns (the SimBrief import chips)
         var cells = [], tds = trs[q].children;
         for (var z = 0; z < tds.length; z++) { var cellText = textOf(tds[z]); if (cellText) cells.push(cellText); }
-        if (cells.length) tr.push({ t: cells.join(" | "), act: null });
+        if (cells.length) tr.push(textItem(cells.join(" | "), "row:" + cells[0]));
       }
       own(tb, tr);
     }
     // Services > Electrical: each battery is a title, a "24V / LEFT BATTERY" drawing, a "+" terminal
-    // (data-lvar L:BAT_DISC_*; pointer-events:none while it cannot be used), the status and voltage.
+    // (data-lvar L:BAT_DISC_*; pointer-events:none while ground operations are not allowed), the
+    // status and voltage. The terminal button says what it will do, and its new words are spoken
+    // after a press (announceChange): no other line says the terminal moved.
     var bats = p.querySelectorAll(".battery-system");
     for (i = 0; i < bats.length; i++) {
       var bt = bats[i]; if (!visible(bt)) continue;
-      var bn = one(bt, ".battery-title"), status = one(bt, ".connection-status"), volts = one(bt, ".voltage-display"), rating = one(bt, ".battery-labels");
-      var br = [{ t: bn.charAt(0) + bn.slice(1).toLowerCase() + ": " + [rating, status.toLowerCase(), volts].filter(function (x) { return !!x; }).join(", "), act: null }];
+      var bn = cap(one(bt, ".battery-title")), status = one(bt, ".connection-status"), volts = one(bt, ".voltage-display"), rating = one(bt, ".battery-labels");
+      var br = [textItem(bn + ": " + [rating, status.toLowerCase(), volts].filter(function (x) { return !!x; }).join(", "), "bat:" + bn)];
       var term = bt.querySelector(".terminal");
-      var usable = term && (window.getComputedStyle(term).pointerEvents !== "none");
-      if (term && usable) br.push(btnRow(term, bn.charAt(0) + bn.slice(1).toLowerCase() + ": " + (/disconnect/i.test(status) ? "connect" : "disconnect") + " the terminal"));
+      if (term) {
+        var ti = btnItem(term, bn + ": " + (/disconnect/i.test(status) ? "connect" : "disconnect") + " the terminal", "mouse", "term:" + bn, true);
+        var pe = ""; try { pe = window.getComputedStyle(term).pointerEvents; } catch (x) { }
+        if (pe === "none") ti.disabled = true;
+        br.push(ti);
+      }
       own(bt, br);
     }
-    // Preformatted text (the Flight page OFP): one row per non-blank line; rules of dashes dropped.
+    // Preformatted text (the Flight page OFP): one preformatted element, rules of dashes dropped.
     var pres = p.querySelectorAll("pre");
     for (i = 0; i < pres.length; i++) {
       var pre = pres[i]; if (!visible(pre)) continue;
       var lines = String(pre.textContent || "").split(/\r?\n/), pr = [];
-      for (q = 0; q < lines.length; q++) { var ln = clean(lines[q]); if (ln && !/^[-=_\s]+$/.test(ln)) pr.push({ t: ln, act: null }); }
-      own(pre, pr);
+      for (q = 0; q < lines.length; q++) { var ln = String(lines[q]).replace(/\s+$/, ""); if (clean(ln) && !/^[-=_\s]+$/.test(ln)) pr.push(ln); }
+      own(pre, pr.length ? [{ kind: "text", controlType: "pre", text: pr.join("\n"), key: "pre:" + (pre.id || i) }] : []);
     }
     return blocks;
   }
@@ -454,98 +544,155 @@
     return null;
   }
   function owned(e) { var p = e; while (p && p !== document) { if (p.__msfsbaOwned === scrapeId) return true; p = p.parentNode; } return false; }
+  // A loose input's name: its <label>, else the text just before it in its parent.
+  function inputLabel(e) {
+    var l = inside(e, "label"); if (l) { var lt = textOf(l); if (lt) return lt; }
+    if (e.id) { var f = document.querySelector("label[for='" + e.id + "']"); if (f && txt(f)) return txt(f); }
+    var ph = clean(e.getAttribute("placeholder") || e.getAttribute("aria-label") || "");
+    if (ph) return ph;
+    var par = e.parentNode; return par && par.nodeType === 1 ? textOf(par).slice(0, 60) : "";
+  }
+  function isNav(e) { return inside(e, ".sub-nav-item") || inside(e, "#menu-bar") || inside(e, ".sub-nav"); }
+
+  function pageItems(p, out) {
+    var items = [];   // { key, x, y, it, p(parent for same-line joins) } or { key, x, y, block }
+    var blocks = blocksOf(p);
+    // Home's cover alerts live in their own absolutely placed column; listed together right after
+    // the clock and date, since each is something to clear before flight.
+    var hh = document.getElementById("home-header"), alertY = hh ? Math.round(hh.getBoundingClientRect().bottom) + 1 : 0;
+    for (var b = 0; b < blocks.length; b++) {
+      var br = blocks[b].el.getBoundingClientRect();
+      var isAlert = hasClass(blocks[b].el, "cover-alert");
+      items.push({ key: isAlert ? [] : colKey(blocks[b].el, p), x: isAlert ? 0 : Math.round(br.left), y: isAlert ? alertY : Math.round(br.top), block: blocks[b] });
+    }
+    // Everything else: buttons, check boxes and text boxes as controls, text in reading order.
+    var els = p.querySelectorAll("*");
+    for (var i = 0; i < els.length; i++) {
+      var e = els[i];
+      if (!isButton(e) && !(e.tagName === "INPUT")) continue;
+      if (!visible(e) || owned(e) || isNav(e)) continue;
+      var r = e.getBoundingClientRect();
+      if (e.tagName === "INPUT") {
+        if (insideButton(e)) continue;
+        var nm = inputLabel(e);
+        var ii = e.type === "checkbox" ? cbItem(e, nm || "Switch")
+          : { kind: "input", controlType: "text", text: nm || "Text box", value: e.value || "", clickable: true, commit: "enter", disabled: isDisabled(e), idx: reg(e, "text") };
+        items.push({ key: colKey(e, p), x: Math.round(r.left), y: Math.round(r.top + r.height / 2), it: ii });
+        continue;
+      }
+      if (Array.prototype.some.call(e.querySelectorAll("*"), isButton)) continue;   // keep the innermost button
+      var bt = buttonLabel(e); if (!bt) continue;
+      items.push({ key: colKey(e, p), x: Math.round(r.left), y: Math.round(r.top + r.height / 2), it: btnItem(e, bt + selectedSuffix(e)) });
+    }
+    var w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, null, false), n;
+    while ((n = w.nextNode())) {
+      var raw = clean(n.nodeValue); if (!raw) continue;
+      var pe = n.parentNode; if (!pe || pe.nodeType !== 1) continue;
+      if (pe.tagName === "SCRIPT" || pe.tagName === "STYLE") continue;
+      var prev = items.length ? items[items.length - 1] : null;
+      if (prev && prev.p === pe && n.previousSibling && n.previousSibling.nodeType === 3) { prev.it.text = clean(prev.it.text + n.nodeValue); continue; }
+      if (!visible(pe) || owned(pe) || insideButton(pe) || isNav(pe)) continue;
+      if (inside(pe, "label") && pe.parentNode && inside(pe, "label").querySelector("input")) continue;   // a loose input's own label
+      // A paragraph that wraps over several lines with an inline highlight inside ("consists of a
+      // <span>2 GAL potable water tank</span>, pump …" on Vanity Service) is read WHOLE, in markup
+      // order: split into text nodes, the highlight sorted onto its own line and left a hole.
+      // A section title (.ground-section-title: "Installed Equipment", "EFB Settings") is a heading;
+      // the page's own title (.switch-label: "Ground Access Page") repeats the tab's heading above.
+      var sect = inside(pe, ".ground-section-title");
+      if (sect) {
+        sect.__msfsbaOwned = scrapeId;
+        var sr = sect.getBoundingClientRect();
+        items.push({ key: colKey(sect, p), x: Math.round(sr.left), y: Math.round(sr.top + sr.height / 2), it: headItem(textOf(sect), 3) });
+        continue;
+      }
+      if (inside(pe, ".switch-label")) continue;
+      var para = paragraphOf(pe);
+      if (para) {
+        para.__msfsbaOwned = scrapeId;
+        var pr = para.getBoundingClientRect();
+        items.push({ key: colKey(para, p), x: Math.round(pr.left), y: Math.round(pr.top + 8), it: textItem(textOf(para).replace(/ ([,.;:])/g, "$1")) });
+        continue;
+      }
+      var tr = pe.getBoundingClientRect();
+      items.push({ key: colKey(pe, p), x: Math.round(tr.left), y: Math.round(tr.top + tr.height / 2), it: textItem(raw), p: pe });
+    }
+    for (var o = 0; o < items.length; o++) items[o].o = o;   // Chromium 49's sort is not stable: document order breaks ties
+    items.sort(function (a, c) { return cmpKey(a.key, c.key) || (Math.round(a.y / 16) - Math.round(c.y / 16)) || (a.x - c.x) || (a.o - c.o); });
+
+    // Text on one screen line in one column joins into one line ("Gross Weight | 31582 lbs").
+    var cur = null, cy = -999, curKey = null, curP = null;
+    function flush() { if (cur !== null) { out.push(cur); cur = null; } }
+    for (var j = 0; j < items.length; j++) {
+      var it = items[j];
+      if (it.block) { flush(); for (var k = 0; k < it.block.items.length; k++) out.push(it.block.items[k]); continue; }
+      var plain = it.it.kind === "text" && !it.it.key;
+      if (cur === null || !plain || !(cur.kind === "text" && !cur.key) || !sameKey(it.key, curKey) || Math.abs(it.y - cy) > 16) {
+        flush(); cur = it.it; cy = it.y; curKey = it.key; curP = it.p;
+      } else { cur.text += (it.p && it.p === curP ? " " : " | ") + it.it.text; curP = it.p; }
+    }
+    flush();
+  }
 
   A.scrape = function () {
     try {
       scrapeId++;
-      var ov = overlay(); if (ov) return scrapeOverlay(ov);
-      var p = page();
-      var pageName = ""; var mi = document.querySelectorAll("#menu-bar .menu-item.active"); if (mi.length) pageName = txt(mi[0]);
-      var tab = ""; var sn = p.querySelectorAll(".sub-nav-item"); for (var s = 0; s < sn.length; s++) if (hasClass(sn[s], "active")) tab = txt(sn[s]);
-      if (isChecklists(p)) return scrapeChecklists(p, tab);
-
-      var items = [];   // { key, x, y, t, act, p(parent for same-line joins) } or { key, x, y, block }
-      var blocks = blocksOf(p);
-      // Home's cover alerts live in their own absolutely placed column; listed together right after
-      // the clock and date, since each is something to clear before flight.
-      var hh = document.getElementById("home-header"), alertY = hh ? Math.round(hh.getBoundingClientRect().bottom) + 1 : 0;
-      for (var b = 0; b < blocks.length; b++) {
-        var br = blocks[b].el.getBoundingClientRect();
-        var isAlert = hasClass(blocks[b].el, "cover-alert");
-        items.push({ key: isAlert ? [] : colKey(blocks[b].el, p), x: isAlert ? 0 : Math.round(br.left), y: isAlert ? alertY : Math.round(br.top), block: blocks[b] });
+      A._map = {};
+      var out = [], pageLabel;
+      var ov = overlay();
+      if (ov) {
+        pageLabel = "Popup: " + popupHeader(ov);
+        popupItems(ov, out);
+      } else {
+        var p = page(), pn = pageName(), tab = tabName(p);
+        pageLabel = pn + (tab ? ", " + tab : "");
+        navItems(p, out);
+        out.push(headItem(tab || pn || "Page", 2, "content"));
+        if (isChecklists(p)) checklistItems(out); else pageItems(p, out);
       }
-      // Everything else: buttons as [Label], text in reading order, checkboxes as on/off.
-      var els = p.querySelectorAll("*");
-      for (var i = 0; i < els.length; i++) {
-        var e = els[i];
-        if (!isButton(e) && !(e.tagName === "INPUT")) continue;
-        if (!visible(e) || owned(e)) continue;
-        if (inside(e, ".sub-nav-item") || inside(e, "#menu-bar") || inside(e, ".sub-nav")) continue;
-        var r = e.getBoundingClientRect();
-        if (e.tagName === "INPUT") {
-          if (insideButton(e)) continue;
-          var lt = e.type === "checkbox" ? (e.checked ? "on" : "off") : "input " + (e.value || "");
-          items.push({ key: colKey(e, p), x: Math.round(r.left), y: Math.round(r.top + r.height / 2), t: lt, act: e.type === "checkbox" ? { el: e, kind: "checkbox" } : null });
-          continue;
-        }
-        if (Array.prototype.some.call(e.querySelectorAll("*"), isButton)) continue;   // keep the innermost button
-        var bt = buttonLabel(e); if (!bt) continue;
-        items.push({ key: colKey(e, p), x: Math.round(r.left), y: Math.round(r.top + r.height / 2), t: "[" + bt + selectedSuffix(e) + "]", act: { el: e, kind: "button" } });
-      }
-      var w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, null, false), n;
-      while ((n = w.nextNode())) {
-        var raw = clean(n.nodeValue); if (!raw) continue;
-        var pe = n.parentNode; if (!pe || pe.nodeType !== 1) continue;
-        if (pe.tagName === "SCRIPT" || pe.tagName === "STYLE") continue;
-        var prev = items.length ? items[items.length - 1] : null;
-        if (prev && prev.p === pe && n.previousSibling && n.previousSibling.nodeType === 3) { prev.t = clean(prev.t + n.nodeValue); continue; }
-        if (!visible(pe) || owned(pe) || insideButton(pe)) continue;
-        if (inside(pe, ".sub-nav-item") || inside(pe, "#menu-bar") || inside(pe, ".sub-nav")) continue;
-        // A paragraph that wraps over several lines with an inline highlight inside ("consists of a
-        // <span>2 GAL potable water tank</span>, pump …" on Vanity Service) is read WHOLE, in markup
-        // order: split into text nodes, the highlight sorted onto its own line and left a hole.
-        var para = paragraphOf(pe);
-        if (para) {
-          para.__msfsbaOwned = scrapeId;
-          var pr = para.getBoundingClientRect();
-          items.push({ key: colKey(para, p), x: Math.round(pr.left), y: Math.round(pr.top + 8), t: textOf(para).replace(/ ([,.;:])/g, "$1"), act: null });
-          continue;
-        }
-        var tr = pe.getBoundingClientRect();
-        items.push({ key: colKey(pe, p), x: Math.round(tr.left), y: Math.round(tr.top + tr.height / 2), t: raw, act: null, p: pe });
-      }
-      for (var o = 0; o < items.length; o++) items[o].o = o;   // Chromium 49's sort is not stable: document order breaks ties
-      items.sort(function (a, c) { return cmpKey(a.key, c.key) || (Math.round(a.y / 16) - Math.round(c.y / 16)) || (a.x - c.x) || (a.o - c.o); });
-
-      var rows = ["Page: " + pageName + (tab ? ", " + tab : "")], acts = [null];
-      var cur = null, cy = -999, curKey = null, curAct = null, curP = null;
-      function flush() { if (cur !== null) { rows.push(cur); acts.push(curAct); cur = null; } }
-      for (var j = 0; j < items.length; j++) {
-        var it = items[j];
-        if (it.block) { flush(); for (var k = 0; k < it.block.rows.length; k++) { rows.push(it.block.rows[k].t); acts.push(it.block.rows[k].act); } continue; }
-        if (cur === null || it.act || curAct || !sameKey(it.key, curKey) || Math.abs(it.y - cy) > 16) { flush(); cur = it.t; cy = it.y; curKey = it.key; curAct = it.act; curP = it.p; }
-        else { cur += (it.p && it.p === curP ? " " : " | ") + it.t; curP = it.p; }
-      }
-      flush();
-      A._acts = acts;
-      return JSON.stringify({ ok: true, rows: rows });
-    } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
+      for (var i = 0; i < out.length; i++) if (!out[i].idx) out[i].idx = 0;
+      var json = JSON.stringify({ ok: true, page: pageLabel, elements: out });
+      // Nothing changed: say so, but send everything every FULL_EVERY reads all the same.
+      if (json === A._lastJson && ++A._unchangedRun < FULL_EVERY) return '{"ok":true,"unchanged":true}';
+      A._lastJson = json; A._unchangedRun = 0;
+      return json;
+    } catch (e) { return JSON.stringify({ ok: false, error: String(e), elements: [] }); }
   };
-  // "noaction" for a row that is only text (a checklist step reads "1. APU: START"), "none" when the
-  // row's control has gone.
-  A.act = function (rowIndex) {
-    if (rowIndex < 0 || rowIndex >= A._acts.length || !A._acts[rowIndex]) return "noaction";
-    var a = A._acts[rowIndex]; if (!a.el || !document.body.contains(a.el)) return "none";
-    if (a.kind === "checkbox" || a.kind === "selector") { try { a.el.click(); } catch (x) { clickEl(a.el); } return "ok"; }
-    clickEl(a.el); return "ok";
+
+  function live(m) { return !!m && !!m.el && document.body.contains(m.el); }
+  // "ok", "none" (the control has gone since the read) or "disabled" (greyed out: never pressed).
+  A.clickElement = function (idx) {
+    var m = A._map[idx]; if (!live(m)) return "none";
+    if (isDisabled(m.el)) return "disabled";
+    if (m.how === "mouse" && hasClass(m.el, "terminal")) {
+      var pe = ""; try { pe = window.getComputedStyle(m.el).pointerEvents; } catch (x) { }
+      if (pe === "none") return "disabled";
+    }
+    if (m.how === "click" || m.how === "check") { try { m.el.click(); } catch (x) { clickEl(m.el); } return "ok"; }
+    clickEl(m.el); return "ok";
   };
-  // Press a button by its label — inside the popup while one is up (so typed digits reach the keypad), else on the page.
-  A.press = function (label) {
-    var root = overlay() || page(); var bs = root.querySelectorAll("*");
-    for (var i = 0; i < bs.length; i++) if (visible(bs[i]) && isButton(bs[i]) && buttonLabel(bs[i]) === label) { clickEl(bs[i]); return "ok"; }
+  A.setValue = function (idx, value) {
+    if (idx === SECTION_IDX) {
+      var secs = navSections();
+      for (var i = 0; i < secs.length; i++) if (secs[i].label === value) { A._clTarget = secs[i].id; clickEl(secs[i].el); return "ok"; }
+      return "none";
+    }
+    if (idx === ENTRY_IDX) return A.typeEntry(value);
+    var m = A._map[idx]; if (!live(m)) return "none";
+    if (isDisabled(m.el)) return "disabled";
+    if (m.how === "check") {
+      var want = String(value) === "true";
+      if (m.el.checked !== want) { try { m.el.click(); } catch (x) { clickEl(m.el); } }
+      return "ok";
+    }
+    if (m.how === "text") {
+      m.el.value = String(value);
+      var ev = document.createEvent("HTMLEvents"); ev.initEvent("input", true, true); m.el.dispatchEvent(ev);
+      var ch = document.createEvent("HTMLEvents"); ch.initEvent("change", true, true); m.el.dispatchEvent(ch);
+      return "ok";
+    }
     return "none";
   };
-  A.hasPopup = function () { return overlay() ? "yes" : "no"; };
-  window.__MSFSBA_C680_EFB = A; window.__MSFSBA_DISP = A;
-  return "MSFSBA_DISP_INSTALLED";
+  A.ping = function () { return "pong"; };
+  window.__MSFSBA_C680_EFB = A;
+  return "MSFSBA_C680_EFB_INSTALLED";
 })();
