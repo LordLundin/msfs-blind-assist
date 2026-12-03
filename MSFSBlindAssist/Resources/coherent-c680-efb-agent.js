@@ -191,7 +191,7 @@
     var out = [{ kind: "input", controlType: "text", text: name, value: v, clickable: true, commit: "enter", disabled: isDisabled(b), idx: reg(b, "keypad"), key: "field:" + name }];
     // What the field reads after typing, said once (CORE-7: a typed value is confirmed).
     if (A._typed && A._typed.btn === b && new Date().getTime() - A._typed.at < TYPED_FLASH_MS)
-      out.push({ kind: "alert", text: name + " reads " + (v || "nothing"), key: "typed:" + A._typed.n });
+      out.push({ kind: "alert", text: name + (A._typed.fail ? " " + A._typed.fail : " reads " + (v || "nothing")), key: "typed:" + A._typed.n });
     return out;
   }
 
@@ -364,7 +364,7 @@
       out.push({ kind: "input", controlType: "text", text: head || "Entry", value: txt(disp), clickable: true, commit: "enter", idx: ENTRY_IDX, key: "entry" });
       // What the keys put in the entry, said once after typing (CORE-7: a typed value is confirmed).
       if (A._typed && A._typed.ov === ov && new Date().getTime() - A._typed.at < TYPED_FLASH_MS)
-        out.push({ kind: "alert", text: (head || "Entry") + " reads " + (txt(disp) || "nothing"), key: "typed:" + A._typed.n });
+        out.push({ kind: "alert", text: (head || "Entry") + (A._typed.fail ? " " + A._typed.fail : " reads " + (txt(disp) || "nothing")), key: "typed:" + A._typed.n });
     } else {
       // A message popup (the SimBrief aircraft warning): its words are an alert, spoken as it appears.
       var msg = textOf(ov, " ", function (p) { return insideButton(p); });
@@ -384,6 +384,12 @@
   // Types `value` on the popup's keys: Clear, then one key per character. Every character is checked
   // for a key first, so a value with a character the pad lacks presses nothing. The string keyboard's
   // letters follow its CAPS button, which is pressed to match each letter's case.
+  // Why a typed value did not go in, said once (CORE-7: a validation error always speaks). The
+  // keypad's own keys decide what it takes: the SimBrief User ID pad has digits only.
+  function failText(r) {
+    if (r.indexOf("nokey:") === 0) return "not changed: the EFB's keypad has no key for " + r.slice(6);
+    return "not changed: no keypad opened";
+  }
   A.typeEntry = function (value) {
     var ov = overlay(); if (!ov || !entryDisplay(ov)) return "none";
     var s = String(value || "").replace(/\s+/g, ""), keys = [], i;
@@ -391,7 +397,14 @@
       if (ch === ".") return ov.querySelector("[data-decimal]");
       return ov.querySelector("[data-number='" + ch + "']") || ov.querySelector("[data-key='" + ch.toUpperCase() + "']");
     }
-    for (i = 0; i < s.length; i++) { var k = keyFor(s.charAt(i)); if (!k) return "nokey:" + s.charAt(i); keys.push(k); }
+    for (i = 0; i < s.length; i++) {
+      var k = keyFor(s.charAt(i));
+      if (!k) {
+        A._typed = { ov: ov, at: new Date().getTime(), n: (A._typed ? A._typed.n : 0) + 1, fail: failText("nokey:" + s.charAt(i)) };
+        return "nokey:" + s.charAt(i);
+      }
+      keys.push(k);
+    }
     var clear = ov.querySelector(".keyboard-control-btn.clear"); if (clear) clear.click();
     var caps = ov.querySelector("#string-caps-btn"), capsLabel = ov.querySelector("#string-caps-label");
     for (i = 0; i < keys.length; i++) {
@@ -416,6 +429,7 @@
     var r = A.typeEntry(value);
     if (r !== "ok") {
       var cancel = ov.querySelector(".keyboard-control-btn.cancel"); if (cancel) cancel.click();
+      A._typed = { btn: btn, at: new Date().getTime(), n: (A._typed ? A._typed.n : 0) + 1, fail: failText(r) };
       return r;
     }
     var ok = ov.querySelector(".keyboard-control-btn.confirm");
