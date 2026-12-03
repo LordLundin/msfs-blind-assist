@@ -193,6 +193,11 @@ namespace MSFSBlindAssist.SimConnect
         ///
         /// Serialised behind the same connect lock as the poll, so a key press and a
         /// scrape can never interleave on one socket.
+        ///
+        /// Evaluate an expression in the page (an agent call such as <c>__MSFSBA_GTC.press('Home')</c>)
+        /// and return its value as a string — a JS string comes back unquoted, anything else as its
+        /// JSON text; an empty string when the page is unreachable. Shares the one inspector socket
+        /// with the poll loop, so a window may drive its page and read it through one client.
         /// </summary>
         public async Task<string> InvokeAsync(string expression)
         {
