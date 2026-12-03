@@ -219,6 +219,9 @@ altimeters (or `std`).
     100 ms after it opens (`MenuFocusDelayMs`): NVDA drops a focus event raised in the same instant
     as the menu opens, so selecting it at once (or one message later) opened the menu silently;
     20 to 100 ms later NVDA reads it every time (NVDA's input/output log, 2026-12-03).
+  - The bottom bar's Enter (WT's `enter-button`, relabelled by some pages) is listed with the
+    page's own buttons, never in the bottom bar, so Ctrl+R's hidden bars keep it: with it hidden, a
+    lookup could not be confirmed (2026-12-03).
   - The row under the cursor is spoken whenever it changes, also within a moment of a press,
     unless it reads exactly as the press's read-back (`C680GtcRows.CursorRowChange`). A 1.5 s
     silence after every press hid an ACARS request's "Ready for Import" (2026-12-03). Backspace
