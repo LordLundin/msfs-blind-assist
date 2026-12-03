@@ -139,7 +139,7 @@ public class C680GtcRowsTests
         Assert.Equal("7", C680GtcRows.KeyToButtonLabel(Keys.D7, keyboardUp: true));
         Assert.Equal("7", C680GtcRows.KeyToButtonLabel(Keys.NumPad7, keyboardUp: true));
         Assert.Equal("Backspace", C680GtcRows.KeyToButtonLabel(Keys.Back, keyboardUp: true));
-        Assert.Equal("Enter", C680GtcRows.KeyToButtonLabel(Keys.Enter, keyboardUp: true));
+        Assert.Null(C680GtcRows.KeyToButtonLabel(Keys.Enter, keyboardUp: true));   // Enter presses the selected row, even on a keyboard (2026-12-03)
         Assert.Null(C680GtcRows.KeyToButtonLabel(Keys.K, keyboardUp: false));
         Assert.Null(C680GtcRows.KeyToButtonLabel(Keys.Control | Keys.K, keyboardUp: true));   // chords are never typing
     }

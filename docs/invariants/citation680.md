@@ -44,7 +44,7 @@ Each section is the complete text of one rule. Its one-line form, under the same
 
 ## C680-10
 
-- Marks left on page elements (`__msfsbaGroupTitle`, `__msfsbaPair`) are stamped from a RANDOM start per install: they outlive a re-installed agent, and counting from 1 again collides with the old marks and hides content.
+- Marks left on page elements (`__msfsbaGroupTitle`, `__msfsbaPair`, and `__msfsbaLayer`, the top popup's number the window resets its cursor on) are stamped from a RANDOM start per install: they outlive a re-installed agent, and counting from 1 again collides with the old marks and hides content.
 - EFB `scrapeId` starts at a RANDOM value per install. Ownership marks are expando properties on page elements and survive a re-install; counting from 0 made read N of a new install match read N of the old one, and the whole Payload weight table vanished. → [citation680.md](../citation680.md)
 
 ## C680-11

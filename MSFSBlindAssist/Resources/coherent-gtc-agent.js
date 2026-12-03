@@ -515,11 +515,20 @@
   // A dark screen: the sim's own power element (#Electricity, every VCockpit instrument's) carries
   // state="off" and is display:none, while its title bar still holds the last page's text, which was
   // read as "Active Flight Plan" with the avionics off (measured 2026-12-03, MSFS 2020).
+  // Which popup is on top, as a number ("0" for none): a popup can open without changing the title
+  // (Remove Waypoint's "Remove LARGA?" confirmation still reads "Waypoint Options"; measured
+  // 2026-12-03), and the window must still move its cursor to the new layer. The mark is an expando
+  // on the popup element, so it starts from a RANDOM value per install (C680-10).
+  function layerId() {
+    var t = findTopPopup(); if (!t) return "0";
+    if (typeof t.__msfsbaLayer !== "number") { A._layerSeq = (A._layerSeq || Math.floor(Math.random() * 1e9) * 1000) + 1; t.__msfsbaLayer = A._layerSeq; }
+    return String(t.__msfsbaLayer);
+  }
   function screenOff() { var e = document.getElementById("Electricity"); return !!e && e.getAttribute("state") === "off"; }
   A.scrape = function () {
     try {
       if (screenOff()) return JSON.stringify({ ok: true, rows: ["Screen: off"] });
-      var rows = ["Page: " + A.title()];
+      var rows = ["Page: " + A.title(), "Layer: " + layerId()];
       var bs = A.buttons(); var lastBar = "";   // buttons first: labelling them marks the group titles the text rows then skip
       var text = A.rows(); for (var i = 0; i < text.length; i++) rows.push(text[i]);
       for (var k = 0; k < bs.length; k++) {

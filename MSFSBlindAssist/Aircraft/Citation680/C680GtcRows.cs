@@ -10,7 +10,7 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// </summary>
 public static class C680GtcRows
 {
-    public enum Kind { Title, Text, Button, Knob }
+    public enum Kind { Title, Text, Button, Knob, Layer }
 
     /// <summary>
     /// One row; <see cref="Display"/> is what the list shows. A flight-plan leg with altitude and
@@ -34,6 +34,8 @@ public static class C680GtcRows
         {
             if (raw.StartsWith("Page: ", StringComparison.Ordinal))
                 list.Add(new GtcRow(Kind.Title, raw.Substring(6), true, -1, raw));
+            else if (raw.StartsWith("Layer: ", StringComparison.Ordinal))
+                list.Add(new GtcRow(Kind.Layer, raw.Substring(7), true, -1, raw));
             else if (raw.StartsWith("Knob: ", StringComparison.Ordinal))
             {
                 string body = raw.Substring(6); int bar = body.IndexOf('|');
@@ -59,6 +61,12 @@ public static class C680GtcRows
 
     /// <summary>True when the scrape says the screen has no power.</summary>
     public static bool IsScreenOff(IReadOnlyList<string> rows) => rows.Count == 1 && rows[0] == ScreenOffRow;
+
+    /// <summary>Which popup is on top ("0" for none), so a popup that keeps the title still counts as new.</summary>
+    public static string LayerOf(IReadOnlyList<GtcRow> rows) => rows.FirstOrDefault(r => r.Kind == Kind.Layer)?.Label ?? "";
+
+    /// <summary>The first text row after the title (a confirmation's question, "Remove LARGA?"), or "".</summary>
+    public static string FirstText(IReadOnlyList<GtcRow> rows) => rows.FirstOrDefault(r => r.Kind == Kind.Text && r.Raw != "Radio bar:" && r.Raw != "Bottom bar:")?.Label.Replace(" | ", ", ") ?? "";
 
     /// <summary>The page title, or an empty string when the scrape carried none.</summary>
     public static string TitleOf(IReadOnlyList<GtcRow> rows)
@@ -95,7 +103,6 @@ public static class C680GtcRows
         return k switch
         {
             Keys.Back => rows != null && !ButtonLabels(rows).Contains("Backspace") && ButtonLabels(rows).Contains("BKSP") ? "BKSP" : "Backspace",
-            Keys.Enter => "Enter",
             Keys.Space => "SPC",
             // A keypad with no "." key places the decimal itself (the COM keypad: 118700 reads
             // 118.700), so a typed point is nothing to press there (measured 2026-12-03).
@@ -215,7 +222,7 @@ public static class C680GtcRows
     public static IReadOnlyList<GtcRow> Listed(IReadOnlyList<GtcRow> rows, IReadOnlyList<GtcRow>? page = null)
     {
         page ??= rows;
-        return rows.Where(r => r.Kind != Kind.Knob && !IsTypedKey(r, page)).ToList();
+        return rows.Where(r => r.Kind != Kind.Knob && r.Kind != Kind.Layer && !IsTypedKey(r, page)).ToList();
     }
 
     /// <summary>
@@ -263,11 +270,11 @@ public static class C680GtcRows
     /// </summary>
     public static string ChangedAfterTurn(IReadOnlyList<GtcRow> before, IReadOnlyList<GtcRow> after)
     {
-        var old = before.Where(r => r.Kind != Kind.Knob).Select(r => r.Raw).GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
+        var old = before.Where(r => r.Kind is not (Kind.Knob or Kind.Layer)).Select(r => r.Raw).GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
         var changed = new List<string>();
         foreach (var r in after)
         {
-            if (r.Kind == Kind.Knob) continue;
+            if (r.Kind is Kind.Knob or Kind.Layer) continue;
             if (old.TryGetValue(r.Raw, out int n) && n > 0) { old[r.Raw] = n - 1; continue; }
             changed.Add(r.Kind == Kind.Button ? r.Label : r.Label.Replace(" | ", ", "));
         }
