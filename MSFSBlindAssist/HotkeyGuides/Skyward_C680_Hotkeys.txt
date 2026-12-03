@@ -11,10 +11,10 @@ Tip: The Crew Seat (Simulation section) decides which touchscreens open and whic
 
 DISPLAY WINDOWS - Input mode (left bracket), unless marked Output
 
-  Shift+M         MFD touchscreen (GTC) for your seat
-  Ctrl+Shift+M    MFD touchscreen for the OTHER seat
-  Ctrl+Shift+R    PFD touchscreen (GTC) for your seat
-  Alt+Shift+R     PFD touchscreen for the OTHER seat
+  Alt+N           MFD touchscreen (GTC) for your seat (also Shift+M)
+  Alt+Shift+N     MFD touchscreen for the OTHER seat (also Ctrl+Shift+M)
+  Alt+P           PFD touchscreen (GTC) for your seat (also Ctrl+Shift+R)
+  Alt+Shift+P     PFD touchscreen for the OTHER seat (also Alt+Shift+R)
   Shift+T         Vendor EFB (Home, Services, Flight, Checklists, Settings)
   Ctrl+P          Autopilot buttons window
   Alt+E           CAS messages and engine indications (Output mode)
