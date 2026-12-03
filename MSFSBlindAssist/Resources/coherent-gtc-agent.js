@@ -101,8 +101,11 @@
   // A slide-out popup (the VNAV Constraint menu) leaves the title bar on the page underneath and
   // carries its own .gtc-panel-title (measured 2026-09-15), so the topmost live popup's panel title
   // wins; a full popup such as the Enter Time keypad does move the title bar.
+  // Only a SLIDE-OUT carries its title that way: a full popup's .gtc-panel-title can be a group
+  // heading inside it (the leg altitude keypad's "Mode" over Flight Level / MSL / AGL, while the
+  // bar said "Enter Altitude"; measured 2026-12-03).
   function livePopupTitle() {
-    var top = findTopPopup(); if (!top) return "";
+    var top = findTopPopup(); if (!top || !/-slideout-/.test(String(top.className))) return "";
     var h = top.querySelector(".gtc-panel-title");
     return h ? txt(h) : "";
   }
@@ -310,7 +313,8 @@
   // is the crossed-out constraint VNAV cannot meet. The FPA box shows the phase word (CLIMB)
   // instead of an angle when it carries show-phase; the speed display's at/above/below and
   // ias/mach classes give the speed constraint. A between constraint's line 2 is the lower bound.
-  function legSummary(item) {
+  // part: undefined = the whole leg; "alt" = only its altitude; "spd" = only its FPA / speed.
+  function legSummary(item, part) {
     var parts = [];
     var name = one(item, ".leg-name"), sub = one(item, ".leg-sub-label"), sup = one(item, ".leg-super-label");
     parts.push(sub && sub !== name ? name + " " + sub : name);
@@ -322,6 +326,7 @@
     var exit = one(item, ".airway-exit-text");
     if (exit) { if (exit.indexOf(name) === 0) parts[0] = exit; else parts.push(/\bexit\b/i.test(exit) ? exit : "exit " + exit); }
 
+    var headN = parts.length;
     var box = item.querySelector(".flight-plan-altitude-box");
     var disp = box && !hasClass(box, "hidden") ? box.querySelector(".altitude-constraint-display") : null;
     if (disp) {
@@ -341,6 +346,7 @@
       }
     }
 
+    var altN = parts.length;
     var sbox = item.querySelector(".flight-plan-fpa-speed-box");
     if (sbox && !hasClass(sbox, "touch-button-hidden")) {
       var fpa = sbox.querySelector(".flight-path-angle-display");
@@ -361,13 +367,16 @@
         }
       }
     }
+    if (part === "alt") return parts.slice(headN, altN).join(", ");
+    if (part === "spd") return parts.slice(altN).join(", ");
     return parts.join(", ");
   }
 
   // Order: an open popup's buttons (what the pilot just opened), the page's own, the radio bar, the
-  // bottom bar. A flight-plan leg is ONE row (its waypoint button, labelled with the whole leg);
-  // its altitude and FPA/speed boxes are appended after every listed button, unlisted, and the
-  // leg row names their indices so the window can press them (A / S).
+  // bottom bar. A flight-plan leg is its waypoint button, labelled with the whole leg, followed by
+  // its altitude box and its FPA/speed box as buttons of their own ("Altitude, at or above 810
+  // feet", "Speed and angle, climb"): the boxes have no text, so they are named from the leg. The
+  // user chose rows over the A / S keys (2026-12-03).
   A.buttons = function () {
     // _stamp marks group titles on page elements; those marks outlive a re-installed agent, so a new
     // install starts at a random value rather than 1 (the EFB agent hid a whole table that way).
@@ -382,7 +391,9 @@
           var lb = { el: e, label: legSummary(leg), enabled: !isDisabled(e), bar: "", leg: leg };
           (inPopup(e) ? popup : main).push(lb);
         } else if (ancestorWith(e, "flight-plan-altitude-box") || hasClass(e, "flight-plan-fpa-speed-box")) {
-          sub.push({ el: e, label: "", enabled: !isDisabled(e), bar: "sub", leg: leg, kind: hasClass(e, "flight-plan-fpa-speed-box") ? "spd" : "alt" });
+          var kind = hasClass(e, "flight-plan-fpa-speed-box") ? "spd" : "alt";
+          var said = legSummary(leg, kind);
+          sub.push({ el: e, label: (kind === "alt" ? "Altitude, " : "Speed and angle, ") + (said || "none"), enabled: !isDisabled(e), bar: "", leg: leg, kind: kind });
         }
         continue;
       }
@@ -390,11 +401,18 @@
       var b = { el: e, label: t, base: base, enabled: !isDisabled(e), bar: barOf(e) };
       (b.bar === "top" ? top : b.bar === "bottom" ? bottom : inPopup(e) ? popup : main).push(b);
     }
-    var out = popup.concat(main, top, bottom, sub);
-    for (var k = 0; k < out.length; k++) out[k].i = k;
-    for (var s = 0; s < sub.length; s++) {
-      for (var m = 0; m < out.length; m++) if (out[m].leg === sub[s].leg && out[m].bar === "") { out[m][sub[s].kind] = sub[s].i; break; }
+    // Each leg's boxes follow its own row, altitude first.
+    function withBoxes(list) {
+      var r = [];
+      for (var j = 0; j < list.length; j++) {
+        r.push(list[j]); if (!list[j].leg) continue;
+        for (var want = 0; want < 2; want++)
+          for (var q = 0; q < sub.length; q++) if (sub[q].leg === list[j].leg && sub[q].kind === (want ? "spd" : "alt")) r.push(sub[q]);
+      }
+      return r;
     }
+    var out = withBoxes(popup).concat(withBoxes(main), top, bottom);
+    for (var k = 0; k < out.length; k++) out[k].i = k;
     A._buttons = out; return out;
   };
 
@@ -495,10 +513,8 @@
       var bs = A.buttons(); var lastBar = "";   // buttons first: labelling them marks the group titles the text rows then skip
       var text = A.rows(); for (var i = 0; i < text.length; i++) rows.push(text[i]);
       for (var k = 0; k < bs.length; k++) {
-        if (bs[k].bar === "sub") break;   // a leg's altitude / FPA-speed boxes: pressed through the leg row, never listed
         if (bs[k].bar !== lastBar) { rows.push(bs[k].bar === "top" ? "Radio bar:" : "Bottom bar:"); lastBar = bs[k].bar; }
-        var extra = (bs[k].alt !== undefined || bs[k].spd !== undefined) ? " {alt=" + (bs[k].alt !== undefined ? bs[k].alt : -1) + ";spd=" + (bs[k].spd !== undefined ? bs[k].spd : -1) + "}" : "";
-        rows.push("[" + bs[k].label + "]" + (bs[k].enabled ? "" : " (disabled)") + extra);
+        rows.push("[" + bs[k].label + "]" + (bs[k].enabled ? "" : " (disabled)"));
       }
       var ks = A.knobs(); for (var q = 0; q < ks.length; q++) rows.push("Knob: " + ks[q]);   // walked with Ctrl+Left/Right, never listed
       return JSON.stringify({ ok: true, rows: rows });

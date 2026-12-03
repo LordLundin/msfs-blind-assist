@@ -36,8 +36,8 @@ Inside a touchscreen window:
   Ctrl+Home       Home page; Ctrl+Backspace Back; Ctrl+G MSG
   Ctrl+R          Hide or show the radio bar and the bottom bar (XPDR, Back, Home, MSG)
                   that every page carries; they are listed after the page's own buttons
-  A               On an Active Flight Plan leg row: open that leg's altitude constraint
-  S               On an Active Flight Plan leg row: open that leg's speed and flight path angle
+  Flight plan     On Active Flight Plan each leg is followed by its "Altitude" and "Speed and
+                  angle" rows; Enter on one opens that box
   Side combo      Switch the window to the other seat's unit
   F2              Speak the page title and its text (not the buttons)
   F5              Re-read the screen; Escape closes

@@ -8,9 +8,9 @@ namespace MSFSBlindAssist.Forms.Citation680;
 /// <summary>
 /// One G5000 touchscreen controller (GTC) as a list: the page title, its text, one row per
 /// button (the knobs are walked, not listed), read through coherent-gtc-agent.js over the Coherent debugger.
-/// Enter on a button row presses it; on an Active Flight Plan leg row (one row per leg, reading
-/// the waypoint, its altitude and its speed / flight path angle) A opens the leg's altitude
-/// constraint and S its speed and angle; on a keyboard or keypad page typed keys press the
+/// Enter on a button row presses it; on Active Flight Plan each leg row (the waypoint, its
+/// altitude and its speed / flight path angle) is followed by its altitude and speed-and-angle
+/// boxes as rows of their own; on a keyboard or keypad page typed keys press the
 /// on-screen keys; Ctrl+Left/Right walk the knobs the label bar names and Ctrl+Up/Down turn the
 /// selected one (Shift: the outer ring), Ctrl+Enter / Ctrl+Shift+Enter push / hold it, each turn
 /// speaking what it changed; Alt+arrows pan the map; Ctrl+Home / Ctrl+Backspace / Ctrl+G
@@ -154,25 +154,11 @@ public sealed class C680GtcForm : Form
         var knob = C680GtcRows.KeyToKnobCommand(e.KeyData);
         if (knob != null) { e.Handled = true; e.SuppressKeyPress = true; await Knob(knob); return; }
         if (e.KeyData == (Keys.Control | Keys.Home)) { e.Handled = true; await Act("__MSFSBA_GTC.press('Home')", "Home"); return; }
-        if (e.KeyData == (Keys.Control | Keys.Back)) { e.Handled = true; await Act("__MSFSBA_GTC.press('Back')", "Back"); return; }
+        // Back turns into Cancel once a key is typed on a lookup keyboard (measured 2026-12-03).
+        if (e.KeyData == (Keys.Control | Keys.Back)) { e.Handled = true; await Act("(__MSFSBA_GTC.press('Back') === 'ok' ? 'ok' : __MSFSBA_GTC.press('Cancel'))", "Back"); return; }
         if (e.KeyData == (Keys.Control | Keys.G)) { e.Handled = true; await Act("__MSFSBA_GTC.press('MSG')", "MSG"); return; }
 
         bool keyboard = C680GtcRows.IsKeyboardPage(_rows);
-        var box = C680GtcRows.KeyToLegBox(e.KeyData, keyboard);
-        if (box != null)
-        {
-            int i = _list.SelectedIndex;
-            if (i >= 0 && i < _rows.Count && _rows[i].IsFlightPlanLeg)
-            {
-                e.Handled = true; e.SuppressKeyPress = true;
-                var leg = _rows[i];
-                int index = box == "altitude" ? leg.AltButtonIndex : leg.SpeedButtonIndex;
-                string what = box == "altitude" ? "altitude constraint" : "speed and flight path angle";
-                if (index < 0) { _announcer.AnnounceImmediate($"This leg has no {what}"); return; }
-                await Act($"__MSFSBA_GTC.click({index})", what);
-                return;
-            }
-        }
         if (e.KeyData == Keys.Enter && !keyboard)
         {
             int i = _list.SelectedIndex;

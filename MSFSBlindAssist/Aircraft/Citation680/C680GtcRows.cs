@@ -13,20 +13,16 @@ public static class C680GtcRows
     public enum Kind { Title, Text, Button, Knob }
 
     /// <summary>
-    /// One row. <see cref="Display"/> is what the list shows (the raw row without the agent's
-    /// machine suffix). A flight-plan leg row carries the agent indices of its altitude box and its
-    /// FPA/speed box (-1 when the leg has none — a runway or a manual-sequence leg has no altitude
-    /// box), pressed with A and S.
+    /// One row; <see cref="Display"/> is what the list shows. A flight-plan leg's altitude and
+    /// FPA/speed boxes are button rows of their own right under it ("Altitude, at 4000 feet"),
+    /// pressed with Enter like any button (C680-8).
     /// </summary>
-    public sealed record GtcRow(Kind Kind, string Label, bool Enabled, int ButtonIndex, string Raw, int AltButtonIndex = -1, int SpeedButtonIndex = -1, string KnobKind = "")
+    public sealed record GtcRow(Kind Kind, string Label, bool Enabled, int ButtonIndex, string Raw, string KnobKind = "")
     {
         public string Display { get; init; } = Raw;
-        public bool IsFlightPlanLeg => AltButtonIndex >= 0 || SpeedButtonIndex >= 0;
     }
 
     private const string DisabledSuffix = " (disabled)";
-    private static readonly System.Text.RegularExpressions.Regex LegSuffix =
-        new(@" \{alt=(-?\d+);spd=(-?\d+)\}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     public static IReadOnlyList<GtcRow> Parse(IReadOnlyList<string> rows)
     {
@@ -43,33 +39,15 @@ public static class C680GtcRows
             }
             else if (raw.StartsWith("[", StringComparison.Ordinal))
             {
-                // "[label] (disabled) {alt=N;spd=M}" — the leg suffix is last, then the disabled flag.
-                int alt = -1, spd = -1; string shown = raw;
-                var m = LegSuffix.Match(raw);
-                if (m.Success)
-                {
-                    alt = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
-                    spd = int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
-                    shown = raw.Substring(0, m.Index);
-                }
-                bool disabled = shown.EndsWith(DisabledSuffix, StringComparison.Ordinal);
-                string body = disabled ? shown.Substring(0, shown.Length - DisabledSuffix.Length) : shown;
+                // "[label]" or "[label] (disabled)".
+                bool disabled = raw.EndsWith(DisabledSuffix, StringComparison.Ordinal);
+                string body = disabled ? raw.Substring(0, raw.Length - DisabledSuffix.Length) : raw;
                 string label = body.Length >= 2 && body.EndsWith("]", StringComparison.Ordinal) ? body.Substring(1, body.Length - 2) : body;
-                list.Add(new GtcRow(Kind.Button, label, !disabled, button++, raw, alt, spd) { Display = shown });
+                list.Add(new GtcRow(Kind.Button, label, !disabled, button++, raw));
             }
             else list.Add(new GtcRow(Kind.Text, raw, true, -1, raw));
         }
         return list;
-    }
-
-    /// <summary>
-    /// A (altitude constraint) / S (speed and flight path angle) on a flight-plan leg row → which box
-    /// to press, or null. Never while a keyboard or keypad page is up, where letters type.
-    /// </summary>
-    public static string? KeyToLegBox(Keys key, bool keyboardUp)
-    {
-        if (keyboardUp || (key & (Keys.Control | Keys.Alt | Keys.Shift)) != 0) return null;
-        return (key & Keys.KeyCode) switch { Keys.A => "altitude", Keys.S => "speed", _ => null };
     }
 
     /// <summary>The page title, or an empty string when the scrape carried none.</summary>

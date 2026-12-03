@@ -92,56 +92,28 @@ public class C680GtcRowsTests
         Assert.Null(C680GtcRows.KeyToButtonLabel(Keys.Control | Keys.K, keyboardUp: true));   // chords are never typing
     }
 
-    // Rows the agent produced on the live Active Flight Plan page (EGNX–EKCH), 2026-09-15.
+    // The Active Flight Plan as the agent lists it since 2026-12-03 (EGLL, ESGG, MSFS 2020): each leg
+    // row is followed by its boxes as buttons of their own.
     private static readonly string[] FlightPlan =
     {
-        "Page: Active Flight Plan", "EGNX / EKCH | ALT | FPA/SPD", "[PROC]", "[Standby Flight Plan] (disabled)",
-        "[Departure – EGNX–RW27.TNT2N]", "[RW27] {alt=-1;spd=54}",
-        "[EME01, active leg, fly-over, at or above 810 feet, climb] {alt=55;spd=56}",
-        "[ABEGI, at or below 4000 feet, angle -3.00 degrees, at 220 knots] {alt=95;spd=96}",
+        "Page: Active Flight Plan", "EGLL / blank | ALT | FPA/SPD", "[PROC]", "[Standby Flight Plan] (disabled)",
+        "[Origin - EGLL Select Runway]", "[ESGG Landvetter]", "[Speed and angle, none]",
+        "[EGLL Heathrow, active leg]", "[Altitude, none]", "[Speed and angle, none]", "[Add Enroute Waypoint]",
         "Bottom bar:", "[Back]", "Knob: center-knob|b"
     };
 
     [Fact]
-    public void AFlightPlanLegRowCarriesItsBoxIndicesAndHidesTheSuffix()
+    public void ALegsBoxesAreButtonRowsUnderItWithDenseIndices()
     {
         var rows = C680GtcRows.Parse(FlightPlan);
-        var eme = rows.Single(r => r.Label.StartsWith("EME01", StringComparison.Ordinal));
-        Assert.Equal("EME01, active leg, fly-over, at or above 810 feet, climb", eme.Label);
-        Assert.Equal("[EME01, active leg, fly-over, at or above 810 feet, climb]", eme.Display);
-        Assert.True(eme.IsFlightPlanLeg);
-        Assert.Equal(55, eme.AltButtonIndex);
-        Assert.Equal(56, eme.SpeedButtonIndex);
-        Assert.Equal(4, eme.ButtonIndex);   // the leg button keeps its place among the listed buttons
-
-        var rwy = rows.Single(r => r.Label == "RW27");
-        Assert.Equal(-1, rwy.AltButtonIndex);   // a runway leg has no altitude box
-        Assert.Equal(54, rwy.SpeedButtonIndex);
-
-        var proc = rows.Single(r => r.Label == "PROC");
-        Assert.False(proc.IsFlightPlanLeg);
-        Assert.Equal("[PROC]", proc.Display);
+        var buttons = rows.Where(r => r.Kind == C680GtcRows.Kind.Button).ToList();
+        Assert.Equal(Enumerable.Range(0, buttons.Count), buttons.Select(b => b.ButtonIndex));   // the agent's index of every listed button
+        int egll = rows.ToList().FindIndex(r => r.Label == "EGLL Heathrow, active leg");
+        Assert.Equal("Altitude, none", rows[egll + 1].Label);
+        Assert.Equal("Speed and angle, none", rows[egll + 2].Label);
+        Assert.Equal(6, rows[egll + 1].ButtonIndex);   // PROC 0, Standby 1, Origin 2, ESGG 3, its speed 4, EGLL 5
         Assert.False(rows.Single(r => r.Label == "Standby Flight Plan").Enabled);
-    }
-
-    [Fact]
-    public void ADisabledLegRowStillParsesItsIndices()
-    {
-        var row = C680GtcRows.Parse(new[] { "[MANSEQ] (disabled) {alt=-1;spd=97}" }).Single();
-        Assert.Equal("MANSEQ", row.Label);
-        Assert.False(row.Enabled);
-        Assert.Equal(97, row.SpeedButtonIndex);
-        Assert.Equal("[MANSEQ] (disabled)", row.Display);
-    }
-
-    [Fact]
-    public void AAndSPressTheLegBoxesOnlyOffKeyboardPages()
-    {
-        Assert.Equal("altitude", C680GtcRows.KeyToLegBox(Keys.A, keyboardUp: false));
-        Assert.Equal("speed", C680GtcRows.KeyToLegBox(Keys.S, keyboardUp: false));
-        Assert.Null(C680GtcRows.KeyToLegBox(Keys.A, keyboardUp: true));   // letters type on a keyboard page
-        Assert.Null(C680GtcRows.KeyToLegBox(Keys.Shift | Keys.A, keyboardUp: false));
-        Assert.Null(C680GtcRows.KeyToLegBox(Keys.D, keyboardUp: false));
+        Assert.Equal("[Standby Flight Plan] (disabled)", rows.Single(r => r.Label == "Standby Flight Plan").Display);
     }
 
     [Fact]

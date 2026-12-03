@@ -63,7 +63,7 @@ Access, Services, Payload and Settings tabs, in the EFB window (Shift+T).
 
 | Key | Window |
 |---|---|
-| Alt+N / Alt+P, also Shift+M / Ctrl+Shift+R (input) | The crew seat's MFD / PFD touchscreen: the page title, its text, one row per button. Enter presses, typing presses keyboard keys, Ctrl+Left/Right walk the label bar's knobs and Ctrl+Up/Down turn the selected one (Shift: the outer ring; Ctrl+Enter / Ctrl+Shift+Enter push / hold), speaking the row the turn changed or, for a radio volume knob, the sim's `<COM|NAV> VOLUME:n`; Alt+arrows pan the map, Ctrl+Home / Ctrl+Backspace / Ctrl+G press Home / Back / MSG, F2 speaks the page title and its text. On Active Flight Plan each leg is one row; A opens its altitude constraint, S its speed and flight path angle. A Side combo swaps to the other seat's unit. |
+| Alt+N / Alt+P, also Shift+M / Ctrl+Shift+R (input) | The crew seat's MFD / PFD touchscreen: the page title, its text, one row per button. Enter presses, typing presses keyboard keys, Ctrl+Left/Right walk the label bar's knobs and Ctrl+Up/Down turn the selected one (Shift: the outer ring; Ctrl+Enter / Ctrl+Shift+Enter push / hold), speaking the row the turn changed or, for a radio volume knob, the sim's `<COM|NAV> VOLUME:n`; Alt+arrows pan the map, Ctrl+Home / Ctrl+Backspace / Ctrl+G press Home / Back / MSG, F2 speaks the page title and its text. On Active Flight Plan each leg row is followed by its "Altitude, …" and "Speed and angle, …" rows; Enter on one opens that box. A Side combo swaps to the other seat's unit. |
 | Alt+Shift+N / Alt+Shift+P, also Ctrl+Shift+M / Alt+Shift+R (input) | The other seat's touchscreens (for shared cockpit or a copilot). |
 | Ctrl+Shift+C (output) | The MFD touchscreen opened on its Checklist page. |
 | Shift+T (input) | The vendor EFB: Page, Tab and Section combos over the page's rows (Section lists the chosen checklist category's checklists — Abnormal has 243, by CAS message); Enter toggles a service card, door or setting, or presses a button. |
@@ -211,10 +211,9 @@ altimeters (or `std`).
   - Labels and text rows are built from TEXT NODES, not leaf elements — "4000<span>FT</span>"
     lost its number and "EGNX" "-" "EKCH" (adjacent text nodes) needs joining with no separator,
     while "Wind REQ<br>ALT" keeps its space.
-  - A flight-plan leg row's altitude and FPA/speed boxes are appended to `A._buttons` AFTER every
-    listed button and never listed, so the rows' button indices stay dense; the leg row carries
-    `{alt=N;spd=M}` (stripped from the displayed text by `C680GtcRows.Parse`). The altitude box's
-    touch button has no text — a label-less-button filter drops it, which is why A and S exist.
+  - A flight-plan leg row's altitude and FPA/speed boxes are listed right AFTER the leg's row,
+    altitude first: "Altitude, at or above 810 feet", "Speed and angle, climb" ("none" when
+    empty). Their touch buttons have no text, so they are named from the leg's own summary.
   - The meaning of the altitude display comes from the WT G3000 v2 source
     (`FlightPlanLegData.isAltitudeCyan` / `altDescDisplay`): cyan = designated, `-unused` = no
     constraint (a number there is the VNAV prediction). Do not guess colours from other Garmins.
