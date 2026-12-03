@@ -186,7 +186,7 @@
     // Normal | On | Off"; Traffic "On" / "Standby"), so it reads "selected", never "On, on".
     var sbar = e.querySelector(".toggle-status-bar");
     var lit = !!sbar && hasClass(sbar, "toggle-status-bar-on");
-    if (hasClass(e, "touch-button-set-value") || (hasClass(e, "touch-button-toggle") && STATE_WORD.test(base))) {
+    if (hasClass(e, "touch-button-set-value") || (hasClass(e, "touch-button-toggle") && (STATE_WORD.test(base) || toggleChoice(e)))) {
       if (lit) label += ", selected";
     } else if (hasClass(e, "touch-button-toggle")) {
       if (sbar) label += lit ? ", on" : ", off";
@@ -220,6 +220,22 @@
       }
     }
     return label;
+  }
+  // A set of toggles that is one choice, told by structure rather than by its words: twin toggles
+  // (the same classes) under a group title, exactly one lit. The Timer's "Count: Up | Down" read
+  // "Up, on" / "Down, off" (measured 2026-12-03). TAWS Inhibit and GPWS Inhibit are twin toggles
+  // too, but independent and untitled, so the title is required.
+  function toggleClasses(b) { return String(b.className).replace(/\btouch-button-disabled\b/g, "").replace(/\s+/g, " ").trim(); }
+  function toggleChoice(e) {
+    var p = e.parentNode; if (!p || p.nodeType !== 1 || hasClass(p, "list-item")) return false;
+    var cls = toggleClasses(e), twins = 0, litCount = 0;
+    for (var c = p.firstElementChild; c; c = c.nextElementSibling) {
+      if (!hasClass(c, "touch-button-toggle") || toggleClasses(c) !== cls) continue;
+      twins++;
+      var sb = c.querySelector(".toggle-status-bar"); if (sb && hasClass(sb, "toggle-status-bar-on")) litCount++;
+    }
+    if (twins < 2 || litCount !== 1) return false;
+    return !!groupLabel(e);   // marks the title, as decorate's own groupLabel call does next
   }
   var STATE_WORD = /^(On|Off|Normal|Auto|Standby|Enabled?|Disabled?|Manual|Dim|Bright|Norm)$/i;
   var BARE_VALUE = /^(blank|[-−+]?[\d.,:]+\s*(KT|KTS|NM|FT|M|MIN|SEC|S|LB|LBS|KG|GAL|%|°|FPM|MHZ|KHZ|HPA|IN)?|Settings|Options|Setup|Edit)$/i;
@@ -445,11 +461,14 @@
     var p = e; while (p && p !== document) { if (p[prop] === value) return p; p = p.parentNode; }
     return null;
   }
-  // The label bar draws the knob push/hold hints with arrow glyphs ("Push:1–2 Hold:↕").
+  // The label bar draws the knob push/hold hints with arrow glyphs ("Push:1–2 Hold:↕"). ↕ is the
+  // only one the WT G3000 uses (every label in its GTC.js, 2020 1.2.3) and means hold to swap
+  // active and standby (a long push swapped COM1, measured 2026-12-03); stripping it left a bare
+  // "Hold". It reads "swap"; any other arrow is dropped, as before.
   A.knobLabel = function () {
     var d = document.querySelector(".label-bar-label.dual-knob");
     var c = document.querySelector(".label-bar-label.center-knob");
-    function k(e) { return e ? txt(e).replace(/[←-⇿]/g, "").replace(/:\s*(?=\s|$)/g, "").replace(/\s+/g, " ").trim() : ""; }
+    function k(e) { return e ? txt(e).replace(/↕/g, "swap").replace(/[←-⇿]/g, "").replace(/:\s*(?=\s|$)/g, "").replace(/:/g, " ").replace(/\s+/g, " ").trim() : ""; }
     return k(d) + " / " + k(c);
   };
 

@@ -221,7 +221,14 @@ altimeters (or `std`).
   - State (measured in flight 2026-09-15): `touch-button-set-value` is a CHOICE and a
     `touch-button-toggle` whose text is a state word (On / Off / Normal / Auto / Standby) behaves as
     one — both read ", selected" when `toggle-status-bar-on`, nothing otherwise; only a real toggle
-    reads ", on" / ", off". Never render "On, on".
+    reads ", on" / ", off". Never render "On, on". Twin toggles (same classes) under a group
+    title with exactly one lit are one choice too (Timer "Count: Up | Down", 2026-12-03); TAWS
+    Inhibit / GPWS Inhibit are untitled twins and stay on/off.
+  - The knob label's ↕ (the only arrow the WT GTC uses) reads "swap": hold to swap active and
+    standby. Other arrows are dropped.
+  - A popup that sets no title leaves the title bar `empty-title`: the Airport / Waypoint
+    Identifier Lookup's title is the `.wpt-dialog-input-label` it opened with (the label then
+    names the match). An entry field's `.cursor-input-slots` read as one value ("EGLL").
   - A group title is ONLY a `<label>` or a class ending in `title`, placed BEFORE the group's first
     button. "-label" classes are value captions (Landing Data's "Landing Weight" after its buttons,
     Weight and Fuel's `wf-label-value-row`) and named unrelated buttons when they were accepted.
