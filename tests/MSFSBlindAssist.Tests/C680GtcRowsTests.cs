@@ -37,7 +37,7 @@ public class C680GtcRowsTests
     {
         var kb = C680GtcRows.Parse(new[] { "Page: Add Origin", "[A]", "[B]", "[C]", "[Backspace]", "[Enter]" });
         Assert.True(C680GtcRows.IsKeyboardPage(kb));
-        var pad = C680GtcRows.Parse(new[] { "Page: Transponder", "[0]", "[9]", "[Enter]" });
+        var pad = C680GtcRows.Parse(new[] { "Page: COM1 Standby", "[0]", "[1]", "[9]", "[Enter]" });
         Assert.True(C680GtcRows.IsKeyboardPage(pad));
         Assert.False(C680GtcRows.IsKeyboardPage(C680GtcRows.Parse(SpeedBugs)));
     }
