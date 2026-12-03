@@ -83,6 +83,18 @@ public class C680GtcRowsTests
     }
 
     [Fact]
+    public void FindRowSearchesForwardAndBackWrappingRound()
+    {
+        var lines = new[] { "Page: Active Flight Plan", "[EGLL Heathrow]", "[Altitude, none]", "[ESGG Landvetter]", "[EGLL ILS 27L]" };
+        Assert.Equal(1, C680GtcRows.FindRow(lines, "egll", -1, forward: true));    // from the top, case ignored
+        Assert.Equal(4, C680GtcRows.FindRow(lines, "EGLL", 1, forward: true));     // next
+        Assert.Equal(1, C680GtcRows.FindRow(lines, "EGLL", 4, forward: true));     // wraps
+        Assert.Equal(4, C680GtcRows.FindRow(lines, "EGLL", 1, forward: false));    // previous wraps back
+        Assert.Equal(3, C680GtcRows.FindRow(lines, "ESGG", 3, forward: true));     // the only match is found again
+        Assert.Equal(-1, C680GtcRows.FindRow(lines, "KJFK", 0, forward: true));
+    }
+
+    [Fact]
     public void MinimumsKeypadWithBkspAndNoEnterIsAKeypad()
     {
         var mins = C680GtcRows.Parse(new[] { "Page: Minimums", "[0]", "[1]", "[9]", "[BKSP]", "[Minimums Baro]" });
@@ -132,28 +144,36 @@ public class C680GtcRowsTests
         Assert.Null(C680GtcRows.KeyToButtonLabel(Keys.Control | Keys.K, keyboardUp: true));   // chords are never typing
     }
 
-    // The Active Flight Plan as the agent lists it since 2026-12-03 (EGLL, ESGG, MSFS 2020): each leg
-    // row is followed by its boxes as buttons of their own.
+    // The Active Flight Plan as the agent lists it (EGLL, ESGG, MSFS 2020, 2026-12-03): one row per
+    // leg, a leg with boxes marked "(menu)".
     private static readonly string[] FlightPlan =
     {
         "Page: Active Flight Plan", "EGLL / blank | ALT | FPA/SPD", "[PROC]", "[Standby Flight Plan] (disabled)",
-        "[Origin - EGLL Select Runway]", "[ESGG Landvetter]", "[Speed and angle, none]",
-        "[EGLL Heathrow, active leg]", "[Altitude, none]", "[Speed and angle, none]", "[Add Enroute Waypoint]",
-        "Bottom bar:", "[Back]", "Knob: center-knob|b"
+        "[Origin - EGLL Select Runway]", "[ESGG Landvetter] (menu)", "[EGLL Heathrow, active leg] (menu)",
+        "[MANSEQ] (disabled) (menu)", "[Add Enroute Waypoint]", "Bottom bar:", "[Back]", "Knob: center-knob|b"
     };
 
     [Fact]
-    public void ALegsBoxesAreButtonRowsUnderItWithDenseIndices()
+    public void ALegWithBoxesIsOneRowCarryingTheMenuToken()
     {
         var rows = C680GtcRows.Parse(FlightPlan);
-        var buttons = rows.Where(r => r.Kind == C680GtcRows.Kind.Button).ToList();
-        Assert.Equal(Enumerable.Range(0, buttons.Count), buttons.Select(b => b.ButtonIndex));   // the agent's index of every listed button
-        int egll = rows.ToList().FindIndex(r => r.Label == "EGLL Heathrow, active leg");
-        Assert.Equal("Altitude, none", rows[egll + 1].Label);
-        Assert.Equal("Speed and angle, none", rows[egll + 2].Label);
-        Assert.Equal(6, rows[egll + 1].ButtonIndex);   // PROC 0, Standby 1, Origin 2, ESGG 3, its speed 4, EGLL 5
-        Assert.False(rows.Single(r => r.Label == "Standby Flight Plan").Enabled);
+        var egll = rows.Single(r => r.Label == "EGLL Heathrow, active leg");   // the label the agent looks the leg up by
+        Assert.True(egll.HasMenu);
+        Assert.Equal("[EGLL Heathrow, active leg] (menu)", egll.Display);   // the token the pilot hears
+        Assert.Equal(4, egll.ButtonIndex);
+        var manseq = rows.Single(r => r.Label == "MANSEQ");
+        Assert.False(manseq.Enabled);
+        Assert.True(manseq.HasMenu);
+        Assert.False(rows.Single(r => r.Label == "PROC").HasMenu);
         Assert.Equal("[Standby Flight Plan] (disabled)", rows.Single(r => r.Label == "Standby Flight Plan").Display);
+    }
+
+    [Fact]
+    public void LegBoxesParseForTheContextMenu()
+    {
+        var boxes = C680GtcRows.ParseLegBoxes("alt|Altitude: at or above 810 feet\nspd|Speed and angle: none (disabled)");
+        Assert.Equal(new[] { ("alt", "Altitude: at or above 810 feet", true), ("spd", "Speed and angle: none", false) }, boxes.ToArray());
+        Assert.Empty(C680GtcRows.ParseLegBoxes(""));
     }
 
     [Fact]

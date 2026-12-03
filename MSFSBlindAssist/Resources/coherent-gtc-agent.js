@@ -382,10 +382,11 @@
     return null;
   }
   // Order: an open popup's buttons (what the pilot just opened), the page's own, the radio bar, the
-  // bottom bar. A flight-plan leg is its waypoint button, labelled with the whole leg, followed by
-  // its altitude box and its FPA/speed box as buttons of their own ("Altitude, at or above 810
-  // feet", "Speed and angle, climb"): the boxes have no text, so they are named from the leg. The
-  // user chose rows over the A / S keys (2026-12-03).
+  // bottom bar. A flight-plan leg is ONE row, its waypoint button labelled with the whole leg and
+  // marked `menu` when it has boxes; its altitude and FPA/speed boxes are kept after every listed
+  // button, unlisted, and reached through A.legBoxes / A.legBox (the window's context menu). The
+  // user chose one row per leg with a context menu (2026-12-03), after rows under each leg took too
+  // much room.
   A.buttons = function () {
     // _stamp marks group titles on page elements; those marks outlive a re-installed agent, so a new
     // install starts at a random value rather than 1 (the EFB agent hid a whole table that way).
@@ -402,7 +403,7 @@
         } else if (ancestorWith(e, "flight-plan-altitude-box") || hasClass(e, "flight-plan-fpa-speed-box")) {
           var kind = hasClass(e, "flight-plan-fpa-speed-box") ? "spd" : "alt";
           var said = legSummary(leg, kind);
-          sub.push({ el: e, label: (kind === "alt" ? "Altitude, " : "Speed and angle, ") + (said || "none"), enabled: !isDisabled(e), bar: "", leg: leg, kind: kind });
+          sub.push({ el: e, label: (kind === "alt" ? "Altitude: " : "Speed and angle: ") + (said || "none"), enabled: !isDisabled(e), bar: "sub", leg: leg, kind: kind });
         }
         continue;
       }
@@ -411,17 +412,11 @@
       var b = { el: e, label: t, base: base, enabled: !isDisabled(e), bar: barOf(e) };
       (b.bar === "top" ? top : b.bar === "bottom" ? bottom : inPopup(e) ? popup : main).push(b);
     }
-    // Each leg's boxes follow its own row, altitude first.
-    function withBoxes(list) {
-      var r = [];
-      for (var j = 0; j < list.length; j++) {
-        r.push(list[j]); if (!list[j].leg) continue;
-        for (var want = 0; want < 2; want++)
-          for (var q = 0; q < sub.length; q++) if (sub[q].leg === list[j].leg && sub[q].kind === (want ? "spd" : "alt")) r.push(sub[q]);
-      }
-      return r;
-    }
-    var out = withBoxes(popup).concat(withBoxes(main), top, bottom);
+    // A leg with boxes says so (the window shows a context-menu token); altitude sorts first.
+    sub.sort(function (x, y) { return x.kind === y.kind ? 0 : x.kind === "alt" ? -1 : 1; });
+    var legs = popup.concat(main);
+    for (var j = 0; j < legs.length; j++) if (legs[j].leg) for (var q = 0; q < sub.length; q++) if (sub[q].leg === legs[j].leg) { legs[j].menu = true; break; }
+    var out = popup.concat(main, top, bottom, sub);
     for (var k = 0; k < out.length; k++) out[k].i = k;
     A._buttons = out; return out;
   };
@@ -528,8 +523,9 @@
       var bs = A.buttons(); var lastBar = "";   // buttons first: labelling them marks the group titles the text rows then skip
       var text = A.rows(); for (var i = 0; i < text.length; i++) rows.push(text[i]);
       for (var k = 0; k < bs.length; k++) {
+        if (bs[k].bar === "sub") break;   // a leg's boxes: reached through its context menu, never listed
         if (bs[k].bar !== lastBar) { rows.push(bs[k].bar === "top" ? "Radio bar:" : "Bottom bar:"); lastBar = bs[k].bar; }
-        rows.push("[" + bs[k].label + "]" + (bs[k].enabled ? "" : " (disabled)"));
+        rows.push("[" + bs[k].label + "]" + (bs[k].enabled ? "" : " (disabled)") + (bs[k].menu ? " (menu)" : ""));
       }
       var ks = A.knobs(); for (var q = 0; q < ks.length; q++) rows.push("Knob: " + ks[q]);   // walked with Ctrl+Left/Right, never listed
       return JSON.stringify({ ok: true, rows: rows });
@@ -563,6 +559,27 @@
     clickEl(t); r = pressOnce(label);
     if (r === "none") clickEl(t);
     return r;
+  };
+  // A leg's boxes, by the leg row's label as the list shows it: "alt|Altitude: at 4000 feet" lines,
+  // altitude first. Read fresh at the moment the menu opens, never from an index the list holds.
+  function legByLabel(label) {
+    var bs = A.buttons();
+    for (var i = 0; i < bs.length; i++) if (bs[i].leg && bs[i].bar !== "sub" && bs[i].label === label) return { leg: bs[i].leg, all: bs };
+    return null;
+  }
+  A.legBoxes = function (label) {
+    var f = legByLabel(label); if (!f) return "";
+    var out = [];
+    for (var i = 0; i < f.all.length; i++) if (f.all[i].bar === "sub" && f.all[i].leg === f.leg) out.push(f.all[i].kind + "|" + f.all[i].label + (f.all[i].enabled ? "" : " (disabled)"));
+    return out.join("\n");
+  };
+  A.legBox = function (label, kind) {
+    var f = legByLabel(label); if (!f) return "stale";
+    for (var i = 0; i < f.all.length; i++) {
+      var b = f.all[i];
+      if (b.bar === "sub" && b.leg === f.leg && b.kind === kind) { if (!b.enabled) return "disabled"; clickEl(b.el); return "ok"; }
+    }
+    return "none";
   };
   // A knob action by the knob's label-bar kind. The kind → H: event family is the one fixed map:
   // the WT GTC's events exist only in its code (GTC.js, 2020 1.2.3: RightKnob_Small/Large_INC/DEC,

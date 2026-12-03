@@ -13,16 +13,18 @@ public static class C680GtcRows
     public enum Kind { Title, Text, Button, Knob }
 
     /// <summary>
-    /// One row; <see cref="Display"/> is what the list shows. A flight-plan leg's altitude and
-    /// FPA/speed boxes are button rows of their own right under it ("Altitude, at 4000 feet"),
-    /// pressed with Enter like any button (C680-8).
+    /// One row; <see cref="Display"/> is what the list shows. A flight-plan leg with altitude and
+    /// FPA/speed boxes is one row ending in "(menu)" (<see cref="HasMenu"/>): the context-menu key
+    /// lists its boxes (C680-8).
     /// </summary>
-    public sealed record GtcRow(Kind Kind, string Label, bool Enabled, int ButtonIndex, string Raw, string KnobKind = "")
+    public sealed record GtcRow(Kind Kind, string Label, bool Enabled, int ButtonIndex, string Raw, string KnobKind = "", bool HasMenu = false)
     {
         public string Display { get; init; } = Raw;
     }
 
     private const string DisabledSuffix = " (disabled)";
+    /// <summary>The token a row with a context menu ends in, as the list shows it.</summary>
+    public const string MenuSuffix = " (menu)";
 
     public static IReadOnlyList<GtcRow> Parse(IReadOnlyList<string> rows)
     {
@@ -39,11 +41,13 @@ public static class C680GtcRows
             }
             else if (raw.StartsWith("[", StringComparison.Ordinal))
             {
-                // "[label]" or "[label] (disabled)".
-                bool disabled = raw.EndsWith(DisabledSuffix, StringComparison.Ordinal);
-                string body = disabled ? raw.Substring(0, raw.Length - DisabledSuffix.Length) : raw;
+                // "[label]", then " (disabled)", then " (menu)".
+                bool menu = raw.EndsWith(MenuSuffix, StringComparison.Ordinal);
+                string rest = menu ? raw.Substring(0, raw.Length - MenuSuffix.Length) : raw;
+                bool disabled = rest.EndsWith(DisabledSuffix, StringComparison.Ordinal);
+                string body = disabled ? rest.Substring(0, rest.Length - DisabledSuffix.Length) : rest;
                 string label = body.Length >= 2 && body.EndsWith("]", StringComparison.Ordinal) ? body.Substring(1, body.Length - 2) : body;
-                list.Add(new GtcRow(Kind.Button, label, !disabled, button++, raw));
+                list.Add(new GtcRow(Kind.Button, label, !disabled, button++, raw, HasMenu: menu));
             }
             else list.Add(new GtcRow(Kind.Text, raw, true, -1, raw));
         }
@@ -214,6 +218,22 @@ public static class C680GtcRows
         return rows.Where(r => r.Kind != Kind.Knob && !IsTypedKey(r, page)).ToList();
     }
 
+    /// <summary>
+    /// Search the list: the row index of the next (or previous) row containing
+    /// <paramref name="text"/>, case ignored, starting AFTER <paramref name="from"/> and wrapping
+    /// round; -1 when no row has it. Pass from = -1 forward to search from the top.
+    /// </summary>
+    public static int FindRow(IReadOnlyList<string> lines, string text, int from, bool forward)
+    {
+        int n = lines.Count; if (n == 0 || string.IsNullOrWhiteSpace(text)) return -1;
+        for (int step = 1; step <= n; step++)
+        {
+            int i = ((forward ? from + step : from - step) % n + n) % n;
+            if (lines[i].Contains(text.Trim(), StringComparison.OrdinalIgnoreCase)) return i;
+        }
+        return -1;
+    }
+
     /// <summary>The knobs the label bar names on this page, in its order.</summary>
     public static IReadOnlyList<GtcRow> Knobs(IReadOnlyList<GtcRow> rows) => rows.Where(r => r.Kind == Kind.Knob).ToList();
 
@@ -252,5 +272,22 @@ public static class C680GtcRows
             changed.Add(r.Kind == Kind.Button ? r.Label : r.Label.Replace(" | ", ", "));
         }
         return string.Join(". ", changed);
+    }
+
+    /// <summary>
+    /// The agent's answer for a leg's boxes, "alt|Altitude: at 4000 feet" lines → (kind, label,
+    /// enabled) for the context menu, in the agent's order (altitude first).
+    /// </summary>
+    public static IReadOnlyList<(string Kind, string Label, bool Enabled)> ParseLegBoxes(string answer)
+    {
+        var list = new List<(string, string, bool)>();
+        foreach (var line in (answer ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int bar = line.IndexOf('|'); if (bar <= 0) continue;
+            string label = line.Substring(bar + 1).TrimEnd('\r');
+            bool disabled = label.EndsWith(DisabledSuffix, StringComparison.Ordinal);
+            list.Add((line.Substring(0, bar), disabled ? label.Substring(0, label.Length - DisabledSuffix.Length) : label, !disabled));
+        }
+        return list;
     }
 }

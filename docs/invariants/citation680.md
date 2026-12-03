@@ -32,7 +32,8 @@ Each section is the complete text of one rule. Its one-line form, under the same
 
 ## C680-8
 
-- A flight-plan leg row's altitude and FPA/speed boxes are listed in `A._buttons` right AFTER the leg's own row, altitude first, as "Altitude, <the leg's altitude part or none>" and "Speed and angle, <its FPA / speed part or none>" (`legSummary(item, "alt" | "spd")`), so every button index is a listed row and Enter presses a box. The boxes' touch buttons have no text — a label-less-button filter drops them, which is why they are named from the leg. Until 2026-12-03 they were appended unlisted after every button, the leg row carrying `{alt=N;spd=M}` for the A / S keys; the user chose rows (C680-BUGS, Done-when 3).
+- A flight-plan leg is ONE row, its waypoint button labelled with the whole leg and marked " (menu)" when it has boxes. Its altitude and FPA/speed boxes are kept in `A._buttons` AFTER every listed button (bar "sub"), never listed, so listed indices stay dense. The window's context menu (Applications key / Shift+F10) asks `A.legBoxes(label)` for "Altitude: …" / "Speed and angle: …" (`legSummary(item, "alt" | "spd")`, "none" when empty) and presses one with `A.legBox(label, kind)`: by the leg's LABEL, read fresh, because the list's indices go stale between polls. The boxes' touch buttons have no text, which is why they are named from the leg.
+- History (2026-12-03): the A / S keys over a `{alt=N;spd=M}` suffix were replaced by rows under each leg, which took too much room; the user then chose one row per leg with a context menu.
 - The meaning of the altitude display comes from the WT G3000 v2 source (`FlightPlanLegData.isAltitudeCyan` / `altDescDisplay`): cyan = designated, `-unused` = no constraint (a number there is the VNAV prediction). Do not guess colours from other Garmins. → [citation680.md](../citation680.md)
 
 ## C680-9
