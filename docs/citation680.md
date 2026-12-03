@@ -67,7 +67,7 @@ Access, Services, Payload and Settings tabs, in the EFB window (Shift+T).
 | Shift+M / Ctrl+Shift+R (input) | The crew seat's MFD / PFD touchscreen: the page title, its text, one row per button, the knob labels. Enter presses, typing presses keyboard keys, Ctrl/Alt arrows turn the knobs, Ctrl+Home / Ctrl+Backspace / Ctrl+G press Home / Back / MSG, F2 speaks the page title and its text. On Active Flight Plan each leg is one row; A opens its altitude constraint, S its speed and flight path angle. A Side combo swaps to the other seat's unit. |
 | Ctrl+Shift+M / Alt+Shift+R (input) | The other seat's touchscreens (for shared cockpit or a copilot). |
 | Ctrl+Shift+C (output) | The MFD touchscreen opened on its Checklist page. |
-| Shift+T (input) | The vendor EFB in the shared tablet window (the flyPad's, PMDG's, MD-11's): a web page in browse mode. The page buttons ("Services (current page)") and the page's tab buttons ("Access (selected)") come first, then a heading with the tab's name and the page: service cards, doors and on/off settings are check boxes, a setting's choices are buttons ("Weight Units: Metric (selected)"), section titles are headings. Checklists has a "Checklist" choice list of the chosen category's checklists (Abnormal has 243, by CAS message). A greyed-out control reads "dimmed" and a press says "Unavailable". A keypad popup (SimBrief ID, a payload weight, fuel) is one text box: type the value and press Enter, and the keys are pressed for you; then press its Set button. F5 re-reads. |
+| Shift+T (input) | The vendor EFB in the shared tablet window (the flyPad's, PMDG's, MD-11's): a web page in browse mode. The page buttons ("Services (current page)") and the page's tab buttons ("Access (selected)") come first, then a heading with the tab's name and the page: service cards, doors and on/off settings are check boxes, a setting's choices are a radio group named by the setting ("Weight Units": Metric, Imperial; the EFB takes the choice stopped on), section titles are headings. Checklists has a "Checklist" choice list of the chosen category's checklists (Abnormal has 243, by CAS message). A greyed-out control reads "dimmed" and a press says "Unavailable". A value the EFB takes on a keypad (SimBrief User ID, the ACARS keys, Cargo Bay) is a text box: type and press Enter, and BA opens the keypad, presses the keys and Set, and says what the field then reads; leaving without Enter changes nothing. Any other popup reads as its own page, its entry one text box (Enter types it), then its buttons. F5 re-reads. |
 | Ctrl+P (input) | The autopilot buttons. |
 | Alt+E (output) | The CAS list (warnings first) above the engine strip, live. |
 | Alt+S (output) | The crew seat's MFD half — a synoptic or the checklist — with a Page combo that selects it through the touchscreen. |
@@ -121,7 +121,7 @@ speed knob does on the real aircraft; the "Speed Source" switch (FMS / Manual) i
 Autopilot panel and in the Ctrl+P window.
 
 **SimBrief flight plans.** Log in once on the EFB (Shift+T → Settings → 3rd Party Options: the
-"*" button under SimBrief User ID opens a keypad; type the ID in its text box, Enter, Set ID; "Log In / Go to
+SimBrief User ID text box: type the ID and press Enter; "Log In / Go to
 Charts" for Navigraph). The flight plans then live where the real aircraft keeps them: MFD
 touchscreen → Services → ACARS → Flight Plan Request lists the account's generated plans, one
 row each ("BVI4MF, EGNX-EKCH, Ready for Request, Request"): Request fetches a plan, and once
@@ -253,6 +253,14 @@ altimeters (or `std`).
   - Greyed-out controls are read from the vendor's own marks (`disabled`, the cards'
     `ground-service-disabled` / `access-panel-disabled`, the terminals' pointer-events:none, all
     set by `_applyGroundOpsState` whenever the aircraft is airborne or above 2 kt) and refused.
+  - A value the EFB takes on a keypad is found by structure, never by a list of ids: a `<button>`
+    whose only child is a span with an id ending `-value` (`payload-13-value`, `simbrief-id-value`,
+    `cpdlc-key-value`, `siai-key-value`). It reads as an Enter-only text box named by the nearest
+    title or label around it, with its unit; Enter runs `A.typeInto`: press the button, type on the
+    keypad it opened, press its confirm button. A button that opens no keypad is marked and reads as a
+    button again. A placeholder ("Insert Key here", "------") reads as an empty box.
+  - A setting's choices (`.settings-selector-btn`) are one `radiogroup` element (FPD-14): the window
+    posts only the choice the pilot stops on, and `setValue` presses that choice's button by label.
   - A keypad popup's entry is one Enter-only text box (`commit: "enter"`): `A.typeEntry` checks
     every character has a key before pressing any, presses Clear, then the keys (the string
     keyboard's CAPS to match each letter's case), and the next reads carry "… reads 4711" as an

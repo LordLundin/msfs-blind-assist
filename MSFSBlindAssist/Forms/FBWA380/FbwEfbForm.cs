@@ -684,7 +684,7 @@ public class FbwEfbForm : Form
     // the in-place disabled patch can never drift on what the label without ", dimmed" is.
     private static string CheckBoxLabel(EFBElement el) => string.IsNullOrEmpty(el.Text) ? "(unnamed checkbox)" : el.Text;
     private static string FieldLabel(EFBElement el) => string.IsNullOrEmpty(el.Text) ? "(unnamed field)" : el.Text;
-    private static string FieldCaption(EFBElement el) => FieldLabel(el) + (el.ControlType == "select" ? " (choice — type a value)" : "");
+    private static string FieldCaption(EFBElement el) => FieldLabel(el) + (el.ControlType is "select" or "radiogroup" ? " (choice — type a value)" : "");
     private static string ButtonLabel(EFBElement el) => string.IsNullOrEmpty(el.Text) ? "(unnamed button)" : el.Text;
 
     private int InnerWidth()
@@ -920,7 +920,9 @@ public class FbwEfbForm : Form
             return cb;
         }
 
-        if (el.ControlType is "text" or "select")
+        // A radio group falls back to a choice field here, as a select does: typing a choice and
+        // Enter posts one set, so this list mode needs no settle of its own.
+        if (el.ControlType is "text" or "select" or "radiogroup")
         {
             var container = new Panel { Size = new Size(width, 46), AccessibleRole = AccessibleRole.Grouping };
             string fieldText = FieldLabel(el);
@@ -1135,6 +1137,9 @@ public class FbwEfbForm : Form
   input.in, select.sel { display: block; width: 92%; padding: 6px 8px; margin-top: 2px; border: 1px solid #555; border-radius: 4px; background: #1a1a30; color: #eee; font-size: 14px; font-family: inherit; }
   label.chk { display: block; margin: 8px 0; color: #ddd; font-size: 14px; cursor: pointer; }
   label.chk input { width: 18px; height: 18px; margin-right: 8px; vertical-align: middle; }
+  fieldset.rg { margin: 8px 0; padding: 4px 10px; border: 1px solid #445; border-radius: 6px; color: #cfe3ff; font-size: 14px; }
+  fieldset.rg label { display: block; margin: 4px 0; color: #ddd; cursor: pointer; }
+  fieldset.rg input { width: 18px; height: 18px; margin-right: 8px; vertical-align: middle; }
   #live { position: absolute; left: -9999px; }
 </style>
 </head>
@@ -1170,6 +1175,7 @@ public class FbwEfbForm : Form
     if (ct === 'pre') return 'pre';
     if (ct === 'range') return 'rng';
     if (ct === 'checkbox') return 'cb';
+    if (ct === 'radiogroup' && it.options && it.options.length) return 'rg';
     if (ct === 'select' && it.options && it.options.length) return 'sel';
     if (ct === 'text' || ct === 'select') return 'in';
     if (it.level >= 1 && it.level <= 6) return 'h' + it.level;
@@ -1216,9 +1222,47 @@ public class FbwEfbForm : Form
     post({ type: 'click', idx: idx });
   }
 
+  // A radio group (controlType 'radiogroup', opt-in: only the agents that stamp it get one): one
+  // fieldset, one radio per option. A browser moves the checked radio with the arrow keys in focus
+  // mode and fires 'change' on every step, so the set is posted only once the pilot has stopped on a
+  // choice for RG_SETTLE_MS, and not at all when they come back to the value the device already
+  // holds (fs._val). Without that, arrowing past 'Imperial' would switch the device's units on the way.
+  var RG_SETTLE_MS = 400, rgSeq = 0;
+  function rgChanged(fs, value) {
+    if (fs._timer) clearTimeout(fs._timer);
+    fs._pending = value;
+    fs._timer = setTimeout(function () {
+      fs._timer = null;
+      var v = fs._pending; fs._pending = null;
+      if (v === null || v === fs._val) return;
+      post({ type: 'set', idx: fs.getAttribute('data-idx'), value: v, controlType: 'radiogroup' });
+    }, RG_SETTLE_MS);
+  }
+  function fillRadios(fs, it) {
+    var old = fs.querySelectorAll('label');
+    for (var i = 0; i < old.length; i++) fs.removeChild(old[i]);
+    var name = 'rg' + (++rgSeq), opts = it.options || [];
+    for (var o = 0; o < opts.length; o++) {
+      var lab = document.createElement('label');
+      var r = document.createElement('input'); r.type = 'radio'; r.name = name; r.value = opts[o];
+      r.checked = opts[o] === (it.value || ''); if (it.disabled) r.disabled = true;
+      r.addEventListener('change', function () { if (this.checked) rgChanged(fs, this.value); });
+      lab.appendChild(r); lab.appendChild(document.createTextNode(' ' + opts[o]));
+      fs.appendChild(lab);
+    }
+  }
+
   // Build a fresh node for an element.
   function buildEl(it) {
     var type = rk(it), text = it.text || '';
+    if (type === 'rg') {
+      var fs = document.createElement('fieldset'); fs.className = 'rg';
+      var lg = document.createElement('legend'); lg.textContent = text || 'Choice'; fs.appendChild(lg);
+      fs.setAttribute('data-idx', String(it.idx));
+      fs._val = it.value || ''; fs._timer = null; fs._pending = null;
+      fillRadios(fs, it);
+      return fs;
+    }
     if (type === 'cb') {
       var lab = document.createElement('label'); lab.className = 'chk';
       var cb = document.createElement('input'); cb.type = 'checkbox';
@@ -1337,6 +1381,21 @@ public class FbwEfbForm : Form
     if (!c) { setText(node, text); return; }
     if (c.dataset) c.dataset.idx = it.idx;            // keep the click/set handle current
     if (type.charAt(0) === 'h' && type.length === 2) { setText(c, text); return; }
+    if (type === 'rg') {
+      var lgd = c.querySelector('legend'); if (lgd) setText(lgd, text || 'Choice');
+      var radios = c.querySelectorAll('input'), ropts = it.options || [];
+      var rsame = radios.length === ropts.length;
+      for (var q = 0; rsame && q < ropts.length; q++) if (radios[q].value !== ropts[q]) rsame = false;
+      c._val = it.value || '';
+      // New choices are rebuilt only while the pilot is not in the group; a choice still settling is
+      // never overwritten by the device's older value.
+      if (!rsame && !c.contains(document.activeElement)) { fillRadios(c, it); return; }
+      for (var w = 0; w < radios.length; w++) {
+        radios[w].disabled = !!it.disabled;
+        if (!c._timer && radios[w].checked !== (radios[w].value === c._val)) radios[w].checked = radios[w].value === c._val;
+      }
+      return;
+    }
     if (type === 'cb') {
       var want = it.value === 'true';
       if (document.activeElement !== c && c.checked !== want) c.checked = want;

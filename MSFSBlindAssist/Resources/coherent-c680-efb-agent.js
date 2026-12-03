@@ -145,6 +145,55 @@
   function cbItem(el, label) {
     return { kind: "checkbox", controlType: "checkbox", text: label, value: el.checked ? "true" : "false", disabled: isDisabled(el), idx: reg(el, "check") };
   }
+  // A setting's choices (.settings-selector-btn, the chosen one "active") as ONE radio group named
+  // by the setting; the window posts only the choice the pilot stops on.
+  function radioItem(container, btns, name) {
+    var opts = [], val = "", anyEnabled = false;
+    for (var i = 0; i < btns.length; i++) {
+      if (!visible(btns[i])) continue;
+      var lab = txt(btns[i]); if (!lab) continue;
+      opts.push(lab);
+      if (hasClass(btns[i], "active") || hasClass(btns[i], "selected")) val = lab;
+      if (!isDisabled(btns[i])) anyEnabled = true;
+    }
+    if (!opts.length) return null;
+    return { kind: "radiogroup", controlType: "radiogroup", text: name, value: val, options: opts, disabled: !anyEnabled, idx: reg(container, "radio"), key: "rg:" + name };
+  }
+  // A value button that opens a keypad: a <button> whose only child is the value span, its id ending
+  // "-value" (Cargo Bay "payload-13-value", "simbrief-id-value", the ACARS "…-key-value"). It reads as a
+  // text box: Enter opens the keypad, types and confirms (A.typeInto). A button proved at use not to
+  // open a keypad is marked and reads as a button again.
+  function valueSpan(b) {
+    if (!b || b.tagName !== "BUTTON" || b.__msfsbaNoKeypad === idxOwner || b.children.length !== 1) return null;
+    var s = b.children[0];
+    return s.tagName === "SPAN" && /-value$/.test(s.id || "") ? s : null;
+  }
+  var NAME_CLASS = /(^|\s)[a-z0-9-]*(title|label)(\s|$)/i, UNIT_CLASS = /(^|\s)[a-z0-9-]*unit[a-z0-9-]*(\s|$)/i;
+  // The field's name: the nearest title or label around it (the card's title, the station's label),
+  // with the unit shown beside it.
+  function fieldName(b) {
+    var p = b.parentNode, name = "", unit = "";
+    for (var up = 0; up < 4 && p && p.nodeType === 1 && !name; up++, p = p.parentNode) {
+      var all = p.querySelectorAll("*");
+      for (var i = 0; i < all.length; i++) {
+        var e = all[i]; if (b.contains(e) || !visible(e)) continue;
+        var cn = String(e.className);
+        if (!name && NAME_CLASS.test(cn) && !UNIT_CLASS.test(cn)) name = txt(e);
+        if (!unit && UNIT_CLASS.test(cn)) unit = txt(e);
+      }
+    }
+    return (name || "Value") + (unit ? " (" + unit + ")" : "");
+  }
+  function fieldItems(b, name) {
+    var s = valueSpan(b), v = txt(s);
+    if (/placeholder/.test(String(s.className)) || /^-+$/.test(v)) v = "";   // "Insert Key here", "------": nothing set
+    name = name || fieldName(b);
+    var out = [{ kind: "input", controlType: "text", text: name, value: v, clickable: true, commit: "enter", disabled: isDisabled(b), idx: reg(b, "keypad"), key: "field:" + name }];
+    // What the field reads after typing, said once (CORE-7: a typed value is confirmed).
+    if (A._typed && A._typed.btn === b && new Date().getTime() - A._typed.at < TYPED_FLASH_MS)
+      out.push({ kind: "alert", text: name + " reads " + (v || "nothing"), key: "typed:" + A._typed.n });
+    return out;
+  }
 
   // ---- column-aware ordering -------------------------------------------------------------------
   // Payload's FUEL QTY panel (380x210) and WEIGHT & BALANCE table (600x599) are ABSOLUTELY placed
@@ -356,6 +405,25 @@
     A._typed = { ov: ov, at: new Date().getTime(), n: (A._typed ? A._typed.n : 0) + 1 };
     return "ok";
   };
+  // A value field's Enter: what a sighted pilot does. Press the value button, which opens its keypad;
+  // type on the keys (A.typeEntry); press the keypad's confirm button. A character the keypad has no
+  // key for presses Cancel instead, so nothing changes. A button that opens no keypad is marked, and
+  // reads as a button from the next read on.
+  A.typeInto = function (btn, value) {
+    clickEl(btn);
+    var ov = overlay();
+    if (!ov || !entryDisplay(ov)) { btn.__msfsbaNoKeypad = idxOwner; return "nokeypad"; }
+    var r = A.typeEntry(value);
+    if (r !== "ok") {
+      var cancel = ov.querySelector(".keyboard-control-btn.cancel"); if (cancel) cancel.click();
+      return r;
+    }
+    var ok = ov.querySelector(".keyboard-control-btn.confirm");
+    if (!ok) return "noconfirm";
+    ok.click();
+    A._typed = { btn: btn, at: new Date().getTime(), n: A._typed.n };
+    return "ok";
+  };
 
   // ---- owned blocks: page-specific layouts read as whole units ----------------------------------
   // Each builder owns its element; the block is placed in reading order by that element, and
@@ -380,18 +448,24 @@
         if (heading) rows.push(headItem(heading, 3));
         var desc = card.querySelectorAll(".ground-service-description");
         for (q = 0; q < desc.length; q++) if (visible(desc[q])) { var dt = textOf(desc[q]); if (dt) rows.push(textItem(dt)); }
-        for (q = 0; q < sel.length; q++) if (visible(sel[q])) rows.push(btnItem(sel[q], txt(sel[q]) + selectedSuffix(sel[q]), "click"));
+        // A card's choices (Settings > the ATC network) are named by the card's title, else the
+        // section it sits in ("CPDLC / ACARS Configuration").
+        if (sel.length) {
+          var box = inside(card, ".ground-section-box"), boxTitle = box ? one(box, ".ground-section-title") : "";
+          var ri = radioItem(sel[0].parentNode, sel, heading || boxTitle || "Choice"); if (ri) rows.push(ri);
+        }
         var cbs = card.querySelectorAll("*");
         for (q = 0; q < cbs.length; q++) {
           var be = cbs[q]; if (!visible(be) || !isButton(be) || hasClass(be, "settings-selector-btn")) continue;   // selector choices were listed above (they are real <button>s)
           if (Array.prototype.some.call(be.querySelectorAll("*"), isButton)) continue;
+          if (valueSpan(be)) { var fi = fieldItems(be, heading); for (var f = 0; f < fi.length; f++) rows.push(fi[f]); continue; }
           var bl = buttonLabel(be); if (bl) rows.push(btnItem(be, bl + selectedSuffix(be)));
         }
         if (!rows.length) { var ct = textOf(card); if (ct) rows.push(textItem(ct)); }
       }
       own(card, rows);
     }
-    // Settings rows: a check box, or one button per choice ("Units: Metric (selected)").
+    // Settings rows: a check box, or a radio group of the setting's choices.
     var srows = p.querySelectorAll(".settings-option-row");
     for (i = 0; i < srows.length; i++) {
       var row = srows[i]; if (!visible(row) || row.__msfsbaOwned === scrapeId || inside(row, ".ground-service-card")) continue;
@@ -399,7 +473,7 @@
       var rcb = row.querySelector("input[type=checkbox]"); var btns = row.querySelectorAll(".settings-selector-btn");
       var rr = [];
       if (rcb) rr.push(cbItem(rcb, rn));
-      else if (btns.length) { for (var b = 0; b < btns.length; b++) rr.push(btnItem(btns[b], rn + ": " + txt(btns[b]) + selectedSuffix(btns[b]), "click")); }
+      else if (btns.length) { var rgi = radioItem(row, btns, rn); if (rgi) rr.push(rgi); }
       else {
         var rest = textOf(row).replace(rn, "").trim();
         rr.push(textItem(rn + (rest ? ": " + rest : "")));
@@ -407,6 +481,7 @@
         var rbs = row.querySelectorAll("*");
         for (q = 0; q < rbs.length; q++) {
           var rb = rbs[q]; if (!visible(rb) || !isButton(rb) || Array.prototype.some.call(rb.querySelectorAll("*"), isButton)) continue;
+          if (valueSpan(rb)) { var rfi = fieldItems(rb, rn); for (var rf = 0; rf < rfi.length; rf++) rr.push(rfi[rf]); continue; }
           var rbl = buttonLabel(rb); if (rbl) rr.push(btnItem(rb, rn + ": " + rbl));
         }
       }
@@ -478,7 +553,9 @@
       var st = stations[i]; if (!visible(st) || !/(^|\s)payload-station-\d+(\s|$)/.test(String(st.className))) continue;
       var sb = st.querySelector("button");
       var sl = one(st, ".payload-station-label"), su = one(st, ".payload-unit-display");
-      own(st, sb ? [btnItem(sb, sl + ": " + txt(sb) + (su ? " " + su : ""), "mouse", "station:" + sl)] : [textItem(sl + ": " + textOf(st), "station:" + sl)]);
+      own(st, sb && valueSpan(sb) ? fieldItems(sb, sl + (su ? " (" + su + ")" : ""))
+        : sb ? [btnItem(sb, sl + ": " + txt(sb) + (su ? " " + su : ""), "mouse", "station:" + sl)]
+        : [textItem(sl + ": " + textOf(st), "station:" + sl)]);
     }
     var imp = p.querySelector(".simbrief-import-compound");
     if (imp && visible(imp)) {
@@ -581,6 +658,11 @@
         continue;
       }
       if (Array.prototype.some.call(e.querySelectorAll("*"), isButton)) continue;   // keep the innermost button
+      if (valueSpan(e)) {
+        var vf = fieldItems(e, "");
+        for (var v = 0; v < vf.length; v++) items.push({ key: colKey(e, p), x: Math.round(r.left), y: Math.round(r.top + r.height / 2), it: vf[v] });
+        continue;
+      }
       var bt = buttonLabel(e); if (!bt) continue;
       items.push({ key: colKey(e, p), x: Math.round(r.left), y: Math.round(r.top + r.height / 2), it: btnItem(e, bt + selectedSuffix(e)) });
     }
@@ -678,7 +760,19 @@
     }
     if (idx === ENTRY_IDX) return A.typeEntry(value);
     var m = A._map[idx]; if (!live(m)) return "none";
+    if (m.how === "radio") {
+      // The choice by its label, among the group's buttons as they are now.
+      var cs = m.el.querySelectorAll(".settings-selector-btn"), want = String(value).toLowerCase();
+      for (var c = 0; c < cs.length; c++) {
+        if (!visible(cs[c]) || txt(cs[c]).toLowerCase() !== want) continue;
+        if (isDisabled(cs[c])) return "disabled";
+        try { cs[c].click(); } catch (x) { clickEl(cs[c]); }
+        return "ok";
+      }
+      return "none";
+    }
     if (isDisabled(m.el)) return "disabled";
+    if (m.how === "keypad") return A.typeInto(m.el, value);
     if (m.how === "check") {
       var want = String(value) === "true";
       if (m.el.checked !== want) { try { m.el.click(); } catch (x) { clickEl(m.el); } }
