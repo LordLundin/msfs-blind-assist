@@ -66,6 +66,15 @@ public class C680GtcRowsTests
         Assert.Equal("Nav Source LOC1", C680GtcRows.SpokenAfterPress(after, 1, "Nav Source FMS"));
         Assert.Equal("Bearing 1 OFF", C680GtcRows.SpokenAfterPress(after, 2, "Bearing 1 OFF"));
         Assert.Equal("Home", C680GtcRows.SpokenAfterPress(after, -1, "Home"));
+        Assert.Equal("Nav Source LOC1", C680GtcRows.SpokenAfterPress(after, 1, "Nav Source FMS", rowCountBefore: 3));
+    }
+
+    [Fact]
+    public void APressThatChangedTheRowCountSpeaksWhatWasPressed()
+    {
+        // Add Origin opened a keyboard under the same title; row 6 became Backspace (2026-12-03, MSFS 2020).
+        var after = C680GtcRows.Parse(new[] { "Page: Active Flight Plan", "blank", "[A]", "[B]", "[Find]", "[123...]", "[Backspace]", "[C]" });
+        Assert.Equal("Add Origin", C680GtcRows.SpokenAfterPress(after, 6, "Add Origin", rowCountBefore: 29));
     }
 
     [Fact]

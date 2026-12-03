@@ -107,9 +107,14 @@ public sealed class C680GtcForm : Form
     private void ApplyRows(IReadOnlyList<string> rows)
     {
         var parsed = C680GtcRows.Parse(rows);
+        string oldTitle = C680GtcRows.TitleOf(_rows);
         _rows = _hideBars ? C680GtcRows.WithoutBars(parsed) : parsed;
+        string newTitle = C680GtcRows.TitleOf(_rows);
         int keep = _list.SelectedIndex;
         _list.SetLines(_rows.Select(r => r.Display).ToList());
+        // A new page starts at its top: the old row number pointed into a different page (MFD Home's
+        // row 22 became COM1, Add Origin's row 6 became Backspace; measured 2026-12-03).
+        if (oldTitle.Length > 0 && newTitle.Length > 0 && newTitle != oldTitle && _list.Items.Count > 0) { _list.SelectedIndex = 0; return; }
         if (keep >= 0 && keep < _list.Items.Count && _list.SelectedIndex < 0) _list.SelectedIndex = keep;
         if (_list.SelectedIndex < 0 && _list.Items.Count > 0) _list.SelectedIndex = 0;
     }
@@ -194,6 +199,7 @@ public sealed class C680GtcForm : Form
     {
         if (_client == null) return;
         _acting = true;
+        int countBefore = _rows.Count;
         try
         {
             string r = await _client.InvokeAsync(expr);
@@ -208,7 +214,7 @@ public sealed class C680GtcForm : Form
             if (!speak) return;
             if (titleChanged && speakTitleChange) _announcer.AnnounceImmediate(title);
             else if (!speakTitleChange) { /* typed key: the screen reader already spoke the keystroke */ }
-            else _announcer.AnnounceImmediate(C680GtcRows.SpokenAfterPress(_rows, pressedIndex, spoken));
+            else _announcer.AnnounceImmediate(C680GtcRows.SpokenAfterPress(_rows, pressedIndex, spoken, countBefore));
         }
         finally { _acting = false; }
     }

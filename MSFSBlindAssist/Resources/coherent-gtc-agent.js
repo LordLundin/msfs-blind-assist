@@ -106,10 +106,27 @@
     var h = top.querySelector(".gtc-panel-title");
     return h ? txt(h) : "";
   }
+  // A popup that sets no title leaves the bar on an EMPTY slot (`empty-title`), and the fallback
+  // below then read the page underneath: the Airport / Waypoint Identifier Lookup keyboard names
+  // itself only in its own `.wpt-dialog-input-label` (measured 2026-12-03, MSFS 2020, WT G3000
+  // 1.2.3), and was read as "Active Flight Plan". That label is the prompt only until a key is
+  // typed; then it names the match ("Heathrow", or "BRAZIL" for EG001). So the label the popup
+  // OPENED with is its title, kept while that popup stays on top, and the live label stays a row.
+  function popupHeading() {
+    var top = findTopPopup();
+    if (!top) { A._headFor = null; return ""; }
+    if (A._headFor !== top) {
+      var h = top.querySelector(".wpt-dialog-input-label");
+      A._headFor = top; A._head = h && visible(h) ? txt(h) : "";
+    }
+    return A._head;
+  }
   A.title = function () {
+    var ph = popupHeading();
     var pt = livePopupTitle(); if (pt) return pt;
     var bar = document.querySelector(".gtc-view-title");
     if (bar) {
+      if (hasClass(bar, "empty-title") && ph) return ph;
       var m = /show-title-(\d+)/.exec(String(bar.className));
       if (m) { var slot = bar.querySelector(".gtc-view-title-inner-text.title-" + m[1]); if (slot && txt(slot)) return txt(slot); }
     }
@@ -197,7 +214,9 @@
       var peers = row.querySelectorAll(".touch-button, .bg-img-touch-button");
       if (peers.length >= 2 && peers.length <= 4 && peers[0] !== e && sameLine(peers[0], e)) {
         var firstBase = labelOf(peers[0]);
-        if (firstBase && firstBase !== base) return firstBase + ": " + label;
+        // A first button that is itself a bare value names nothing: the keypads lay their digits out
+        // three to a row, and "2" read "1: 2" (measured 2026-12-03 on the Airport Identifier Lookup).
+        if (firstBase && firstBase !== base && !BARE_VALUE.test(firstBase)) return firstBase + ": " + label;
       }
     }
     return label;
@@ -398,7 +417,17 @@
       if (ownedByRowButton(e)) continue;   // a list row's text and volume are spoken on its buttons
       if (ancestorWithProp(e, "__msfsbaGroupTitle", A._stamp)) continue;   // a group title is spoken on its buttons
       if (ancestorWithProp(e, "__msfsbaPair", pairStamp)) continue;   // already read as "caption: value"
-      items.push({ t: t, x: Math.round(r.left), y: Math.round(r.top + r.height / 2), pop: inPopup(e) ? 0 : 1, p: e, o: items.length });
+      // An entry field draws one element per character slot (`.cursor-input-slots`): typed EGLL read
+      // "E | G | L | L | blank | blank" and a frequency "1 | 2 | 4 | . | 8 | 5 | 0" (measured
+      // 2026-12-03). The field is ONE item, its characters joined, its empty "_" slots dropped.
+      var slots = ancestorWith(e, "cursor-input-slots");
+      if (slots) {
+        var ch = t === "blank" ? "" : t, f = null;
+        for (var fi = items.length - 1; fi >= 0; fi--) if (items[fi].slots === slots) { f = items[fi]; break; }
+        if (f) { f.t = f.t === "blank" ? (ch || "blank") : f.t + ch; continue; }
+        t = ch || "blank";
+      }
+      items.push({ t: t, x: Math.round(r.left), y: Math.round(r.top + r.height / 2), pop: inPopup(e) ? 0 : 1, p: e, o: items.length, slots: slots });
     }
     // Same parent keeps document order (x ties inside one element); otherwise row, then x.
     items.sort(function (a, b) { return (a.pop - b.pop) || (Math.round(a.y / 14) - Math.round(b.y / 14)) || (a.p === b.p ? a.o - b.o : a.x - b.x); });

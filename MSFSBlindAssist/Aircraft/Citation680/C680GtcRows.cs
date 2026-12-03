@@ -134,8 +134,12 @@ public static class C680GtcRows
     /// the row at the pressed index is a button whose label moved ("Nav Source FMS" → "Nav Source
     /// LOC1", "Bearing 1 OFF" → "Bearing 1 NAV1"), else the label that was pressed.
     /// </summary>
-    public static string SpokenAfterPress(IReadOnlyList<GtcRow> rows, int pressedIndex, string pressedLabel)
+    /// Only when the page kept its row count: a press that added or removed rows (a popup opening
+    /// with no title of its own) shifted another button onto the index, and "Backspace" was spoken
+    /// for Add Origin (measured 2026-12-03).
+    public static string SpokenAfterPress(IReadOnlyList<GtcRow> rows, int pressedIndex, string pressedLabel, int rowCountBefore = -1)
     {
+        if (rowCountBefore >= 0 && rowCountBefore != rows.Count) return pressedLabel;
         if (pressedIndex >= 0 && pressedIndex < rows.Count && rows[pressedIndex].Kind == Kind.Button && rows[pressedIndex].Label != pressedLabel)
             return rows[pressedIndex].Label;
         return pressedLabel;
