@@ -67,7 +67,7 @@ public partial class SkywardC680Definition
             "Start is momentary: the knob returns to On by itself after a second. Monitor RPM to 100 percent, then APU GEN on.");
         AddSwitch(v, "C680_APU_BLEED", "SW_SOV_APU_BLEED", "APU BLEED AIR Button");
         AddSwitch(v, "C680_MAX_COOL", "SW_SOV_MAX_COOL", "MAX COOL Button");
-        AddSimReadout(v, "C680_APU_RPM", "APU PCT RPM", "APU RPM", "percent", "F0");
+        AddSimReadout(v, "C680_APU_RPM", "APU PCT RPM", "APU RPM Percent", "percent", "F0");
         AddFlag(v, "C680_APU_GEN_ON", "LINE CONNECTION ON:639", "APU Generator", "Off line", "On line", simvar: true);
         AddFlag(v, "C680_APU_FIRE", "SW_SOV_APU_FIRE_LIGHT", "APU FIRE Light", "Out", "Lit");
         AddFlag(v, "C680_APU_BLEED_ON", "ELECTRICAL_APU_Bleed", "APU Bleed", "Closed", "Open");

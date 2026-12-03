@@ -30,15 +30,6 @@ public class C680LogicTests
     }
 
     [Fact]
-    public void WeightMarginsNameTheLimitBeingApproached()
-    {
-        Assert.Contains("over max ramp 31025", C680Weights.Describe(31100));
-        Assert.Contains("over max takeoff 30775", C680Weights.Describe(30900));
-        Assert.Contains("under max takeoff", C680Weights.Describe(28000));
-        Assert.Contains("max landing 27575", C680Weights.Describe(28000));
-    }
-
-    [Fact]
     public void BreakerLabelsAreUnique()
         => Assert.Equal(C680BreakerTable.Rows.Count, C680BreakerTable.Rows.Select(r => r.Label).Distinct(StringComparer.OrdinalIgnoreCase).Count());
 

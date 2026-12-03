@@ -58,7 +58,7 @@ public partial class SkywardC680Definition
                 double? mb = ReadNow(sc, C680Seat.PfdIndex(CurrentSeat) == 1 ? "C680_BARO_1" : "C680_BARO_2");
                 if (mb == null) ann.AnnounceImmediate("Altimeter not yet read");
                 else if (Math.Abs(mb.Value - 1013.25) < 0.6) ann.AnnounceImmediate("Altimeter standard, 1013");
-                else ann.AnnounceImmediate($"Altimeter {mb.Value:0} hectopascals, {mb.Value / 33.8639:0.00} inches");
+                else ann.AnnounceImmediate(FormattableString.Invariant($"Altimeter {mb.Value:0} hectopascals, {mb.Value / 33.8639:0.00} inches"));
                 return true;
             }
             case HotkeyAction.ReadFlaps:
@@ -81,10 +81,17 @@ public partial class SkywardC680Definition
             case HotkeyAction.ReadFuelInfo:
                 ann.AnnounceImmediate($"Fuel left {Kg(ReadNow(sc, "C680_FUEL_L_LB"))}, right {Kg(ReadNow(sc, "C680_FUEL_R_LB"))}, total {Kg(ReadNow(sc, "C680_FUEL_TOTAL_LB"))} kilograms");
                 return true;
+            // W pounds, Shift+W kilograms, as on every other aircraft.
+            case HotkeyAction.ReadWaypointInfo:
+            {
+                double? gross = ReadNow(sc, "C680_GROSS_WEIGHT");
+                ann.AnnounceImmediate(gross == null ? "Gross weight not yet read" : $"Gross weight {N(gross)} pounds");
+                return true;
+            }
             case HotkeyAction.ReadGrossWeightKg:
             {
                 double? gross = ReadNow(sc, "C680_GROSS_WEIGHT");
-                ann.AnnounceImmediate(gross == null ? "Gross weight not yet read" : $"Gross weight {gross:0} pounds, {gross / 2.20462:0} kilograms; {C680Weights.Describe(gross.Value)}");
+                ann.AnnounceImmediate(gross == null ? "Gross weight not yet read" : $"Gross weight {Kg(gross)} kilograms");
                 return true;
             }
             case HotkeyAction.ReadSquawkCode:
@@ -110,27 +117,27 @@ public partial class SkywardC680Definition
             // ---- input: targets and toggles
             case HotkeyAction.FCUSetAltitude:
                 ShowFCUInputDialog("Set Altitude Preselect", "Altitude", "100 to 47000 feet", "AP_ALT_VAR_SET_ENGLISH", sc, ann, parent,
-                    s => double.TryParse(s, out var v) && v >= 100 && v <= 47000 ? (true, "") : (false, "Enter 100 to 47000"),
+                    s => Utils.NumberParsing.TryParseTyped(s, out var v) && v >= 100 && v <= 47000 ? (true, "") : (false, "Enter 100 to 47000"),
                     v => (uint)(Math.Round(v / 100) * 100));
                 return true;
             case HotkeyAction.FCUSetHeading:
                 ShowFCUInputDialog("Set Heading Bug", "Heading", "0 to 359 degrees", "HEADING_BUG_SET", sc, ann, parent,
-                    s => double.TryParse(s, out var v) && v >= 0 && v <= 360 ? (true, "") : (false, "Enter 0 to 359"),
+                    s => Utils.NumberParsing.TryParseTyped(s, out var v) && v >= 0 && v <= 360 ? (true, "") : (false, "Enter 0 to 359"),
                     v => (uint)(((int)Math.Round(v) % 360 + 360) % 360));
                 return true;
             case HotkeyAction.FCUSetSpeed:
                 ShowTypedTarget(parent, ann, "Set Speed Target", "Speed", "100 to 305 knots, or 0.30 to 0.80 Mach",
-                    s => double.TryParse(s, out var v) && ((v >= 0.3 && v <= 0.8) || (v >= 100 && v <= 305)) ? (true, "") : (false, "Enter 100 to 305 knots or 0.30 to 0.80 Mach"),
-                    v => { SetSpeedTarget(sc, v); return v < 1 ? $"Mach {v:0.00}" : $"{v:0} knots"; });
+                    s => Utils.NumberParsing.TryParseTyped(s, out var v) && ((v >= 0.3 && v <= 0.8) || (v >= 100 && v <= 305)) ? (true, "") : (false, "Enter 100 to 305 knots or 0.30 to 0.80 Mach"),
+                    v => { SetSpeedTarget(sc, v); return v < 1 ? FormattableString.Invariant($"Mach {v:0.00}") : FormattableString.Invariant($"{v:0} knots"); });
                 return true;
             case HotkeyAction.FCUSetVS:
                 ShowTypedTarget(parent, ann, "Set Vertical Speed Target", "Vertical speed", "-6000 to 6000 feet per minute",
-                    s => double.TryParse(s, out var v) && v >= -6000 && v <= 6000 ? (true, "") : (false, "Enter -6000 to 6000"),
+                    s => Utils.NumberParsing.TryParseTyped(s, out var v) && v >= -6000 && v <= 6000 ? (true, "") : (false, "Enter -6000 to 6000"),
                     v => { double r = Math.Round(v / 100) * 100; sc.ExecuteCalculatorCode($"{Rpn(r)} (>K:AP_VS_VAR_SET_ENGLISH)"); return $"{r:0} feet per minute"; });
                 return true;
             case HotkeyAction.FCUSetBaro:
                 ShowTypedTarget(parent, ann, "Set Altimeters", "Altimeter", "hPa or inches, both PFDs; std for standard",
-                    s => s.Trim().Equals("std", StringComparison.OrdinalIgnoreCase) || (double.TryParse(s, out var v) && ((v >= 25 && v <= 32) || (v >= 850 && v <= 1090))) ? (true, "") : (false, "Enter 950 to 1090 hPa, 28.00 to 31.50 inches, or std"),
+                    s => s.Trim().Equals("std", StringComparison.OrdinalIgnoreCase) || (Utils.NumberParsing.TryParseTyped(s, out var v) && ((v >= 25 && v <= 32) || (v >= 850 && v <= 1090))) ? (true, "") : (false, "Enter 950 to 1090 hPa, 28.00 to 31.50 inches, or std"),
                     v => { double mb = v < 100 ? v * 33.8639 : v; string v16 = Rpn(Math.Round(mb * 16)); sc.ExecuteCalculatorCode($"1 {v16} (>K:2:KOHLSMAN_SET) 2 {v16} (>K:2:KOHLSMAN_SET)"); return $"{mb:0} hectopascals"; },
                     onStd: () => sc.ExecuteCalculatorCode("1 (>K:BAROMETRIC_STD_PRESSURE) 2 (>K:BAROMETRIC_STD_PRESSURE)"));
                 return true;
@@ -168,8 +175,7 @@ public partial class SkywardC680Definition
         if (dialog.ShowDialog(parent) != DialogResult.OK || !dialog.IsValidInput) return;
         string text = dialog.InputValue.Trim();
         if (onStd != null && text.Equals("std", StringComparison.OrdinalIgnoreCase)) { onStd(); ann.AnnounceImmediate($"{what} set to standard"); return; }
-        if (!double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double value)
-            && !double.TryParse(text, out value)) return;
+        if (!Utils.NumberParsing.TryParseTyped(text, out double value)) return;
         ann.AnnounceImmediate($"{what} set to {apply(value)}");
     }
 

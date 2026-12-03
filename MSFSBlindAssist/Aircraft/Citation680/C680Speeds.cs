@@ -27,7 +27,7 @@ public static class C680Speeds
         return $"V1 {Scale(V1, g, RefTakeoffLb)}, rotate {Scale(Vr, g, RefTakeoffLb)}, V2 {Scale(V2, g, RefTakeoffLb)}, flaps up {Vfto} knots, estimated at {g:0} pounds";
     }
 
-    public static string ComposeLimits() => $"Vmo {Vmo} knots, Mmo {Mmo:0.00}";
+    public static string ComposeLimits() => FormattableString.Invariant($"Vmo {Vmo} knots, Mmo {Mmo:0.00}");
 
     public static string ComposeFlapLimits() => $"Flaps 1: {VfeFlaps1} knots. Flaps 2: {VfeFlaps2}. Flaps full: {VfeFull}. Gear operate and extended: {Vlo}";
 
@@ -42,15 +42,4 @@ public static class C680Speeds
             : $"Stall clean {Scale(StallCleanRef, grossLb.Value, StallRefLb)}, full flap {Scale(StallFullFlapRef, grossLb.Value, StallRefLb)} knots, estimated at {grossLb:0} pounds";
 
     public static string ComposeVfto() => $"Flaps up {Vfto} knots; gear operate and extended {Vlo}";
-}
-
-/// <summary>The Sovereign+'s weight limits (basic empty 17831, max ramp 31025, max takeoff 30775, max landing 27575, max zero fuel 21000 pounds).</summary>
-public static class C680Weights
-{
-    public const double Bew = 17831, MaxRamp = 31025, Mtow = 30775, Mlw = 27575, Mzfw = 21000;
-
-    public static string Describe(double gross)
-        => gross > MaxRamp ? $"{gross - MaxRamp:0} pounds over max ramp {MaxRamp:0}"
-         : gross > Mtow ? $"{gross - Mtow:0} pounds over max takeoff {Mtow:0}"
-         : $"{Mtow - gross:0} pounds under max takeoff {Mtow:0}; max landing {Mlw:0}, max zero fuel {Mzfw:0}";
 }

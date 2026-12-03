@@ -93,7 +93,8 @@ Aircraft:
   Shift+G    Gear handle, three gear positions and locks
   F          Fuel left, right, total (pounds)
   Shift+F    Fuel in kilograms
-  Shift+W    Gross weight and the margin to the limits
+  W          Gross weight (pounds)
+  Shift+W    Gross weight in kilograms
   X          Squawk and transponder mode
   D          Distance and time to destination
   Shift+D    Top of descent (on the MFD touchscreen's VNAV page)
