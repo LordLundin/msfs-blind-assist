@@ -44,6 +44,10 @@ public sealed class C680GtcForm : Form
     private string _justSpoken = "";   // the last press read-back, so a poll that brings the same text does not repeat it
     private DateTime _justSpokenAt = DateTime.MinValue;
     private string _typed = "";   // what the pilot typed into the current entry field, for Backspace
+    // Counts typed keys. OnKeyDown is async, so keys typed faster than a read-back run side by side,
+    // and each read the finished field back: "210LB" three times for 210 (live, 2026-12-03). Only
+    // the read-back of the latest key speaks.
+    private int _keySeq;
     private static readonly TimeSpan OwnChangeWindow = TimeSpan.FromSeconds(1.5);   // how long a read-back counts as just spoken
     // NVDA drops a menu item's focus event raised in the same instant its menu opens: selecting it at
     // once or one message later was never read, 20 to 100 ms later always (measured 2026-12-03 in
@@ -166,18 +170,20 @@ public sealed class C680GtcForm : Form
     /// After a typed key or Backspace with the cursor on an entry field: wait for the lookup's fill-in
     /// to settle ("EGK, BRAZIL" before "EGKA, Shoreham", measured 2026-12-03), read once more, and
     /// speak the field if it changed. Polls are held off meanwhile, so the change is spoken once.
+    /// A key typed after this one (<paramref name="seq"/> no longer the latest) speaks instead.
     /// </summary>
-    private async Task SpeakFieldAfterKey(int at, C680GtcRows.GtcRow? before, bool interrupt)
+    private async Task SpeakFieldAfterKey(int at, C680GtcRows.GtcRow? before, bool interrupt, int seq)
     {
         if (before == null || before.Kind != C680GtcRows.Kind.Text || _client == null) return;
         _acting = true;
         try
         {
             await Task.Delay(FieldSettleMs);
+            if (seq != _keySeq) return;
             ApplyRows(await _client.ScrapeNowAsync());
         }
         finally { _acting = false; }
-        if (_list.SelectedIndex != at) return;
+        if (seq != _keySeq || _list.SelectedIndex != at) return;
         string said = C680GtcRows.CursorRowChange(before, RowAt(at));
         if (said.Length == 0) return;
         if (interrupt) SayResult(said);
@@ -279,6 +285,7 @@ public sealed class C680GtcForm : Form
                 // pilot did not type into here (a frequency already showing) falls back to its text.
                 // Then, with the cursor on the field, the field as it now reads, after the letter: a
                 // change on the cursor row is spoken (the user, 2026-12-03).
+                int bsSeq = ++_keySeq;
                 var before = _page;
                 int bsAt = _list.SelectedIndex;
                 var fieldBeforeBs = RowAt(bsAt);
@@ -287,17 +294,18 @@ public sealed class C680GtcForm : Form
                 if (_typed.Length > 0) { removed = _typed.Substring(_typed.Length - 1); _typed = _typed.Substring(0, _typed.Length - 1); }
                 else removed = C680GtcRows.RemovedByBackspace(before, _page);
                 if (removed.Length > 0) SayResult(removed == " " ? "space" : removed);
-                await SpeakFieldAfterKey(bsAt, fieldBeforeBs, interrupt: false);
+                await SpeakFieldAfterKey(bsAt, fieldBeforeBs, interrupt: false, bsSeq);
                 return;
             }
             // With the cursor on the entry field, the field is read back as it changes ("EGKA,
             // Shoreham"): typing is otherwise silent (the user's ask, 2026-12-03).
+            int seq = ++_keySeq;
             int at = _list.SelectedIndex;
             var fieldBefore = RowAt(at);
             if (await Act($"__MSFSBA_GTC.press({Js(label)})", label, speakTitleChange: false, settleMs: KeySettleMs))
             {
                 _typed += label == "SPC" ? " " : label;
-                await SpeakFieldAfterKey(at, fieldBefore, interrupt: true);
+                await SpeakFieldAfterKey(at, fieldBefore, interrupt: true, seq);
             }
             return;
         }
