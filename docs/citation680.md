@@ -63,7 +63,7 @@ Access, Services, Payload and Settings tabs, in the EFB window (Shift+T).
 
 | Key | Window |
 |---|---|
-| Alt+N / Alt+P, also Shift+M / Ctrl+Shift+R (input) | The crew seat's MFD / PFD touchscreen: the page title, its text, one row per button, the knob labels. Enter presses, typing presses keyboard keys, Ctrl/Alt arrows turn the knobs, Ctrl+Home / Ctrl+Backspace / Ctrl+G press Home / Back / MSG, F2 speaks the page title and its text. On Active Flight Plan each leg is one row; A opens its altitude constraint, S its speed and flight path angle. A Side combo swaps to the other seat's unit. |
+| Alt+N / Alt+P, also Shift+M / Ctrl+Shift+R (input) | The crew seat's MFD / PFD touchscreen: the page title, its text, one row per button. Enter presses, typing presses keyboard keys, Ctrl+Left/Right walk the label bar's knobs and Ctrl+Up/Down turn the selected one (Shift: the outer ring; Ctrl+Enter / Ctrl+Shift+Enter push / hold), speaking the row the turn changed or, for a radio volume knob, the sim's `<COM|NAV> VOLUME:n`; Alt+arrows pan the map, Ctrl+Home / Ctrl+Backspace / Ctrl+G press Home / Back / MSG, F2 speaks the page title and its text. On Active Flight Plan each leg is one row; A opens its altitude constraint, S its speed and flight path angle. A Side combo swaps to the other seat's unit. |
 | Alt+Shift+N / Alt+Shift+P, also Ctrl+Shift+M / Alt+Shift+R (input) | The other seat's touchscreens (for shared cockpit or a copilot). |
 | Ctrl+Shift+C (output) | The MFD touchscreen opened on its Checklist page. |
 | Shift+T (input) | The vendor EFB: Page, Tab and Section combos over the page's rows (Section lists the chosen checklist category's checklists — Abnormal has 243, by CAS message); Enter toggles a service card, door or setting, or presses a button. |

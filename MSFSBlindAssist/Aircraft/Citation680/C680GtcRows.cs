@@ -5,11 +5,12 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// <summary>
 /// The touchscreen window's row model and key map. Rows come from coherent-gtc-agent.js:
 /// "Page: X", text rows, "[Label]" / "[Label] (disabled)" button rows in the agent's button
-/// order, and a final "Knobs: …" row. Pure, so the key map is testable without a form.
+/// order, and one "Knob: kind|label" row per knob the label bar names (walked, never listed).
+/// Pure, so the key map is testable without a form.
 /// </summary>
 public static class C680GtcRows
 {
-    public enum Kind { Title, Text, Button, Knobs }
+    public enum Kind { Title, Text, Button, Knob }
 
     /// <summary>
     /// One row. <see cref="Display"/> is what the list shows (the raw row without the agent's
@@ -17,7 +18,7 @@ public static class C680GtcRows
     /// FPA/speed box (-1 when the leg has none — a runway or a manual-sequence leg has no altitude
     /// box), pressed with A and S.
     /// </summary>
-    public sealed record GtcRow(Kind Kind, string Label, bool Enabled, int ButtonIndex, string Raw, int AltButtonIndex = -1, int SpeedButtonIndex = -1)
+    public sealed record GtcRow(Kind Kind, string Label, bool Enabled, int ButtonIndex, string Raw, int AltButtonIndex = -1, int SpeedButtonIndex = -1, string KnobKind = "")
     {
         public string Display { get; init; } = Raw;
         public bool IsFlightPlanLeg => AltButtonIndex >= 0 || SpeedButtonIndex >= 0;
@@ -35,8 +36,11 @@ public static class C680GtcRows
         {
             if (raw.StartsWith("Page: ", StringComparison.Ordinal))
                 list.Add(new GtcRow(Kind.Title, raw.Substring(6), true, -1, raw));
-            else if (raw.StartsWith("Knobs: ", StringComparison.Ordinal))
-                list.Add(new GtcRow(Kind.Knobs, raw.Substring(7), true, -1, raw));
+            else if (raw.StartsWith("Knob: ", StringComparison.Ordinal))
+            {
+                string body = raw.Substring(6); int bar = body.IndexOf('|');
+                list.Add(new GtcRow(Kind.Knob, bar >= 0 ? body.Substring(bar + 1) : body, true, -1, raw, KnobKind: bar >= 0 ? body.Substring(0, bar) : ""));
+            }
             else if (raw.StartsWith("[", StringComparison.Ordinal))
             {
                 // "[label] (disabled) {alt=N;spd=M}" — the leg suffix is last, then the disabled flag.
@@ -114,7 +118,7 @@ public static class C680GtcRows
     /// <summary>
     /// The rows without the two persistent bars every GTC page carries — the agent marks them with
     /// "Radio bar:" (Audio &amp; Radios, COM/MIC/MON) and "Bottom bar:" (XPDR, Back, Home, MSG) and
-    /// lists them after the page's own buttons, before the Knobs row. Button indices are the agent's
+    /// lists them after the page's own buttons, before the knob rows. Button indices are the agent's
     /// and survive the filter, so a kept row still presses the right button.
     /// </summary>
     public static IReadOnlyList<GtcRow> WithoutBars(IReadOnlyList<GtcRow> rows)
@@ -123,7 +127,7 @@ public static class C680GtcRows
         foreach (var r in rows)
         {
             if (r.Kind == Kind.Text && (r.Raw == "Radio bar:" || r.Raw == "Bottom bar:")) { inBar = true; continue; }
-            if (r.Kind == Kind.Knobs) inBar = false;
+            if (r.Kind == Kind.Knob) inBar = false;
             if (!inBar) list.Add(r);
         }
         return list;
@@ -159,7 +163,7 @@ public static class C680GtcRows
         foreach (var r in rows)
         {
             if (r.Kind == Kind.Text && (r.Raw == "Radio bar:" || r.Raw == "Bottom bar:")) { inBar = true; continue; }
-            if (r.Kind == Kind.Knobs) inBar = false;
+            if (r.Kind == Kind.Knob) inBar = false;
             if (inBar) continue;
             if (r.Kind == Kind.Text) parts.Add(r.Label.Replace(" | ", ", "));
             else if (r.Kind == Kind.Button) buttons++;
@@ -168,22 +172,46 @@ public static class C680GtcRows
         return string.Join(". ", parts);
     }
 
-    /// <summary>Knob and joystick chords → the H: event suffix for a VERTICAL GTC (the Sovereign's four are all vertical).</summary>
-    public static string? KeyToKnob(Keys key)
+    /// <summary>The rows the list shows: every row but the knobs, which are walked with Ctrl+Left/Right.</summary>
+    public static IReadOnlyList<GtcRow> Listed(IReadOnlyList<GtcRow> rows) => rows.Where(r => r.Kind != Kind.Knob).ToList();
+
+    /// <summary>The knobs the label bar names on this page, in its order.</summary>
+    public static IReadOnlyList<GtcRow> Knobs(IReadOnlyList<GtcRow> rows) => rows.Where(r => r.Kind == Kind.Knob).ToList();
+
+    /// <summary>
+    /// A knob chord → the command: Ctrl+Left / Ctrl+Right step to the previous / next knob ("prev",
+    /// "next"); Ctrl+Up / Ctrl+Down turn the selected knob ("inc", "dec"), with Shift its outer ring
+    /// ("inc2", "dec2"); Ctrl+Enter pushes ("push"), Ctrl+Shift+Enter holds ("hold"); Alt+arrows pan
+    /// the map ("up", "down", "left", "right"). The agent maps a command to the knob's own event.
+    /// </summary>
+    public static string? KeyToKnobCommand(Keys key)
     {
         bool ctrl = (key & Keys.Control) != 0, shift = (key & Keys.Shift) != 0, alt = (key & Keys.Alt) != 0;
         var k = key & Keys.KeyCode;
+        if (ctrl && !alt && !shift)
+            return k switch { Keys.Left => "prev", Keys.Right => "next", Keys.Up => "inc", Keys.Down => "dec", Keys.Enter => "push", _ => null };
         if (ctrl && shift && !alt)
-            return k switch { Keys.Up => "Joystick_Up", Keys.Down => "Joystick_Down", Keys.Left => "Joystick_Left", Keys.Right => "Joystick_Right", Keys.Space => "Joystick_Push", Keys.Enter => "RightKnob_Push_Long", _ => null };
-        if (ctrl && !shift && !alt)
-            return k switch { Keys.Right => "RightKnob_Small_INC", Keys.Left => "RightKnob_Small_DEC", Keys.Up => "RightKnob_Large_INC", Keys.Down => "RightKnob_Large_DEC", Keys.Enter => "RightKnob_Push", _ => null };
+            return k switch { Keys.Up => "inc2", Keys.Down => "dec2", Keys.Enter => "hold", _ => null };
         if (alt && !ctrl && !shift)
-            return k switch { Keys.Up => "MiddleKnob_INC", Keys.Down => "MiddleKnob_DEC", Keys.Enter => "MiddleKnob_Push", _ => null };
+            return k switch { Keys.Up => "up", Keys.Down => "down", Keys.Left => "left", Keys.Right => "right", _ => null };
         return null;
     }
 
-    /// <summary>What the pilot hears for a knob chord: "right knob small increase".</summary>
-    public static string DescribeKnob(string knob)
-        => knob.Replace("RightKnob", "right knob").Replace("MiddleKnob", "middle knob").Replace("_", " ")
-               .Replace("INC", "increase").Replace("DEC", "decrease").ToLowerInvariant();
+    /// <summary>
+    /// What a knob turn changed: the rows the page shows after it that it did not show before
+    /// ("STBY 124.855" after "STBY 124.850"), brackets dropped, joined. Empty when nothing visible
+    /// changed (a volume knob on a page with no volume).
+    /// </summary>
+    public static string ChangedAfterTurn(IReadOnlyList<GtcRow> before, IReadOnlyList<GtcRow> after)
+    {
+        var old = before.Where(r => r.Kind != Kind.Knob).Select(r => r.Raw).GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
+        var changed = new List<string>();
+        foreach (var r in after)
+        {
+            if (r.Kind == Kind.Knob) continue;
+            if (old.TryGetValue(r.Raw, out int n) && n > 0) { old[r.Raw] = n - 1; continue; }
+            changed.Add(r.Kind == Kind.Button ? r.Label : r.Label.Replace(" | ", ", "));
+        }
+        return string.Join(". ", changed);
+    }
 }

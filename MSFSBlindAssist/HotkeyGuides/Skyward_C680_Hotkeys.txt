@@ -26,11 +26,13 @@ Inside a touchscreen window:
   Enter           Press the selected button
   Letters/digits  Press the on-screen keys while a keyboard or keypad page is up
   Backspace/Space Backspace / space on a keyboard page
-  Ctrl+Left/Right Small (inner) knob decrease / increase
-  Ctrl+Up/Down    Large (outer) knob increase / decrease
-  Ctrl+Enter      Push the knob; Ctrl+Shift+Enter push and hold
-  Alt+Up/Down     Middle knob increase / decrease; Alt+Enter push it
-  Ctrl+Shift+Arrows  Joystick nudge; Ctrl+Shift+Space joystick push
+  Ctrl+Left/Right Step through the page's knobs; each says what it does on this page
+                  ("COM1 Freq, push 1-2, hold swap", "Pilot COM1 Volume", "Pane - Range +")
+  Ctrl+Up/Down    Turn the selected knob up / down; you hear what changed ("STBY 124.855",
+                  "volume 100%")
+  Ctrl+Shift+Up/Down  Turn the outer ring of the dual knob (bigger steps)
+  Ctrl+Enter      Push the selected knob; Ctrl+Shift+Enter push and hold (swap)
+  Alt+Arrows      Pan the map, on a page whose map knob is in use
   Ctrl+Home       Home page; Ctrl+Backspace Back; Ctrl+G MSG
   Ctrl+R          Hide or show the radio bar and the bottom bar (XPDR, Back, Home, MSG)
                   that every page carries; they are listed after the page's own buttons

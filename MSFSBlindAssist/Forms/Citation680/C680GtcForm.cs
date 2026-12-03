@@ -7,11 +7,13 @@ namespace MSFSBlindAssist.Forms.Citation680;
 
 /// <summary>
 /// One G5000 touchscreen controller (GTC) as a list: the page title, its text, one row per
-/// button and the knob labels, read through coherent-gtc-agent.js over the Coherent debugger.
+/// button (the knobs are walked, not listed), read through coherent-gtc-agent.js over the Coherent debugger.
 /// Enter on a button row presses it; on an Active Flight Plan leg row (one row per leg, reading
 /// the waypoint, its altitude and its speed / flight path angle) A opens the leg's altitude
 /// constraint and S its speed and angle; on a keyboard or keypad page typed keys press the
-/// on-screen keys; Ctrl/Alt arrow chords turn the knobs; Ctrl+Home / Ctrl+Backspace / Ctrl+G
+/// on-screen keys; Ctrl+Left/Right walk the knobs the label bar names and Ctrl+Up/Down turn the
+/// selected one (Shift: the outer ring), Ctrl+Enter / Ctrl+Shift+Enter push / hold it, each turn
+/// speaking what it changed; Alt+arrows pan the map; Ctrl+Home / Ctrl+Backspace / Ctrl+G
 /// press Home / Back / MSG; Ctrl+R hides or shows the two persistent bars (radios, XPDR / Back /
 /// Home / MSG) every page carries; F2 speaks the page title and its text; F5 re-reads; Escape closes. The Side combo swaps the window
 /// to the other seat's unit (PFD GTC 1 or 4, MFD GTC 2 or 3).
@@ -34,7 +36,9 @@ public sealed class C680GtcForm : Form
     private readonly DisplayListBox _list;
     private readonly ComboBox _side;
     private CoherentDisplayClient? _client;
-    private IReadOnlyList<C680GtcRows.GtcRow> _rows = Array.Empty<C680GtcRows.GtcRow>();
+    private IReadOnlyList<C680GtcRows.GtcRow> _rows = Array.Empty<C680GtcRows.GtcRow>();   // the listed rows: no knobs
+    private IReadOnlyList<C680GtcRows.GtcRow> _knobs = Array.Empty<C680GtcRows.GtcRow>();
+    private string _knobKind = "";   // the selected knob, by its label-bar kind, so it survives a page change
     private string _lastTitle = "";
     private bool _everConnected;
     private string? _pendingPage;
@@ -108,7 +112,8 @@ public sealed class C680GtcForm : Form
     {
         var parsed = C680GtcRows.Parse(rows);
         string oldTitle = C680GtcRows.TitleOf(_rows);
-        _rows = _hideBars ? C680GtcRows.WithoutBars(parsed) : parsed;
+        _knobs = C680GtcRows.Knobs(parsed);
+        _rows = C680GtcRows.Listed(_hideBars ? C680GtcRows.WithoutBars(parsed) : parsed);
         string newTitle = C680GtcRows.TitleOf(_rows);
         int keep = _list.SelectedIndex;
         _list.SetLines(_rows.Select(r => r.Display).ToList());
@@ -146,8 +151,8 @@ public sealed class C680GtcForm : Form
         }
         if (_side.Focused && !e.Control && !e.Alt) { base.OnKeyDown(e); return; }   // let the combo take its own keys
 
-        var knob = C680GtcRows.KeyToKnob(e.KeyData);
-        if (knob != null) { e.Handled = true; e.SuppressKeyPress = true; await Act($"__MSFSBA_GTC.knob('{knob}')", C680GtcRows.DescribeKnob(knob)); return; }
+        var knob = C680GtcRows.KeyToKnobCommand(e.KeyData);
+        if (knob != null) { e.Handled = true; e.SuppressKeyPress = true; await Knob(knob); return; }
         if (e.KeyData == (Keys.Control | Keys.Home)) { e.Handled = true; await Act("__MSFSBA_GTC.press('Home')", "Home"); return; }
         if (e.KeyData == (Keys.Control | Keys.Back)) { e.Handled = true; await Act("__MSFSBA_GTC.press('Back')", "Back"); return; }
         if (e.KeyData == (Keys.Control | Keys.G)) { e.Handled = true; await Act("__MSFSBA_GTC.press('MSG')", "MSG"); return; }
@@ -215,6 +220,53 @@ public sealed class C680GtcForm : Form
             if (titleChanged && speakTitleChange) _announcer.AnnounceImmediate(title);
             else if (!speakTitleChange) { /* typed key: the screen reader already spoke the keystroke */ }
             else _announcer.AnnounceImmediate(C680GtcRows.SpokenAfterPress(_rows, pressedIndex, spoken, countBefore));
+        }
+        finally { _acting = false; }
+    }
+
+    /// <summary>
+    /// Walk, turn, push or hold the knobs the label bar names on this page. A turn speaks what it
+    /// changed on the page ("STBY 124.855"), else what the agent reads for the knob (a radio
+    /// volume), else the knob's name; a push or hold is spoken like a press.
+    /// </summary>
+    private async Task Knob(string command)
+    {
+        if (_client == null) return;
+        if (_knobs.Count == 0) { _announcer.AnnounceImmediate("No knobs on this page"); return; }
+        int at = Math.Max(0, _knobs.ToList().FindIndex(k => k.KnobKind == _knobKind));
+        if (command is "prev" or "next")
+        {
+            at = (at + (command == "next" ? 1 : _knobs.Count - 1)) % _knobs.Count;
+            _knobKind = _knobs[at].KnobKind;
+            _announcer.AnnounceImmediate(_knobs[at].Label);
+            return;
+        }
+        if (command is "up" or "down" or "left" or "right")
+        {
+            var map = _knobs.FirstOrDefault(k => k.KnobKind == "map-knob");
+            if (map == null) { _announcer.AnnounceImmediate("No map on this page"); return; }
+            at = _knobs.ToList().IndexOf(map);
+        }
+        var selected = _knobs[at];
+        _knobKind = selected.KnobKind;
+        if (command is "push" or "hold")
+        {
+            await Act($"__MSFSBA_GTC.knobAct({Js(selected.KnobKind)}, {Js(command)})", $"{selected.Label}, {command}", settleMs: KeySettleMs);
+            return;
+        }
+        var before = _rows;
+        _acting = true;
+        try
+        {
+            string r = await _client.InvokeAsync($"__MSFSBA_GTC.knobAct({Js(selected.KnobKind)}, {Js(command)})");
+            if (r == "none") { _announcer.AnnounceImmediate(command is "inc2" or "dec2" ? $"{selected.Label} has one ring" : $"{selected.Label} does not do that"); return; }
+            if (r.Length == 0) { _announcer.AnnounceImmediate("The touchscreen did not answer"); return; }
+            await Task.Delay(KeySettleMs);
+            ApplyRows(await _client.ScrapeNowAsync());
+            string said = C680GtcRows.ChangedAfterTurn(before, _rows);
+            if (said.Length == 0) said = await _client.InvokeAsync($"__MSFSBA_GTC.knobValue({Js(selected.KnobKind)})");
+            if (said.Length == 0) said = selected.Label;
+            _announcer.AnnounceImmediate(said);
         }
         finally { _acting = false; }
     }

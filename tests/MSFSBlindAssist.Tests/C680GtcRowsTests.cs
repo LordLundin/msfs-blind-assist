@@ -10,7 +10,8 @@ public class C680GtcRowsTests
     private static readonly string[] SpeedBugs =
     {
         "Page: Speed Bugs", "Takeoff", "Landing", "Pilot COM1 Volume | COM1 Freq Push:1-2 Hold:", "[Audio & Radios]", "[Intercom] (disabled)",
-        "[All On]", "[All Off] (disabled)", "[V1]", "[110 KT]", "[Back]", "[Home]", "Knobs: COM1 Freq Push:1-2 Hold: / Pilot COM1 Volume"
+        "[All On]", "[All Off] (disabled)", "[V1]", "[110 KT]", "[Back]", "[Home]",
+        "Knob: dual-knob|COM1 Freq, push 1–2, hold swap", "Knob: center-knob|Pilot COM1 Volume"
     };
 
     [Fact]
@@ -25,8 +26,10 @@ public class C680GtcRowsTests
         Assert.Equal(C680GtcRows.Kind.Button, allOff.Kind);
         Assert.False(allOff.Enabled);
         Assert.Equal(3, allOff.ButtonIndex);   // fourth [ ] row → index 3 in the agent's button list
-        Assert.Equal(C680GtcRows.Kind.Knobs, rows[^1].Kind);
-        Assert.Equal("COM1 Freq Push:1-2 Hold: / Pilot COM1 Volume", rows[^1].Label);
+        var knobs = C680GtcRows.Knobs(rows);
+        Assert.Equal(new[] { "dual-knob", "center-knob" }, knobs.Select(k => k.KnobKind).ToArray());
+        Assert.Equal("COM1 Freq, push 1–2, hold swap", knobs[0].Label);
+        Assert.DoesNotContain(C680GtcRows.Listed(rows), r => r.Kind == C680GtcRows.Kind.Knob);   // walked, never listed
     }
 
     [Fact]
@@ -52,9 +55,9 @@ public class C680GtcRowsTests
     [Fact]
     public void BarsCanBeHiddenWithoutMovingButtonIndices()
     {
-        var rows = C680GtcRows.Parse(new[] { "Page: Services", "[Music] (disabled)", "[ACARS]", "Radio bar:", "[Audio & Radios]", "[COM1 124.850]", "Bottom bar:", "[Back]", "[Home]", "Knobs: a / b" });
+        var rows = C680GtcRows.Parse(new[] { "Page: Services", "[Music] (disabled)", "[ACARS]", "Radio bar:", "[Audio & Radios]", "[COM1 124.850]", "Bottom bar:", "[Back]", "[Home]", "Knob: center-knob|b" });
         var kept = C680GtcRows.WithoutBars(rows);
-        Assert.Equal(new[] { "Page: Services", "[Music] (disabled)", "[ACARS]", "Knobs: a / b" }, kept.Select(r => r.Raw).ToArray());
+        Assert.Equal(new[] { "Page: Services", "[Music] (disabled)", "[ACARS]", "Knob: center-knob|b" }, kept.Select(r => r.Raw).ToArray());
         Assert.Equal(1, kept.Single(r => r.Label == "ACARS").ButtonIndex);
         Assert.Equal(4, rows.Single(r => r.Label == "Back").ButtonIndex);
     }
@@ -96,7 +99,7 @@ public class C680GtcRowsTests
         "[Departure – EGNX–RW27.TNT2N]", "[RW27] {alt=-1;spd=54}",
         "[EME01, active leg, fly-over, at or above 810 feet, climb] {alt=55;spd=56}",
         "[ABEGI, at or below 4000 feet, angle -3.00 degrees, at 220 knots] {alt=95;spd=96}",
-        "Bottom bar:", "[Back]", "Knobs: a / b"
+        "Bottom bar:", "[Back]", "Knob: center-knob|b"
     };
 
     [Fact]
@@ -148,7 +151,7 @@ public class C680GtcRowsTests
         var rows = C680GtcRows.Parse(new[]
         {
             "Page: Weight and Fuel", "Est. Landing Weight | blank | LB", "minus | 0 | LB", "[Landing tab, selected]", "[Fuel Reserves 0 GAL]",
-            "Radio bar:", "[COM1 124.850]", "Bottom bar:", "[Back]", "Knobs: a / b"
+            "Radio bar:", "[COM1 124.850]", "Bottom bar:", "[Back]", "Knob: center-knob|b"
         });
         Assert.Equal("Weight and Fuel. Est. Landing Weight, blank, LB. minus, 0, LB", C680GtcRows.PageSummary(rows));
     }
@@ -156,21 +159,33 @@ public class C680GtcRowsTests
     [Fact]
     public void PageSummaryOfAButtonOnlyPageCountsItsOwnButtons()
     {
-        var rows = C680GtcRows.Parse(new[] { "Page: Services", "[Music] (disabled)", "[ACARS]", "Bottom bar:", "[Back]", "[Home]", "Knobs: a / b" });
+        var rows = C680GtcRows.Parse(new[] { "Page: Services", "[Music] (disabled)", "[ACARS]", "Bottom bar:", "[Back]", "[Home]", "Knob: center-knob|b" });
         Assert.Equal("Services. 2 buttons", C680GtcRows.PageSummary(rows));
     }
 
     [Fact]
-    public void KnobChordsMapToTheVerticalGtcEvents()
+    public void KnobChordsWalkTurnPushAndHold()
     {
-        Assert.Equal("RightKnob_Small_INC", C680GtcRows.KeyToKnob(Keys.Control | Keys.Right));
-        Assert.Equal("RightKnob_Large_DEC", C680GtcRows.KeyToKnob(Keys.Control | Keys.Down));
-        Assert.Equal("RightKnob_Push", C680GtcRows.KeyToKnob(Keys.Control | Keys.Enter));
-        Assert.Equal("RightKnob_Push_Long", C680GtcRows.KeyToKnob(Keys.Control | Keys.Shift | Keys.Enter));
-        Assert.Equal("MiddleKnob_INC", C680GtcRows.KeyToKnob(Keys.Alt | Keys.Up));
-        Assert.Equal("MiddleKnob_Push", C680GtcRows.KeyToKnob(Keys.Alt | Keys.Enter));
-        Assert.Equal("Joystick_Left", C680GtcRows.KeyToKnob(Keys.Control | Keys.Shift | Keys.Left));
-        Assert.Null(C680GtcRows.KeyToKnob(Keys.Right));
-        Assert.Equal("right knob small increase", C680GtcRows.DescribeKnob("RightKnob_Small_INC"));
+        Assert.Equal("prev", C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Left));
+        Assert.Equal("next", C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Right));
+        Assert.Equal("inc", C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Up));
+        Assert.Equal("dec", C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Down));
+        Assert.Equal("inc2", C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Shift | Keys.Up));
+        Assert.Equal("dec2", C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Shift | Keys.Down));
+        Assert.Equal("push", C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Enter));
+        Assert.Equal("hold", C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Shift | Keys.Enter));
+        Assert.Equal("left", C680GtcRows.KeyToKnobCommand(Keys.Alt | Keys.Left));
+        Assert.Null(C680GtcRows.KeyToKnobCommand(Keys.Right));
+        Assert.Null(C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Shift | Keys.Left));
+    }
+
+    [Fact]
+    public void ATurnSpeaksTheRowItChanged()
+    {
+        // PFD Home, RightKnob_Small_INC: STBY 124.850 → 124.855 (2026-12-03, MSFS 2020).
+        var before = C680GtcRows.Parse(new[] { "Page: PFD Home", "Radio bar:", "[COM1 121.500]", "[STBY 124.850]", "[COM2 121.500]", "[STBY 124.850]", "Knob: dual-knob|COM1 Freq" });
+        var after = C680GtcRows.Parse(new[] { "Page: PFD Home", "Radio bar:", "[COM1 121.500]", "[STBY 124.855]", "[COM2 121.500]", "[STBY 124.850]", "Knob: dual-knob|COM1 Freq" });
+        Assert.Equal("STBY 124.855", C680GtcRows.ChangedAfterTurn(before, after));
+        Assert.Equal("", C680GtcRows.ChangedAfterTurn(before, before));   // a volume knob on a page that shows no volume
     }
 }

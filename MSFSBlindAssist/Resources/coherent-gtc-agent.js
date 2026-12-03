@@ -465,11 +465,28 @@
   // only one the WT G3000 uses (every label in its GTC.js, 2020 1.2.3) and means hold to swap
   // active and standby (a long push swapped COM1, measured 2026-12-03); stripping it left a bare
   // "Hold". It reads "swap"; any other arrow is dropped, as before.
+  function knobText(e) {
+    // "COM1 Freq\nPush:1–2 Hold:↕" → "COM1 Freq, push 1–2, hold swap".
+    // innerText only: the map knob's hidden "Pane" text is not on screen.
+    var t = clean(String(e.innerText !== undefined ? e.innerText : e.textContent).replace(/↕/g, "swap").replace(/[←-⇿]/g, "").replace(/\n/g, " "));
+    return t.replace(/\s*\b(Push|Hold):\s*/g, function (m, w) { return ", " + w.toLowerCase() + " "; }).replace(/^, /, "").replace(/\s+,/g, ",").trim();
+  }
   A.knobLabel = function () {
     var d = document.querySelector(".label-bar-label.dual-knob");
     var c = document.querySelector(".label-bar-label.center-knob");
-    function k(e) { return e ? txt(e).replace(/↕/g, "swap").replace(/[←-⇿]/g, "").replace(/:\s*(?=\s|$)/g, "").replace(/:/g, " ").replace(/\s+/g, " ").trim() : ""; }
-    return k(d) + " / " + k(c);
+    return (d ? knobText(d) : "") + " / " + (c ? knobText(c) : "");
+  };
+  // Every knob the label bar names, in its order: "<kind>|<label>". The kind is the label's own
+  // class (dual-knob, center-knob, map-knob); a knob with an empty label does nothing on this page
+  // and is left out (PFD Home's map knob, measured 2026-12-03).
+  A.knobs = function () {
+    var out = [], ls = document.querySelectorAll(".label-bar-label.knob");
+    for (var i = 0; i < ls.length; i++) {
+      var m = /\b([a-z]+-knob)\b/.exec(String(ls[i].className)); if (!m) continue;
+      var t = knobText(ls[i]); if (!t || !visible(ls[i])) continue;
+      out.push(m[1] + "|" + t);
+    }
+    return out;
   };
 
   A.scrape = function () {
@@ -483,7 +500,7 @@
         var extra = (bs[k].alt !== undefined || bs[k].spd !== undefined) ? " {alt=" + (bs[k].alt !== undefined ? bs[k].alt : -1) + ";spd=" + (bs[k].spd !== undefined ? bs[k].spd : -1) + "}" : "";
         rows.push("[" + bs[k].label + "]" + (bs[k].enabled ? "" : " (disabled)") + extra);
       }
-      rows.push("Knobs: " + A.knobLabel());
+      var ks = A.knobs(); for (var q = 0; q < ks.length; q++) rows.push("Knob: " + ks[q]);   // walked with Ctrl+Left/Right, never listed
       return JSON.stringify({ ok: true, rows: rows });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
   };
@@ -506,6 +523,28 @@
     }
     if (byText) { clickEl(byText.el); return "ok"; }
     return "none";
+  };
+  // A knob action by the knob's label-bar kind. The kind → H: event family is the one fixed map:
+  // the WT GTC's events exist only in its code (GTC.js, 2020 1.2.3: RightKnob_Small/Large_INC/DEC,
+  // RightKnob_Push(_Long), MiddleKnob_INC/DEC/Push, Joystick_INC/DEC/Push/Up/Down/Left/Right).
+  // "inc2"/"dec2" turn a dual knob's outer ring; a kind without the action answers "none".
+  var KNOB_EVENTS = {
+    "dual-knob": { inc: "RightKnob_Small_INC", dec: "RightKnob_Small_DEC", inc2: "RightKnob_Large_INC", dec2: "RightKnob_Large_DEC", push: "RightKnob_Push", hold: "RightKnob_Push_Long" },
+    "center-knob": { inc: "MiddleKnob_INC", dec: "MiddleKnob_DEC", push: "MiddleKnob_Push" },
+    "map-knob": { inc: "Joystick_INC", dec: "Joystick_DEC", push: "Joystick_Push", up: "Joystick_Up", down: "Joystick_Down", left: "Joystick_Left", right: "Joystick_Right" }
+  };
+  A.knobAct = function (kind, action) {
+    var ev = KNOB_EVENTS[kind] && KNOB_EVENTS[kind][action];
+    return ev ? A.knob(ev) : "none";
+  };
+  // What a turn changed when the page shows nothing: a radio volume knob's label names its radio
+  // ("Pilot COM1 Volume"), and the sim's "<COM|NAV> VOLUME:<n>" holds the value (the GTC's own
+  // Audio & Radios page reads com_volume_n / nav_volume_n, which are those variables).
+  A.knobValue = function (kind) {
+    var ls = document.querySelectorAll(".label-bar-label." + kind); if (!ls.length) return "";
+    var m = /\b(COM|NAV)(\d)\s+Volume\b/i.exec(knobText(ls[0])); if (!m) return "";
+    var v = SimVar.GetSimVarValue(m[1].toUpperCase() + " VOLUME:" + m[2], "percent");
+    return typeof v === "number" ? "volume " + Math.round(v) + "%" : "";
   };
   A.knob = function (name) { var ev = "H:AS3000_TSC_Vertical_" + gtcIndex() + "_" + name; SimVar.SetSimVarValue(ev, "number", 1); return ev; };
   A.state = function () { return JSON.stringify({ title: A.title(), knobs: A.knobLabel(), gtc: gtcIndex() }); };
