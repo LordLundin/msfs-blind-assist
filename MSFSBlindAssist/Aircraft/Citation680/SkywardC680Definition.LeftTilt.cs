@@ -165,6 +165,12 @@ public partial class SkywardC680Definition
             "C680_N1_L", "C680_N1_R", "C680_N2_L", "C680_N2_R", "C680_ITT_L", "C680_ITT_R", "C680_FF_L", "C680_FF_R",
             "C680_OIL_P_L", "C680_OIL_P_R", "C680_OIL_T_L", "C680_OIL_T_R", "C680_AVN_POWER" })
             Cache(v, k);
+
+        // MSFS 2020 does not know LINE CONNECTION ON (NAME_UNRECOGNIZED, measured 2026-12-03 on the
+        // 2020 package 1.0.7): in the shared batch the sim drops it and every later batched value
+        // reads its neighbour's (this row read the max gross weight, SIM ON GROUND read 0 at a gate).
+        // Its own subscription fails alone and shifts nothing.
+        v["C680_EXT_PWR_ON"].ExcludeFromBatch = true;
         return v;
     }
 
