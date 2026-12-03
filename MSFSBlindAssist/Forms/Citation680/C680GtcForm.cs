@@ -122,12 +122,18 @@ public sealed class C680GtcForm : Form
             int selBefore = _list.SelectedIndex;
             var rowBefore = RowAt(selBefore);
             string titleBefore = C680GtcRows.TitleOf(_rows);
+            string layerBefore = C680GtcRows.LayerOf(_page);
             ApplyRows(rows);
+            // A popup opened or closed by itself under the same title: ApplyRows moved the cursor to
+            // the top, so say where it went (the popup's text, or the page's title once it closed),
+            // as a press that opens one does (the user's go-ahead to try it, 2026-12-03).
+            string layerSaid = _everConnected && !_screenOff ? C680GtcRows.LayerChangeSpeech(layerBefore, titleBefore, _page, _rows) : "";
+            if (layerSaid.Length > 0) _announcer.Announce(layerSaid);
             // The row under the cursor changed by itself (an ACARS request's "In Progress" turning
             // "Ready for Import"): speak its new text once, unless it is the press read-back just
             // spoken. A time window after every press silenced this change, which came within 1.5 s
             // of the request (live, 2026-12-03).
-            if (_everConnected && !_screenOff && C680GtcRows.TitleOf(_rows) == titleBefore && _list.SelectedIndex == selBefore)
+            else if (_everConnected && !_screenOff && C680GtcRows.TitleOf(_rows) == titleBefore && _list.SelectedIndex == selBefore)
             {
                 string said = C680GtcRows.CursorRowChange(rowBefore, RowAt(selBefore), JustSpoken());
                 if (said.Length > 0) _announcer.Announce(said);

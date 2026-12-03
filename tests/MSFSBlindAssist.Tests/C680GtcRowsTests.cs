@@ -244,6 +244,17 @@ public class C680GtcRowsTests
     }
 
     [Fact]
+    public void APopupThatOpensOrClosesByItselfUnderTheSameTitleIsSpoken()
+    {
+        var page = C680GtcRows.Parse(new[] { "Page: Waypoint Options", "Layer: 0", "[Remove]" });
+        var popup = C680GtcRows.Parse(new[] { "Page: Waypoint Options", "Layer: 5", "Remove LARGA?", "[OK]", "[Cancel]" });
+        Assert.Equal("Remove LARGA?", C680GtcRows.LayerChangeSpeech("0", "Waypoint Options", popup, C680GtcRows.Listed(popup)));
+        Assert.Equal("Waypoint Options", C680GtcRows.LayerChangeSpeech("5", "Waypoint Options", page, C680GtcRows.Listed(page)));   // closed again
+        Assert.Equal("", C680GtcRows.LayerChangeSpeech("0", "Waypoint Options", page, C680GtcRows.Listed(page)));   // nothing moved
+        Assert.Equal("", C680GtcRows.LayerChangeSpeech("0", "Active Flight Plan", popup, C680GtcRows.Listed(popup)));   // a new page: its title is spoken already
+    }
+
+    [Fact]
     public void AnEntryFieldReadsWithCommasAfterBackspace()
     {
         Assert.Equal("EGK, BRAZIL", C680GtcRows.CursorRowChange(Row("EGKA | Shoreham"), Row("EGK | BRAZIL")));

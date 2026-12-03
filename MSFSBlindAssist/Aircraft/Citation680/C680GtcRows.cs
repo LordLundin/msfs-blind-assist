@@ -211,6 +211,21 @@ public static class C680GtcRows
     }
 
     /// <summary>
+    /// A popup that opened or closed under an unchanged title, not by a press: what to say where the
+    /// cursor went. An opened popup's own text ("Remove LARGA?"), else the title; a closed one (layer
+    /// "0" again) the title. "" when the title changed (spoken as a new page) or the layer did not.
+    /// <paramref name="page"/> is every row (it carries the layer), <paramref name="listed"/> the list's.
+    /// </summary>
+    public static string LayerChangeSpeech(string layerBefore, string titleBefore, IReadOnlyList<GtcRow> page, IReadOnlyList<GtcRow> listed)
+    {
+        string layer = LayerOf(page), title = TitleOf(listed);
+        if (layerBefore.Length == 0 || layer.Length == 0 || layer == layerBefore || title.Length == 0 || title != titleBefore) return "";
+        if (layer == "0") return title;
+        string text = FirstText(listed);
+        return text.Length > 0 ? text : title;
+    }
+
+    /// <summary>
     /// F2 "read this page": the title, then every text row in order (the bars' marker rows are not
     /// text), as one sentence each; a page with no text says how many of its own buttons it has, so
     /// the pilot knows to arrow through them. The " | " cell separators become commas.
