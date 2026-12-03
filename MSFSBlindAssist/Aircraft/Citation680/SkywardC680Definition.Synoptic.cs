@@ -51,7 +51,13 @@ public partial class SkywardC680Definition
             await Task.Delay(400);
         }
         r = await gtc.InvokeAsync($"__MSFSBA_GTC.press('{page.Replace("'", "\\'")}')");
-        return r == "ok" ? "" : $"{page} is not available on the touchscreen.";
+        if (r != "ok") return $"{page} is not available on the touchscreen.";
+        // Leave the touchscreen on MFD Home, not on Aircraft Systems where the selection walked it:
+        // the pilot's next Alt+M opens there (the user's choice, 2026-12-03). The MFD pane keeps
+        // the page just selected; Home on the touchscreen does not change it.
+        await Task.Delay(400);
+        await gtc.InvokeAsync("__MSFSBA_GTC.press('Home')");
+        return "";
     }
 
     private bool HandleSynopticHotkey(HotkeyAction action, ScreenReaderAnnouncer ann, HotkeyManager hk)

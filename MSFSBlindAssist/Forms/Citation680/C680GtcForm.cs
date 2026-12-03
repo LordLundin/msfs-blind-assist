@@ -374,16 +374,14 @@ public sealed class C680GtcForm : Form
             item.Click += async (_, _) => await Act($"__MSFSBA_GTC.legBox({Js(leg)}, {Js(k)})", label);
             menu.Items.Add(item);
         }
-        menu.Closed += (_, _) => BeginInvoke(new Action(() => menu.Dispose()));
+        // Disposed after its click has run; the window may be gone by then.
+        menu.Closed += (_, _) => { try { BeginInvoke(new Action(() => menu.Dispose())); } catch (InvalidOperationException) { menu.Dispose(); } };
         var r = _list.GetItemRectangle(i);
         menu.Show(_list, new Point(r.Left + 20, r.Bottom));
-        // NVDA said nothing when the menu opened, even with its first item selected in code
-        // (2026-12-03): a selection set in code raises no focus event. A Down key moves to the
-        // first item the way a keyboard user does, and that NVDA reads.
-        // Only while this window is the active one: SendKeys types into whatever is in front, and a
-        // Down arrow must never reach the sim.
-        if (Form.ActiveForm == this) SendKeys.Send("{DOWN}");
-        else menu.Items.Cast<ToolStripItem>().FirstOrDefault(x => x.Enabled)?.Select();
+        menu.Items.Cast<ToolStripItem>().FirstOrDefault(x => x.Enabled)?.Select();
+        // KNOWN (2026-12-03): NVDA says nothing when this menu opens, with or without the selection
+        // above, and a sent Down key did not help either (removed). Root cause not found; on the
+        // C680 list.
     }
 
     // Search in the list (agreed with the user 2026-12-03): Ctrl+F asks, F3 / Shift+F3 move on.
