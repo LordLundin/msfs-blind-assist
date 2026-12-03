@@ -242,6 +242,7 @@
   }
   var STATE_WORD = /^(On|Off|Normal|Auto|Standby|Enabled?|Disabled?|Manual|Dim|Bright|Norm)$/i;
   var BARE_VALUE = /^(blank|[-−+]?[\d.,:]+\s*(KT|KTS|NM|FT|M|MIN|SEC|S|LB|LBS|KG|GAL|%|°|FPM|MHZ|KHZ|HPA|IN)?|Settings|Options|Setup|Edit)$/i;
+  var UNIT = /^(KT|KTS|NM|FT|M|MIN|SEC|S|LB|LBS|KG|GAL|%|°|°\s?[CF]|FPM|MHZ|KHZ|HPA|IN|L)$/i;
   function sameLine(a, b) { var ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return Math.abs((ra.top + ra.bottom) / 2 - (rb.top + rb.bottom) / 2) < 12; }
   // The title of the button's own group: a <label>, or an element whose class ENDS in "title"
   // (xpdr-tcas-group-title, tfc-settings-group-title), that comes BEFORE the group's first button.
@@ -425,25 +426,127 @@
     A._buttons = out; return out;
   };
 
+  // A caption and its value are sibling elements: VNAV Profile's .label "VS REQ" over .data "____ FPM"
+  // (measured 2026-09-15), Takeoff / Landing Data's -vspeed-name "V1" over -vspeed-value "100 KT" and
+  // -result-title "Headwind" over -result-value "3 KT", Weight and Fuel's wf-label "Basic Operating
+  // Weight" beside wf-unit-value (measured 2026-12-03, MSFS 2020, WT G3000 1.2.3; the WT source names
+  // every caption -label, -title or -name and every value -value). Read apart, the captions lined up
+  // in one row and the values in the next ("Headwind | R-XWIND", "3 | KT | 1 | KT").
+  var CAPTION = /(^|\s)(label|[\w-]+-(label|title|name))(\s|$)/;
+  var VALUE = /(^|\s)(data|value|[\w-]+-value)(\s|$)/;
+  function liveText(e) { return !(isButton(e) || insideButton(e) || inDeadView(e) || !visible(e) || inChrome(e) || ancestorWith(e, "gtc-panel-title")); }
+  function valueOf(cap) {
+    var v = cap.nextElementSibling;
+    if (!v || !VALUE.test(String(v.className)) || isButton(v) || v.querySelector(BUTTONS) || !visible(v)) return null;
+    return v;
+  }
+  function textOf(e) { return collect(e, function (p) { return !(p && p !== e && !visible(p)); }, " "); }
+  // A row whose text is arithmetic around buttons (Weight and Fuel: "[Passengers 8] @ [WT Each 210 LB]
+  // = 1680 LB", "– | _____ | LB" after Fuel Reserves; measured 2026-12-03): the operators alone read
+  // "at | equals | 1680 | LB", tied to nothing. The row is read whole, buttons by their labels, in the
+  // order the pilot sees it. The row is the smallest element holding the operator and a button, grown
+  // while its parent adds no button.
+  function buttonCount(e) { var n = 0, bs = e.querySelectorAll(BUTTONS); for (var i = 0; i < bs.length; i++) if (!isHidden(bs[i])) n++; return n; }
+  function mathRow(e) {
+    var p = e;
+    while (p && p !== main() && p !== document && buttonCount(p) === 0) p = p.parentNode;
+    if (!p || p === main() || p === document) return null;
+    var n = buttonCount(p); if (n > 3) return null;
+    while (p.parentNode && p.parentNode !== main() && p.parentNode.nodeType === 1 && buttonCount(p.parentNode) === n) p = p.parentNode;
+    return p;
+  }
+  function mathText(row) {
+    var out = [], used = [], w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, null, false), n;
+    while ((n = w.nextNode())) {
+      var e = n.parentNode; if (!e || e.nodeType !== 1 || !visible(e) || !clean(n.nodeValue)) continue;
+      var b = isButton(e) ? e : null;
+      for (var q = e; !b && q && q !== row; q = q.parentNode) if (isButton(q)) b = q;
+      if (b) { if (used.indexOf(b) < 0) { used.push(b); out.push(labelOf(b)); } continue; }
+      out.push(clean(n.nodeValue));
+    }
+    return out.join(" ");
+  }
+  // A page split into a .gtc-panel and the column beside it (Takeoff Data: the airport and runway on
+  // the left, the results panel on the right) is read column by column: by screen row alone, "EGLL"
+  // shared a row with "V1 | Vr" (measured 2026-12-03). The block is the panel, or the element beside
+  // one; text in neither keeps its own place.
+  function blockOf(e) {
+    for (var p = e; p && p !== main() && p !== document; p = p.parentNode) {
+      if (p.nodeType !== 1) continue;
+      if (hasClass(p, "gtc-panel")) return p;
+      var par = p.parentNode; if (!par || par.nodeType !== 1) continue;
+      for (var c = par.firstElementChild; c; c = c.nextElementSibling) if (c !== p && hasClass(c, "gtc-panel")) return p;
+    }
+    return null;
+  }
+  function place(it) {
+    var b = blockOf(it.p);
+    if (!b) { it.bt = it.y; it.bb = it.y; it.bl = it.x; it.blk = null; return; }
+    var r = b.getBoundingClientRect(); it.bt = r.top; it.bb = r.bottom; it.bl = r.left; it.blk = b;
+  }
+  // Two blocks side by side (their heights overlap) read left first; otherwise the higher first.
+  function blockOrder(a, b) {
+    if (a.blk === b.blk && a.blk) return 0;
+    if (!a.blk && !b.blk) return 0;
+    var overlap = a.bt < b.bb && b.bt < a.bb;
+    if (overlap && a.bl !== b.bl) return a.bl - b.bl;
+    return Math.round(a.bt / 14) - Math.round(b.bt / 14);
+  }
+
   // Text outside buttons, one line per screen row, an open popup's text first. Built from text
   // nodes (see labelOf); a popup's own .gtc-panel-title is the page title and is not repeated.
+  // A caption with its value, a section of them, and an arithmetic row are each one row of their own
+  // (`solo`), never joined to whatever else sits at that height.
   A.rows = function () {
     A._top = findTopPopup();
     var items = [];
-    // A caption over its value — VNAV Profile's .box of .label "VS REQ" and .data "____ FPM" (measured
-    // 2026-09-15) — read "VS REQ: blank FPM" as one item, or the labels line up in one row and the
-    // values in the next with nothing tying them together.
-    var labels = main().querySelectorAll(".label");
     var pairStamp = (A._stamp || 0) + 0.5;
-    for (var li = 0; li < labels.length; li++) {
-      var lab = labels[li], val = lab.nextElementSibling;
-      if (!val || !/(^|\s)(data|value)(\s|$)|-value(\s|$)/.test(String(val.className))) continue;
-      if (isButton(lab) || insideButton(lab) || inDeadView(lab) || !visible(lab) || inChrome(lab)) continue;
-      var lt = txt(lab), vt = collect(val, function (p) { return !(p && p !== val && !visible(p)); }, " ");
-      if (!lt) continue;
-      var lr = lab.getBoundingClientRect();
-      lab.__msfsbaPair = pairStamp; val.__msfsbaPair = pairStamp;
-      items.push({ t: lt + ": " + (vt || "blank"), x: Math.round(lr.left), y: Math.round(lr.top + lr.height / 2), pop: inPopup(lab) ? 0 : 1, p: lab, o: items.length });
+    function add(t, el, solo) {
+      var r = el.getBoundingClientRect();
+      var it = { t: t, x: Math.round(r.left), y: Math.round(r.top + r.height / 2), pop: inPopup(el) ? 0 : 1, p: el, o: items.length, solo: !!solo };
+      items.push(it); return it;
+    }
+    var caps = main().querySelectorAll("[class*='label'], [class*='title'], [class*='name']"), pairs = [];
+    for (var li = 0; li < caps.length; li++) {
+      var lab = caps[li];
+      if (!CAPTION.test(String(lab.className)) || !liveText(lab) || lab.querySelector(BUTTONS)) continue;
+      var val = valueOf(lab); if (!val) continue;
+      var lt = textOf(lab); if (!lt) continue;
+      pairs.push({ lab: lab, val: val, cap: lt, v: textOf(val) || "blank" });
+    }
+    // A section title with no value of its own, over captions with values ("Takeoff Field Length" over
+    // Available and Required; Landing Data's "Actual Landing DIS" over Available, REQD REF, REQD REF10):
+    // one row, "Takeoff Field Length: Available 12008 FT, Required 2763 FT". Its following siblings are
+    // taken while each holds a pair and no button.
+    var merged = [];
+    for (var si = 0; si < caps.length; si++) {
+      var st = caps[si];
+      if (!/(^|\s)[\w-]+-title(\s|$)/.test(String(st.className)) || valueOf(st) || !liveText(st) || st.querySelector(BUTTONS)) continue;
+      var stt = textOf(st); if (!stt) continue;
+      var parts = [], sibs = [];
+      for (var sb = st.nextElementSibling; sb; sb = sb.nextElementSibling) {
+        if (sb.querySelector(BUTTONS) || isButton(sb)) break;
+        var inside = [];
+        for (var pi = 0; pi < pairs.length; pi++) if (sb.contains(pairs[pi].lab)) inside.push(pairs[pi]);
+        if (!inside.length) break;
+        for (var ii = 0; ii < inside.length; ii++) { parts.push(inside[ii].cap + " " + inside[ii].v); merged.push(inside[ii]); }
+        sibs.push(sb);
+      }
+      if (!parts.length) continue;
+      st.__msfsbaPair = pairStamp; for (var sj = 0; sj < sibs.length; sj++) sibs[sj].__msfsbaPair = pairStamp;
+      add(stt + ": " + parts.join(", "), st, true);
+    }
+    for (var pj = 0; pj < pairs.length; pj++) {
+      var pr = pairs[pj]; pr.lab.__msfsbaPair = pairStamp; pr.val.__msfsbaPair = pairStamp;
+      if (merged.indexOf(pr) < 0) add(pr.cap + ": " + pr.v, pr.lab, true);
+    }
+    var ow = document.createTreeWalker(main(), NodeFilter.SHOW_TEXT, null, false), on;
+    while ((on = ow.nextNode())) {
+      if (!OPERATORS.hasOwnProperty(String(on.nodeValue || "").trim())) continue;
+      var oe = on.parentNode; if (!oe || oe.nodeType !== 1 || !liveText(oe) || ancestorWithProp(oe, "__msfsbaPair", pairStamp)) continue;
+      var mr = mathRow(oe); if (!mr || mr.__msfsbaPair === pairStamp) continue;
+      mr.__msfsbaPair = pairStamp;
+      add(mathText(mr), mr, true);
     }
     var w = document.createTreeWalker(main(), NodeFilter.SHOW_TEXT, null, false); var n;
     while ((n = w.nextNode())) {
@@ -472,13 +575,24 @@
       }
       items.push({ t: t, x: Math.round(r.left), y: Math.round(r.top + r.height / 2), pop: inPopup(e) ? 0 : 1, p: e, o: items.length, slots: slots });
     }
-    // Same parent keeps document order (x ties inside one element); otherwise row, then x.
-    items.sort(function (a, b) { return (a.pop - b.pop) || (Math.round(a.y / 14) - Math.round(b.y / 14)) || (a.p === b.p ? a.o - b.o : a.x - b.x); });
-    var lines = []; var cur = null; var cy = -999; var cp = -1; var lastP = null;
+    for (var pl = 0; pl < items.length; pl++) place(items[pl]);
+    // Popup first, then block (column), then screen row; same parent keeps document order (x ties
+    // inside one element); otherwise x.
+    items.sort(function (a, b) {
+      return (a.pop - b.pop) || blockOrder(a, b) || (Math.round(a.y / 14) - Math.round(b.y / 14)) || (a.p === b.p ? a.o - b.o : a.x - b.x);
+    });
+    var lines = []; var cur = null; var cy = -999; var cp = -1; var lastP = null; var cb = null; var cs = false;
     for (var j = 0; j < items.length; j++) {
-      if (items[j].pop !== cp || Math.abs(items[j].y - cy) > 14) { if (cur !== null) lines.push(cur); cur = items[j].t; cy = items[j].y; cp = items[j].pop; }
-      else cur += (items[j].p === lastP ? " " : " | ") + items[j].t;   // "3000" + <span>FT</span> reads "3000 FT", not "3000 | FT"
-      lastP = items[j].p;
+      var it = items[j];
+      if (cur === null || it.solo || cs || it.pop !== cp || it.blk !== cb || Math.abs(it.y - cy) > 14) {
+        if (cur !== null) lines.push(cur);
+        cur = it.t; cy = it.y; cp = it.pop; cb = it.blk; cs = it.solo;
+      }
+      // "3000" + <span>FT</span> reads "3000 FT", not "3000 | FT"; so does a number element followed
+      // by its unit element (NumberUnitDisplay's numberunit-num + numberunit-unit: Takeoff Data's
+      // runway length read "12008 | FT", measured 2026-12-03).
+      else cur += (it.p === lastP || (lastP && it.p.previousElementSibling === lastP && UNIT.test(it.t) && /(\d|blank)$/.test(cur)) ? " " : " | ") + it.t;
+      lastP = it.p;
     }
     if (cur !== null) lines.push(cur);
     return lines;

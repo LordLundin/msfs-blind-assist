@@ -243,6 +243,15 @@ altimeters (or `std`).
   - A group title is ONLY a `<label>` or a class ending in `title`, placed BEFORE the group's first
     button. "-label" classes are value captions (Landing Data's "Landing Weight" after its buttons,
     Weight and Fuel's `wf-label-value-row`) and named unrelated buttons when they were accepted.
+  - Text rows (2026-12-03, from Takeoff Data and Weight and Fuel live): a caption (class `label`,
+    or ending `-label`, `-title`, `-name`) followed by a sibling value (`data`, `value`, ending
+    `-value`, no button) is one row, "V1: 100 KT". A `-title` with no value over siblings holding
+    such pairs is one row, "Takeoff Field Length: Available 12008 FT, Required 2763 FT". A row with
+    an operator (`@ = + – -`) is read whole, buttons by label: "Passengers 8 at WT Each 210 LB
+    equals 1680 LB". These rows are never joined to others at the same height. A `.gtc-panel` and
+    the element beside it are read as columns, left first, so Takeoff Data's airport column no
+    longer shares rows with the V-speeds. A number element followed by its unit element joins with
+    a space ("12008 FT").
   - The "first button names the rest" rule applies only to a button that is a bare value or a
     generic word (`BARE_VALUE`: "117 KT", "1000 NM", "Settings") — MFD Home lays out its directory
     buttons four to a row, and "Map Settings: TAWS" was the result without that gate.
