@@ -372,6 +372,15 @@
     return parts.join(", ");
   }
 
+  // A keyboard's "123..." / "ABC..." layout toggle: `keyboard-mode` on the waypoint lookup keyboard,
+  // `mode-button` inside a `.keyboard-dialog` (WT GTC.js, 2020 1.2.3). The pilot types every key,
+  // so it is never listed (the user's choice, 2026-12-03).
+  function isLayoutToggle(e) { return hasClass(e, "keyboard-mode") || (hasClass(e, "mode-button") && !!ancestorWith(e, "keyboard-dialog")); }
+  function liveLayoutToggle() {
+    var ts = document.querySelectorAll(".keyboard-mode, .keyboard-dialog .mode-button");
+    for (var i = 0; i < ts.length; i++) if (!isHidden(ts[i]) && !isDisabled(ts[i])) return ts[i];
+    return null;
+  }
   // Order: an open popup's buttons (what the pilot just opened), the page's own, the radio bar, the
   // bottom bar. A flight-plan leg is its waypoint button, labelled with the whole leg, followed by
   // its altitude box and its FPA/speed box as buttons of their own ("Altitude, at or above 810
@@ -397,6 +406,7 @@
         }
         continue;
       }
+      if (isLayoutToggle(e)) continue;   // typing never needs it: A.press flips the layout itself
       var base = labelOf(e), t = decorate(e, base); if (!t) continue;
       var b = { el: e, label: t, base: base, enabled: !isDisabled(e), bar: barOf(e) };
       (b.bar === "top" ? top : b.bar === "bottom" ? bottom : inPopup(e) ? popup : main).push(b);
@@ -530,7 +540,7 @@
   // By the label the pilot hears OR the button's own text: callers name buttons by their text
   // ("Home", "Aircraft Systems", a synoptic, a keyboard key), and the spoken label may carry ", on",
   // " tab" or a list row's text in front. The exact spoken label wins over a text-only match.
-  A.press = function (label) {
+  function pressOnce(label) {
     var bs = A.buttons(), byText = null;
     for (var i = 0; i < bs.length; i++) {
       if (!bs[i].enabled) continue;
@@ -539,6 +549,15 @@
     }
     if (byText) { clickEl(byText.el); return "ok"; }
     return "none";
+  }
+  // A typed character the keyboard does not show on its current layout: flip the layout with its
+  // own (unlisted) toggle, press, and flip back if the character is on neither layout.
+  A.press = function (label) {
+    var r = pressOnce(label); if (r !== "none" || String(label).length !== 1) return r;
+    var t = liveLayoutToggle(); if (!t) return r;
+    clickEl(t); r = pressOnce(label);
+    if (r === "none") clickEl(t);
+    return r;
   };
   // A knob action by the knob's label-bar kind. The kind → H: event family is the one fixed map:
   // the WT GTC's events exist only in its code (GTC.js, 2020 1.2.3: RightKnob_Small/Large_INC/DEC,
