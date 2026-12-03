@@ -8,7 +8,7 @@ Each section is the complete text of one rule. Its one-line form, under the same
 
 ## C680-2
 
-- **The vendor plugin intercepts several stock events** (generators, APU generator, autopilot disconnect, autothrottle, pitch trim) and keeps some switch state privately. The generator and APU generator switches are driven through their own input events (`B:ELECTRICAL_Alternator_n_On|Off|Reset`, `B:ELECTRICAL_APU_Generator_1_Set`), and the bus lines they close (`LINE CONNECTION ON:n`) say whether each is on line. → [citation680.md](../citation680.md)
+- **The vendor plugin intercepts several stock events** (generators, APU generator, autopilot disconnect, autothrottle, pitch trim) and keeps some switch state privately. The generator and APU generator switches are driven through their own input events (`B:ELECTRICAL_Alternator_n_On|Off|Reset`, `B:ELECTRICAL_APU_Generator_1_Set`), and the bus lines they close (`LINE CONNECTION ON:n`) say whether each is on line on MSFS 2024. MSFS 2020 has no lines (the name is refused): there the bus-connection mirrors the vendor's SOV_Logic.xml writes (`L:SW_SOV_L_ELEC_BUS_TO_GEN` …) say it, see [C680-18]. → [citation680.md](../citation680.md)
 
 ## C680-3
 
@@ -86,3 +86,7 @@ Each section is the complete text of one rule. Its one-line form, under the same
 ## C680-17
 
 - **Walking the touchscreens in flight** (2026-09-15, owner-authorised): never press a choice button (`touch-button-set-value`, state-word toggles), a pane selector (Map / Traffic / Weather, the synoptics), a test (Engine Fire, Smoke Detect, Overspeed, HF1/HF2), or Nav Source / Bearing; revert a relabelled button by its POSITION, not its label; never press inside a popup (most are selection lists). The first attempt broke each of these rules once. Nav Source on PFD Home CYCLES the autopilot's lateral source on every press. → [citation680.md](../citation680.md)
+
+## C680-18
+
+- **The electrical rows differ by simulator, in ONE mapping.** MSFS 2020 refuses `LINE CONNECTION ON`, `ELECTRICAL GENERATOR VOLTAGE` and `ELECTRICAL GENERATOR AMPS` (NAME_UNRECOGNIZED, measured 2026-12-03, package 1.0.7), and on MSFS 2024 the stock alternator and main-bus SimVars do not move (measured 2026-09-09). So `C680ElectricalSources` says which variable key each Electrical and APU status row reads in each simulator; `GetPanelDisplayVariables` shows only the running simulator's keys (Unknown reads as 2024, the PR's rows unchanged). Every key of both columns is registered in either simulator. Every 2020-only key is an on-request readout on its own data definition, never in the shared batch, where a name the other simulator refuses would shift every later value ([VAR-7]); the 2024 External Power row is batch-excluded for that reason, and the other 2024 line and generator rows are on-request already. MainForm's display-list cache keys on the simulator too, because a panel can be built before the simulator is known. Never put a per-simulator name anywhere else, and never show a 2020 source on 2024 or the reverse: each reads a plausible but wrong value in the other simulator (a 0 on 2024's mirrors and buses). → [citation680-variables.md](../citation680-variables.md)

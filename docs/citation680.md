@@ -22,7 +22,10 @@ never decides, gates or auto-completes a pilot action.
   disconnect, autothrottle, pitch trim) and keeps some switch state privately. The generator
   and APU generator switches are driven through their own input events
   (`B:ELECTRICAL_Alternator_n_On|Off|Reset`, `B:ELECTRICAL_APU_Generator_1_Set`), and the
-  bus lines they close (`LINE CONNECTION ON:n`) say whether each is on line.
+  bus lines they close (`LINE CONNECTION ON:n`) say whether each is on line. MSFS 2020 has no
+  such lines: there the Electrical and APU panels read the vendor's bus-connection mirrors and
+  the stock alternator and bus voltages instead, and add battery amps and the main buses' volts
+  (`C680ElectricalSources`; measured in citation680-variables.md, "Electrical on MSFS 2020").
 - **Switch positions the app cannot read are mirrored.** A SimConnect data definition cannot
   read a `B:` input-event value or a named circuit, so `C680SwitchMirror` runs one calculator
   string per continuous-batch cycle (about once a second) that copies them into

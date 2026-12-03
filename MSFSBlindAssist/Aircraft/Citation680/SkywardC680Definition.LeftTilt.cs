@@ -171,7 +171,47 @@ public partial class SkywardC680Definition
         // reads its neighbour's (this row read the max gross weight, SIM ON GROUND read 0 at a gate).
         // Its own subscription fails alone and shifts nothing.
         v["C680_EXT_PWR_ON"].ExcludeFromBatch = true;
+
+        AddFs2020ElectricalVariables(v);
         return v;
+    }
+
+    /// <summary>
+    /// The MSFS 2020 sources of the electrical rows (which row shows where: <see cref="C680ElectricalSources"/>).
+    /// MEASURED 2026-12-03 on MSFS 2020, package 1.0.7, at the gate on batteries and the APU generator,
+    /// engines off: each name registered alone and read once. The APU generator read 28.49 V and
+    /// 119 A (alternator 3, rated 28.49 V in systems.cfg) and its connection 1; both engine generators
+    /// 0 V, 0 A and connection 0; external power (no GPU) connection 0; the bus tie 1; the six buses below
+    /// 28.49 V each, the unfed L and R GEN buses (8, 9) 0 V. These are the sources the vendor's MFD reads on 2020 (SovereignMfdPlugins.js), and
+    /// the connections are its SOV_Logic.xml mirrors of BUS CONNECTION ON. All are on-request readouts,
+    /// so none sits in the shared batch.
+    /// </summary>
+    private static void AddFs2020ElectricalVariables(Dictionary<string, SimVarDefinition> v)
+    {
+        static string K(string key) => C680ElectricalSources.Fs2020Key(key);
+        AddSimReadout(v, K("C680_GEN_L_V"), "ELECTRICAL GENALT BUS VOLTAGE:1", "Left Generator Volts", "volts", "F1");
+        AddSimReadout(v, K("C680_GEN_R_V"), "ELECTRICAL GENALT BUS VOLTAGE:2", "Right Generator Volts", "volts", "F1");
+        AddSimReadout(v, K("C680_GEN_L_A"), "ELECTRICAL GENALT BUS AMPS:1", "Left Generator Amps", "amperes", "F0");
+        AddSimReadout(v, K("C680_GEN_R_A"), "ELECTRICAL GENALT BUS AMPS:2", "Right Generator Amps", "amperes", "F0");
+        AddSimReadout(v, K("C680_APU_V"), "ELECTRICAL GENALT BUS VOLTAGE:3", "APU Generator Volts", "volts", "F1");
+        AddSimReadout(v, K("C680_APU_A"), "ELECTRICAL GENALT BUS AMPS:3", "APU Generator Amps", "amperes", "F0");
+        // Each generator's bus to the bus it feeds: L GEN 8 → L ELEC 6, R GEN 9 → R ELEC 7, APU 22 → L EMER 12,
+        // EXT 18 → R EMER 13; the bus tie is R EMER 13 → L EMER 12.
+        AddFlag(v, K("C680_GEN_L_ON"), "SW_SOV_L_ELEC_BUS_TO_GEN", "Left Generator", "Off line", "On line");
+        AddFlag(v, K("C680_GEN_R_ON"), "SW_SOV_R_ELEC_BUS_TO_R_GEN_CONN", "Right Generator", "Off line", "On line");
+        AddFlag(v, K("C680_APU_GEN_ON"), "SW_SOV_APU_GEN_CONN", "APU Generator", "Off line", "On line");
+        AddFlag(v, K("C680_EXT_PWR_ON"), "SW_SOV_EXT_GEN_CONN", "External Power", "Disconnected", "Connected");
+        AddFlag(v, K("C680_BUS_TIE_CONN"), "SW_SOV_BUS_TIE_CONN", "Bus Tie", "Open", "Closed");
+        // The MFD's battery amps (positive charging); the stock ELECTRICAL BATTERY LOAD:n read one shared -126.94 A for batteries 1, 2 and 4.
+        AddReadout(v, "C680_BATT_L_A_FS2020", "SW_SOV_ELECTRICAL_BATT_L_AMPS", "Left Battery Amps", "number", "F0");
+        AddReadout(v, "C680_BATT_R_A_FS2020", "SW_SOV_ELECTRICAL_BATT_R_AMPS", "Right Battery Amps", "number", "F0");
+        // Bus numbers are systems.cfg's [ELECTRICAL] bus.n (its #Name comments).
+        AddSimReadout(v, "C680_BUS_L_ELEC_V_FS2020", "ELECTRICAL MAIN BUS VOLTAGE:6", "Left ELEC Bus Volts", "volts", "F1");
+        AddSimReadout(v, "C680_BUS_R_ELEC_V_FS2020", "ELECTRICAL MAIN BUS VOLTAGE:7", "Right ELEC Bus Volts", "volts", "F1");
+        AddSimReadout(v, "C680_BUS_L_EMER_V_FS2020", "ELECTRICAL MAIN BUS VOLTAGE:12", "Left EMER Bus Volts", "volts", "F1");
+        AddSimReadout(v, "C680_BUS_R_EMER_V_FS2020", "ELECTRICAL MAIN BUS VOLTAGE:13", "Right EMER Bus Volts", "volts", "F1");
+        AddSimReadout(v, "C680_BUS_L_AVN_V_FS2020", "ELECTRICAL MAIN BUS VOLTAGE:1", "Left AVN Bus Volts", "volts", "F1");
+        AddSimReadout(v, "C680_BUS_R_AVN_V_FS2020", "ELECTRICAL MAIN BUS VOLTAGE:4", "Right AVN Bus Volts", "volts", "F1");
     }
 
     private static readonly List<string> ElectricalControls = new()
@@ -180,15 +220,8 @@ public partial class SkywardC680Definition
         "C680_TRU_L", "C680_TRU_R", "C680_GEN_L", "C680_GEN_R", "C680_EXT_PWR", "C680_APU_GEN", "C680_BUS_TIE",
         "C680_INTERIOR", "C680_EMER_LTS", "C680_CABIN_INTERNET"
     };
-    private static readonly List<string> ElectricalDisplay = new()
-    {
-        "C680_BATT_L_V", "C680_BATT_R_V",
-        "C680_GEN_L_ON", "C680_GEN_L_V", "C680_GEN_L_A", "C680_GEN_R_ON", "C680_GEN_R_V", "C680_GEN_R_A", "C680_APU_V", "C680_APU_A",
-        "C680_EXT_PWR_AVAIL", "C680_EXT_PWR_ON", "C680_EXT_PWR_V", "C680_BUS_TIE_CONN", "C680_AVN_POWER",
-        "C680_STBY_LED_G", "C680_STBY_LED_A"
-    };
+    // The Electrical and APU status rows differ by simulator: C680ElectricalSources.Electrical / .Apu.
     private static readonly List<string> ApuControls = new() { "C680_APU_KNOB", "C680_APU_BLEED", "C680_MAX_COOL" };
-    private static readonly List<string> ApuDisplay = new() { "C680_APU_RPM", "C680_APU_GEN_ON", "C680_APU_BLEED_ON", "C680_APU_FIRE" };
     private static readonly List<string> StartControls = new()
     {
         "C680_STARTER_L", "C680_RUN_L", "C680_STARTER_R", "C680_RUN_R", "C680_STARTER_DISENG",
