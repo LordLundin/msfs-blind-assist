@@ -48,4 +48,14 @@ public class CoherentPmdgEfbClientSignatureTests
         enterOnly.commit = "enter";
         Assert.NotEqual(Sig(plain), Sig(enterOnly));
     }
+
+    // The C680 SimBrief ID and ACARS keys render as a password box only when the push carries masked.
+    [Fact]
+    public void AMaskAppearing_ChangesTheSignature()
+    {
+        var plain = Runway(null);
+        var masked = Runway(null);
+        masked.masked = true;
+        Assert.NotEqual(Sig(plain), Sig(masked));
+    }
 }

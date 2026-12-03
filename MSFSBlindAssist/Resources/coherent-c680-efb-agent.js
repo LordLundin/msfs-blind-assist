@@ -188,7 +188,11 @@
     var s = valueSpan(b), v = txt(s);
     if (/placeholder/.test(String(s.className)) || /^-+$/.test(v)) v = "";   // "Insert Key here", "------": nothing set
     name = name || fieldName(b);
+    // A value the EFB shows only as stars (the SimBrief ID, the ACARS keys) is masked in the window
+    // too, from the first time it is seen so.
+    if (/^\*+$/.test(v)) b.__msfsbaMasked = idxOwner;
     var out = [{ kind: "input", controlType: "text", text: name, value: v, clickable: true, commit: "enter", disabled: isDisabled(b), idx: reg(b, "keypad"), key: "field:" + name }];
+    if (b.__msfsbaMasked === idxOwner) out[0].masked = true;
     // What the field reads after typing, said once (CORE-7: a typed value is confirmed).
     if (A._typed && A._typed.btn === b && new Date().getTime() - A._typed.at < TYPED_FLASH_MS)
       out.push({ kind: "alert", text: name + (A._typed.fail ? " " + A._typed.fail : " reads " + (v || "nothing")), key: "typed:" + A._typed.n });

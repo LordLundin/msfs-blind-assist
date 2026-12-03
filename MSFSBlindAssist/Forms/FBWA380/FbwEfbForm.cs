@@ -394,6 +394,7 @@ public class FbwEfbForm : Form
                 case "announceChange": el.AnnounceChange = kv.Value == "true"; break;
                 case "key":       el.Key = kv.Value; break;
                 case "commit":    el.Commit = kv.Value; break;
+                case "masked":    el.Masked = kv.Value == "true"; break;
                 case "options":   el.Options = string.IsNullOrEmpty(kv.Value) ? null : kv.Value.Split(OptionSeparator); break;
                 case "min":       el.Min = ParseInv(kv.Value); break;
                 case "max":       el.Max = ParseInv(kv.Value); break;
@@ -551,6 +552,7 @@ public class FbwEfbForm : Form
             announceChange = e.AnnounceChange,
             key = e.Key,
             commit = e.Commit,
+            masked = e.Masked,
             options = e.Options,
             min = e.Min,
             max = e.Max,
@@ -942,7 +944,8 @@ public class FbwEfbForm : Form
                 AccessibleDescription = fieldDisabled ? "" : "Type a value and press Enter to set it.",
                 // Read-only, never Enabled = false: a disabled TextBox leaves the tab order, so the pilot
                 // could not reach the field to hear its value, or that it is greyed out.
-                ReadOnly = fieldDisabled
+                ReadOnly = fieldDisabled,
+                UseSystemPasswordChar = el.Masked
             };
             // r.AgentIdx: the stamped agent idx click/set look up, read LIVE (UpdateControlsInPlace keeps it current).
             string controlType = el.ControlType!;
@@ -1082,6 +1085,7 @@ public class FbwEfbForm : Form
         public bool AnnounceChange;   // agent opt-in: speak this control's post-press label change (MD-11 stepper arrows + tiles)
         public string Key = "";       // agent-stamped reconcile key for a control whose LABEL carries changing state; "" = key by label
         public string Commit = "";    // agent opt-in: "enter" makes a text box post its set only on Enter ("" = on change, as before)
+        public bool Masked;           // agent opt-in: the device shows this box's value masked, so the window masks it too
         public string[]? Options;
         public double? Min;      // range (slider) bounds for controlType "range"
         public double? Max;
@@ -1299,7 +1303,8 @@ public class FbwEfbForm : Form
     if (type === 'in') {
       var fl = document.createElement('label'); fl.className = 'fld';
       var sp2 = document.createElement('span'); sp2.textContent = (text || 'Field') + ': '; fl.appendChild(sp2);
-      var inp = document.createElement('input'); inp.type = 'text'; inp.className = 'in';
+      // masked (opt-in): the device shows this value only masked (the C680 SimBrief ID, ACARS keys).
+      var inp = document.createElement('input'); inp.type = it.masked === true ? 'password' : 'text'; inp.className = 'in';
       inp.value = it.value || ''; if (it.disabled) inp.disabled = true;
       inp.setAttribute('data-idx', String(it.idx)); inp.setAttribute('aria-label', text || 'Field');
       function commit() { post({ type: 'set', idx: inp.getAttribute('data-idx'), value: inp.value, controlType: 'text' }); }
@@ -1424,6 +1429,8 @@ public class FbwEfbForm : Form
     }
     if (type === 'in') {
       c.disabled = !!it.disabled;
+      var wantType = it.masked === true ? 'password' : 'text';
+      if (c.type !== wantType && document.activeElement !== c) c.type = wantType;
       if (it.commit === 'enter' && c._val !== undefined) {
         // The tablet's latest text, put back when the pilot leaves the box; _sent and _dirty are the pilot's to change (by typing,
         // Enter, leaving), never a re-render's. Text the pilot typed in the box they are in is never written over; any other box,

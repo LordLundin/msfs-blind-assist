@@ -532,6 +532,18 @@ test('the waiting line changes before the first render and never after it', (t) 
   assert.strictEqual(s.window.document.querySelectorAll('#list p.txt').length, 1);
 });
 
+// The C680 EFB shows the SimBrief ID and the ACARS keys only as stars; its reader stamps masked, and
+// the box is a password box. Every other agent's box stays a text box.
+test('a masked box is a password box and an unmasked one a text box', (t) => {
+  const s = loadShell(t);
+  s.render('Settings', [
+    fld(3, 'SimBrief User ID', '******', { commit: 'enter', masked: true }),
+    fld(4, 'Zero fuel weight', '100', { commit: 'enter' }),
+  ]);
+  const boxes = [...s.window.document.querySelectorAll('input.in')];
+  assert.deepStrictEqual(boxes.map((b) => b.type), ['password', 'text']);
+});
+
 // The C680 EFB's setting choices are a radio group (controlType 'radiogroup', opt-in). A browser
 // moves the checked radio with the arrows in focus mode and fires 'change' on every step, so the
 // shell posts only the choice the pilot stops on, after RG_SETTLE_MS (400 ms).

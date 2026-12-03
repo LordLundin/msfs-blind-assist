@@ -587,6 +587,9 @@ namespace MSFSBlindAssist.SimConnect
                     // "enter": a text box that posts its value only on Enter (the C680 keypad entry,
                     // which types on the pad's keys). Present only when stamped, as above.
                     if (!string.IsNullOrEmpty(elements[i].commit)) data[$"items.{i}.commit"] = elements[i].commit!;
+                    // A text box whose value the device shows only masked (the C680 SimBrief ID and
+                    // ACARS keys). Present only when stamped.
+                    if (elements[i].masked) data[$"items.{i}.masked"] = "true";
                     // Options for a real <select>; unit-separator joined.
                     if (elements[i].options is { Count: > 0 })
                         data[$"items.{i}.options"] = string.Join(OptionSeparator, elements[i].options!);
@@ -622,6 +625,7 @@ namespace MSFSBlindAssist.SimConnect
                   .Append('/').Append(e.disabled ? '1' : '0')
                   .Append('/').Append(e.key)
                   .Append('/').Append(e.commit)
+                  .Append('/').Append(e.masked ? '1' : '0')
                   .Append('/').Append(e.options is { Count: > 0 } ? string.Join(OptionSeparator, e.options!) : "")
                   .Append('|');
             return sb.ToString();
@@ -801,6 +805,8 @@ namespace MSFSBlindAssist.SimConnect
             public string? key { get; set; }
             // "enter" on a text box that posts only on Enter (the C680 keypad entry); absent elsewhere.
             public string? commit { get; set; }
+            // A text box the device shows masked (the C680 SimBrief ID and ACARS keys); absent elsewhere.
+            public bool masked { get; set; }
             public List<string>? options { get; set; }
             public double? min { get; set; }
             public double? max { get; set; }
