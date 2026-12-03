@@ -191,6 +191,26 @@ public static class C680GtcRows
     }
 
     /// <summary>
+    /// How a row reads when it is spoken on its own: its label with the " | " cell separators as
+    /// commas, a greyed-out button ending ", disabled".
+    /// </summary>
+    public static string RowSpeech(GtcRow row)
+        => row.Label.Replace(" | ", ", ") + (row.Kind == Kind.Button && !row.Enabled ? ", disabled" : "");
+
+    /// <summary>
+    /// The row under the cursor changed (an ACARS request turning "Ready for Import", an entry field
+    /// after Backspace): what to say, or "" when it did not change or reads exactly as
+    /// <paramref name="justSpoken"/>, the press read-back of a moment ago. Every other change is
+    /// spoken, however soon after a press it comes (the user, 2026-12-03).
+    /// </summary>
+    public static string CursorRowChange(GtcRow? before, GtcRow? now, string justSpoken = "")
+    {
+        if (before == null || now == null || before.Display == now.Display) return "";
+        string said = RowSpeech(now);
+        return said == justSpoken ? "" : said;
+    }
+
+    /// <summary>
     /// F2 "read this page": the title, then every text row in order (the bars' marker rows are not
     /// text), as one sentence each; a page with no text says how many of its own buttons it has, so
     /// the pilot knows to arrow through them. The " | " cell separators become commas.
