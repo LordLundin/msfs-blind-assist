@@ -94,10 +94,12 @@
     return true;
   }
   function insideButton(e) { var p = e; while (p && p !== document) { if (isButton(p)) return true; p = p.parentNode; } return false; }
-  // A button's name: its text, else the tooltip / title / aria-label an icon-only button carries.
+  // A button's name: its text, else the tooltip / title / aria-label an icon-only button carries, else
+  // the last word of its id (the Sim Rate "simrate-decrease" / "simrate-increase" carry only an SVG).
   function buttonLabel(e) {
     var t = txt(e);
     if (!t) t = clean(e.getAttribute("data-tip") || e.getAttribute("title") || e.getAttribute("aria-label") || "");
+    if (!t && e.id) { var w = String(e.id).split(/[-_]/); t = w[w.length - 1]; }
     return t;
   }
   function selectedSuffix(e) { return hasClass(e, "active") || hasClass(e, "selected") ? " (selected)" : ""; }
@@ -191,10 +193,16 @@
     // A value the EFB shows only as stars (the SimBrief ID, the ACARS keys) is masked in the window
     // too, from the first time it is seen so.
     if (/^\*+$/.test(v)) b.__msfsbaMasked = idxOwner;
-    var out = [{ kind: "input", controlType: "text", text: name, value: v, clickable: true, commit: "enter", disabled: isDisabled(b), idx: reg(b, "keypad"), key: "field:" + name }];
+    var out = keypadField(b, name, v);
     if (b.__msfsbaMasked === idxOwner) out[0].masked = true;
-    // What the field reads after typing, said once (CORE-7: a typed value is confirmed).
-    if (A._typed && A._typed.btn === b && new Date().getTime() - A._typed.at < TYPED_FLASH_MS)
+    return out;
+  }
+  // A value the EFB takes on a keypad when its element is tapped (a value button, the FUEL QTY
+  // figures): an Enter-only text box, then, for six seconds after typing, what it reads or why the
+  // value did not go in, said once (CORE-7).
+  function keypadField(el, name, v) {
+    var out = [{ kind: "input", controlType: "text", text: name, value: v, clickable: true, commit: "enter", disabled: isDisabled(el), idx: reg(el, "keypad"), key: "field:" + name }];
+    if (A._typed && A._typed.btn === el && new Date().getTime() - A._typed.at < TYPED_FLASH_MS)
       out.push({ kind: "alert", text: name + (A._typed.fail ? " " + A._typed.fail : " reads " + (v || "nothing")), key: "typed:" + A._typed.n });
     return out;
   }
@@ -280,18 +288,36 @@
   // message indicates:" followed by three "undefined" lines, measured 2026-09-15) — said as missing.
   var MISSING = "(item missing from the aircraft's EFB)";
   function clText(e) { var t = clean(e ? e.textContent : ""); return t === "undefined" ? MISSING : t; }
-  // Rows are items: a heading row is a level-3 heading, everything else a line of text.
+  // Rows are items: a heading row is a level-3 heading, everything else a line of text. A step the
+  // EFB lets the pilot tick (setupChecklistItems: a step, a step with its continuation lines, or a
+  // run of memory items ticked as one) is a check box, checked when the EFB marks it "completed".
+  function stepText(c) {
+    var num = clText(c.querySelector(".checklist-number")), action = clText(c.querySelector(".checklist-action")), state = clText(c.querySelector(".checklist-state"));
+    if (hasClass(c, "checklist-bullet")) return "• " + action + (state ? ": " + state : "");
+    var row = (num ? num + " " : "") + action;
+    if (state && !hasClass(c, "checklist-no-state")) row += ": " + state;
+    if (hasClass(c, "checklist-memory")) row += ", memory item";
+    return row;
+  }
+  function tickItem(el, text, doneClass) {
+    return { kind: "checkbox", controlType: "checkbox", text: text, value: hasClass(el, doneClass) ? "true" : "false", idx: reg(el, "tick:" + doneClass) };
+  }
   function checklistRows(node, rows) {
     var kids = node.children;
     for (var i = 0; i < kids.length; i++) {
       var c = kids[i];
       if (hasClass(c, "checklist-item")) {
-        var num = clText(c.querySelector(".checklist-number")), action = clText(c.querySelector(".checklist-action")), state = clText(c.querySelector(".checklist-state"));
-        if (hasClass(c, "checklist-bullet")) { rows.push(textItem("• " + action)); continue; }
-        var row = (num ? num + " " : "") + action;
-        if (state && !hasClass(c, "checklist-no-state")) row += ": " + state;
-        if (hasClass(c, "checklist-memory")) row += ", memory item";
-        rows.push(textItem(row));
+        // A memory item is ticked with its group (below); every other step on its own.
+        if (hasClass(c, "checklist-memory")) rows.push(textItem(stepText(c)));
+        else rows.push(tickItem(c, stepText(c), "completed"));
+      } else if (hasClass(c, "checklist-item-group")) {
+        // A step and its continuation lines ("state only" lines), ticked as one.
+        var gi = c.querySelector(".checklist-item"), conts = c.querySelectorAll(".checklist-continuation"), gt = gi ? stepText(gi) : "";
+        for (var ct = 0; ct < conts.length; ct++) { var cs = clText(conts[ct]); if (cs) gt += "; " + cs; }
+        rows.push(tickItem(c, gt, "completed"));
+      } else if (hasClass(c, "checklist-memory-group")) {
+        rows.push(tickItem(c, "Memory items done", "memory-group-completed"));
+        checklistRows(c, rows);
       } else if (hasClass(c, "checklist-division")) {
         var lv = /checklist-division-(\d)/.exec(String(c.className)); var level = lv ? parseInt(lv[1], 10) : 1;
         rows.push(textItem((level > 1 ? "Condition, level " + level + ": " : "Condition: ") + clText(c.querySelector(".division-text"))));
@@ -489,11 +515,17 @@
       var row = srows[i]; if (!visible(row) || row.__msfsbaOwned === scrapeId || inside(row, ".ground-service-card")) continue;
       var t = row.querySelector(".settings-option-title"); var rn = t ? txt(t) : textOf(row).slice(0, 40);
       var rcb = row.querySelector("input[type=checkbox]"); var btns = row.querySelectorAll(".settings-selector-btn");
-      var rr = [];
+      var rr = [], track = row.querySelector(".settings-slider-track");
+      var rdesc = row.querySelector(".settings-option-desc"), rdt = rdesc && visible(rdesc) ? textOf(rdesc) : "";
       if (rcb) rr.push(cbItem(rcb, rn));
       else if (btns.length) { var rgi = radioItem(row, btns, rn); if (rgi) rr.push(rgi); }
+      else if (track) {
+        // A slider (Manual Brightness): 0 to 100, its value from the percentage the EFB shows.
+        var sv = row.querySelector(".settings-slider-value"), pct = parseInt(sv ? sv.textContent : "", 10);
+        rr.push({ kind: "range", controlType: "range", text: rn, value: isNaN(pct) ? "" : String(pct), min: 0, max: 100, step: 1, idx: reg(track, "slider") });
+      }
       else {
-        var rest = textOf(row).replace(rn, "").trim();
+        var rest = textOf(row, " ", insideButton).replace(rn, "").trim();   // the buttons follow as buttons
         rr.push(textItem(rn + (rest ? ": " + rest : "")));
         // A row whose value opens a keypad ("SimBrief User ID: ****** [*]") keeps its button.
         var rbs = row.querySelectorAll("*");
@@ -502,7 +534,10 @@
           if (valueSpan(rb)) { var rfi = fieldItems(rb, rn); for (var rf = 0; rf < rfi.length; rf++) rr.push(rfi[rf]); continue; }
           var rbl = buttonLabel(rb); if (rbl) rr.push(btnItem(rb, rn + ": " + rbl));
         }
+        rdt = "";   // the row's text above already holds its description
       }
+      // The line under a setting's name ("Use automatic or manual backlight control on GH-3900").
+      if (rdt) rr.push(textItem(rdt));
       own(row, rr);
     }
     // Home widgets. The map widget is a canvas with icon zoom buttons: nothing to read.
@@ -561,10 +596,26 @@
     // Services > Payload (measured 2026-09-15): the FUEL QTY panel's two tank figures carry no text
     // label, only ids; a payload station (Cargo Bay) is label + unit + a value button that opens a
     // keypad; the SimBrief import chips sit either side of a bare "+".
+    // The three figures open the keypad when tapped (setupFuelQtyPanel: total, left, right), so each
+    // is a text box: "Fuel quantity total (LBS)".
     var fq = p.querySelector(".fuel-qty-panel");
     if (fq && visible(fq)) {
-      var unit = one(fq, "#fuel-qty-unit-label");
-      own(fq, [textItem("Fuel quantity: total " + one(fq, "#fuel-qty-total") + " " + unit + ", left " + one(fq, "#fuel-qty-left") + ", right " + one(fq, "#fuel-qty-right"), "fuelqty")]);
+      var unit = one(fq, "#fuel-qty-unit-label"), fr = [];
+      var figs = [fq.querySelector("#fuel-qty-total"), fq.querySelector("#fuel-qty-left"), fq.querySelector("#fuel-qty-right")];
+      for (q = 0; q < figs.length; q++) {
+        if (!figs[q]) continue;
+        var fw = String(figs[q].id).split("-"), fv = txt(figs[q]);
+        var ff = keypadField(figs[q], "Fuel quantity " + fw[fw.length - 1] + (unit ? " (" + unit + ")" : ""), /^[\s—-]*$/.test(fv) ? "" : fv);
+        for (var fx = 0; fx < ff.length; fx++) fr.push(ff[fx]);
+      }
+      own(fq, fr);
+    }
+    // Payload > the cabin seats: a switch per seat (.cabin-switch, named by data-title) that puts a
+    // person's weight on that station or takes it off; "active" while occupied.
+    var seats = p.querySelectorAll(".cabin-switch[data-title]");
+    for (i = 0; i < seats.length; i++) {
+      var seat = seats[i]; if (!visible(seat)) continue;
+      own(seat, [{ kind: "checkbox", controlType: "checkbox", text: seat.getAttribute("data-title") + " occupied", value: hasClass(seat, "active") ? "true" : "false", idx: reg(seat, "tick:active") }]);
     }
     var stations = p.querySelectorAll("[class*='payload-station-']");
     for (i = 0; i < stations.length; i++) {
@@ -696,9 +747,12 @@
       // A paragraph that wraps over several lines with an inline highlight inside ("consists of a
       // <span>2 GAL potable water tank</span>, pump …" on Vanity Service) is read WHOLE, in markup
       // order: split into text nodes, the highlight sorted onto its own line and left a hole.
-      // A section title (.ground-section-title: "Installed Equipment", "EFB Settings") is a heading;
-      // the page's own title (.switch-label: "Ground Access Page") repeats the tab's heading above.
-      var sect = inside(pe, ".ground-section-title");
+      // A section or panel title (a class ending "-title": "Installed Equipment", "WEIGHT & BALANCE",
+      // the Electrical generators, the Hydraulics tanks) is a heading; titles a block reader owns were
+      // skipped above. The page's own title (.switch-label: "Ground Access Page") repeats the tab's
+      // heading above.
+      var sect = null;
+      for (var sq = pe; sq && sq !== p && !sect; sq = sq.parentNode) if (sq.nodeType === 1 && /(^|\s)[a-z0-9-]+-title(\s|$)/i.test(String(sq.className))) sect = sq;
       if (sect) {
         sect.__msfsbaOwned = scrapeId;
         var sr = sect.getBoundingClientRect();
@@ -791,6 +845,12 @@
     }
     if (isDisabled(m.el)) return "disabled";
     if (m.how === "keypad") return A.typeInto(m.el, value);
+    if (m.how.indexOf("tick:") === 0) {
+      // A checklist step, a memory run or a cabin seat: the EFB toggles it on click.
+      if (hasClass(m.el, m.how.slice(5)) !== (String(value) === "true")) { try { m.el.click(); } catch (x) { clickEl(m.el); } }
+      return "ok";
+    }
+    if (m.how === "slider") return A.slide(m.el, parseFloat(value));
     if (m.how === "check") {
       var want = String(value) === "true";
       if (m.el.checked !== want) { try { m.el.click(); } catch (x) { clickEl(m.el); } }
@@ -803,6 +863,25 @@
       return "ok";
     }
     return "none";
+  };
+  // A settings slider, as a sighted pilot drags it: press on the track, move until the percentage the
+  // EFB shows is the one asked for, release (the EFB writes its L:var on the release). The point is
+  // found from the EFB's own read-out, a few corrections at most, so its thumb size and padding never
+  // need to be known here.
+  A.slide = function (track, pct) {
+    if (isNaN(pct)) return "none";
+    pct = Math.max(0, Math.min(100, Math.round(pct)));
+    var row = inside(track, ".settings-slider-container"), sv = row ? row.querySelector(".settings-slider-value") : null;
+    var r = track.getBoundingClientRect(), y = r.top + r.height / 2, x = r.left + r.width * pct / 100;
+    function ev(target, type, cx) { var m = document.createEvent("MouseEvents"); m.initMouseEvent(type, true, true, window, 1, cx, y, cx, y, false, false, false, false, 0, null); target.dispatchEvent(m); }
+    ev(track, "mousedown", x);
+    for (var i = 0; i < 6 && sv; i++) {
+      var got = parseInt(sv.textContent, 10); if (isNaN(got) || got === pct) break;
+      x += (pct - got) * r.width / 100 * 0.9;
+      ev(document, "mousemove", x);
+    }
+    ev(document, "mouseup", x);
+    return "ok";
   };
   A.ping = function () { return "pong"; };
   window.__MSFSBA_C680_EFB = A;
