@@ -63,7 +63,9 @@ public static class C680GtcRows
     {
         var labels = ButtonLabels(rows);
         bool letters = labels.Contains("A") && labels.Contains("B") && labels.Contains("C");
-        bool digits = labels.Contains("0") && labels.Contains("9") && (labels.Contains("Enter") || labels.Contains("BKSP") || labels.Contains("Backspace"));
+        // 0 and 1, not 9: the Transponder keypad has only 0–7 (octal), and asking for 9 left typed
+        // digits dead on it (measured 2026-12-03).
+        bool digits = labels.Contains("0") && labels.Contains("1") && (labels.Contains("Enter") || labels.Contains("BKSP") || labels.Contains("Backspace"));
         return letters || digits;
     }
 
@@ -88,6 +90,25 @@ public static class C680GtcRows
             Keys.OemPeriod or Keys.Decimal => ".",
             _ => null
         };
+    }
+
+    // The keys a pilot types: letters, digits, the decimal point, Backspace and Space. Enter is not
+    // one of them: it stays listed (the user's choice, 2026-12-03).
+    private static readonly Keys[] TypedKeys =
+        Enumerable.Range(0, 26).Select(i => Keys.A + i)
+            .Concat(Enumerable.Range(0, 10).Select(i => Keys.D0 + i))
+            .Concat(new[] { Keys.OemPeriod, Keys.Back, Keys.Space }).ToArray();
+
+    /// <summary>
+    /// On a keyboard or keypad page, a button that typing presses (worked out from
+    /// <see cref="KeyToButtonLabel"/>, so the two never disagree); false on any other page.
+    /// </summary>
+    public static bool IsTypedKey(GtcRow row, IReadOnlyList<GtcRow> page)
+    {
+        if (row.Kind != Kind.Button || !IsKeyboardPage(page)) return false;
+        foreach (var k in TypedKeys)
+            if (KeyToButtonLabel(k, keyboardUp: true, page) == row.Label) return true;
+        return false;
     }
 
     private static HashSet<string> ButtonLabels(IReadOnlyList<GtcRow> rows)
@@ -150,8 +171,17 @@ public static class C680GtcRows
         return string.Join(". ", parts);
     }
 
-    /// <summary>The rows the list shows: every row but the knobs, which are walked with Ctrl+Left/Right.</summary>
-    public static IReadOnlyList<GtcRow> Listed(IReadOnlyList<GtcRow> rows) => rows.Where(r => r.Kind != Kind.Knob).ToList();
+    /// <summary>
+    /// The rows the list shows: every row but the knobs (walked with Ctrl+Left/Right) and, on a
+    /// keyboard or keypad page, the keys typing presses (the lookup keyboard put Find, 123... and
+    /// Backspace between B and C; the user chose to type and hide them, 2026-12-03). Pass the whole
+    /// page as <paramref name="page"/> when <paramref name="rows"/> is already filtered.
+    /// </summary>
+    public static IReadOnlyList<GtcRow> Listed(IReadOnlyList<GtcRow> rows, IReadOnlyList<GtcRow>? page = null)
+    {
+        page ??= rows;
+        return rows.Where(r => r.Kind != Kind.Knob && !IsTypedKey(r, page)).ToList();
+    }
 
     /// <summary>The knobs the label bar names on this page, in its order.</summary>
     public static IReadOnlyList<GtcRow> Knobs(IReadOnlyList<GtcRow> rows) => rows.Where(r => r.Kind == Kind.Knob).ToList();

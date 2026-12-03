@@ -43,6 +43,29 @@ public class C680GtcRowsTests
     }
 
     [Fact]
+    public void AKeyboardPageListsOnlyTheKeysTypingDoesNotPress()
+    {
+        // The Waypoint Identifier Lookup as the agent read it, 2026-12-03 (MSFS 2020).
+        var page = C680GtcRows.Parse(new[]
+        {
+            "Page: Waypoint Identifier Lookup", "blank | Waypoint Identifier Lookup", "[A]", "[B]", "[Find]", "[123...]", "[Backspace]",
+            "[C]", "[N]", "[1]", "[2]", "[0]", "[SPC] (disabled)", "Bottom bar:", "[Back]", "[Enter]", "Knob: dual-knob|Data Entry, push Enter"
+        });
+        var listed = C680GtcRows.Listed(page);
+        Assert.Equal(new[] { "Waypoint Identifier Lookup", "blank | Waypoint Identifier Lookup", "Find", "123...", "Bottom bar:", "Back", "Enter" },
+            listed.Select(r => r.Label).ToArray());
+        Assert.Equal(2, listed.Single(r => r.Label == "Find").ButtonIndex);   // A 0, B 1, Find 2: the agent's index survives the filter
+
+        // The Transponder keypad is octal: 0–7 only (2026-12-03).
+        var transponder = C680GtcRows.Parse(new[] { "Page: Transponder", "7000", "[BKSP]", "[0]", "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "[IDENT]", "[VFR]", "[Enter]" });
+        Assert.True(C680GtcRows.IsKeyboardPage(transponder));
+        Assert.Equal(new[] { "IDENT", "VFR", "Enter" }, C680GtcRows.Listed(transponder).Where(r => r.Kind == C680GtcRows.Kind.Button).Select(r => r.Label).ToArray());
+
+        var home = C680GtcRows.Parse(new[] { "Page: Waypoint Info", "[Airport]", "[VOR]", "[A]" });   // not a keyboard: nothing hidden
+        Assert.Equal(4, C680GtcRows.Listed(home).Count);
+    }
+
+    [Fact]
     public void MinimumsKeypadWithBkspAndNoEnterIsAKeypad()
     {
         var mins = C680GtcRows.Parse(new[] { "Page: Minimums", "[0]", "[1]", "[9]", "[BKSP]", "[Minimums Baro]" });

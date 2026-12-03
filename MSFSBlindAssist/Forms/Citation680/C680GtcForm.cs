@@ -38,6 +38,7 @@ public sealed class C680GtcForm : Form
     private CoherentDisplayClient? _client;
     private IReadOnlyList<C680GtcRows.GtcRow> _rows = Array.Empty<C680GtcRows.GtcRow>();   // the listed rows: no knobs
     private IReadOnlyList<C680GtcRows.GtcRow> _knobs = Array.Empty<C680GtcRows.GtcRow>();
+    private IReadOnlyList<C680GtcRows.GtcRow> _page = Array.Empty<C680GtcRows.GtcRow>();   // every row, typed keys included: what typing presses
     private string _knobKind = "";   // the selected knob, by its label-bar kind, so it survives a page change
     private string _lastTitle = "";
     private bool _everConnected;
@@ -72,8 +73,8 @@ public sealed class C680GtcForm : Form
             Location = new Point(12, 44), Size = new Size(520, 520), Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
             AccessibleName = "Touchscreen", SuppressTypeAhead = true, TabIndex = 0
         };
-        _list.SetText("Connecting to the touchscreen. It is dark until the aircraft has power and both AVN buttons are on; Coherent allows one connection per screen.");
         Controls.Add(sideLabel); Controls.Add(_side); Controls.Add(_list);
+        ShowStatus("connecting");
 
         Shown += (_, _) => { _list.Focus(); Connect(); };
         FormClosing += (_, _) =>
@@ -81,6 +82,16 @@ public sealed class C680GtcForm : Form
             _client?.Dispose(); _client = null;
             if (_previousWindow != IntPtr.Zero) SetForegroundWindow(_previousWindow);
         };
+    }
+
+    /// <summary>
+    /// One selected line naming the screen and its state ("MFD touchscreen, connecting"): a
+    /// listbox with nothing selected made NVDA add "not selected" to the old placeholder sentence.
+    /// </summary>
+    private void ShowStatus(string state)
+    {
+        _list.SetText($"{(_isMfd ? "MFD" : "PFD")} touchscreen, {state}");
+        if (_list.Items.Count > 0) _list.SelectedIndex = 0;
     }
 
     private string WindowTitle() => $"{(_isMfd ? "MFD" : "PFD")} Touchscreen, {_seat} side";
@@ -113,7 +124,8 @@ public sealed class C680GtcForm : Form
         var parsed = C680GtcRows.Parse(rows);
         string oldTitle = C680GtcRows.TitleOf(_rows);
         _knobs = C680GtcRows.Knobs(parsed);
-        _rows = C680GtcRows.Listed(_hideBars ? C680GtcRows.WithoutBars(parsed) : parsed);
+        _page = parsed;
+        _rows = C680GtcRows.Listed(_hideBars ? C680GtcRows.WithoutBars(parsed) : parsed, parsed);
         string newTitle = C680GtcRows.TitleOf(_rows);
         int keep = _list.SelectedIndex;
         _list.SetLines(_rows.Select(r => r.Display).ToList());
@@ -158,7 +170,7 @@ public sealed class C680GtcForm : Form
         if (e.KeyData == (Keys.Control | Keys.Back)) { e.Handled = true; await Act("(__MSFSBA_GTC.press('Back') === 'ok' ? 'ok' : __MSFSBA_GTC.press('Cancel'))", "Back"); return; }
         if (e.KeyData == (Keys.Control | Keys.G)) { e.Handled = true; await Act("__MSFSBA_GTC.press('MSG')", "MSG"); return; }
 
-        bool keyboard = C680GtcRows.IsKeyboardPage(_rows);
+        bool keyboard = C680GtcRows.IsKeyboardPage(_page);
         if (e.KeyData == Keys.Enter && !keyboard)
         {
             int i = _list.SelectedIndex;
@@ -171,7 +183,7 @@ public sealed class C680GtcForm : Form
                 return;
             }
         }
-        var label = C680GtcRows.KeyToButtonLabel(e.KeyData, keyboard, _rows);
+        var label = C680GtcRows.KeyToButtonLabel(e.KeyData, keyboard, _page);
         if (label != null)
         {
             e.Handled = true; e.SuppressKeyPress = true;
