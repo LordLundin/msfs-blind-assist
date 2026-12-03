@@ -10,21 +10,21 @@ public class C680DestinationTests
     public void ALivePlanSpeaksTheFmsDistanceAndBothTimes()
     {
         const string json = "{\"ok\":true,\"plan\":true,\"dest\":\"EBBR\",\"remainingNm\":539.47,\"nextNm\":404.9,\"next\":\"ITVIP\"}";
-        Assert.Equal("Destination EBBR, 539 miles, 1 hour 13 minutes; next waypoint ITVIP, 404.9 miles, 55 minutes",
-            C680Destination.Compose(json, 4386, 404.9, 3300));
+        Assert.Equal("Destination EBBR, 539 miles, 1 hour 13 minutes", C680Destination.Compose(json, 4386));
+        Assert.Equal("ITVIP", C680Destination.ActiveLegName(json));
     }
 
     [Fact]
     public void NoPlanSaysSo()
-        => Assert.Equal("No active flight plan", C680Destination.Compose("{\"ok\":true,\"plan\":false}", null, null, null));
+        => Assert.Equal("No active flight plan", C680Destination.Compose("{\"ok\":true,\"plan\":false}", null));
 
     [Fact]
     public void AnUnreadableMfdNeverInventsADistance()
     {
-        string s = C680Destination.Compose("", 4386, 12.34, 90);
-        Assert.StartsWith("Destination distance not available from the MFD; ", s);
-        Assert.EndsWith("next waypoint 12.3 miles, 1 minute", s);
-        Assert.StartsWith("Destination distance not available", C680Destination.Compose("{not json", null, null, null));
+        Assert.Equal("Destination distance not available from the MFD", C680Destination.Compose("", 4386));
+        Assert.Equal("Destination distance not available from the MFD", C680Destination.Compose("{not json", null));
+        Assert.Equal("", C680Destination.ActiveLegName(""));
+        Assert.Equal("", C680Destination.ActiveLegName("{\"ok\":true,\"plan\":false}"));
     }
 
     [Fact]

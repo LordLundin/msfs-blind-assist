@@ -5,7 +5,7 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 
 /// <summary>
 /// Output D's sentence from the MFD agent's dest() reply (the FMS's own leg distances) and the
-/// SimConnect ETEs. Pure, so it is testable without the aircraft.
+/// SimConnect ETE, and Ctrl+W's leg name from the same reply. Pure, so it is testable without the aircraft.
 /// </summary>
 public static class C680Destination
 {
@@ -20,26 +20,33 @@ public static class C680Destination
     }
 
     /// <summary>
-    /// "Destination EBBR, 540 miles, 1 hour 14 minutes; next waypoint ITVIP, 404.9 miles, 55 minutes".
-    /// An empty or failed reply falls back to the next waypoint from SimConnect, and says the
-    /// destination could not be read rather than inventing a number.
+    /// "Destination EBBR, 540 miles, 1 hour 14 minutes". An empty or failed reply says the
+    /// destination could not be read rather than inventing a number. The next waypoint is not
+    /// part of D: it is Ctrl+W's, as on every other aircraft (user, 2026-12-03).
     /// </summary>
-    public static string Compose(string? agentJson, double? destEteSec, double? nextNmSim, double? nextEteSec)
+    public static string Compose(string? agentJson, double? destEteSec)
     {
-        Reply? r = null;
-        if (!string.IsNullOrWhiteSpace(agentJson))
-        {
-            try { r = JsonSerializer.Deserialize<Reply>(agentJson); } catch (JsonException) { r = null; }
-        }
+        Reply? r = Parse(agentJson);
         if (r is { ok: true, plan: false }) return "No active flight plan";
-
-        string destPart = r is { ok: true, remainingNm: not null }
+        return r is { ok: true, remainingNm: not null }
             ? $"Destination {(string.IsNullOrEmpty(r.dest) ? "" : r.dest + ", ")}{Miles(r.remainingNm.Value, "0")}, {Hm(destEteSec)}"
             : "Destination distance not available from the MFD";
-        double? nextNm = r?.nextNm ?? nextNmSim;
-        string nextName = string.IsNullOrWhiteSpace(r?.next) ? "" : r!.next!.Trim() + ", ";
-        string nextPart = nextNm == null ? "next waypoint not read" : $"next waypoint {nextName}{Miles(nextNm.Value, "0.0")}, {Hm(nextEteSec)}";
-        return destPart + "; " + nextPart;
+    }
+
+    /// <summary>
+    /// The active leg's name from the same dest() reply, for Ctrl+W; empty when the reply failed
+    /// or the leg has no fix. The stock GPS idents are the fallback (GpsWaypointSequencer.Read).
+    /// </summary>
+    public static string ActiveLegName(string? agentJson)
+    {
+        Reply? r = Parse(agentJson);
+        return r is { ok: true, plan: true } && !string.IsNullOrWhiteSpace(r.next) ? r.next!.Trim() : "";
+    }
+
+    private static Reply? Parse(string? agentJson)
+    {
+        if (string.IsNullOrWhiteSpace(agentJson)) return null;
+        try { return JsonSerializer.Deserialize<Reply>(agentJson); } catch (JsonException) { return null; }
     }
 
     private static string Miles(double nm, string format) => nm.ToString(format, CultureInfo.InvariantCulture) + " miles";

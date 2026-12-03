@@ -287,7 +287,12 @@ altimeters (or `std`).
   `dest()` reads the live FMS on the MFD view (`wtg3000-mfd` element → `.fms` →
   `getPrimaryFlightPlan()`): last leg's `calculated.cumulativeDistanceWithTransitions` minus the
   active leg's (METRES), plus `GPS WP DISTANCE`. The time is `GPS ETE`, which does track the
-  destination. `C680Destination.Compose` builds the sentence and never invents a distance.
+  destination. `C680Destination.Compose` builds the sentence and never invents a distance. D says
+  the destination only; the next waypoint is Ctrl+W's (user, 2026-12-03).
+- **Output Ctrl+W (next waypoint)**: `GpsWaypointSequencer.ComposeReadout`, as on the DA40. Distance,
+  bearing and time come from SimConnect's standing GPS frame (`LastGpsWaypoint`); the name is the
+  FMS's active leg from the same `dest()` reply (`C680Destination.ActiveLegName`), with the stock GPS
+  idents as fallback. Bearing on the G3000 not yet checked live.
 - **MFD agent (synoptics and strip) rules**: the synoptic diagrams are unclassed SVG tspans, so
   they are read by GROUP ID (`L-GEN-OUTPUT`, `L-AVN-BUS`, `LEFT-BOOST-PUMP`,
   `FUEL-TRANSFER-VALVE`, `Frame 6`…) and colour (green `#00BF4A` = powered / running / open,

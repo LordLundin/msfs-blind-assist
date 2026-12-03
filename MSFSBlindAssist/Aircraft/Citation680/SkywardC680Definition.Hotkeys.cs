@@ -1,5 +1,6 @@
 using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Hotkeys;
+using MSFSBlindAssist.Services;
 using MSFSBlindAssist.SimConnect;
 using System.Windows.Forms;
 
@@ -110,6 +111,9 @@ public partial class SkywardC680Definition
                 _ = SpeakDestinationAsync(sc, ann);
                 return true;
             }
+            case HotkeyAction.ReadNDWaypoint:   // Ctrl+W: the next waypoint
+                _ = SpeakNextWaypointAsync(sc, ann);
+                return true;
             case HotkeyAction.ReadDistanceToTOD:
                 ann.AnnounceImmediate("Top of descent is on the MFD touchscreen's VNAV page; the G3000 does not publish it.");
                 return true;
@@ -152,10 +156,29 @@ public partial class SkywardC680Definition
     /// <summary>Output D: the MFD agent's FMS distance, spoken on the UI thread the hotkey came from.</summary>
     private async Task SpeakDestinationAsync(SimConnectManager sc, ScreenReaderAnnouncer ann)
     {
-        string json = "";
-        try { json = await MfdClient.InvokeAsync("__MSFSBA_C680_EIS && __MSFSBA_C680_EIS.dest ? __MSFSBA_C680_EIS.dest() : ''"); }
-        catch (Exception) { json = ""; }
-        ann.AnnounceImmediate(C680Destination.Compose(json, ReadNow(sc, "C680_FMS_DEST_ETE"), ReadNow(sc, "C680_FMS_DIST"), ReadNow(sc, "C680_FMS_ETE")));
+        string json = await ReadFmsReplyAsync();
+        ann.AnnounceImmediate(C680Destination.Compose(json, ReadNow(sc, "C680_FMS_DEST_ETE")));
+    }
+
+    /// <summary>
+    /// Output Ctrl+W: the next waypoint's name, distance, bearing and time, as the DA40 says it
+    /// (GpsWaypointSequencer.ComposeReadout). Distance, bearing and time come from the standing GPS
+    /// frame every aircraft has; the name from the FMS's active leg on the MFD view, because the
+    /// stock GPS idents go blank on procedures (see G1000Waypoints), with those idents as fallback.
+    /// </summary>
+    private async Task SpeakNextWaypointAsync(SimConnectManager sc, ScreenReaderAnnouncer ann)
+    {
+        string leg = C680Destination.ActiveLegName(await ReadFmsReplyAsync());
+        var last = sc.LastGpsWaypoint;
+        ann.AnnounceImmediate(last == null
+            ? "Waypoint information not available yet."
+            : GpsWaypointSequencer.ComposeReadout(GpsWaypointSequencer.Read(last.Value, null, leg)));
+    }
+
+    private async Task<string> ReadFmsReplyAsync()
+    {
+        try { return await MfdClient.InvokeAsync("__MSFSBA_C680_EIS && __MSFSBA_C680_EIS.dest ? __MSFSBA_C680_EIS.dest() : ''"); }
+        catch (Exception) { return ""; }
     }
 
     private static string Kg(double? lb) => lb == null ? "not read" : (lb.Value / 2.20462).ToString("0", System.Globalization.CultureInfo.InvariantCulture);

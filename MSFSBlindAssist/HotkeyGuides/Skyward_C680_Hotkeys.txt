@@ -105,6 +105,7 @@ Aircraft:
   Shift+W    Gross weight in kilograms
   X          Squawk and transponder mode
   D          Distance and time to destination
+  Ctrl+W     Next waypoint: name, distance, bearing, time
   Shift+D    Top of descent (on the MFD touchscreen's VNAV page)
   Ctrl+E     CAS call-outs on / off
   Ctrl+M     Monitor manager (mute individual announcements, including the CAS severities)
