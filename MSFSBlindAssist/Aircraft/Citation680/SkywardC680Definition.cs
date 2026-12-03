@@ -103,8 +103,8 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
 
     public override Dictionary<string, List<string>> GetPanelDisplayVariables() => new()
     {
-        [ElectricalPanel] = new(ElectricalDisplay),
-        [ApuPanel] = new(ApuDisplay),
+        [ElectricalPanel] = C680ElectricalSources.Keys(C680ElectricalSources.Electrical, Sim),
+        [ApuPanel] = C680ElectricalSources.Keys(C680ElectricalSources.Apu, Sim),
         [StartPanel] = new(StartDisplay),
         [AntiIcePanel] = new(AntiIceDisplay),
         [ExteriorLightsPanel] = new(ExteriorLightsDisplay),

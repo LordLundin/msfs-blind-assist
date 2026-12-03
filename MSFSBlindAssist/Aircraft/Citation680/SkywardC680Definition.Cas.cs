@@ -41,12 +41,19 @@ public partial class SkywardC680Definition
     public void Start(ScreenReaderAnnouncer announcer, SimConnectManager simConnect)
     {
         _mirrorTarget = simConnect;
+        _simSource = simConnect;
         if (_casMonitor != null) return;
         _casMonitor = new C680CasMonitor(announcer, IsCasClassMuted);
         _casMonitor.Start();
     }
 
     private SimConnectManager? _mirrorTarget;
+
+    // Kept after StopCasMonitor: only its DetectedSimulatorVersion is read, live, for the per-sim rows.
+    private SimConnectManager? _simSource;
+
+    /// <summary>The simulator connected now (Unknown reads as 2024): which electrical rows the panels show.</summary>
+    private C680Sim Sim => C680ElectricalSources.SimFrom(_simSource?.DetectedSimulatorVersion);
 
     /// <summary>Copies the B:-only switch positions into their L:vars once per batch cycle (<see cref="C680SwitchMirror"/>).</summary>
     public override void OnContinuousBatchDelivered(int batchNum)

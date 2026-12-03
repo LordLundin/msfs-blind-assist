@@ -69,6 +69,33 @@ Each panel task appends its rows here: `Control | Variable | Encoding / behaviou
 | APU knob | `L:XMLVAR_APU_StarterKnob_Pos` | see Transports; `APU PCT RPM` 100 held for 20 s. `APU SWITCH` 1. |
 | APU BLEED AIR | `L:SW_SOV_APU_BLEED` | 1 written, sticks; `L:ELECTRICAL_APU_Bleed` stayed 0 (the vendor's bleed logic uses its own duct flags). |
 
+### Electrical on MSFS 2020 (2026-12-03, package 1.0.7, at the gate on batteries and the APU generator, engines off)
+
+Everything above was measured on MSFS 2024. MSFS 2020 answers NAME_UNRECOGNIZED for
+`LINE CONNECTION ON:n`, `ELECTRICAL GENERATOR VOLTAGE:n`, `ELECTRICAL GENERATOR AMPS:n` and
+`PRESSURIZATION LANDING ELEVATION`, and the 2020 package wires each generator straight to a bus
+(systems.cfg `[ELECTRICAL]`: alternator.1 L_Generator → bus 8, .2 R_Generator → bus 9,
+.3 APU_Generator → bus 22, .5 GPU → bus 18). The vendor's MFD code branches on the sim
+(`is2024` in SovereignMfdPlugins.js): on 2020 it reads `ELECTRICAL GENALT BUS VOLTAGE/AMPS:n` and
+the connection mirrors SOV_Logic.xml writes at 60 Hz from `BUS CONNECTION ON`. The Electrical and
+APU panels read the same on 2020; `C680ElectricalSources` is the one mapping of which row reads
+what in which sim. Each name was registered alone over a separate read-only SimConnect client.
+
+| Row | MSFS 2020 source | Measured |
+|---|---|---|
+| Left / Right Generator on line | `L:SW_SOV_L_ELEC_BUS_TO_GEN` (bus 6 ← 8), `L:SW_SOV_R_ELEC_BUS_TO_R_GEN_CONN` (7 ← 9) | 0 and 0, engines off. The vendor's generator objects read these two. |
+| APU Generator on line | `L:SW_SOV_APU_GEN_CONN` (12 ← 22) | 1, APU generator on line. |
+| External Power connected | `L:SW_SOV_EXT_GEN_CONN` (13 ← 18) | 0, no GPU. |
+| Bus Tie | `L:SW_SOV_BUS_TIE_CONN` (12 ← 13) | 1, closed (CAS BUS TIE CLOSED), `L:SW_SOV_ELEC_BUS_TIE_EMIS` 1. |
+| Generator volts / amps | `ELECTRICAL GENALT BUS VOLTAGE:n` / `AMPS:n`, 1 left, 2 right, 3 APU | 3: 28.49 V (the APU generator's rated voltage, unique in systems.cfg) and 119 A; 1 and 2: 0 V, 0 A. 5 (GPU) read 28.5 V with no GPU connected, its voltage curve: not an on-line signal. |
+| Battery amps | `L:SW_SOV_ELECTRICAL_BATT_L/R_AMPS` | 0 and 0 with the batteries full: the MFD's own figure (positive charging). The stock `ELECTRICAL BATTERY LOAD:n` read one shared -126.94 A for batteries 1, 2 and 4 and 0 for 3, so it is not used. |
+| Battery volts | `ELECTRICAL BATTERY VOLTAGE:1/2` (both sims) | 25 V. The MFD's BATT V (`L:SW_SOV_ELECTRICAL_BATT_L_VOLTS`) shows the bus instead while connected: 28.49 V. |
+| L / R ELEC, L / R EMER, L / R AVN bus volts | `ELECTRICAL MAIN BUS VOLTAGE:6 / 7 / 12 / 13 / 1 / 4` | 28.49 V each; the unfed GEN buses 8 and 9 read 0 V. On 2024 these read 0 V with the aircraft lit (Transports), so the rows are 2020 only. |
+| Landing elevation | none | No SimConnect source on 2020: the value lives in the MFD's own settings (`cabinLandingAltitude`) and FMS landing data. The row stays blank there. |
+
+Not yet seen moving on 2020: a generator coming on line after an engine start, the APU generator
+going off line, external power connecting, and battery amps while charging.
+
 ### Exterior lights and anti-ice
 
 | Control | Variable | Measured |

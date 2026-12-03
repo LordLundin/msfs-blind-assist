@@ -413,13 +413,16 @@ public partial class MainForm : Form
     // the same lag class GetVariables' _varCache fixed), and OnSimVarUpdated consults it PER
     // EVENT: with the 1 s display force-read firing an event per panel var per second, the
     // uncached call was thousands of allocations per second on the UI thread. Panel display sets
-    // are static per aircraft-definition instance, so cache both the dict and a flat name set,
-    // keyed on the aircraft instance (an aircraft switch invalidates automatically).
+    // are static per aircraft-definition instance and simulator, so cache both the dict and a flat
+    // name set, keyed on both (an aircraft switch or a connection to the other sim invalidates).
     private Dictionary<string, List<string>>? _panelDisplayVarsCache;
 
     private HashSet<string>? _displayVarNameCache;
 
     private IAircraftDefinition? _displayVarCacheOwner;
+
+    // The simulator the cache was built for (SimConnectManager.DetectedSimulatorVersion).
+    private string? _displayVarCacheSim;
 
     private double _prevPrecipRate = -1;
 
@@ -1405,15 +1408,20 @@ public partial class MainForm : Form
     /// <summary>
     /// Cached <c>currentAircraft.GetPanelDisplayVariables()</c> (see the cache fields for why:
     /// the defs rebuild the dictionary per call and the per-event Step-3 gate made that a
-    /// per-second allocation storm). Self-invalidates when the aircraft instance changes.
+    /// per-second allocation storm). Self-invalidates when the aircraft instance changes, and when
+    /// the connected simulator does: the C680 shows different electrical rows on MSFS 2020 and 2024
+    /// (C680ElectricalSources), and a panel can be built before the simulator is known.
     /// </summary>
     private Dictionary<string, List<string>> GetPanelDisplayVarsCached()
     {
-        if (_panelDisplayVarsCache == null || !ReferenceEquals(_displayVarCacheOwner, currentAircraft))
+        string? sim = simConnectManager?.DetectedSimulatorVersion;
+        if (_panelDisplayVarsCache == null || !ReferenceEquals(_displayVarCacheOwner, currentAircraft)
+            || !string.Equals(_displayVarCacheSim, sim, StringComparison.Ordinal))
         {
             _panelDisplayVarsCache = currentAircraft.GetPanelDisplayVariables();
             _displayVarNameCache = new HashSet<string>(_panelDisplayVarsCache.Values.SelectMany(l => l));
             _displayVarCacheOwner = currentAircraft;
+            _displayVarCacheSim = sim;
         }
         return _panelDisplayVarsCache;
     }

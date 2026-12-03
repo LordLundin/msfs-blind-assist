@@ -1,0 +1,77 @@
+namespace MSFSBlindAssist.Aircraft.Citation680;
+
+/// <summary>The simulator the Sovereign+ is flying in: its electrical rows read different sources in each.</summary>
+public enum C680Sim { Fs2024, Fs2020 }
+
+/// <summary>
+/// One status row of the Electrical or APU panel: the variable key that feeds it in each simulator,
+/// or null where the simulator has no source for it (the row is then left out there).
+/// </summary>
+public readonly record struct C680ElecRow(string? Fs2024, string? Fs2020);
+
+/// <summary>
+/// THE per-simulator mapping of the Sovereign+ electrical rows: which variable key each row reads in
+/// MSFS 2024 and in MSFS 2020. The names behind the keys are built beside the panel's other variables
+/// (SkywardC680Definition.LeftTilt.cs); this only says which key shows where.
+///
+/// MSFS 2024 rows are exactly upstream PR #233's, as measured there: the plugin's own bus lines
+/// (<c>LINE CONNECTION ON:n</c>) and <c>ELECTRICAL GENERATOR VOLTAGE/AMPS:n</c>.
+///
+/// MSFS 2020 knows neither (NAME_UNRECOGNIZED, measured 2026-12-03 on package 1.0.7), and the 2020
+/// package wires the generators straight to buses with no lines. There the rows read what the vendor's
+/// own MFD code reads on 2020 (SovereignMfdPlugins.js, its <c>is2024</c> branches):
+/// <c>ELECTRICAL GENALT BUS VOLTAGE/AMPS:n</c> (alternator 1 left, 2 right, 3 APU) and the bus-connection
+/// mirrors SOV_Logic.xml publishes (<c>L:SW_SOV_L_ELEC_BUS_TO_GEN</c> …), plus the battery amps the MFD
+/// computes and the main buses' own voltages, which 2020's stock bus model carries.
+///
+/// Every key in both columns is registered whatever the simulator; each 2020-only key is an on-request
+/// readout on its own data definition, never in the shared batch, so a name the other sim refuses
+/// shifts nothing ([VAR-7]). The panel shows only the running simulator's column ([C680-18]); Unknown
+/// (not yet connected) reads as 2024, the PR's rows.
+/// </summary>
+public static class C680ElectricalSources
+{
+    /// <summary>Suffix of the keys that exist for MSFS 2020 only.</summary>
+    public const string Fs2020Suffix = "_FS2020";
+
+    /// <summary>The key a 2024 row's 2020 counterpart is registered under.</summary>
+    public static string Fs2020Key(string fs2024Key) => fs2024Key + Fs2020Suffix;
+
+    /// <summary>"FS2020" (SimConnectManager.DetectedSimulatorVersion) is 2020; anything else, Unknown included, the PR's 2024 rows.</summary>
+    public static C680Sim SimFrom(string? detectedSimulatorVersion)
+        => detectedSimulatorVersion == "FS2020" ? C680Sim.Fs2020 : C680Sim.Fs2024;
+
+    private static C680ElecRow Both(string key) => new(key, key);
+    private static C680ElecRow Split(string fs2024Key) => new(fs2024Key, Fs2020Key(fs2024Key));
+    private static C680ElecRow Only2020(string key) => new(null, key);
+
+    /// <summary>The Electrical panel's status rows, in display order.</summary>
+    public static IReadOnlyList<C680ElecRow> Electrical { get; } = new[]
+    {
+        Both("C680_BATT_L_V"), Only2020("C680_BATT_L_A_FS2020"),
+        Both("C680_BATT_R_V"), Only2020("C680_BATT_R_A_FS2020"),
+        Split("C680_GEN_L_ON"), Split("C680_GEN_L_V"), Split("C680_GEN_L_A"),
+        Split("C680_GEN_R_ON"), Split("C680_GEN_R_V"), Split("C680_GEN_R_A"),
+        Split("C680_APU_V"), Split("C680_APU_A"),
+        Both("C680_EXT_PWR_AVAIL"), Split("C680_EXT_PWR_ON"), Both("C680_EXT_PWR_V"),
+        Split("C680_BUS_TIE_CONN"), Both("C680_AVN_POWER"),
+        Only2020("C680_BUS_L_ELEC_V_FS2020"), Only2020("C680_BUS_R_ELEC_V_FS2020"),
+        Only2020("C680_BUS_L_EMER_V_FS2020"), Only2020("C680_BUS_R_EMER_V_FS2020"),
+        Only2020("C680_BUS_L_AVN_V_FS2020"), Only2020("C680_BUS_R_AVN_V_FS2020"),
+        Both("C680_STBY_LED_G"), Both("C680_STBY_LED_A"),
+    };
+
+    /// <summary>The APU panel's status rows, in display order.</summary>
+    public static IReadOnlyList<C680ElecRow> Apu { get; } = new[]
+    {
+        Both("C680_APU_RPM"), Split("C680_APU_GEN_ON"), Both("C680_APU_BLEED_ON"), Both("C680_APU_FIRE"),
+    };
+
+    /// <summary>The keys <paramref name="rows"/> show in <paramref name="sim"/>, in order.</summary>
+    public static List<string> Keys(IEnumerable<C680ElecRow> rows, C680Sim sim)
+        => rows.Select(r => sim == C680Sim.Fs2020 ? r.Fs2020 : r.Fs2024).OfType<string>().ToList();
+
+    /// <summary>Every key that exists for MSFS 2020 only (the definition registers each).</summary>
+    public static IEnumerable<string> Fs2020OnlyKeys
+        => Electrical.Concat(Apu).Where(r => r.Fs2020 != null && r.Fs2020 != r.Fs2024).Select(r => r.Fs2020!);
+}
