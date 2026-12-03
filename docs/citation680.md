@@ -67,7 +67,7 @@ Access, Services, Payload and Settings tabs, in the EFB window (Shift+T).
 | Shift+M / Ctrl+Shift+R (input) | The crew seat's MFD / PFD touchscreen: the page title, its text, one row per button, the knob labels. Enter presses, typing presses keyboard keys, Ctrl/Alt arrows turn the knobs, Ctrl+Home / Ctrl+Backspace / Ctrl+G press Home / Back / MSG, F2 speaks the page title and its text. On Active Flight Plan each leg is one row; A opens its altitude constraint, S its speed and flight path angle. A Side combo swaps to the other seat's unit. |
 | Ctrl+Shift+M / Alt+Shift+R (input) | The other seat's touchscreens (for shared cockpit or a copilot). |
 | Ctrl+Shift+C (output) | The MFD touchscreen opened on its Checklist page. |
-| Shift+T (input) | The vendor EFB in the shared tablet window (the flyPad's, PMDG's, MD-11's): a web page in browse mode. The page buttons ("Services (current page)") and the page's tab buttons ("Access (selected)") come first, then a heading with the tab's name and the page: service cards, doors and on/off settings are check boxes, a setting's choices are a radio group named by the setting ("Weight Units": Metric, Imperial; the EFB takes the choice stopped on), section titles are headings. Checklists has a "Checklist" choice list of the chosen category's checklists (Abnormal has 243, by CAS message). A greyed-out control reads "dimmed" and a press says "Unavailable". A value the EFB takes on a keypad (SimBrief User ID, the ACARS keys, Cargo Bay) is a text box: type and press Enter, and BA opens the keypad, presses the keys and Set, and says what the field then reads; leaving without Enter changes nothing. Any other popup reads as its own page, its entry one text box (Enter types it), then its buttons. F5 re-reads. |
+| Shift+T (input) | The vendor EFB in the shared tablet window (the flyPad's, PMDG's, MD-11's): a web page in browse mode. The page buttons ("Services (current page)") and the page's tab buttons ("Access (selected)") come first, then a heading with the tab's name and the page: service cards, doors and on/off settings are check boxes, a setting's choices are a radio group named by the setting ("Weight Units": Metric, Imperial; the EFB takes the choice stopped on), section and panel titles are headings, and each setting's description follows it. Checklists has a "Checklist" choice list of the chosen category's checklists (Abnormal has 243, by CAS message); each step is a check box that ticks it on the EFB, a step with continuation lines one box, a run of memory items one "Memory items done" box. Payload has a check box per seat ("Pilot occupied") and the FUEL QTY total, left and right as text boxes; Manual Brightness is a slider. A greyed-out control reads "dimmed" and a press says "Unavailable". A value the EFB takes on a keypad (SimBrief User ID, the ACARS keys, Cargo Bay) is a text box: type and press Enter, and BA opens the keypad, presses the keys and Set, and says what the field then reads; leaving without Enter changes nothing. Any other popup reads as its own page, its entry one text box (Enter types it), then its buttons. F5 re-reads. |
 | Ctrl+P (input) | The autopilot buttons. |
 | Alt+E (output) | The CAS list (warnings first) above the engine strip, live. |
 | Alt+S (output) | The crew seat's MFD half — a synoptic or the checklist — with a Page combo that selects it through the touchscreen. |
@@ -259,6 +259,16 @@ altimeters (or `std`).
     title or label around it, with its unit; Enter runs `A.typeInto`: press the button, type on the
     keypad it opened, press its confirm button. A button that opens no keypad is marked and reads as a
     button again. A placeholder ("Insert Key here", "------") reads as an empty box.
+  - Everything a sighted pilot can press is offered (the comparison pass over every click binding in
+    EFB.js, 2026-12-03): checklist steps (`setupChecklistItems`: a step, a `.checklist-item-group`
+    with its continuations, a `.checklist-memory-group` as one) and the cabin seats
+    (`.cabin-switch[data-title]`, "active" while occupied) are check boxes toggled by `click()`; the
+    FUEL QTY figures (`setupFuelQtyPanel`) are keypad text boxes like the value buttons; the settings
+    slider is a range driven by `A.slide`, which presses, moves and releases while reading the EFB's
+    own percentage, so the thumb's size is never needed; an icon-only button with no tip is named by
+    its id's last word (Sim Rate "decrease" / "increase"). Left out on purpose (C680-15, pictures):
+    the Home map and its zoom buttons, the Navigraph chart viewer and its chart list, pins, zoom,
+    panning, search keyboard and dark-mode toggle.
   - A setting's choices (`.settings-selector-btn`) are one `radiogroup` element (FPD-14): the window
     posts only the choice the pilot stops on, and `setValue` presses that choice's button by label.
   - A keypad popup's entry is one Enter-only text box (`commit: "enter"`): `A.typeEntry` checks

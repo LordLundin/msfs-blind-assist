@@ -60,7 +60,9 @@ Inside the EFB window (a web page: read it in browse mode, H moves by heading):
   Radio groups    A setting's choices ("Weight Units": Metric, Imperial); the EFB takes the one you stop on
   Text boxes      SimBrief User ID, the ACARS keys, Cargo Bay: type, Enter; BA types it on the EFB's keypad
   Buttons         The page's buttons
-  Checklist list  (Checklists) the checklist to read, in the chosen category
+  Checklist list  (Checklists) the checklist to read, in the chosen category; Space on a step ticks it
+  Payload         A check box per seat ("Pilot occupied"); FUEL QTY total, left and right are text boxes
+  Slider          Manual Brightness (shown when Auto Brightness is Manual)
   Dimmed          A greyed-out control (ground services in flight or moving); pressing says Unavailable
   Other popups    One text box: type the value, press Enter, then press the popup's Set button
   F5 / Alt+F4     Re-read / close
