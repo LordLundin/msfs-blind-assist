@@ -517,8 +517,13 @@
     return out;
   };
 
+  // A dark screen: the sim's own power element (#Electricity, every VCockpit instrument's) carries
+  // state="off" and is display:none, while its title bar still holds the last page's text, which was
+  // read as "Active Flight Plan" with the avionics off (measured 2026-12-03, MSFS 2020).
+  function screenOff() { var e = document.getElementById("Electricity"); return !!e && e.getAttribute("state") === "off"; }
   A.scrape = function () {
     try {
+      if (screenOff()) return JSON.stringify({ ok: true, rows: ["Screen: off"] });
       var rows = ["Page: " + A.title()];
       var bs = A.buttons(); var lastBar = "";   // buttons first: labelling them marks the group titles the text rows then skip
       var text = A.rows(); for (var i = 0; i < text.length; i++) rows.push(text[i]);

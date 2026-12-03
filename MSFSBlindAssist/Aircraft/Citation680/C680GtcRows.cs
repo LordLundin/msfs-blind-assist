@@ -50,6 +50,12 @@ public static class C680GtcRows
         return list;
     }
 
+    /// <summary>The agent's whole answer for a dark screen (its #Electricity state is "off").</summary>
+    public const string ScreenOffRow = "Screen: off";
+
+    /// <summary>True when the scrape says the screen has no power.</summary>
+    public static bool IsScreenOff(IReadOnlyList<string> rows) => rows.Count == 1 && rows[0] == ScreenOffRow;
+
     /// <summary>The page title, or an empty string when the scrape carried none.</summary>
     public static string TitleOf(IReadOnlyList<GtcRow> rows)
         => rows.FirstOrDefault(r => r.Kind == Kind.Title)?.Label ?? "";
@@ -87,7 +93,9 @@ public static class C680GtcRows
             Keys.Back => rows != null && !ButtonLabels(rows).Contains("Backspace") && ButtonLabels(rows).Contains("BKSP") ? "BKSP" : "Backspace",
             Keys.Enter => "Enter",
             Keys.Space => "SPC",
-            Keys.OemPeriod or Keys.Decimal => ".",
+            // A keypad with no "." key places the decimal itself (the COM keypad: 118700 reads
+            // 118.700), so a typed point is nothing to press there (measured 2026-12-03).
+            Keys.OemPeriod or Keys.Decimal => rows != null && !ButtonLabels(rows).Contains(".") ? null : ".",
             _ => null
         };
     }
@@ -110,6 +118,29 @@ public static class C680GtcRows
             if (KeyToButtonLabel(k, keyboardUp: true, page) == row.Label) return true;
         return false;
     }
+
+    /// <summary>The on-screen key a typed Backspace presses ("Backspace" or "BKSP").</summary>
+    public static bool IsBackspaceKey(string label) => label is "Backspace" or "BKSP";   // the two spellings KeyToButtonLabel gives
+
+    /// <summary>
+    /// What a Backspace removed from an entry field: the first text row whose leading cell
+    /// ("EGLL" in "EGLL | Heathrow") lost characters off its end ("EGLL" → "EGL" gives "L"; the
+    /// last character gone, "E" → "blank", gives "E"). Empty when no field shrank.
+    /// </summary>
+    public static string RemovedByBackspace(IReadOnlyList<GtcRow> before, IReadOnlyList<GtcRow> after)
+    {
+        var b = before.Where(r => r.Kind == Kind.Text).Select(r => FirstCell(r.Label)).ToList();
+        var a = after.Where(r => r.Kind == Kind.Text).Select(r => FirstCell(r.Label)).ToList();
+        for (int i = 0; i < Math.Min(a.Count, b.Count); i++)
+        {
+            if (a[i] == b[i] || b[i] == "blank") continue;
+            string now = a[i] == "blank" ? "" : a[i];
+            if (b[i].Length > now.Length && b[i].StartsWith(now, StringComparison.Ordinal)) return b[i].Substring(now.Length);
+        }
+        return "";
+    }
+
+    private static string FirstCell(string label) { int bar = label.IndexOf(" | ", StringComparison.Ordinal); return bar >= 0 ? label.Substring(0, bar) : label; }
 
     private static HashSet<string> ButtonLabels(IReadOnlyList<GtcRow> rows)
         => rows.Where(r => r.Kind == Kind.Button).Select(r => r.Label).ToHashSet(StringComparer.Ordinal);

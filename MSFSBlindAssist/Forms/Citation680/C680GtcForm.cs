@@ -38,6 +38,7 @@ public sealed class C680GtcForm : Form
     private CoherentDisplayClient? _client;
     private IReadOnlyList<C680GtcRows.GtcRow> _rows = Array.Empty<C680GtcRows.GtcRow>();   // the listed rows: no knobs
     private IReadOnlyList<C680GtcRows.GtcRow> _knobs = Array.Empty<C680GtcRows.GtcRow>();
+    private bool _screenOff;   // the agent reported the screen dark (no avionics power)
     private IReadOnlyList<C680GtcRows.GtcRow> _page = Array.Empty<C680GtcRows.GtcRow>();   // every row, typed keys included: what typing presses
     private string _knobKind = "";   // the selected knob, by its label-bar kind, so it survives a page change
     private string _lastTitle = "";
@@ -107,7 +108,10 @@ public sealed class C680GtcForm : Form
         client.RowsUpdated += rows =>
         {
             if (_acting) return;
+            bool wasOff = _screenOff;
             ApplyRows(rows);
+            // Power lost while the window is open is a background change: say it once.
+            if (_everConnected && _screenOff && !wasOff) _announcer.Announce($"{(_isMfd ? "MFD" : "PFD")} touchscreen, not powered");
             string title = C680GtcRows.TitleOf(_rows);
             if (_everConnected && title != _lastTitle && title.Length > 0) _announcer.Announce(title);
             _lastTitle = title;
@@ -121,6 +125,15 @@ public sealed class C680GtcForm : Form
 
     private void ApplyRows(IReadOnlyList<string> rows)
     {
+        if (C680GtcRows.IsScreenOff(rows))
+        {
+            bool already = _screenOff;
+            _screenOff = true;
+            _rows = _page = _knobs = Array.Empty<C680GtcRows.GtcRow>();
+            if (!already) ShowStatus("not powered");
+            return;
+        }
+        _screenOff = false;
         var parsed = C680GtcRows.Parse(rows);
         string oldTitle = C680GtcRows.TitleOf(_rows);
         _knobs = C680GtcRows.Knobs(parsed);
@@ -187,7 +200,21 @@ public sealed class C680GtcForm : Form
         if (label != null)
         {
             e.Handled = true; e.SuppressKeyPress = true;
+            if (C680GtcRows.IsBackspaceKey(label))
+            {
+                // Typing is silent, but what a Backspace removed is spoken (the user's ask, 2026-12-03).
+                var before = _page;
+                await Act($"__MSFSBA_GTC.press({Js(label)})", label, speak: false, settleMs: KeySettleMs);
+                string removed = C680GtcRows.RemovedByBackspace(before, _page);
+                if (removed.Length > 0) _announcer.AnnounceImmediate(removed);
+                return;
+            }
             await Act($"__MSFSBA_GTC.press({Js(label)})", label, speakTitleChange: false, settleMs: KeySettleMs);
+            return;
+        }
+        if (keyboard && (e.KeyCode is Keys.OemPeriod or Keys.Decimal) && !e.Control && !e.Alt)
+        {
+            e.Handled = true; e.SuppressKeyPress = true;   // this keypad places the decimal itself
             return;
         }
         base.OnKeyDown(e);

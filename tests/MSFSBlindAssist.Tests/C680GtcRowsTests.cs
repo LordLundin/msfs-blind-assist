@@ -66,6 +66,23 @@ public class C680GtcRowsTests
     }
 
     [Fact]
+    public void BackspaceSpeaksWhatItRemovedAndAPointIsNothingOnAKeypadWithoutOne()
+    {
+        var before = C680GtcRows.Parse(new[] { "Page: Waypoint Identifier Lookup", "EGLL | Heathrow", "[Find]" });
+        var after = C680GtcRows.Parse(new[] { "Page: Waypoint Identifier Lookup", "EGL | London", "[Find]" });
+        Assert.Equal("L", C680GtcRows.RemovedByBackspace(before, after));
+        var last = C680GtcRows.Parse(new[] { "Page: Transponder", "7" });
+        var empty = C680GtcRows.Parse(new[] { "Page: Transponder", "blank" });
+        Assert.Equal("7", C680GtcRows.RemovedByBackspace(last, empty));
+        Assert.Equal("", C680GtcRows.RemovedByBackspace(empty, empty));
+        Assert.True(C680GtcRows.IsBackspaceKey("BKSP"));
+
+        var com = C680GtcRows.Parse(new[] { "Page: COM1 Standby", "124.850", "[0]", "[1]", "[9]", "[BKSP]", "[XFER]" });
+        Assert.Null(C680GtcRows.KeyToButtonLabel(Keys.OemPeriod, keyboardUp: true, com));   // the COM keypad places the decimal itself
+        Assert.Equal(".", C680GtcRows.KeyToButtonLabel(Keys.OemPeriod, keyboardUp: true));
+    }
+
+    [Fact]
     public void MinimumsKeypadWithBkspAndNoEnterIsAKeypad()
     {
         var mins = C680GtcRows.Parse(new[] { "Page: Minimums", "[0]", "[1]", "[9]", "[BKSP]", "[Minimums Baro]" });
