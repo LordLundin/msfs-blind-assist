@@ -38,6 +38,17 @@ public sealed class C680EfbForm : Form
     private bool _syncing;
     private bool _busy;
     private bool _everConnected;
+    private const int NavSettleMs = 300;
+    private readonly System.Windows.Forms.Timer _navSettle;
+    private Func<Task>? _pendingNav;
+
+    /// <summary>The last page, tab or section choice replaces any earlier one and runs once the arrows stop.</summary>
+    private void QueueNav(Func<Task> nav)
+    {
+        _pendingNav = nav;
+        _navSettle.Stop();
+        _navSettle.Start();
+    }
 
     public C680EfbForm(ScreenReaderAnnouncer announcer)
     {
@@ -62,13 +73,35 @@ public sealed class C680EfbForm : Form
         _list.SetText("Connecting to the EFB…");
         Controls.AddRange(new Control[] { pl, _page, tl, _tab, sl, _section, _list });
 
-        _page.SelectedIndexChanged += async (_, _) => { if (!_syncing && _page.SelectedIndex >= 0 && _page.SelectedIndex < _pages.Count) await Act($"__MSFSBA_C680_EFB.goPage({Js(_pages[_page.SelectedIndex].id)})", _pages[_page.SelectedIndex].label, readTabs: true); };
-        _tab.SelectedIndexChanged += async (_, _) => { if (!_syncing && _tab.SelectedItem is string t) await Act($"__MSFSBA_C680_EFB.goTab({Js(t)})", t, readTabs: true); };
-        _section.SelectedIndexChanged += async (_, _) =>
+        // A screen reader's arrows through a combo fire one change per step. Each used to switch
+        // the EFB at once; the steps after it were dropped while that switch ran, and the re-read
+        // then put the combo back on the page the EFB had reached, so arrowing to "Flight" left the
+        // EFB on the first page passed. Now only the choice the pilot stops on acts, NavSettleMs
+        // after the last step (the 757 tablet's B757-28 does the same), and waits out a running act.
+        _navSettle = new System.Windows.Forms.Timer { Interval = NavSettleMs };
+        _navSettle.Tick += async (_, _) =>
+        {
+            if (_busy) return;          // keep ticking until the running act is done
+            _navSettle.Stop();
+            var nav = _pendingNav; _pendingNav = null;
+            if (nav != null) await nav();
+        };
+        _page.SelectedIndexChanged += (_, _) =>
+        {
+            if (_syncing || _page.SelectedIndex < 0 || _page.SelectedIndex >= _pages.Count) return;
+            var p = _pages[_page.SelectedIndex];
+            QueueNav(() => Act($"__MSFSBA_C680_EFB.goPage({Js(p.id)})", p.label, readTabs: true));
+        };
+        _tab.SelectedIndexChanged += (_, _) =>
+        {
+            if (_syncing || _tab.SelectedItem is not string t) return;
+            QueueNav(() => Act($"__MSFSBA_C680_EFB.goTab({Js(t)})", t, readTabs: true));
+        };
+        _section.SelectedIndexChanged += (_, _) =>
         {
             if (_syncing || _section.SelectedIndex < 0 || _section.SelectedIndex >= _sections.Count) return;
             var s = _sections[_section.SelectedIndex];
-            await Act($"__MSFSBA_C680_EFB.goSection({Js(s.id)})", s.label);
+            QueueNav(() => Act($"__MSFSBA_C680_EFB.goSection({Js(s.id)})", s.label));
         };
 
         _client = new CoherentDisplayClient(" - EFB", 1500, "coherent-c680-efb-agent.js");
@@ -110,7 +143,7 @@ public sealed class C680EfbForm : Form
             }
         };
         Shown += (_, _) => { _list.Focus(); _client.Start(); };
-        FormClosing += (_, _) => { _client.Dispose(); if (_previousWindow != IntPtr.Zero) SetForegroundWindow(_previousWindow); };
+        FormClosing += (_, _) => { _navSettle.Stop(); _navSettle.Dispose(); _pendingNav = null; _client.Dispose(); if (_previousWindow != IntPtr.Zero) SetForegroundWindow(_previousWindow); };
     }
 
     private void Apply(IReadOnlyList<string> rows)
