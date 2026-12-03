@@ -29,6 +29,7 @@ public sealed class C680GtcForm : Form
     // after it also has the new page's buttons at their final positions for the next click.
     private const int PressSettleMs = 400;
     private const int KeySettleMs = 250;     // a typed key on a keyboard page
+    private const int FieldSettleMs = 350;   // more, before reading an entry field back: its fill-in lags
     private readonly bool _isMfd;
     private C680Seat.Side _seat;
     private readonly ScreenReaderAnnouncer _announcer;
@@ -241,8 +242,24 @@ public sealed class C680GtcForm : Form
                 if (removed.Length > 0) _announcer.AnnounceImmediate(removed == " " ? "space" : removed);
                 return;
             }
+            // With the cursor on the entry field, the field is read back as it changes ("EGKA,
+            // Shoreham"): typing is otherwise silent (the user's ask, 2026-12-03).
+            int at = _list.SelectedIndex;
+            string? fieldBefore = at >= 0 && at < _list.Items.Count ? _list.Items[at]?.ToString() : null;
             if (await Act($"__MSFSBA_GTC.press({Js(label)})", label, speakTitleChange: false, settleMs: KeySettleMs))
+            {
                 _typed += label == "SPC" ? " " : label;
+                if (fieldBefore != null && at < _rows.Count && _rows[at].Kind == C680GtcRows.Kind.Text && _client != null)
+                {
+                    // The lookup's fill-in settles a few frames after the key ("EGK, BRAZIL" before
+                    // "EGKA, Shoreham", measured 2026-12-03): read once more before speaking.
+                    await Task.Delay(FieldSettleMs);
+                    ApplyRows(await _client.ScrapeNowAsync());
+                }
+                string? fieldNow = _list.SelectedIndex == at && at < _list.Items.Count ? _list.Items[at]?.ToString() : null;
+                if (fieldBefore != null && fieldNow != null && fieldNow != fieldBefore && at < _rows.Count && _rows[at].Kind == C680GtcRows.Kind.Text)
+                    _announcer.AnnounceImmediate(fieldNow.Replace(" | ", ", "));
+            }
             return;
         }
         if (keyboard && (e.KeyCode is Keys.OemPeriod or Keys.Decimal) && !e.Control && !e.Alt)
@@ -360,10 +377,13 @@ public sealed class C680GtcForm : Form
         menu.Closed += (_, _) => BeginInvoke(new Action(() => menu.Dispose()));
         var r = _list.GetItemRectangle(i);
         menu.Show(_list, new Point(r.Left + 20, r.Bottom));
-        // Shown without a selected item, NVDA said nothing (2026-12-03): select the first, as a
-        // keyboard-opened menu does.
-        var first = menu.Items.Cast<ToolStripItem>().FirstOrDefault(x => x.Enabled);
-        first?.Select();
+        // NVDA said nothing when the menu opened, even with its first item selected in code
+        // (2026-12-03): a selection set in code raises no focus event. A Down key moves to the
+        // first item the way a keyboard user does, and that NVDA reads.
+        // Only while this window is the active one: SendKeys types into whatever is in front, and a
+        // Down arrow must never reach the sim.
+        if (Form.ActiveForm == this) SendKeys.Send("{DOWN}");
+        else menu.Items.Cast<ToolStripItem>().FirstOrDefault(x => x.Enabled)?.Select();
     }
 
     // Search in the list (agreed with the user 2026-12-03): Ctrl+F asks, F3 / Shift+F3 move on.
