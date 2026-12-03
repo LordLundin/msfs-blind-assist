@@ -6,8 +6,8 @@ using System.Windows.Forms;
 namespace MSFSBlindAssist.Aircraft.Citation680;
 
 /// <summary>
-/// The Sovereign's hotkeys on the house layout. Input mode: Alt+N (or Shift+M) the MFD touchscreen
-/// and Alt+P (or Ctrl+Shift+R) the PFD touchscreen, both on the Crew Seat; Alt+Shift+N (or
+/// The Sovereign's hotkeys on the house layout. Input mode: Alt+M (or Shift+M) the MFD touchscreen
+/// and Alt+P (or Ctrl+Shift+R) the PFD touchscreen, both on the Crew Seat; Alt+Shift+M (or
 /// Ctrl+Shift+M) and Alt+Shift+P (or Alt+Shift+R) the other seat's; Shift+T the vendor EFB; Ctrl+P the autopilot window; Ctrl+A/H/S/V/B the
 /// target dialogs. Output mode: Ctrl+Shift+C opens the MFD touchscreen on its Checklist page;
 /// the readouts speak from the definition's cached rows (a row not yet delivered says so).
