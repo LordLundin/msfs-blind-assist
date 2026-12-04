@@ -129,4 +129,27 @@ public class C680ElectricalSourcesTests
     public void ADefinitionNotYetStartedShowsThe2024Rows()
         => Assert.Equal(C680ElectricalSources.Keys(C680ElectricalSources.Electrical, C680Sim.Fs2024),
             new SkywardC680Definition().GetPanelDisplayVariables()["Electrical"]);
+
+    // SwitchAircraft attaches the sim source before its re-registration pump builds MainForm's
+    // display-list cache; Start() came too late, and a switch on 2020 cached the 2024 rows.
+    [Fact]
+    public void AnAttachedDefinitionShowsTheRunningSimsRowsBeforeStart()
+    {
+        var def = new SkywardC680Definition();
+        def.AttachSimVersion(() => "FS2020");
+        var panels = def.GetPanelDisplayVariables();
+        Assert.Equal(C680ElectricalSources.Keys(C680ElectricalSources.Electrical, C680Sim.Fs2020), panels["Electrical"]);
+        Assert.Equal(C680ElectricalSources.Keys(C680ElectricalSources.Apu, C680Sim.Fs2020), panels["APU"]);
+    }
+
+    [Fact]
+    public void TheRowsFollowTheSimLive()
+    {
+        string? sim = "Unknown";
+        var def = new SkywardC680Definition();
+        def.AttachSimVersion(() => sim);
+        Assert.Equal(C680ElectricalSources.Keys(C680ElectricalSources.Electrical, C680Sim.Fs2024), def.GetPanelDisplayVariables()["Electrical"]);
+        sim = "FS2020";
+        Assert.Equal(C680ElectricalSources.Keys(C680ElectricalSources.Electrical, C680Sim.Fs2020), def.GetPanelDisplayVariables()["Electrical"]);
+    }
 }
