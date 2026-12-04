@@ -5,6 +5,8 @@
 //   {"kind":"lit","node":..,"param":..,"code":..,"vars":[..],"template":..,"tooltip":..,"jsWritten":[..]}
 //   (jsWritten: the segment's L:vars the vendor's SovereignMfdPlugins.js names, so the plugin sets them)
 //   {"kind":"asobo","node":..,"template":..,"tooltip":..}   an Asobo composite whose own lamp is not in the package
+// The GMC 7200's own lamps come from the sim's Asobo Autopilot templates, read when found (C680_ASOBO, or beside
+// the package on MSFS 2020); an ASOBO_GT_ primitive lighting from a bare simvar (EMISSIVE_SIMVAR) reads as (A:<it>, Bool).
 // The C680LightsAudit test classifies them against the definition's variables.
 // Run: node tools/c680-gen/enumerate-lights.js   (C680_PKG overrides the package folder)
 const fs = require('fs'), path = require('path');
@@ -54,6 +56,32 @@ function load(file) {
 }
 const interior = load('C680_INT.xml');
 
+// ---- the sim's own Asobo autopilot templates (the GMC 7200 buttons' lamps live there, not in the package) ----
+// C680_ASOBO names the fs-base-aircraft-common folder; else it is looked for beside the package (MSFS 2020 keeps
+// Packages\Community next to Packages\Official\<store>). Only the Autopilot files are read: their ASOBO_GT_
+// primitives stay unexpanded, as everywhere else in this audit. Without them the AP lamps list as unchecked.
+function asoboCommonDir() {
+  const tail = path.join('ModelBehaviorDefs', 'Asobo', 'Common');
+  if (process.env.C680_ASOBO) return path.join(process.env.C680_ASOBO, tail);
+  const official = path.join(pkg, '..', '..', 'Official');
+  if (!fs.existsSync(official)) return null;
+  for (const store of fs.readdirSync(official)) {
+    const dir = path.join(official, store, 'fs-base-aircraft-common', tail);
+    if (fs.existsSync(dir)) return dir;
+  }
+  return null;
+}
+const asoboDir = asoboCommonDir();
+const asoboFiles = asoboDir ? [path.join(asoboDir, 'Autopilot.xml'), path.join(asoboDir, 'Subtemplates', 'Autopilot_Subtemplates.xml')].filter(f => fs.existsSync(f)) : [];
+for (const f of asoboFiles) {
+  (function walk(el) {
+    for (const c of elems(el)) {
+      if (c.name === 'Template' && !/^ASOBO_GT_/.test(c.attrs.Name) && !templates.has(c.attrs.Name)) templates.set(c.attrs.Name, c);
+      else walk(c);
+    }
+  })(parseXml(fs.readFileSync(f, 'utf8')));
+}
+
 // ---- expansion ----
 function sub(s, scope) {
   for (let i = 0; i < 12; i++) {
@@ -65,6 +93,7 @@ function sub(s, scope) {
 const truthy = v => v !== undefined && v !== '' && !/^(false|0)$/i.test(v.trim());
 function conditionHolds(el, scope) {
   const a = el.attrs;
+  if (a.Check !== undefined && a.Match !== undefined) return scope.get(sub(a.Check, scope)) === sub(a.Match, scope);
   if (a.Check !== undefined) return scope.has(sub(a.Check, scope));
   if (a.Valid !== undefined) return truthy(scope.get(sub(a.Valid, scope)));
   if (a.NotEmpty !== undefined) { const v = scope.get(sub(a.NotEmpty, scope)); return v !== undefined && v.trim() !== ''; }
@@ -96,11 +125,13 @@ function paramElements(el, scope) {
 }
 
 const lit = new Map(), asobo = new Map();
-const LIT_PARAM = /(^|_)(EMISSIVE|VISIBILITY)_CODE$/;
+const LIT_PARAM = /(^|_)(EMISSIVE|VISIBILITY)_CODE$|^EMISSIVE_SIMVAR$/;
 function record(templateName, scope, componentNode) {
   for (const [k, v] of scope) {
     if (!LIT_PARAM.test(k)) continue;
-    const code = sub(v, scope).replace(/\s+/g, ' ').trim();
+    // ASOBO_GT_Emissive_Gauge_Sim lights from a bare simvar name: read it as the code it stands for.
+    const raw = sub(v, scope).replace(/\s+/g, ' ').trim();
+    const code = k === 'EMISSIVE_SIMVAR' && raw && raw !== '0' && !raw.includes('(') ? `(A:${raw}, Bool)` : raw;
     if (!code) continue;
     const seq = k.match(/^(SEQ\d)_/);
     const seqNode = seq && (scope.get(seq[1] + '_NODE_ID') || scope.get('NODE_ID_' + seq[1]));
@@ -140,7 +171,24 @@ function expand(children, scope, componentNode, depth) {
         // Asobo's helpers that call a template by name (ASOBO_GT_Helper_Suffix_ID_Appender): run the named
         // template with SUFFIX_ID "_<ID>", as the helper does unless told not to append the ID.
         const called = !t && s.has('TEMPLATE_TO_CALL') ? templates.get(s.get('TEMPLATE_TO_CALL')) : null;
-        if (called) {
+        // ASOBO_GT_Helper_Recursive_ID (built into the sim): EXIT_TEMPLATE once per ID 1..MAX_ID, each PARAMn
+        // taken from <PARAMn_PREFIX><ID><PARAMn_SUFFIX> when the caller gave one.
+        const exit = !t && s.has('EXIT_TEMPLATE') ? templates.get(s.get('EXIT_TEMPLATE')) : null;
+        if (exit) {
+          const max = parseInt(s.get('MAX_ID') || '1', 10) || 1;
+          for (let id = 1; id <= max; id++) {
+            const c = new Map(s); c.delete('EXIT_TEMPLATE');
+            c.set('ID', String(id));
+            c.set('SUFFIX_ID', max > 1 || s.has('USE_CONCATENATED_ID') ? '_' + id : '');
+            for (let n = 1; n <= 9; n++) {
+              if (!truthy(s.get('PROCESS_PARAM' + n))) continue;
+              const from = (s.get('PARAM' + n + '_PREFIX') || '') + id + (s.get('PARAM' + n + '_SUFFIX') || '');
+              if (s.has(from)) c.set(s.get('PARAM' + n), s.get(from));
+            }
+            expand(elems(exit), c, componentNode, depth + 1);
+          }
+        }
+        else if (called) {
           const c = new Map(s); c.delete('TEMPLATE_TO_CALL');
           if (!c.has('SUFFIX_ID')) c.set('SUFFIX_ID', c.has('ID') && !truthy(c.get('DONT_APPEND_ID')) ? '_' + c.get('ID') : '');
           expand(elems(called), c, componentNode, depth + 1);
@@ -185,4 +233,4 @@ for (const e of lit.values()) {
   console.log(JSON.stringify(e));
 }
 for (const e of asobo.values()) console.log(JSON.stringify(e));
-console.error('lit', lit.size, 'asobo', asobo.size, 'templates', templates.size, 'plugin js', js.length > 0);
+console.error('lit', lit.size, 'asobo', asobo.size, 'templates', templates.size, 'plugin js', js.length > 0, 'asobo autopilot files', asoboFiles.length);
