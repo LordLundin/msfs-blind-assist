@@ -41,7 +41,7 @@ public partial class SkywardC680Definition
     public void Start(ScreenReaderAnnouncer announcer, SimConnectManager simConnect)
     {
         _mirrorTarget = simConnect;
-        _simSource = simConnect;
+        AttachSimSource(simConnect);
         if (_casMonitor != null) return;
         _casMonitor = new C680CasMonitor(announcer, IsCasClassMuted);
         _casMonitor.Start();
@@ -49,11 +49,21 @@ public partial class SkywardC680Definition
 
     private SimConnectManager? _mirrorTarget;
 
-    // Kept after StopCasMonitor: only its DetectedSimulatorVersion is read, live, for the per-sim rows.
-    private SimConnectManager? _simSource;
+    /// <summary>
+    /// Where the definition reads the connected simulator from, for its per-sim electrical rows
+    /// ([C680-18]). SwitchAircraft attaches it as soon as the C680 is the current aircraft, before
+    /// the re-registration's DoEvents pump: a SimVar event in that pump builds MainForm's display-list
+    /// cache, keyed on the simulator already known, and rows built from no source then stayed 2024 on 2020.
+    /// </summary>
+    public void AttachSimSource(SimConnectManager simConnect) => AttachSimVersion(() => simConnect.DetectedSimulatorVersion);
+
+    internal void AttachSimVersion(Func<string?> detectedSimulatorVersion) => _simVersion = detectedSimulatorVersion;
+
+    // Kept after StopCasMonitor: read live, for the per-sim rows.
+    private Func<string?>? _simVersion;
 
     /// <summary>The simulator connected now (Unknown reads as 2024): which electrical rows the panels show.</summary>
-    private C680Sim Sim => C680ElectricalSources.SimFrom(_simSource?.DetectedSimulatorVersion);
+    private C680Sim Sim => C680ElectricalSources.SimFrom(_simVersion?.Invoke());
 
     /// <summary>Copies the B:-only switch positions into their L:vars once per batch cycle (<see cref="C680SwitchMirror"/>).</summary>
     public override void OnContinuousBatchDelivered(int batchNum)
