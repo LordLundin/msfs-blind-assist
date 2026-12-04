@@ -53,7 +53,7 @@
   // one and silently hides content (C680-10). Ownership marks and control idx stamps start at random.
   var scrapeId = Math.floor(Math.random() * 1e9) * 1000;
   var idxOwner = (Math.floor(Math.random() * 1e6) + 1) * 1000, nextIdx = idxOwner;
-  var SECTION_IDX = 1, ENTRY_IDX = 2;   // the two synthetic controls; stamps start at 1000 or more
+  var SECTION_IDX = 1, ENTRY_IDX = 2, COLOUR_IDX = 3;   // the synthetic controls; stamps start at 1000 or more
   var TYPED_FLASH_MS = 6000;            // how long the "entry reads …" line stays after typing
   var FULL_EVERY = 10;                  // an unchanged read still sends everything every 10th poll
   A._lastJson = ""; A._unchangedRun = 0; A._typed = null;
@@ -267,13 +267,20 @@
 
   // ---- checklists --------------------------------------------------------------------------------
   function isChecklists(p) { return p && p.id === "checklists-page"; }
+  // A list entry is the tab code (.cl-nav-tab-label, "K4") then the title (.cl-nav-title). The label
+  // puts the title first ("BATTERY AMPS L and/or R, K4") so first-letter navigation lands on the
+  // message, as the pilot finds it in the paper book by name. An Abnormal entry carries its CAS colour
+  // as cl-nav-type-<colour>[-pfd|-clr]; -pfd (the PFD's own annunciation) is said, as in the header.
   function navSections() {
     var out = [], seen = {}, ns = document.querySelectorAll("#cl-nav-sections .cl-nav-section-item");
     for (var i = 0; i < ns.length; i++) {
       var id = ns[i].getAttribute("data-cl-scroll-target") || ""; if (!id || !document.getElementById(id)) continue;
+      var title = clText(ns[i].querySelector(".cl-nav-title")), code = clText(ns[i].querySelector(".cl-nav-tab-label"));
+      var ty = /cl-nav-type-([a-z]+)(-pfd|-clr)?(\s|$)/.exec(String(ns[i].className));
+      var lab = title ? title + (ty && ty[2] === "-pfd" ? ", PFD" : "") + (code ? ", " + code : "") : (txt(ns[i]) || id);
       // A choice is picked by its label, so a label the category repeats gets a number.
-      var lab = txt(ns[i]) || id; var n = (seen[lab] = (seen[lab] || 0) + 1);
-      out.push({ id: id, label: n > 1 ? lab + " (" + n + ")" : lab, active: hasClass(ns[i], "active"), el: ns[i] });
+      var n = (seen[lab] = (seen[lab] || 0) + 1);
+      out.push({ id: id, label: n > 1 ? lab + " (" + n + ")" : lab, colour: ty ? ty[1].charAt(0).toUpperCase() + ty[1].slice(1) : "", active: hasClass(ns[i], "active"), el: ns[i] });
     }
     return out;
   }
@@ -282,6 +289,13 @@
     for (var j = 0; j < secs.length; j++) if (secs[j].active) return j;
     return secs.length ? 0 : -1;
   }
+  // The colours a category's entries carry, in the EFB's own order (none on Normal and Emergency).
+  function colours(secs) {
+    var out = [];
+    for (var i = 0; i < secs.length; i++) if (secs[i].colour && out.indexOf(secs[i].colour) < 0) out.push(secs[i].colour);
+    return out;
+  }
+  function pickSection(s) { A._clTarget = s.id; clickEl(s.el); }
   // Checklist text is read from textContent: the vendor draws some content only when its category is
   // showing, and a visibility test would drop a header built of SVG message boxes. The vendor's
   // renderer also leaves the literal text "undefined" where it lost an item (Abnormal "This CAS
@@ -362,9 +376,19 @@
     var body = group.querySelector(".cl-group-body"); if (body) checklistRows(body, rows);
     return { title: title + (kind ? ", " + kind : "") + (code ? ", " + code : ""), rows: rows };
   }
+  // A category whose entries carry CAS colours (Abnormal) reads as the paper book does: a Colour
+  // list picks the section (Warning, Caution, Advisory), and the Checklist list holds only that
+  // colour's checklists. Picking a colour opens its first checklist.
   function checklistItems(out) {
-    var secs = navSections(), cur = currentSection(secs);
+    var all = navSections(), cur = currentSection(all);
     if (cur < 0) { out.push(textItem("No checklists on this tab")); return; }
+    var cols = colours(all), secs = all;
+    if (cols.length) {
+      var colour = all[cur].colour || cols[0];
+      out.push({ kind: "select", controlType: "select", text: "Colour", value: colour, options: cols, idx: COLOUR_IDX, key: "cl-colour" });
+      secs = []; for (var s = 0; s < all.length; s++) if (all[s].colour === colour) secs.push(all[s]);
+      cur = secs.indexOf(all[cur]); if (cur < 0) cur = 0;
+    }
     var labels = []; for (var i = 0; i < secs.length; i++) labels.push(secs[i].label);
     out.push({ kind: "select", controlType: "select", text: "Checklist", value: secs[cur].label, options: labels, idx: SECTION_IDX, key: "cl-select" });
     var g = groupRows(document.getElementById(secs[cur].id), secs[cur].label);
@@ -827,7 +851,13 @@
   A.setValue = function (idx, value) {
     if (idx === SECTION_IDX) {
       var secs = navSections();
-      for (var i = 0; i < secs.length; i++) if (secs[i].label === value) { A._clTarget = secs[i].id; clickEl(secs[i].el); return "ok"; }
+      for (var i = 0; i < secs.length; i++) if (secs[i].label === value) { pickSection(secs[i]); return "ok"; }
+      return "none";
+    }
+    if (idx === COLOUR_IDX) {
+      var all = navSections(), cur = currentSection(all);
+      if (cur >= 0 && all[cur].colour === value) return "ok";
+      for (var k = 0; k < all.length; k++) if (all[k].colour === value) { pickSection(all[k]); return "ok"; }
       return "none";
     }
     if (idx === ENTRY_IDX) return A.typeEntry(value);
