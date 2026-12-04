@@ -84,13 +84,17 @@ public partial class SkywardC680Definition
         AddButton(v, "C680_BAG_FIRE", "BAGGAGE FIRE Button");
         AddSwitch(v, "C680_BAG_BOTTLE_COVER", "SAFETY_Push_Sec_Bag_Bottle_Cover", "Second Bag Bottle Cover", "Closed", "Open");
         AddButton(v, "C680_BAG_BOTTLE", "Second Bag Bottle Button");
-        AddFlag(v, "C680_FIRE_L_LIT", "SAFETY_Push_Extinguisher_1_LIT", "Left ENG FIRE Light", "Out", "Lit");
-        AddFlag(v, "C680_FIRE_R_LIT", "SAFETY_Push_Extinguisher_2_LIT", "Right ENG FIRE Light", "Out", "Lit");
-        AddFlag(v, "C680_BOTTLE_L_LIT", "SAFETY_Push_Extinguisher_Arm_1_LIT", "Left Bottle Armed Light", "Out", "Lit");
-        AddFlag(v, "C680_BOTTLE_R_LIT", "SAFETY_Push_Extinguisher_Arm_2_LIT", "Right Bottle Armed Light", "Out", "Lit");
-        AddFlag(v, "C680_FIRE_APU_LIT", "SAFETY_Push_Extinguisher_APU_LIT", "APU Fire Light", "Out", "Lit");
-        AddFlag(v, "C680_BAG_FIRE_LIT", "SAFETY_Push_Baggage_Fire_LIT", "Baggage Fire Light", "Out", "Lit");
-        AddFlag(v, "C680_BAG_BOTTLE_LIT", "SAFETY_Push_Sec_Bag_Bottle_LIT", "Second Bag Bottle Light", "Out", "Lit");
+        // The fire panel's lights speak when they change. The CAS has no fire message of its own (no
+        // ENG, APU or BAGGAGE FIRE text anywhere in the 1.0.7 package, checked 2026-12-04), so nothing
+        // here is said twice. The APU panel's own APU FIRE light (C680_APU_FIRE) stays readable only:
+        // it lights for the same fire as this panel's APU FIRE light.
+        AddLamp(v, "C680_FIRE_L_LIT", "SAFETY_Push_Extinguisher_1_LIT", "Left ENG FIRE Light", "Out", "Lit");
+        AddLamp(v, "C680_FIRE_R_LIT", "SAFETY_Push_Extinguisher_2_LIT", "Right ENG FIRE Light", "Out", "Lit");
+        AddLamp(v, "C680_BOTTLE_L_LIT", "SAFETY_Push_Extinguisher_Arm_1_LIT", "Left Bottle Armed Light", "Out", "Lit");
+        AddLamp(v, "C680_BOTTLE_R_LIT", "SAFETY_Push_Extinguisher_Arm_2_LIT", "Right Bottle Armed Light", "Out", "Lit");
+        AddLamp(v, "C680_FIRE_APU_LIT", "SAFETY_Push_Extinguisher_APU_LIT", "APU Fire Light", "Out", "Lit");
+        AddLamp(v, "C680_BAG_FIRE_LIT", "SAFETY_Push_Baggage_Fire_LIT", "Baggage Fire Light", "Out", "Lit");
+        AddLamp(v, "C680_BAG_BOTTLE_LIT", "SAFETY_Push_Sec_Bag_Bottle_LIT", "Second Bag Bottle Light", "Out", "Lit");
         AddSwitch(v, "C680_TEST_ANNUN", "SW_SOV_TEST_ANNUNCIATOR", "Annunciator Test", "Off", "Testing");
 
         // ---- Standby Instrument (GH-3900; the EFB Settings page writes the same L:vars)
