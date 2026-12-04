@@ -464,8 +464,13 @@
       if (b) { if (used.indexOf(b) < 0) { used.push(b); out.push(labelOf(b)); } continue; }
       out.push(clean(n.nodeValue));
     }
+    // An operator with nothing after it is dropped: the weight a fuel volume converts to is hidden
+    // when the fuel unit is already a weight ("Fuel On Board 1320 KG plus", live 2026-12-04).
+    while (out.length && isOperatorWord(out[out.length - 1])) out.pop();
     return out.join(" ");
   }
+  function isOperatorWord(w) { for (var k in OPERATORS) if (OPERATORS.hasOwnProperty(k) && OPERATORS[k] === w) return true; return false; }
+  function visiblePrev(e) { var p = e.previousElementSibling; while (p && !visible(p)) p = p.previousElementSibling; return p; }
   // A page split into a .gtc-panel and the column beside it (Takeoff Data: the airport and runway on
   // the left, the results panel on the right) is read column by column: by screen row alone, "EGLL"
   // shared a row with "V1 | Vr" (measured 2026-12-03). The block is the panel, or the element beside
@@ -590,8 +595,10 @@
       }
       // "3000" + <span>FT</span> reads "3000 FT", not "3000 | FT"; so does a number element followed
       // by its unit element (NumberUnitDisplay's numberunit-num + numberunit-unit: Takeoff Data's
-      // runway length read "12008 | FT", measured 2026-12-03).
-      else cur += (it.p === lastP || (lastP && it.p.previousElementSibling === lastP && UNIT.test(it.t) && /(\d|blank)$/.test(cur)) ? " " : " | ") + it.t;
+      // runway length read "12008 | FT", measured 2026-12-03). A hidden element between them does
+      // not count: NumberUnitDisplay keeps a display:none numberunit-unit-big there (measured live
+      // 2026-12-04, "10802 | FT").
+      else cur += (it.p === lastP || (lastP && visiblePrev(it.p) === lastP && UNIT.test(it.t) && /(\d|blank)$/.test(cur)) ? " " : " | ") + it.t;
       lastP = it.p;
     }
     if (cur !== null) lines.push(cur);
