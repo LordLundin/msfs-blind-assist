@@ -1,3 +1,4 @@
+using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.SimConnect;
 
 namespace MSFSBlindAssist.Aircraft.Citation680;
@@ -45,8 +46,9 @@ public partial class SkywardC680Definition
         AddReadout(v, "C680_CKPT_FAN", "SW_SOV_Cockpit_Fan_1_Speed", "Cockpit Fan Speed", "number", "F0");
         AddReadout(v, "C680_AVN_FAN", "SW_SOV_Avionics_Fan_1_Speed", "Avionics Fan Speed", "number", "F0");
 
-        // ---- Hydraulics (AUX PUMP is circuit AUX_HYD_PUMP_MT001 = systems.cfg circuit 120)
-        AddSimSwitch(v, "C680_HYD_AUX", "CIRCUIT ON:120", "AUX HYD PUMP Button");
+        // ---- Hydraulics (AUX PUMP is an electrical circuit, a different one in each simulator:
+        // C680ElectricalSources.AuxHydPumpCircuit; C680SwitchMirror copies the running sim's into the L:var)
+        AddSwitch(v, "C680_HYD_AUX", C680SwitchMirror.AuxHydPump, "AUX HYD PUMP Button");
         AddSwitch(v, "C680_HYD_SW_1_COVER", "HYDRAULICS_Switch_1_Cover", "Hydraulic Switch 1 Cover", "Closed", "Open");
         AddSwitch(v, "C680_HYD_SW_1", "SW_SOV_HYDRAULICS_Switch_1", "Hydraulic Switch 1", help: "Acts only with its cover open.");
         AddSwitch(v, "C680_HYD_SW_2_COVER", "HYDRAULICS_Switch_2_Cover", "Hydraulic Switch 2 Cover", "Closed", "Open");
@@ -84,9 +86,10 @@ public partial class SkywardC680Definition
         AddReadout(v, "C680_OXY_R_PSI", "Oxygen_Tank_R_Gauge", "Right Oxygen Pressure", "psi", "F0");
         AddReadout(v, "C680_OXY_FLOW", "Oxy_Flow", "Oxygen Flow", "number", "F1");
         AddSwitch(v, "C680_CVR_HEADSET", "SW_SOV_CVR_headset_button", "CVR Headset Button");
-        AddButton(v, "C680_CVR_TEST", "CVR Test Button (hold)");
-        AddButton(v, "C680_CVR_ERASE", "CVR Erase Button (hold)");
-        AddFlag(v, "C680_CVR_IND", "CVR_indicator", "CVR Test Light", "Out", "Lit");
+        AddButton(v, "C680_CVR_TEST", CvrTest + HeldButtonSuffix);
+        AddButton(v, "C680_CVR_ERASE", CvrErase + HeldButtonSuffix);
+        // Lit once the test button has been held more than 3 s (the vendor's CVR logic); it speaks as it changes.
+        AddLamp(v, "C680_CVR_IND", "CVR_indicator", CvrTest + " Light", "Out", "Lit");
         AddSimSwitch(v, "C680_ELT", "ELT ACTIVATED", "ELT Switch", "Armed", "On",
             "The stock emergency locator transmitter switch. On transmits; the model reports only whether it is transmitting.");
 
@@ -113,7 +116,27 @@ public partial class SkywardC680Definition
         "C680_MASK_L", "C680_MASK_R", "C680_OXY_TWO", "C680_CVR_HEADSET"
     };
 
-    private bool HandleRightTiltSet(string varKey, double value, SimConnectManager sc)
+    // The CVR's held buttons: a button and its light are named from one constant ([VAR-1]).
+    private const string CvrTest = "CVR Test";
+    private const string CvrErase = "CVR Erase";
+    private const string HeldButtonSuffix = " Button (hold)";
+    private const int CvrTestHoldMs = 5500;
+    private const int CvrEraseHoldMs = 2500;
+    /// <summary>After the release, before the "done": the release write has landed (the BlueBird 757's held buttons wait as long).</summary>
+    private const int HeldReleaseReadBackMs = 250;
+
+    /// <summary>
+    /// A held button, as the BlueBird 757's test buttons are: pressed for its time, released, then
+    /// "&lt;name&gt; done" once, so the pilot knows the hold is over. What the test lit is its light's to say
+    /// (the CVR test light speaks on its own).
+    /// </summary>
+    private void Hold(SimConnectManager sc, ScreenReaderAnnouncer announcer, string lvar, int holdMs, string name)
+    {
+        Pulse(sc, lvar, holdMs);
+        After(holdMs + HeldReleaseReadBackMs, () => announcer.AnnounceImmediate(name + " done"));
+    }
+
+    private bool HandleRightTiltSet(string varKey, double value, SimConnectManager sc, ScreenReaderAnnouncer announcer)
     {
         if (RightTiltPlainLVars.Contains(varKey))
         {
@@ -123,11 +146,14 @@ public partial class SkywardC680Definition
         switch (varKey)
         {
             case "C680_ELT": sc.ExecuteCalculatorCode($"{Rpn(value)} (>B:SAFETY_ELT_1_Set)"); return true;
-            case "C680_HYD_AUX": sc.ExecuteCalculatorCode($"(A:CIRCUIT ON:120, Bool) {(value > 0.5 ? 0 : 1)} == if{{ 120 (>K:ELECTRICAL_CIRCUIT_TOGGLE) }}"); return true;
+            case "C680_HYD_AUX":
+                int circuit = C680ElectricalSources.AuxHydPumpCircuit(Sim);
+                sc.ExecuteCalculatorCode($"(A:CIRCUIT ON:{circuit}, Bool) {(value > 0.5 ? 0 : 1)} == if{{ {circuit} (>K:ELECTRICAL_CIRCUIT_TOGGLE) }}");
+                return true;
             case "C680_OXY_TEST_L": Pulse(sc, "Oxygen_L_Test", 1500); return true;
             case "C680_OXY_TEST_R": Pulse(sc, "Oxygen_R_Test", 1500); return true;
-            case "C680_CVR_TEST": Pulse(sc, "SW_SOV_CVR_test_button", 5500); return true;
-            case "C680_CVR_ERASE": Pulse(sc, "SW_SOV_CVR_erase_button", 2500); return true;
+            case "C680_CVR_TEST": Hold(sc, announcer, "SW_SOV_CVR_test_button", CvrTestHoldMs, CvrTest); return true;
+            case "C680_CVR_ERASE": Hold(sc, announcer, "SW_SOV_CVR_erase_button", CvrEraseHoldMs, CvrErase); return true;
         }
         return false;
     }

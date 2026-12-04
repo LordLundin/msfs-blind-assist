@@ -113,6 +113,30 @@ public partial class SkywardC680Definition
             RenderAsReadOnlyStatus = true, ValueDescriptions = new Dictionary<double, string> { [0] = off, [1] = on }
         };
 
+    /// <summary>
+    /// A cockpit light that SPEAKS when it changes ("Left ELEC Light: EMER bus connected"): an
+    /// <see cref="AddFlag"/> made Continuous and announced, so it also earns its own Ctrl+M row that
+    /// mutes it. The words say what the vendor's own code sets the light from, never a guessed legend.
+    /// </summary>
+    private static void AddLamp(Dictionary<string, SimVarDefinition> v, string key, string name, string display,
+        string off, string on, bool simvar = false)
+    {
+        AddFlag(v, key, name, display, off, on, simvar);
+        v[key].UpdateFrequency = UpdateFrequency.Continuous;
+        v[key].IsAnnounced = true;
+    }
+
+    /// <summary>
+    /// Pairs a switch the pilot sets with the light that shows what the system did: a pick on the
+    /// panel silences the light's change for the echo window (the screen reader already said the pick,
+    /// CORE-7), whatever value it lands on, since the light's encoding is not the switch's.
+    /// </summary>
+    private static void PairLamp(Dictionary<string, SimVarDefinition> v, string switchKey, string lampKey)
+    {
+        v[switchKey].UiEchoVariable = lampKey;
+        v[lampKey].UiEchoMatchesAnyValue = true;
+    }
+
     /// <summary>Read-only described state with more than two positions.</summary>
     private static void AddStateReadout(Dictionary<string, SimVarDefinition> v, string key, string name, string display,
         Dictionary<double, string> descriptions, bool simvar = false, string units = "number")

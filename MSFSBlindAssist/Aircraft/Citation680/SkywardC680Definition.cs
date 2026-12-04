@@ -164,7 +164,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
             return true;
         }
         if (HandleLeftTiltSet(varKey, value, simConnect)) return true;
-        if (HandleRightTiltSet(varKey, value, simConnect)) return true;
+        if (HandleRightTiltSet(varKey, value, simConnect, announcer)) return true;
         if (HandleGlareshieldSet(varKey, value, simConnect)) return true;
         if (HandlePedestalSet(varKey, value, simConnect, announcer)) return true;
         if (HandleAvionicsSet(varKey, value, simConnect)) return true;

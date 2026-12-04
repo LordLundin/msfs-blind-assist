@@ -18,7 +18,16 @@ public static class C680SwitchMirror
     public const string Course1 = "MSFSBA_C680_CRS_1";
     public const string Course2 = "MSFSBA_C680_CRS_2";
 
-    public static IReadOnlyList<string> Targets { get; } = new[] { GenLeft, GenRight, ApuGen, CabinInternet, DumpCover, MasterWarn, MasterCaut, Course1, Course2 };
+    public const string AuxHydPump = "MSFSBA_C680_HYD_AUX";
+
+    public static IReadOnlyList<string> Targets { get; } = new[] { GenLeft, GenRight, ApuGen, CabinInternet, DumpCover, MasterWarn, MasterCaut, Course1, Course2, AuxHydPump };
+
+    /// <summary>
+    /// The string run each cycle in <paramref name="sim"/>: <see cref="Code"/> plus the AUX HYD PUMP's circuit,
+    /// which is a different circuit in each simulator (<see cref="C680ElectricalSources.AuxHydPumpCircuit"/>).
+    /// </summary>
+    public static string CodeFor(C680Sim sim)
+        => $"{Code} (A:CIRCUIT ON:{C680ElectricalSources.AuxHydPumpCircuit(sim)}, Bool) (>L:{AuxHydPump})";
 
     public static string Code { get; } =
         $"(B:ELECTRICAL_Alternator_1) (>L:{GenLeft}) " +
