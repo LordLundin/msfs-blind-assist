@@ -106,8 +106,11 @@ public partial class SkywardC680Definition
         AddButton(v, "C680_FADEC_RESET_R", "Right FADEC RESET Button");
         AddSwitch(v, "C680_TR_STOW_L", "SW_SOV_TR_EMER_STOW_L", "Left T/R EMER STOW Button");
         AddSwitch(v, "C680_TR_STOW_R", "SW_SOV_TR_EMER_STOW_R", "Right T/R EMER STOW Button");
-        AddFlag(v, "C680_STARTER_L_ON", "GENERAL ENG STARTER:1", "Left Starter", "Off", "Cranking", simvar: true);
-        AddFlag(v, "C680_STARTER_R_ON", "GENERAL ENG STARTER:2", "Right Starter", "Off", "Cranking", simvar: true);
+        // Each STARTER button's light is its engine's starter (SOV_Subtemplates.xml,
+        // SW_SOV_ENGINE_Push_Starter_Template), and STARTER DISENG lights while either runs (SOV_Logic.xml,
+        // SW_ENGINE_Push_Starter_Disengage_1_SEQ1). These two speak, which says the DISENG light too.
+        AddLamp(v, "C680_STARTER_L_ON", "GENERAL ENG STARTER:1", "Left Starter", "Off", "Cranking", simvar: true);
+        AddLamp(v, "C680_STARTER_R_ON", "GENERAL ENG STARTER:2", "Right Starter", "Off", "Cranking", simvar: true);
         AddFlag(v, "C680_COMB_L", "GENERAL ENG COMBUSTION:1", "Left Engine", "Not running", "Running", simvar: true);
         AddFlag(v, "C680_COMB_R", "GENERAL ENG COMBUSTION:2", "Right Engine", "Not running", "Running", simvar: true);
         AddSimReadout(v, "C680_N1_L", "TURB ENG N1:1", "Left N1", "percent", "F1");
