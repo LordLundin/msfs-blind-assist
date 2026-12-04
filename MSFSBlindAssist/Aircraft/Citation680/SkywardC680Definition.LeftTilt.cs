@@ -44,11 +44,13 @@ public partial class SkywardC680Definition
         AddSwitch(v, "C680_INTERIOR", "SW_SOV_ELEC_CABIN_PWR", Interior + ButtonSuffix);
         // The push-button lights, as the vendor's MFD plugin sets them (SovereignMfdPlugins.js, both
         // simulators): ELEC n from its ELEC-to-EMER bus connection, BUS TIE from the bus tie connection,
-        // INTERIOR from interior power. Each lights one of its two legends either way, so the words say
-        // what the system did, not which legend shows.
-        AddLamp(v, "C680_ELEC_L_LIGHT", "SW_SOV_ELEC_ELEC_L_EMIS", ElecLeft + LightSuffix, "EMER bus disconnected", "EMER bus connected");
-        AddLamp(v, "C680_ELEC_R_LIGHT", "SW_SOV_ELEC_ELEC_R_EMIS", ElecRight + LightSuffix, "EMER bus disconnected", "EMER bus connected");
-        AddLamp(v, "C680_BUS_TIE_LIGHT", "SW_SOV_ELEC_BUS_TIE_EMIS", BusTie + LightSuffix, "Open", "Closed");
+        // INTERIOR from interior power. What the lit legend says is not known from the package, so these
+        // read the lamp itself, On (lit) and Off (dark), never a meaning guessed from a variable name: the
+        // Fenix's protocol for an unproven light (FNX-7; the default lamp words, SimVarDefinition.StateLitText).
+        // Measured 2026-12-04 on 2020: ELEC lit at Norm, dark at EMER.
+        AddLamp(v, "C680_ELEC_L_LIGHT", "SW_SOV_ELEC_ELEC_L_EMIS", ElecLeft + LightSuffix, "Off", "On");
+        AddLamp(v, "C680_ELEC_R_LIGHT", "SW_SOV_ELEC_ELEC_R_EMIS", ElecRight + LightSuffix, "Off", "On");
+        AddLamp(v, "C680_BUS_TIE_LIGHT", "SW_SOV_ELEC_BUS_TIE_EMIS", BusTie + LightSuffix, "Off", "On");
         AddLamp(v, "C680_INTERIOR_LIGHT", "SW_SOV_ELEC_CABIN_PWR_EMIS", Interior + LightSuffix, "Off", "On");
         PairLamp(v, "C680_ELEC_L", "C680_ELEC_L_LIGHT");
         PairLamp(v, "C680_ELEC_R", "C680_ELEC_R_LIGHT");
