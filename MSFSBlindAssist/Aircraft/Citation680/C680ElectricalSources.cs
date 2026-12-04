@@ -41,6 +41,13 @@ public static class C680ElectricalSources
     public static C680Sim SimFrom(string? detectedSimulatorVersion)
         => detectedSimulatorVersion == "FS2020" ? C680Sim.Fs2020 : C680Sim.Fs2024;
 
+    /// <summary>
+    /// The AUX HYD PUMP's electrical circuit, which the button reads and toggles: 120 in MSFS 2024 (the PR's
+    /// AUX_HYD_PUMP_MT001), 81 in MSFS 2020, whose systems.cfg (package 1.0.7, line 190) names circuit 81
+    /// AUX_HYD_PUMP and circuit 120 DATA_COM.
+    /// </summary>
+    public static int AuxHydPumpCircuit(C680Sim sim) => sim == C680Sim.Fs2020 ? 81 : 120;
+
     private static C680ElecRow Both(string key) => new(key, key);
     private static C680ElecRow Split(string fs2024Key) => new(fs2024Key, Fs2020Key(fs2024Key));
     private static C680ElecRow Only2020(string key) => new(null, key);

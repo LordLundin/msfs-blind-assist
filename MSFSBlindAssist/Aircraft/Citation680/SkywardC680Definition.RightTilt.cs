@@ -46,8 +46,9 @@ public partial class SkywardC680Definition
         AddReadout(v, "C680_CKPT_FAN", "SW_SOV_Cockpit_Fan_1_Speed", "Cockpit Fan Speed", "number", "F0");
         AddReadout(v, "C680_AVN_FAN", "SW_SOV_Avionics_Fan_1_Speed", "Avionics Fan Speed", "number", "F0");
 
-        // ---- Hydraulics (AUX PUMP is circuit AUX_HYD_PUMP_MT001 = systems.cfg circuit 120)
-        AddSimSwitch(v, "C680_HYD_AUX", "CIRCUIT ON:120", "AUX HYD PUMP Button");
+        // ---- Hydraulics (AUX PUMP is an electrical circuit, a different one in each simulator:
+        // C680ElectricalSources.AuxHydPumpCircuit; C680SwitchMirror copies the running sim's into the L:var)
+        AddSwitch(v, "C680_HYD_AUX", C680SwitchMirror.AuxHydPump, "AUX HYD PUMP Button");
         AddSwitch(v, "C680_HYD_SW_1_COVER", "HYDRAULICS_Switch_1_Cover", "Hydraulic Switch 1 Cover", "Closed", "Open");
         AddSwitch(v, "C680_HYD_SW_1", "SW_SOV_HYDRAULICS_Switch_1", "Hydraulic Switch 1", help: "Acts only with its cover open.");
         AddSwitch(v, "C680_HYD_SW_2_COVER", "HYDRAULICS_Switch_2_Cover", "Hydraulic Switch 2 Cover", "Closed", "Open");
@@ -145,7 +146,10 @@ public partial class SkywardC680Definition
         switch (varKey)
         {
             case "C680_ELT": sc.ExecuteCalculatorCode($"{Rpn(value)} (>B:SAFETY_ELT_1_Set)"); return true;
-            case "C680_HYD_AUX": sc.ExecuteCalculatorCode($"(A:CIRCUIT ON:120, Bool) {(value > 0.5 ? 0 : 1)} == if{{ 120 (>K:ELECTRICAL_CIRCUIT_TOGGLE) }}"); return true;
+            case "C680_HYD_AUX":
+                int circuit = C680ElectricalSources.AuxHydPumpCircuit(Sim);
+                sc.ExecuteCalculatorCode($"(A:CIRCUIT ON:{circuit}, Bool) {(value > 0.5 ? 0 : 1)} == if{{ {circuit} (>K:ELECTRICAL_CIRCUIT_TOGGLE) }}");
+                return true;
             case "C680_OXY_TEST_L": Pulse(sc, "Oxygen_L_Test", 1500); return true;
             case "C680_OXY_TEST_R": Pulse(sc, "Oxygen_R_Test", 1500); return true;
             case "C680_CVR_TEST": Hold(sc, announcer, "SW_SOV_CVR_test_button", CvrTestHoldMs, CvrTest); return true;

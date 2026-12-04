@@ -60,7 +60,7 @@ public partial class SkywardC680Definition
     {
         base.OnContinuousBatchDelivered(batchNum);
         if (C680SwitchMirror.RunsOn(batchNum) && _mirrorTarget is { IsConnected: true } sc)
-            sc.ExecuteCalculatorCodeUnique(C680SwitchMirror.Code);
+            sc.ExecuteCalculatorCodeUnique(C680SwitchMirror.CodeFor(Sim));
     }
 
     public void StopCasMonitor()

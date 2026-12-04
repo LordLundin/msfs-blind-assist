@@ -51,4 +51,18 @@ public class C680SwitchMirrorTests
     [InlineData(3, false)]
     public void MirrorRunsOncePerCycleOnTheFirstBatch(int batch, bool runs)
         => Assert.Equal(runs, C680SwitchMirror.RunsOn(batch));
+
+    // The AUX HYD PUMP is circuit 120 in MSFS 2024 and 81 in MSFS 2020, where 120 is DATA_COM (2020 systems.cfg).
+    [Theory]
+    [InlineData(C680Sim.Fs2024, 120)]
+    [InlineData(C680Sim.Fs2020, 81)]
+    public void TheAuxHydPumpReadsTheRunningSimulatorsCircuit(C680Sim sim, int circuit)
+    {
+        Assert.Equal(circuit, C680ElectricalSources.AuxHydPumpCircuit(sim));
+        Assert.Equal($"{C680SwitchMirror.Code} (A:CIRCUIT ON:{circuit}, Bool) (>L:MSFSBA_C680_HYD_AUX)", C680SwitchMirror.CodeFor(sim));
+    }
+
+    [Fact]
+    public void TheAuxHydPumpButtonReadsTheMirror()
+        => Assert.Equal(C680SwitchMirror.AuxHydPump, new SkywardC680Definition().GetVariables()["C680_HYD_AUX"].Name);
 }
