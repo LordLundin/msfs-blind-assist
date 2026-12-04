@@ -30,18 +30,34 @@ public partial class SkywardC680Definition
             "Test is momentary: it is held for three seconds (the green light shows a good test), then the switch springs back to Off.");
         AddSwitch(v, "C680_AVN_L", "SW_SOV_ELEC_AVN_1", "Left AVN Button");
         AddSwitch(v, "C680_AVN_R", "SW_SOV_ELEC_AVN_2", "Right AVN Button");
-        AddSwitch(v, "C680_ELEC_L", "SW_SOV_ELEC_ELEC_L", "Left ELEC Button", "Emer", "Norm");
-        AddSwitch(v, "C680_ELEC_R", "SW_SOV_ELEC_ELEC_R", "Right ELEC Button", "Emer", "Norm");
+        AddSwitch(v, "C680_ELEC_L", "SW_SOV_ELEC_ELEC_L", ElecLeft + ButtonSuffix, "Emer", "Norm");
+        AddSwitch(v, "C680_ELEC_R", "SW_SOV_ELEC_ELEC_R", ElecRight + ButtonSuffix, "Emer", "Norm");
         AddSwitch(v, "C680_TRU_L", "SW_SOV_ELEC_TRU_1", "Left TRU Button");
         AddSwitch(v, "C680_TRU_R", "SW_SOV_ELEC_TRU_2", "Right TRU Button");
         // The switch positions live in B: input events the app cannot read; C680SwitchMirror copies them into these L:vars.
         AddSelector(v, "C680_GEN_L", C680SwitchMirror.GenLeft, "Left GEN Switch", new[] { "On", "Off", "Reset" }, "On, Off and Reset. Reset is momentary and springs back to Off. The Generator rows below say whether it is on line.");
         AddSelector(v, "C680_GEN_R", C680SwitchMirror.GenRight, "Right GEN Switch", new[] { "On", "Off", "Reset" }, "On, Off and Reset. Reset is momentary and springs back to Off. The Generator rows below say whether it is on line.");
-        AddButton(v, "C680_EXT_PWR", "EXT PWR Button", "Connects or disconnects external power. Needs the GPU cart placed (Ground Equipment) and its door open.");
+        AddButton(v, "C680_EXT_PWR", ExtPwr + ButtonSuffix, "Connects or disconnects external power. Needs the GPU cart placed (Ground Equipment) and its door open.");
         AddSelector(v, "C680_APU_GEN", C680SwitchMirror.ApuGen, "APU GEN Switch", new[] { "On", "Off", "Reset" },
             "Reset is momentary and springs back to Off. The aircraft puts the APU generator on line only with the APU at 100 percent, the left generator off line and no engine start in progress.");
-        AddButton(v, "C680_BUS_TIE", "BUS TIE Button", "The aircraft only answers this button airborne; on the ground the bus tie is automatic.");
-        AddSwitch(v, "C680_INTERIOR", "SW_SOV_ELEC_CABIN_PWR", "INTERIOR Button");
+        AddButton(v, "C680_BUS_TIE", BusTie + ButtonSuffix, "The aircraft only answers this button airborne; on the ground the bus tie is automatic.");
+        AddSwitch(v, "C680_INTERIOR", "SW_SOV_ELEC_CABIN_PWR", Interior + ButtonSuffix);
+        // The push-button lights, as the vendor's MFD plugin sets them (SovereignMfdPlugins.js, both
+        // simulators): ELEC n from its ELEC-to-EMER bus connection, BUS TIE from the bus tie connection,
+        // INTERIOR from interior power. Each lights one of its two legends either way, so the words say
+        // what the system did, not which legend shows.
+        AddLamp(v, "C680_ELEC_L_LIGHT", "SW_SOV_ELEC_ELEC_L_EMIS", ElecLeft + LightSuffix, "EMER bus disconnected", "EMER bus connected");
+        AddLamp(v, "C680_ELEC_R_LIGHT", "SW_SOV_ELEC_ELEC_R_EMIS", ElecRight + LightSuffix, "EMER bus disconnected", "EMER bus connected");
+        AddLamp(v, "C680_BUS_TIE_LIGHT", "SW_SOV_ELEC_BUS_TIE_EMIS", BusTie + LightSuffix, "Open", "Closed");
+        AddLamp(v, "C680_INTERIOR_LIGHT", "SW_SOV_ELEC_CABIN_PWR_EMIS", Interior + LightSuffix, "Off", "On");
+        PairLamp(v, "C680_ELEC_L", "C680_ELEC_L_LIGHT");
+        PairLamp(v, "C680_ELEC_R", "C680_ELEC_R_LIGHT");
+        PairLamp(v, "C680_INTERIOR", "C680_INTERIOR_LIGHT");
+        // BUS TIE is momentary: the button reads its light, and the light's change after a press is
+        // the press's read-back, so it stays spoken (as the Fenix's Bus Tie, FNX-7).
+        v["C680_BUS_TIE"].StateVariable = "C680_BUS_TIE_LIGHT";
+        v["C680_BUS_TIE"].StateLitText = v["C680_BUS_TIE_LIGHT"].ValueDescriptions[1];
+        v["C680_BUS_TIE"].StateDarkText = v["C680_BUS_TIE_LIGHT"].ValueDescriptions[0];
         AddSelector(v, "C680_EMER_LTS", "SW_SOV_SAFETY_LIGHTS_POSITION", "EMER LTS Switch", new[] { "Arm", "On", "Off" });
         AddSwitch(v, "C680_CABIN_INTERNET", C680SwitchMirror.CabinInternet, "Cabin Internet Button");
         AddSimReadout(v, "C680_BATT_L_V", "ELECTRICAL BATTERY VOLTAGE:1", "Left Battery Volts", "volts", "F1");
@@ -54,11 +70,14 @@ public partial class SkywardC680Definition
         AddFlag(v, "C680_GEN_R_ON", "LINE CONNECTION ON:86", "Right Generator", "Off line", "On line", simvar: true);
         AddFlag(v, "C680_EXT_PWR_ON", "LINE CONNECTION ON:637", "External Power", "Disconnected", "Connected", simvar: true);
         AddReadout(v, "C680_EXT_PWR_V", "SW_SOV_EXT_POWER_VOLTS", "External Power Volts", "number", "F1");
-        AddFlag(v, "C680_EXT_PWR_AVAIL", "SW_SOV_EXT_GEN_AVAIL", "External Power Available", "No", "Yes");
+        AddLamp(v, "C680_EXT_PWR_AVAIL", "SW_SOV_EXT_GEN_AVAIL", "External Power Available", "No", "Yes");
+        // The EXT PWR button's ON legend reads this (SOV_Logic.xml, ELECTRICAL_Switch_ExternalPower_1);
+        // the External Power row reads the bus line instead on 2024 (C680ElectricalSources).
+        AddLamp(v, "C680_EXT_PWR_LIGHT", "SW_SOV_EXT_GEN_CONN", "External Power", "Disconnected", "Connected");
         AddFlag(v, "C680_BUS_TIE_CONN", "LINE CONNECTION ON:473", "Bus Tie", "Open", "Closed", simvar: true);
         AddFlag(v, "C680_AVN_POWER", "SW_SOV_AVIONICS_POWER_ACTIVE", "Avionics Power", "Off", "Active");
-        AddFlag(v, "C680_STBY_LED_G", "STBY_PWR_LED_GREEN", "Standby Power Green LED", "Off", "On");
-        AddFlag(v, "C680_STBY_LED_A", "STBY_PWR_LED_AMBER", "Standby Power Amber LED", "Off", "On");
+        AddLamp(v, "C680_STBY_LED_G", "STBY_PWR_LED_GREEN", "Standby Power Green LED", "Off", "On");
+        AddLamp(v, "C680_STBY_LED_A", "STBY_PWR_LED_AMBER", "Standby Power Amber LED", "Off", "On");
         AddSimReadout(v, "C680_APU_V", "ELECTRICAL GENERATOR VOLTAGE:3", "APU Generator Volts", "volts", "F1");
         AddSimReadout(v, "C680_APU_A", "ELECTRICAL GENERATOR AMPS:3", "APU Generator Amps", "amperes", "F0");
 
@@ -213,6 +232,15 @@ public partial class SkywardC680Definition
         AddSimReadout(v, "C680_BUS_L_AVN_V_FS2020", "ELECTRICAL MAIN BUS VOLTAGE:1", "Left AVN Bus Volts", "volts", "F1");
         AddSimReadout(v, "C680_BUS_R_AVN_V_FS2020", "ELECTRICAL MAIN BUS VOLTAGE:4", "Right AVN Bus Volts", "volts", "F1");
     }
+
+    // A push button and its light are named from one constant ([VAR-1]'s pair rule).
+    private const string ButtonSuffix = " Button";
+    private const string LightSuffix = " Light";
+    private const string ElecLeft = "Left ELEC";
+    private const string ElecRight = "Right ELEC";
+    private const string BusTie = "BUS TIE";
+    private const string ExtPwr = "EXT PWR";
+    private const string Interior = "INTERIOR";
 
     private static readonly List<string> ElectricalControls = new()
     {
