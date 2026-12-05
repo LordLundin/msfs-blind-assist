@@ -46,6 +46,11 @@ never decides, gates or auto-completes a pilot action.
   RUN `16384 (>K:MIXTUREn_SET) 1 (>K:TURBINE_IGNITION_SWITCH_SETn)` and STOP the same with 0
   (absolute, never gated); STARTER DISENG the template's guarded toggles of both starters. MSFS
   2024 keeps its measured `B:` forms. Every one of these goes through the unique calculator path.
+  The STBY template writes its own idea of the position back: after a held TEST the next ON was
+  undone in 3 of 5 tries (battery 3 chatters through the hold). So on 2020 STBY PWR On and Off
+  (and the release after TEST) are closed-loop (`C680StandbyPower`): read the position var and
+  battery 3 back after a second, resend until both agree, at most four writes, then log and re-read
+  the switch so the combo shows the truth. A newer pick stops an older loop or hold.
 - **Some controls read a different variable on each simulator** (`C680ElectricalSources.Switches`,
   shown like the status rows: the running simulator's one, Unknown as 2024). On 2020 RUN/STOP is
   "Left/Right RUN/STOP" and reads the plugin's run input `L:SW_SOV_ENGINE_RUN:n` (the mixture,

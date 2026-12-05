@@ -245,6 +245,37 @@ public class C680CommandsTests
         finally { CultureInfo.CurrentCulture = saved; }
     }
 
+    // ---- MSFS 2020 STBY PWR closed loop (the template undid an On after a Test in 3 of 5 tries, 2026-12-05)
+
+    [Theory]
+    [InlineData(0, 0.0, 1.0, true)]     // On: switch 0, battery 3 closed
+    [InlineData(0, 1.0, 1.0, false)]    // battery toggled on, position stayed Off: the measured failure
+    [InlineData(0, 0.0, 0.0, false)]
+    [InlineData(1, 1.0, 0.0, true)]     // Off: switch 1, battery 3 open
+    [InlineData(1, 1.0, 1.0, false)]
+    [InlineData(1, 2.0, 0.0, false)]    // still at Test
+    public void StandbyPowerTookOnlyWhenSwitchAndBatteryAgree(int position, double sw, double batt, bool took)
+        => Assert.Equal(took, C680StandbyPower.Took(position, sw, batt));
+
+    [Fact]
+    public void StandbyPowerUnreadIsNotTaken()
+    {
+        Assert.False(C680StandbyPower.Took(0, null, 1));
+        Assert.False(C680StandbyPower.Took(0, 0, null));
+        Assert.False(C680StandbyPower.Took(2, 2, 0));   // TEST is held, never closed-loop
+    }
+
+    [Fact]
+    public void StandbyPowerResendsUntilItTakesThenGivesUp()
+    {
+        Assert.Equal(C680StandbyStep.Done, C680StandbyPower.After(0, 0, 1, 1));
+        for (int sends = 1; sends < C680StandbyPower.MaxSends; sends++)
+            Assert.Equal(C680StandbyStep.Resend, C680StandbyPower.After(0, 1, 1, sends));
+        Assert.Equal(C680StandbyStep.GiveUp, C680StandbyPower.After(0, 1, 1, C680StandbyPower.MaxSends));
+        Assert.Equal(C680StandbyStep.Done, C680StandbyPower.After(1, 1, 0, C680StandbyPower.MaxSends));
+        Assert.InRange(C680StandbyPower.MaxSends, 2, 5);
+    }
+
     private static void AssertUnique(string code, IReadOnlyList<C680Command> commands)
     {
         var c = Assert.Single(commands);
