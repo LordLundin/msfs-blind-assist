@@ -113,6 +113,7 @@ Aircraft:
   Ctrl+W     Next waypoint: name, distance, bearing, time
   Shift+D    Top of descent (on the MFD touchscreen's VNAV page)
   Ctrl+E     CAS call-outs on / off
+  Shift+T    Pitch trim call-outs on / off ("Trim up 0.3", degrees as the EIS STAB readout)
   Ctrl+M     Monitor manager (mute individual announcements, including the CAS severities)
 
 Standard readouts (altitude, speeds, heading, position, wind, weather, time, navigation
