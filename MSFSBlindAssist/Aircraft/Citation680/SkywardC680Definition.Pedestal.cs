@@ -71,9 +71,8 @@ public partial class SkywardC680Definition
         // ---- Gear and Brakes (the vendor's lever L:var; the plugin moves the gear)
         AddSelector(v, "C680_GEAR", "SW_SOV_LANDING_GEAR_LEVER", "Landing Gear Handle", new[] { "Up", "Down" },
             "Refused on the ground: the gear stays down until airborne.");
-        // Set holds the brakes as the vendor's realistic mode needs ([C680-23], SetParkingBrake); the row below says whether they hold.
-        AddSwitch(v, "C680_PARK_BRAKE", "SW_SOV_PARKING_BRAKE", "PARK BRAKE", "Released", "Set",
-            "Set applies full braking, sets the handle and lets go; needs hydraulic pressure (an engine running or the AUX pump).");
+        // The handle only, as the cockpit click; never brake input ([C680-23]).
+        AddSwitch(v, "C680_PARK_BRAKE", "SW_SOV_PARKING_BRAKE", "PARK BRAKE", "Released", "Set");
         AddButton(v, "C680_EMER_BRAKE", "EMER BRAKE Handle (pull)");
         AddSwitch(v, "C680_GRAV_GEAR_MAIN", "SW_SOV_HANDLING_Gravity_Gear_Main_1", "Gravity Gear Main Handle", "Stowed", "Pulled");
         AddSwitch(v, "C680_GRAV_GEAR_NOSE", "SW_SOV_HANDLING_Gravity_Gear_Nose_1", "Gravity Gear Nose Handle", "Stowed", "Pulled");
@@ -85,8 +84,8 @@ public partial class SkywardC680Definition
         AddFlag(v, "C680_GEAR_LOCK_L", "SW_SOV_HANDLING_GEAR_LOCKED:2", "Left Gear Lock", "Not locked", "Locked");
         AddFlag(v, "C680_GEAR_LOCK_R", "SW_SOV_HANDLING_GEAR_LOCKED:3", "Right Gear Lock", "Not locked", "Locked");
         AddFlag(v, "C680_GEAR_POWER", "SW_SOV_HANDLING_GEAR_POWER_ON", "Gear Power", "Off", "On");
-        // The plugin sets the stock parking brake exactly when the brakes are applied (handle latched with pressure, or chocks), never from the handle alone.
-        AddFlag(v, "C680_PARK_BRAKE_STATE", "BRAKE PARKING POSITION", "Brakes Actually Held (parking brake or chocks)", "Released", "Held", simvar: true);
+        // The sim's own state of whether the brakes hold: the plugin sets it when the handle latched with pressure (or chocks), never from the handle alone ([C680-23]).
+        AddFlag(v, "C680_PARK_BRAKE_STATE", "BRAKE PARKING POSITION", "Parking Brake Holding", "Released", "Held", simvar: true);
         AddFlag(v, "C680_ANTISKID", "CIRCUIT ON:126", "Anti-Skid Circuit", "Off", "On", simvar: true);
         // The ground row is the base class's SIM_ON_GROUND ("Ground State"), never a second batched SIM ON GROUND (VAR-7, [C680-22]).
 
@@ -143,7 +142,7 @@ public partial class SkywardC680Definition
 
     private static readonly HashSet<string> PedestalPlainLVars = new(StringComparer.Ordinal)
     {
-        "C680_AT_LOCK", "C680_SPEEDBRAKE", "C680_SEC_TRIM_COVER", "C680_SEC_TRIM",
+        "C680_AT_LOCK", "C680_SPEEDBRAKE", "C680_SEC_TRIM_COVER", "C680_SEC_TRIM", "C680_PARK_BRAKE",
         "C680_GRAV_GEAR_MAIN", "C680_GRAV_GEAR_NOSE", "C680_GEAR_BLOWDOWN", "C680_CONTROL_LOCK", "C680_RUDDER_BIAS_COVER",
         "C680_CSF_DISC", "C680_MIC_L", "C680_MIC_R", "C680_TILLER", "C680_SEAT_BELTS", "C680_PAX_SAFETY", "C680_CABIN_OVERHEAD",
         "C680_CABIN_OVERHEAD_BRT", "C680_LIGHT_VANITY", "C680_LIGHT_BAG", "C680_MUSIC_VOL"

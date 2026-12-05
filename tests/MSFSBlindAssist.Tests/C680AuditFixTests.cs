@@ -229,8 +229,23 @@ public class C680AuditFixTests
     }
 
     [Fact]
-    public void TheBrakeRowSaysChocksHoldTheAircraftToo()
-        => Assert.Contains("chocks", Vars["C680_PARK_BRAKE_STATE"].DisplayName);
+    public void TheBrakeRowIsTheSimsOwnHoldingState()
+    {
+        Assert.Equal("Parking Brake Holding", Vars["C680_PARK_BRAKE_STATE"].DisplayName);
+        Assert.Equal("BRAKE PARKING POSITION", Vars["C680_PARK_BRAKE_STATE"].Name);
+    }
+
+    // [C680-23]: the handle only, as the cockpit click, on both simulators; no brake input is ever built for it.
+    [Theory]
+    [InlineData(C680Sim.Fs2020)]
+    [InlineData(C680Sim.Fs2024)]
+    public void ParkBrakeWritesTheHandleOnly(C680Sim sim)
+    {
+        Assert.Equal("SW_SOV_PARKING_BRAKE", Vars["C680_PARK_BRAKE"].Name);
+        Assert.Equal(SimVarType.LVar, Vars["C680_PARK_BRAKE"].Type);
+        Assert.Empty(C680Commands.For("C680_PARK_BRAKE", 1, sim));
+        Assert.Empty(C680Commands.For("C680_PARK_BRAKE", 0, sim));
+    }
 
     // ---- Readouts (Task 8)
 
