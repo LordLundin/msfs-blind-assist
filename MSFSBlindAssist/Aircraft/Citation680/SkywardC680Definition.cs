@@ -98,6 +98,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         Add(BuildCabinVariables());
         Add(BuildSimulationVariables());
         Add(BuildCasVariables());
+        Add(BuildFmaVariables());
         return vars;
     }
 
@@ -241,6 +242,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         }
         if (TryAvionicsDisplay(varKey, value, out displayText)) return true;
         if (TrySimulationDisplay(varKey, out displayText)) return true;
+        if (TryFmaDisplay(varKey, out displayText)) return true;
         return base.TryGetDisplayOverride(varKey, value, out displayText);
     }
 
@@ -256,6 +258,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     {
         _live[varName] = value;
         if (IsCasPseudoVariable(varName)) return true;   // the Ctrl+M rows carry mutes only; the CAS monitor speaks
+        if (IsFmaPseudoVariable(varName)) return true;   // likewise the FMA monitor
         if (IsSilentCachedReadout(varName)) return true;
         return base.ProcessSimVarUpdate(varName, value, announcer);
     }
