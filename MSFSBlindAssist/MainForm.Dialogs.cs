@@ -366,7 +366,9 @@ public partial class MainForm
         hotkeyManager.ExitOutputHotkeyMode();
         if (c680MonitorManagerForm == null || c680MonitorManagerForm.IsDisposed)
         {
-            c680MonitorManagerForm = new Forms.Citation680.C680MonitorManagerForm(currentAircraft.GetVariables());
+            // The running simulator's rows only: a few C680 controls have one variable per simulator ([C680-18]).
+            c680MonitorManagerForm = new Forms.Citation680.C680MonitorManagerForm(
+                (currentAircraft as Aircraft.Citation680.SkywardC680Definition)?.MonitorVariables() ?? currentAircraft.GetVariables());
         }
         c680MonitorManagerForm.ShowForm();
     }

@@ -125,6 +125,17 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     };
     public override Dictionary<string, string> GetButtonStateMapping() => new();
 
+    /// <summary>
+    /// Both simulators' keys of a per-simulator control sit in its panel's list; the panel shows the running
+    /// simulator's one (<see cref="C680ElectricalSources.Switches"/>, Unknown as 2024), as the status rows do.
+    /// </summary>
+    public override bool IsPanelControlVisible(string varKey, SimConnectManager? simConnect)
+        => C680ElectricalSources.IsShownIn(varKey, Sim);
+
+    /// <summary>The variables Ctrl+M lists: the other simulator's per-simulator controls left out.</summary>
+    public Dictionary<string, SimVarDefinition> MonitorVariables()
+        => GetVariables().Where(kv => C680ElectricalSources.IsShownIn(kv.Key, Sim)).ToDictionary(kv => kv.Key, kv => kv.Value);
+
     // The G3000 autopilot takes values: preselect, bug, V/S and speed are all stock SET events.
     public override FCUControlType GetAltitudeControlType() => FCUControlType.SetValue;
     public override FCUControlType GetHeadingControlType() => FCUControlType.SetValue;
@@ -164,6 +175,9 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         if (RunCommands(varKey, value, simConnect))
         {
             if (C680Commands.SpringsFromResetToOff(varKey) && value > 1.5) After(1000, () => RunCommands(varKey, 1, simConnect));
+            // A 2020 GEN control shows the line, which the aircraft may keep as it was (the APU generator stays off
+            // line while the left one is on): read it again once the plugin has acted, so the combo shows the line, not the pick.
+            if (C680ElectricalSources.ShowsLineNotSwitch(varKey)) After(2000, () => simConnect.RequestVariable(varKey, forceUpdate: true));
             if (C680Commands.ReleaseOf(varKey) is { } release) After(500, () => simConnect.ExecuteCalculatorCodeUnique(release));
             return true;
         }
@@ -265,6 +279,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     public override bool ProcessSimVarUpdate(string varName, double value, ScreenReaderAnnouncer announcer)
     {
         _live[varName] = value;
+        if (!C680ElectricalSources.IsShownIn(varName, Sim)) return true;   // the other simulator's control: a wrong reading here ([C680-18])
         if (IsCasPseudoVariable(varName)) return true;   // the Ctrl+M rows carry mutes only; the CAS monitor speaks
         if (IsFmaPseudoVariable(varName)) return true;   // likewise the FMA monitor
         if (IsSilentCachedReadout(varName)) return true;
