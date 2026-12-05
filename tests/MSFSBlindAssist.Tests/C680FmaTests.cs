@@ -196,9 +196,52 @@ public class C680FmaTests
     [Fact]
     public void TheReadableRowHoldsTheWholeFma()
     {
-        Assert.Equal("Autothrottle: SPD; Lateral: FMS, LOC armed; Vertical: VPATH, ALTV armed, GS armed",
+        Assert.Equal("Autothrottle: SPD. Lateral: FMS, LOC armed. Vertical: VPATH, ALTV armed, GS armed",
             C680FmaSpeech.Line(R(lat: "GPSS", latArmed: "LOC", vert: "PATH", alt: "ALTV", appr: "GS", vnav: "ACTIVE", at: "SPD")));
-        Assert.Equal("Autothrottle: none; Lateral: none; Vertical: none", C680FmaSpeech.Line(C680FmaReading.Blank));
+        Assert.Equal("Autothrottle: none. Lateral: none. Vertical: none", C680FmaSpeech.Line(C680FmaReading.Blank));
+    }
+
+    [Fact]
+    public void TheWindowListsOneRowPerSlot()
+    {
+        Assert.Equal(new[] { "Autothrottle: none", "Lateral: HDG", "Vertical: PIT, ALTS armed" },
+            C680FmaSpeech.Rows(R(lat: "HEADING", vert: "PITCH", alt: "ALTS", cap: true)));
+        Assert.Equal("CWS", C680FmaSpeech.Rows(R(lat: "ROLL", cws: true)).Last());
+    }
+
+    // ---- a press in the Ctrl+P window: the button's name change confirms it, the FMA adds only the rest
+
+    [Fact]
+    public void APressedModeIsNotRepeatedByTheFma()
+    {
+        Assert.Null(C680FmaSpeech.Change(R(lat: "ROLL"), R(lat: "HEADING"), "HDG", out bool removed));
+        Assert.True(removed);
+        Assert.Equal("ALTS disarmed", C680FmaSpeech.Change(R(vert: "VS", alt: "ALTS", cap: true), R(vert: "ALT"), "ALT", out _));
+    }
+
+    [Fact]
+    public void WhatTheButtonCannotSayStillSpeaks()
+    {
+        Assert.Equal("ROL", C680FmaSpeech.Change(R(lat: "HEADING"), R(lat: "ROLL"), "HDG", out bool removed));   // HDG off
+        Assert.False(removed);
+        Assert.Equal("FMS armed", C680FmaSpeech.Change(R(lat: "ROLL"), R(lat: "ROLL", latArmed: "GPSS"), "NAV", out _));
+    }
+
+    [Fact]
+    public void TheAnnouncerHoldsAPressEchoOnceAndOnlyBriefly()
+    {
+        var a = new C680FmaAnnouncer();
+        a.Sample(R(lat: "ROLL"), "s1", 0, false);
+        a.NotePress("HDG", 100);
+        a.Sample(R(lat: "HEADING"), "s1", 600, false);
+        Assert.Null(a.Sample(R(lat: "HEADING"), "s1", 900, false));    // the echo: the button already said "HDG: On"
+        a.Sample(R(lat: "ROLL"), "s1", 1000, false);
+        Assert.Equal("ROL", a.Sample(R(lat: "ROLL"), "s1", 1300, false));
+        a.Sample(R(lat: "HEADING"), "s1", 1400, false);
+        Assert.Equal("HDG", a.Sample(R(lat: "HEADING"), "s1", 1700, false));   // consumed: a later HDG speaks
+        a.NotePress("VS", 2000);
+        a.Sample(R(lat: "HEADING", vert: "VS"), "s1", 2000 + C680FmaAnnouncer.PressEchoMs + 100, false);
+        Assert.Equal("VS", a.Sample(R(lat: "HEADING", vert: "VS"), "s1", 2000 + C680FmaAnnouncer.PressEchoMs + 400, false));   // expired
     }
 
     [Fact]
@@ -208,7 +251,7 @@ public class C680FmaTests
         try
         {
             CultureInfo.CurrentCulture = new CultureInfo("de-DE");
-            Assert.Equal("Autothrottle: none; Lateral: FMS; Vertical: VPATH, ALTV armed",
+            Assert.Equal("Autothrottle: none. Lateral: FMS. Vertical: VPATH, ALTV armed",
                 C680FmaSpeech.Line(R(lat: "GPSS", vert: "PATH", alt: "ALTV", vnav: "ACTIVE")));
         }
         finally { CultureInfo.CurrentCulture = saved; }
@@ -304,7 +347,7 @@ public class C680FmaTests
         var feed = new C680FmaFeed(_ => { });
         feed.Rows(Rows("HEADING"));
         Assert.Null(feed.Sample(connected: true, 0, muted: false));
-        Assert.Equal("Autothrottle: none; Lateral: HDG; Vertical: none", feed.StateLine);
+        Assert.Equal("Autothrottle: none. Lateral: HDG. Vertical: none", feed.StateLine);
         feed.Rows(Rows("LOC"));
         feed.Sample(true, 100, false);
         Assert.Equal("LOC", feed.Sample(true, 400, false));   // the next change is spoken, not swallowed as a baseline

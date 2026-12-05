@@ -154,6 +154,28 @@ public static class C680FmaSpeech
     /// <summary>The line to speak for a change from <paramref name="before"/> to <paramref name="after"/>, or null when nothing heard changed.</summary>
     public static string? Change(C680FmaReading before, C680FmaReading after)
     {
+        var parts = ChangeParts(before, after);
+        return parts.Count == 0 ? null : string.Join(", ", parts);
+    }
+
+    /// <summary>
+    /// <see cref="Change"/> less the parts that only echo a button the pilot just pressed in the Ctrl+P window,
+    /// whose own name change the screen reader has already read ("HDG: On"): the pressed mode becoming active or
+    /// armed under its own name. Everything else stays ("ROL" when HDG goes off, "ALTS disarmed" beside ALT).
+    /// <paramref name="removed"/> says whether the echo took anything, so the caller consumes it once.
+    /// </summary>
+    public static string? Change(C680FmaReading before, C680FmaReading after, string? pressedEcho, out bool removed)
+    {
+        var parts = ChangeParts(before, after);
+        int count = parts.Count;
+        if (!string.IsNullOrEmpty(pressedEcho))
+            parts.RemoveAll(p => p == pressedEcho || p == pressedEcho + " armed");
+        removed = parts.Count != count;
+        return parts.Count == 0 ? null : string.Join(", ", parts);
+    }
+
+    private static List<string> ChangeParts(C680FmaReading before, C680FmaReading after)
+    {
         var parts = new List<string>();
         Active(parts, before.AtActive, after.AtActive);
         Armed(parts, before.AtArmed, after.AtArmed, after.AtActive);
@@ -163,7 +185,7 @@ public static class C680FmaSpeech
         Armed(parts, before.VerticalArmed, after.VerticalArmed, after.VerticalActive);
         Armed(parts, before.ApproachArmed, after.ApproachArmed, after.VerticalActive);
         if (before.Cws != after.Cws) parts.Add(after.Cws ? "CWS" : "CWS off");
-        return parts.Count == 0 ? null : string.Join(", ", parts);
+        return parts;
     }
 
     private static void Active(List<string> parts, string before, string after)
@@ -195,8 +217,12 @@ public static class C680FmaSpeech
         return false;
     }
 
-    /// <summary>The whole FMA for the readable row and the Ctrl+P window: "Lateral: FMS, LOC armed; Vertical: VPATH, ALTV armed".</summary>
-    public static string Line(C680FmaReading r)
+    /// <summary>
+    /// The whole FMA, one row per slot, as the 757's window lists its columns (<c>Bbs757FmaSpeech.Rows</c>):
+    /// "Autothrottle: SPD", "Lateral: FMS, LOC armed", "Vertical: VPATH, ALTV armed", then "CWS" while held.
+    /// The Ctrl+P window shows one line each.
+    /// </summary>
+    public static IReadOnlyList<string> Rows(C680FmaReading r)
     {
         static string Slot(string label, string active, params string[] armed)
         {
@@ -204,13 +230,16 @@ public static class C680FmaSpeech
             bits.AddRange(armed.Where(a => a.Length > 0).Select(a => a + " armed"));
             return $"{label}: {string.Join(", ", bits)}";
         }
-        var parts = new List<string>
+        var rows = new List<string>
         {
             Slot("Autothrottle", r.AtActive, r.AtArmed),
             Slot("Lateral", r.LateralActive, r.LateralArmed),
             Slot("Vertical", r.VerticalActive, r.VerticalArmed, r.ApproachArmed),
         };
-        if (r.Cws) parts.Add("CWS");
-        return string.Join("; ", parts);
+        if (r.Cws) rows.Add("CWS");
+        return rows;
     }
+
+    /// <summary>The rows as the panel's one readable row: sentences, as the 737's whole-FMA read joins its columns.</summary>
+    public static string Line(C680FmaReading r) => string.Join(". ", Rows(r));
 }

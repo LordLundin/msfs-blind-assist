@@ -246,9 +246,14 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         return base.TryGetDisplayOverride(varKey, value, out displayText);
     }
 
-    /// <summary>The Ctrl+P autopilot window; reused while open.</summary>
-    public void ShowAutopilotWindow(SimConnectManager sc, ScreenReaderAnnouncer a)
-        => ShowWindow("autopilot", () => new Forms.Citation680.C680AutopilotWindow(this, sc, a));
+    /// <summary>
+    /// The Ctrl+P autopilot window; reused while open. Its presses write past the panel path that marks a pick in
+    /// MainForm's echo window, so it marks them itself through <c>SuppressUiEcho</c>, the PMDG and MD-11 Ctrl+P
+    /// windows' arrangement.
+    /// </summary>
+    public void ShowAutopilotWindow(SimConnectManager sc, ScreenReaderAnnouncer a, Form? parentForm = null)
+        => ShowWindow("autopilot", () => new Forms.Citation680.C680AutopilotWindow(this, sc, a,
+            (key, expected) => (parentForm as MainForm)?.SuppressUiEcho(key, expected)));
 
     // ==================================================================================
     // Updates — returning true means handled; the generic announcer never runs for that key.
