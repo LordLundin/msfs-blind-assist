@@ -2,6 +2,32 @@ using System.Globalization;
 
 namespace MSFSBlindAssist.Aircraft.Citation680;
 
+/// <summary>What to do after a closed-loop STBY PWR write has settled.</summary>
+public enum C680StandbyStep { Done, Resend, GiveUp }
+
+/// <summary>
+/// MSFS 2020 STBY PWR On and Off, closed-loop. Asobo's 3-position template keeps its own idea of the
+/// position and writes it back: after a held TEST, the next ON was undone in 3 of 5 tries (measured
+/// 2026-12-05 with a 20 ms trace: battery 3 toggled on, the position var stayed OFF, then the template
+/// toggled the battery back off); a second ON then stuck. So the definition sends, waits
+/// <see cref="SettleMs"/>, reads the position var and battery 3 back, and resends up to
+/// <see cref="MaxSends"/> writes in all. Pure, so the decision is pinned by tests.
+/// </summary>
+public static class C680StandbyPower
+{
+    public const int SettleMs = 1000;
+    public const int MaxSends = 4;
+
+    /// <summary>ON (0) has the switch at 0 and battery 3 closed; OFF (1) the switch at 1 and battery 3 open.</summary>
+    public static bool Took(int position, double? switchState, double? battery3)
+        => position is 0 or 1 && switchState is { } s && Math.Round(s) == position
+           && battery3 is { } b && (b > 0.5) == (position == 0);
+
+    public static C680StandbyStep After(int position, double? switchState, double? battery3, int sends)
+        => Took(position, switchState, battery3) ? C680StandbyStep.Done
+           : sends >= MaxSends ? C680StandbyStep.GiveUp : C680StandbyStep.Resend;
+}
+
 /// <summary>One calculator write. <paramref name="Unique"/> = send through ExecuteCalculatorCodeUnique (a valueless repeat would be dropped).</summary>
 public readonly record struct C680Command(string Code, bool Unique);
 

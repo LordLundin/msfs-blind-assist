@@ -1,6 +1,7 @@
 using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Hotkeys;
 using MSFSBlindAssist.SimConnect;
+using MSFSBlindAssist.Utils.Logging;
 using System.Windows.Forms;
 
 namespace MSFSBlindAssist.Aircraft.Citation680;
@@ -172,6 +173,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
             return true;
         }
         if (varKey == "C680_STBY_PWR" && value > 1.5) { HoldStandbyTest(simConnect); return true; }
+        if (varKey == "C680_STBY_PWR" && Sim == C680Sim.Fs2020) { SetStandbyFs2020(value > 0.5 ? 1 : 0, simConnect); return true; }
         if (RunCommands(varKey, value, simConnect))
         {
             if (C680Commands.SpringsFromResetToOff(varKey) && value > 1.5) After(1000, () => RunCommands(varKey, 1, simConnect));
@@ -211,17 +213,59 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     /// </summary>
     private void HoldStandbyTest(SimConnectManager sc)
     {
+        int generation = ++_standbyGeneration;
         var test = C680Commands.For("C680_STBY_PWR", 2, Sim)[0].Code;
         var started = DateTime.UtcNow;
         var t = new System.Windows.Forms.Timer { Interval = 50 };
         t.Tick += (_, _) =>
         {
+            // A newer STBY PWR pick ends the hold without the release: that pick sets the switch.
+            if (generation != _standbyGeneration) { t.Stop(); t.Dispose(); return; }
             if ((DateTime.UtcNow - started).TotalMilliseconds < 3000) { sc.ExecuteCalculatorCodeUnique(test); return; }
             t.Stop(); t.Dispose();
-            RunCommands("C680_STBY_PWR", 1, sc);
+            if (Sim == C680Sim.Fs2020) SetStandbyFs2020(1, sc);
+            else RunCommands("C680_STBY_PWR", 1, sc);
         };
         sc.ExecuteCalculatorCodeUnique(test);
         t.Start();
+    }
+
+    // Each STBY PWR pick or Test hold takes a new number; an older closed loop or hold stops at its next step.
+    private int _standbyGeneration;
+
+    /// <summary>
+    /// MSFS 2020 STBY PWR On (0) or Off (1), closed-loop (<see cref="C680StandbyPower"/>): the STBY template
+    /// can write its own position back and undo a write (after a held TEST, measured), so each write is read
+    /// back after it settles and sent again until the switch and battery 3 agree, a few times at most. If it
+    /// never takes, that is logged once and the switch is read again, so the combo shows the real position.
+    /// Runs on the UI thread: each await resumes there, as every SimConnect write in this app must.
+    /// </summary>
+    private async void SetStandbyFs2020(int position, SimConnectManager sc)
+    {
+        int generation = ++_standbyGeneration;
+        try
+        {
+            for (int sends = 1; ; sends++)
+            {
+                RunCommands("C680_STBY_PWR", position, sc);
+                await Task.Delay(C680StandbyPower.SettleMs);
+                if (generation != _standbyGeneration) return;
+                double? sw = await sc.ReadFreshAsync("C680_STBY_PWR", 1000);
+                double? batt = await sc.ReadFreshAsync("C680_STBY_BATT_FS2020", 1000);
+                if (generation != _standbyGeneration) return;
+                switch (C680StandbyPower.After(position, sw, batt, sends))
+                {
+                    case C680StandbyStep.Done:
+                        if (sends > 1) Log.Info("C680", $"STBY PWR {(position == 0 ? "On" : "Off")} took on write {sends}");
+                        return;
+                    case C680StandbyStep.GiveUp:
+                        Log.Warn("C680", $"STBY PWR {(position == 0 ? "On" : "Off")} did not take after {sends} writes: switch {sw?.ToString() ?? "unread"}, battery 3 {batt?.ToString() ?? "unread"}");
+                        sc.RequestVariable("C680_STBY_PWR", forceUpdate: true);
+                        return;
+                }
+            }
+        }
+        catch (Exception ex) { Log.Warn("C680", $"STBY PWR closed loop stopped: {ex.Message}"); }
     }
 
     /// <summary>One-shot on the UI thread's timer (SimConnect writes never come from a pool thread in this app).</summary>
