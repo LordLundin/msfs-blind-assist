@@ -242,7 +242,9 @@ namespace MSFSBlindAssist.SimConnect
                     }
                     await Task.Delay(_pollIntervalMs, ct);
                 }
-                catch (OperationCanceledException) { break; }
+                // COH-1: only our own shutdown ends the loop. A send on a socket the sim dropped throws
+                // OperationCanceledException too, with our token NOT cancelled: that is a drop, reconnect.
+                catch (Exception ex) when (CoherentConnectionHealth.IsShutdown(ex, ct.IsCancellationRequested)) { break; }
                 catch (Exception ex)
                 {
                     Log.Debug("SimConnect", $"CoherentDisplayClient[{_titleNeedle}] loop: {ex.Message}");

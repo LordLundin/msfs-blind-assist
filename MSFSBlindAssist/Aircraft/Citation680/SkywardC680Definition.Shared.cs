@@ -192,6 +192,13 @@ public partial class SkywardC680Definition
     private static void ToggleTo(SimConnectManager simConnect, string simvar, string unit, bool on, string toggleEvent)
         => simConnect.ExecuteCalculatorCode($"(A:{simvar}, {unit}) {(on ? 0 : 1)} == if{{ 1 (>K:{toggleEvent}) }}");
 
+    /// <summary>As <see cref="ToggleTo"/>, keyed on an L:var 0/1.</summary>
+    private static void ToggleToLVar(SimConnectManager simConnect, string lvar, bool on, string toggleEvent)
+        => simConnect.ExecuteCalculatorCode(ToggleToLVarCode(lvar, on, toggleEvent));
+
+    internal static string ToggleToLVarCode(string lvar, bool on, string toggleEvent)
+        => $"(L:{lvar}) 0 {(on ? "==" : "!=")} if{{ 1 (>K:{toggleEvent}) }}";
+
     /// <summary>
     /// Press-and-release of an L:var button: 1 now, 0 after <paramref name="holdMs"/> on the UI
     /// thread's timer (SimConnect writes are never made from a pool thread in this app). A press

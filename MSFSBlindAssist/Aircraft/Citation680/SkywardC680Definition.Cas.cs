@@ -8,11 +8,13 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// The crew alerting system: a background monitor over the pilot PFD's CAS list (Ctrl+E toggles
 /// its call-outs; four Ctrl+M rows mute a severity each), and the Alt+E window that lists the
 /// messages above the MFD's engine strip. The MFD has ONE inspector socket, so the definition
-/// owns the one MFD client every reader shares (the engine strip here, the synoptic reader later).
+/// owns the one MFD client every reader shares: the FMA monitor's continuous poll, the engine strip,
+/// the synoptic panes and the destination readout.
 /// </summary>
 public partial class SkywardC680Definition
 {
     private C680CasMonitor? _casMonitor;
+    private C680FmaMonitor? _fmaMonitor;
     private CoherentDisplayClient? _mfdClient;
 
     /// <summary>The four Ctrl+M rows. Never fed by the sim (their Name is their own key); they exist to carry a mute each.</summary>
@@ -45,6 +47,7 @@ public partial class SkywardC680Definition
         if (_casMonitor != null) return;
         _casMonitor = new C680CasMonitor(announcer, IsCasClassMuted);
         _casMonitor.Start();
+        _fmaMonitor = new C680FmaMonitor(announcer, MfdClient, () => IsFmaMuted);
     }
 
     private SimConnectManager? _mirrorTarget;
@@ -77,25 +80,52 @@ public partial class SkywardC680Definition
     {
         _mirrorTarget = null;
         _casMonitor?.Dispose(); _casMonitor = null;
+        _fmaMonitor?.Dispose(); _fmaMonitor = null;
         _mfdClient?.Dispose(); _mfdClient = null;
     }
 
-    /// <summary>The one MFD reader; the engine strip today, the synoptic pages beside it.</summary>
+    /// <summary>How often the MFD client polls the FMA, in milliseconds.</summary>
+    internal const int MfdPollMs = 250;
+
+    /// <summary>
+    /// The one MFD reader ([C680-4]): created by <see cref="Start"/> beside the CAS monitor and ACTIVE for as
+    /// long as the aircraft is current, so its loop polls the autopilot's FMA (the agent's scrape) about four
+    /// times a second and reconnects by itself after a drop or a panel reload. The engine strip, the panes
+    /// and the destination are read on demand over the same socket through <see cref="CoherentDisplayClient.InvokeAsync"/>.
+    /// Created lazily too, for a reader called before Start; Start then hangs the FMA monitor on it.
+    /// </summary>
     private CoherentDisplayClient MfdClient
     {
         get
         {
             if (_mfdClient == null)
             {
-                _mfdClient = new CoherentDisplayClient("WTG3000_MFD", 1000, "coherent-c680-mfd-agent.js");
-                _mfdClient.SetActive(false);   // read on demand only; the poll loop keeps the socket alive
+                _mfdClient = new CoherentDisplayClient("WTG3000_MFD", MfdPollMs, "coherent-c680-mfd-agent.js");
                 _mfdClient.Start();
             }
             return _mfdClient;
         }
     }
 
-    public Task<List<string>> ScrapeEngineStripAsync() => MfdClient.ScrapeNowAsync();
+    /// <summary>The Alt+E engine strip, read on demand (the client's own poll reads the FMA).</summary>
+    public async Task<List<string>> ScrapeEngineStripAsync()
+    {
+        string raw = await MfdClient.InvokeAsync("__MSFSBA_C680_EIS && __MSFSBA_C680_EIS.eis ? __MSFSBA_C680_EIS.eis() : ''");
+        if (raw.Length > 0)
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(raw);
+                if (doc.RootElement.TryGetProperty("ok", out var ok) && ok.ValueKind == System.Text.Json.JsonValueKind.True
+                    && doc.RootElement.TryGetProperty("rows", out var rows) && rows.ValueKind == System.Text.Json.JsonValueKind.Array)
+                    _engineStrip = rows.EnumerateArray().Select(r => r.GetString() ?? "").ToList();
+            }
+            catch (System.Text.Json.JsonException) { }
+        }
+        return _engineStrip;   // the last good strip while the MFD is unreachable, as ScrapeNowAsync gave
+    }
+
+    private List<string> _engineStrip = new();
 
     private bool HandleCasHotkey(HotkeyAction action, ScreenReaderAnnouncer ann, HotkeyManager hk)
     {

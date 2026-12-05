@@ -17,7 +17,7 @@ never decides, gates or auto-completes a pilot action.
   touchscreen controllers (GTC 1 pilot PFD, 2 left MFD, 3 right MFD, 4 copilot PFD), the
   standby instrument, the vendor EFB, a cabin display. Each view accepts ONE inspector socket,
   so each MSFSBA window owns its view's client; the definition holds the one MFD client the
-  engine strip and the synoptic reader share, and the vendor EFB's client
+  FMA monitor, the engine strip and the synoptic reader share, and the vendor EFB's client
   (`CoherentPmdgEfbClient.ForC680()`), which the shared tablet window uses (Shift+T).
 - **The vendor plugin intercepts several stock events** (generators, APU generator, autopilot
   disconnect, autothrottle, pitch trim) and keeps some switch state privately. The generator
@@ -163,6 +163,30 @@ right 28; …".
   reconnect never re-reads the list), queued, Ctrl+E toggles it, and Ctrl+M carries one row per
   severity (CAS Warnings / Cautions / Advisories / Status Messages).
 - **Master warning and caution** speak on change from the stock lamps.
+- **FMA (the autopilot's modes)**: each change the PFD's flight mode annunciator shows is spoken in
+  its words, only what changed: "LOC armed", then "LOC" when it captures; "ALTS armed", "ALTS",
+  "ALT"; "VPATH" (VNAV's V reads with its slot); "GS armed", then "GS"; the autothrottle's modes by
+  their own text ("SPD"); "CWS" and "CWS off". An armed mode that clears without capturing says
+  "disarmed", an active one that goes blank "off". Changes inside 300 ms are one line ("LOC, GS
+  armed"). The first reading, and the first after a reconnect, are silent. Non-interrupting; Ctrl+M
+  row "FMA Changes". The Autopilot panel's "Flight Mode Annunciator" row and the top of the Ctrl+P
+  window hold the whole FMA ("Autothrottle: SPD; Lateral: FMS, LOC armed; Vertical: VPATH, ALTV
+  armed"). AP (the AP button row, stock `AUTOPILOT MASTER`, also the disconnect), YD and the
+  autothrottle's on/off ("Autothrottle: On", `L:SW_SOV_Autothrottle_Status`, which now speaks) are
+  their own rows and never in the FMA line ([C680-20]).
+- **Autopilot mode buttons** read what the WT G3000 itself writes: HDG `AUTOPILOT HEADING LOCK`,
+  NAV `L:WTAP_Garmin_Nav_Mode_On` and APR `L:WTAP_Garmin_Approach_Mode_On` (mode on, armed or
+  active; a press toggles on the same flag), BC `AUTOPILOT BACKCOURSE HOLD`, ALT `AUTOPILOT
+  ALTITUDE LOCK` ("Holding or capturing": on for ALT and for the ALTS/ALTV capture), VS `AUTOPILOT
+  VERTICAL HOLD`, FLC `AUTOPILOT FLIGHT LEVEL CHANGE`, VNAV `L:WTAP_VNav_State` (Disabled, Off as
+  after power-up, On), the glideslope or glidepath `AUTOPILOT GLIDESLOPE ARM` / `ACTIVE`. The old
+  "Approach" row (`AUTOPILOT APPROACH ARM`) is gone: the G3000 never writes it, nor `APPROACH
+  HOLD`, and `NAV1 LOCK` is also on for an approach's LOC. The cockpit's own NAV and APR lamps read
+  those stock variables, so they can differ from the rows. While the FMA is read and "FMA Changes"
+  is on, these mode rows (and VNAV and the glideslope rows) stay readable but do not announce: the
+  FMA line is the one voice for modes (CORE-7), also the confirmation of a press ("HDG"). With "FMA
+  Changes" off, or the FMA unreadable, they announce as before. AP, YD, FD and the autothrottle
+  status always announce (`SkywardC680Definition.FmaModeRows`).
 - Every panel switch announces its background changes as on other aircraft; the Ctrl+M monitor
   manager lists them all.
 
@@ -206,8 +230,23 @@ altimeters (or `std`).
   `tools/c680-gen/enumerate-controls.js` prints every interaction node the model declares, and
   `C680InteractionSurfaceTests` checks that each is either a control or a named omission.
 - The agents: `coherent-gtc-agent.js` (touchscreens), `coherent-c680-cas-agent.js` (PFD CAS),
-  `coherent-c680-mfd-agent.js` (engine strip and panes), `coherent-c680-efb-agent.js` (EFB).
-  All ES5, installed by `CoherentDisplayClient`, no Community package, no sim restart.
+  `coherent-c680-mfd-agent.js` (the FMA, engine strip, panes and destination),
+  `coherent-c680-efb-agent.js` (EFB). All ES5, installed by `CoherentDisplayClient`, no Community
+  package, no sim restart.
+- **The FMA** ([C680-19], [C680-20]): the WT autopilot runs on the MFD view, and the agent's `fma()` reads
+  `wtg3000-mfd` → `.fsInstrument.autopilot.fmaData.get()` plus the bus cache
+  (`g3000_at_fma_data`, `vnav_path_mode`, `cws_active`), returning each mode by the NAME the page's
+  enum gives it (`msfssdk.APLateralModes`, `APVerticalModes`, `APAltitudeModes`, `VNavPathMode`,
+  `garminsdk.FmaVNavState`; a number no enum names comes back "#n"), as "key=value" rows with a
+  random session id per install. It is the agent's `scrape()`, so the MFD client polls it every
+  250 ms from the moment the C680 is selected; the engine strip is `eis()`, read on demand. The
+  slot texts follow the Sovereign PFD plugin's FMA (`SovereignPfdPlugins.js`, WT's `Fma` with CWS
+  added): `C680FmaText`. Its abbreviation table (GPSS FMS, ROLL ROL, LEVEL LVL, HEADING HDG,
+  PITCH PIT, vendor 898 PIT / 899 ROL) is the one hard-coded part: the mapping lives only as
+  methods of the PFD's FMA component, unreachable from any page global. Unreadable (another WT
+  version, a reload): nothing is spoken and the reason is logged once. MSFS 2024 is not measured.
+  Pinned by `C680FmaTests` and `tools/c680-efb-test/mfd-fma.test.js`. While BA flies the C680,
+  `tools/coherent-eval.ps1` cannot attach to the MFD (its one socket is BA's).
 - **GTC agent rules that must not regress** (all measured 2026-09-15):
   - Liveness is per `.gtc-view`: skip `hidden`, `occlude-hidden` and any `-close-…animation`
     class, AND every view but the topmost live popup when one is open (overlay-stack popups above

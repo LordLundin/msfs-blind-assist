@@ -1,6 +1,7 @@
-// coherent-c680-mfd-agent.js — MSFSBA in-page agent for the Skyward Citation Sovereign+ MFD's
-// engine indication strip. Installed by CoherentDisplayClient through Runtime.evaluate (no
-// injection) and read on demand through the shared __MSFSBA_DISP.scrape() contract.
+// coherent-c680-mfd-agent.js — MSFSBA in-page agent for the Skyward Citation Sovereign+ MFD: the
+// autopilot's FMA (polled continuously through the shared __MSFSBA_DISP.scrape() contract), the
+// engine indication strip, the display panes and the FMS destination (each read on demand).
+// Installed by CoherentDisplayClient through Runtime.evaluate (no injection).
 //
 // Measured 2026-09-10 on the live aircraft: the strip is .eis; the primary gauges are
 // .arc-gauge (title .gauge-title, values .arc-gauge-digital-readout), the secondary rows
@@ -111,7 +112,63 @@
       return JSON.stringify({ ok: true, rows: rows });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
   };
-  A.scrape = A.eis;
+  // ---- The autopilot's flight mode annunciator (FMA) --------------------------------------------
+  // The G3000 autopilot runs on THIS view (WTG3000MfdInstrument builds G3000Autopilot), and the PFD's
+  // FMA is drawn from what it publishes. Measured on the ground 2026-12-05 (MSFS 2020, WT G3000 1.2.3):
+  // wtg3000-mfd → .fsInstrument → .autopilot.fmaData.get() is the fma_data object, its numbers are WT
+  // enums whose NAMES the page carries (msfssdk.APLateralModes, APVerticalModes, APAltitudeModes,
+  // VNavPathMode; garminsdk.FmaVNavState; reverse-mapped, so Enum[3] === "GPSS"), and the bus's cache
+  // holds g3000_at_fma_data (the autothrottle's mode texts), vnav_path_mode and, once the CWS button
+  // has been used, cws_active (never published = false, as the PFD plugin reads it). Read, never
+  // subscribed: a poll survives a reconnect and a panel reload, a subscription would leave handlers
+  // behind. Each install draws a random session id, so the reader knows a reconnect from a change.
+  // Every value is returned as "key=value" rows: the poll's change test compares rows.
+  var SESSION = String(Math.floor(Math.random() * 1e9));
+  function enumObj(name) {
+    var spaces = [window.msfssdk, window.garminsdk, window.wtg3000common, window];
+    for (var i = 0; i < spaces.length; i++) { var s = spaces[i]; if (s && s[name] && typeof s[name] === "object") return s[name]; }
+    return null;
+  }
+  // A mode's NAME from the page's own enum; a number the enum does not name (a vendor director) as "#n".
+  function nameOf(enumName, value) {
+    if (value === undefined || value === null) return "";
+    var e = enumObj(enumName), n = e ? e[value] : undefined;
+    return typeof n === "string" ? n : "#" + value;
+  }
+  function cached(bus, topic) {
+    try { var c = bus && bus._eventCache, e = c && (c.get ? c.get(topic) : c[topic]); return e ? e.data : undefined; } catch (x) { return undefined; }
+  }
+  A.fma = function () {
+    try {
+      var rows = ["session=" + SESSION];
+      var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument);
+      var ap = inst && inst.autopilot, subj = ap && ap.fmaData;
+      var d = subj && typeof subj.get === "function" ? subj.get() : null;
+      if (!d) { rows.push("state=unavailable", "why=" + (!el ? "no wtg3000-mfd" : !inst ? "no fsInstrument" : !ap ? "no autopilot" : "no fmaData")); return JSON.stringify({ ok: true, rows: rows }); }
+      if (!enumObj("APLateralModes") || !enumObj("APVerticalModes")) { rows.push("state=unavailable", "why=no autopilot mode enums on the page"); return JSON.stringify({ ok: true, rows: rows }); }
+      var pathMode = cached(inst.bus, "vnav_path_mode");
+      if (pathMode === undefined) { try { pathMode = SimVar.GetSimVarValue("L:WTAP_VNav_Path_Mode", "number"); } catch (x) { } }
+      rows.push("state=ok",
+        "lateralActive=" + nameOf("APLateralModes", d.lateralActive),
+        "lateralArmed=" + nameOf("APLateralModes", d.lateralArmed),
+        "lateralModeFailed=" + (d.lateralModeFailed ? 1 : 0),
+        "verticalActive=" + nameOf("APVerticalModes", d.verticalActive),
+        "verticalArmed=" + nameOf("APVerticalModes", d.verticalArmed),
+        "verticalApproachArmed=" + nameOf("APVerticalModes", d.verticalApproachArmed),
+        "verticalAltitudeArmed=" + nameOf("APAltitudeModes", d.verticalAltitudeArmed),
+        "altitudeCaptureArmed=" + (d.altitideCaptureArmed ? 1 : 0),   // WT's own spelling
+        "vnavState=" + nameOf("FmaVNavState", d.vnavState),
+        "vnavPathMode=" + nameOf("VNavPathMode", pathMode));
+      var at = cached(inst.bus, "g3000_at_fma_data");
+      if (at && typeof at === "object") rows.push("atStatus=" + String(at.status || ""), "atActive=" + String(at.activeMode || ""), "atArmed=" + String(at.armedMode || ""));
+      else rows.push("atStatus=unavailable");
+      rows.push("cws=" + (cached(inst.bus, "cws_active") ? 1 : 0));
+      return JSON.stringify({ ok: true, rows: rows });
+    } catch (e) { return JSON.stringify({ ok: true, rows: ["session=" + SESSION, "state=unavailable", "why=" + String(e)] }); }
+  };
+  // The client's continuous poll reads the FMA; the engine strip, the panes and the destination are
+  // read on demand through their own functions (InvokeAsync), over the same socket ([C680-4]).
+  A.scrape = A.fma;
   // Distance to the destination. The G3000 publishes no such SimVar (GPS FLIGHT PLAN TOTAL DISTANCE
   // reads 0 and the stock GPS waypoint list is empty), but the MFD instrument holds the live FMS
   // (measured 2026-09-15): the primary plan's legs carry calculated.cumulativeDistanceWithTransitions
