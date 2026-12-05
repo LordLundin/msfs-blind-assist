@@ -149,6 +149,9 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     public override bool HandleUIVariableSet(string varKey, double value, SimVarDefinition varDef,
         SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
     {
+        // A mode set from the panel's combo or the Ctrl+P button: the screen reader has read the pick or the
+        // button's new name, so the FMA leaves out the part that only repeats that mode (CORE-7).
+        if (FmaModeRows.Contains(varKey)) NoteFmaPress(FmaEchoLabel(varDef));
         if (varKey == "C680_GEAR" && C680Commands.GearRefusal(value, ReadNow(simConnect, "C680_GEAR_SOLENOID")) is { } refusal)
         {
             // The aircraft keeps the handle down; send the pilot's input anyway (it is the model's to refuse) and say why.
@@ -246,9 +249,14 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         return base.TryGetDisplayOverride(varKey, value, out displayText);
     }
 
-    /// <summary>The Ctrl+P autopilot window; reused while open.</summary>
-    public void ShowAutopilotWindow(SimConnectManager sc, ScreenReaderAnnouncer a)
-        => ShowWindow("autopilot", () => new Forms.Citation680.C680AutopilotWindow(this, sc, a));
+    /// <summary>
+    /// The Ctrl+P autopilot window; reused while open. Its presses write past the panel path that marks a pick in
+    /// MainForm's echo window, so it marks them itself through <c>SuppressUiEcho</c>, the PMDG and MD-11 Ctrl+P
+    /// windows' arrangement.
+    /// </summary>
+    public void ShowAutopilotWindow(SimConnectManager sc, ScreenReaderAnnouncer a, Form? parentForm = null)
+        => ShowWindow("autopilot", () => new Forms.Citation680.C680AutopilotWindow(this, sc, a,
+            (key, expected) => (parentForm as MainForm)?.SuppressUiEcho(key, expected)));
 
     // ==================================================================================
     // Updates — returning true means handled; the generic announcer never runs for that key.

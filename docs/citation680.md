@@ -170,8 +170,15 @@ right 28; …".
   "disarmed", an active one that goes blank "off". Changes inside 300 ms are one line ("LOC, GS
   armed"). The first reading, and the first after a reconnect, are silent. Non-interrupting; Ctrl+M
   row "FMA Changes". The Autopilot panel's "Flight Mode Annunciator" row and the top of the Ctrl+P
-  window hold the whole FMA ("Autothrottle: SPD; Lateral: FMS, LOC armed; Vertical: VPATH, ALTV
-  armed"). AP (the AP button row, stock `AUTOPILOT MASTER`, also the disconnect), YD and the
+  window hold the whole FMA, one slot per line in the window ("Autothrottle: SPD", "Lateral: FMS,
+  LOC armed", "Vertical: VPATH, ALTV armed", as the 757's window) and as sentences in the panel
+  row. A press in the Ctrl+P window is confirmed once: the screen reader reads the button's new
+  name ("AP: Engaged", "HDG: On"); the window marks the pressed row in MainForm's echo window
+  (`SuppressUiEcho`, as the PMDG and MD-11 windows), and for a mode button the FMA leaves out, for
+  3 s, only the part that repeats that mode by the button's name ("ROL" when HDG goes off, or
+  another slot changing, still speaks). A mode picked in the panel's combo is the same: the screen
+  reader reads the pick and the FMA adds only the rest (the definition's `HandleUIVariableSet` notes
+  every set of a mode row). A hotkey press has no reader, so the FMA line confirms it. AP (the AP button row, stock `AUTOPILOT MASTER`, also the disconnect), YD and the
   autothrottle's on/off ("Autothrottle: On", `L:SW_SOV_Autothrottle_Status`, which now speaks) are
   their own rows and never in the FMA line ([C680-20]).
 - **Autopilot mode buttons** read what the WT G3000 itself writes: HDG `AUTOPILOT HEADING LOCK`,

@@ -26,9 +26,12 @@ public class C680AutopilotWindow : Form
     private readonly TextBox _fma;
     private readonly System.Windows.Forms.Timer _refresh = new() { Interval = 500 };
 
-    public C680AutopilotWindow(SkywardC680Definition def, SimConnectManager sc, ScreenReaderAnnouncer announcer)
+    private readonly Action<string, double>? _markUiEcho;
+
+    public C680AutopilotWindow(SkywardC680Definition def, SimConnectManager sc, ScreenReaderAnnouncer announcer,
+        Action<string, double>? markUiEcho = null)
     {
-        _def = def; _sc = sc; _announcer = announcer;
+        _def = def; _sc = sc; _announcer = announcer; _markUiEcho = markUiEcho;
         _previousWindow = GetForegroundWindow();
         Text = "Citation Sovereign+ Autopilot";
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -55,15 +58,15 @@ public class C680AutopilotWindow : Form
         _fma = new TextBox
         {
             ReadOnly = true, Multiline = true, AccessibleName = "Flight mode annunciator", Location = new Point(col1, y),
-            Size = new Size(col2 + w - col1, 2 * h), TabIndex = tab++, Text = _def.FmaStateLine
+            Size = new Size(col2 + w - col1, 3 * h), TabIndex = tab++, Text = FmaText()
         };
         Controls.Add(_fma);
-        y += 2 * h + 10;
+        y += 3 * h + 10;
         for (int i = 0; i < rows.Length; i++)
         {
             var (label, key, toggle, stateKey) = rows[i];
             var b = new Button { Text = label, AccessibleName = label, Location = new Point(i % 2 == 0 ? col1 : col2, y), Size = new Size(w, h), TabIndex = tab++ };
-            b.Click += (_, _) => Press(key, toggle);
+            b.Click += (_, _) => Press(key, toggle, stateKey);
             _buttons.Add((b, label, key, toggle, stateKey));
             Controls.Add(b);
             if (i % 2 == 1) y += rowH;
@@ -81,10 +84,20 @@ public class C680AutopilotWindow : Form
         FormClosing += (_, _) => { _refresh.Stop(); _refresh.Dispose(); if (_previousWindow != IntPtr.Zero) SetForegroundWindow(_previousWindow); };
     }
 
-    private void Press(string key, bool toggle)
+    /// <summary>
+    /// A press is confirmed once (CORE-7): the screen reader reads the focused button's new name ("AP: Engaged",
+    /// "HDG: On"), so the row it pressed is marked in MainForm's echo window with the value it should land on
+    /// (as the PMDG and MD-11 Ctrl+P windows do); for a mode button the definition's set tells the FMA, which then
+    /// leaves out the part that only repeats that mode. Side effects on other rows (YD with AP) and what the
+    /// button cannot say ("ROL" when HDG goes off) still speak.
+    /// </summary>
+    private void Press(string key, bool toggle, string? stateKey)
     {
         double value = 1;
         if (toggle) value = (_sc.GetCachedVariableValue(key) ?? 0) > 0.5 ? 0 : 1;
+        if (toggle) _markUiEcho?.Invoke(key, value);
+        else if (stateKey == "C680_AT_STATUS")   // the AT button arms from Off or Disconnected, else disconnects
+            _markUiEcho?.Invoke(stateKey, (_sc.GetCachedVariableValue(stateKey) ?? 0) >= 2 ? 1 : 2);
         var vars = _def.GetVariables();
         if (vars.TryGetValue(key, out var def)) _def.HandleUIVariableSet(key, value, def, _sc, _announcer);
         Task.Delay(400).ContinueWith(_ =>
@@ -105,9 +118,12 @@ public class C680AutopilotWindow : Form
         return v.Value > 0.5 ? "On" : "Off";
     }
 
+    /// <summary>One line per FMA slot, as the 757's window lists its FMA columns.</summary>
+    private string FmaText() => string.Join(Environment.NewLine, _def.FmaStateRows);
+
     private void RefreshStates()
     {
-        string fma = _def.FmaStateLine;
+        string fma = FmaText();
         if (_fma.Text != fma) _fma.Text = fma;
         foreach (var (button, label, key, toggle, stateKey) in _buttons)
         {
