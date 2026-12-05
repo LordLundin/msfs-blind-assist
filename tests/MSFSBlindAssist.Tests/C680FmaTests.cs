@@ -382,6 +382,29 @@ public class C680FmaTests
     }
 
     [Theory]
+    [InlineData("C680_AP_HDG", true, false, false)]    // the FMA is read and on: it says the mode, the row is silent
+    [InlineData("C680_AP_ALT", true, false, false)]
+    [InlineData("C680_AP_VNAV_STATE", true, false, false)]
+    [InlineData("C680_AP_HDG", true, true, true)]      // "FMA Changes" off: the row speaks again
+    [InlineData("C680_AP_HDG", false, false, true)]    // the FMA not readable: the row speaks
+    [InlineData("C680_AP_MASTER", true, false, true)]  // AP, YD, FD and the autothrottle are never the FMA's
+    [InlineData("C680_AP_YD", true, false, true)]
+    [InlineData("C680_AP_FD_L", true, false, true)]
+    [InlineData("C680_AT_STATUS", true, false, true)]
+    public void TheFmaIsTheOneVoiceForModesWhileItSpeaks(string key, bool fmaReading, bool fmaMuted, bool rowAnnounces)
+        => Assert.Equal(rowAnnounces, SkywardC680Definition.RowAnnounces(key, fmaReading, fmaMuted));
+
+    [Fact]
+    public void EveryModeRowTheFmaSpeaksForExistsAndStaysReadable()
+    {
+        var v = new SkywardC680Definition().GetVariables();
+        foreach (var key in SkywardC680Definition.FmaModeRows) Assert.True(v.ContainsKey(key), key);
+        // A silent mode row still rides the batch, so the panel and Ctrl+P read its live value.
+        foreach (var key in SkywardC680Definition.FmaModeRows.Where(k => v[k].UpdateFrequency == UpdateFrequency.Continuous))
+            Assert.True(v[key].IsAnnounced, key);
+    }
+
+    [Theory]
     [InlineData(true, "(L:WTAP_Garmin_Nav_Mode_On) 0 == if{ 1 (>K:AP_NAV1_HOLD) }")]
     [InlineData(false, "(L:WTAP_Garmin_Nav_Mode_On) 0 != if{ 1 (>K:AP_NAV1_HOLD) }")]
     public void NavTogglesOnTheFlagItsRowReads(bool on, string code)

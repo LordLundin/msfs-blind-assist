@@ -182,7 +182,11 @@ right 28; …".
   after power-up, On), the glideslope or glidepath `AUTOPILOT GLIDESLOPE ARM` / `ACTIVE`. The old
   "Approach" row (`AUTOPILOT APPROACH ARM`) is gone: the G3000 never writes it, nor `APPROACH
   HOLD`, and `NAV1 LOCK` is also on for an approach's LOC. The cockpit's own NAV and APR lamps read
-  those stock variables, so they can differ from the rows.
+  those stock variables, so they can differ from the rows. While the FMA is read and "FMA Changes"
+  is on, these mode rows (and VNAV and the glideslope rows) stay readable but do not announce: the
+  FMA line is the one voice for modes (CORE-7), also the confirmation of a press ("HDG"). With "FMA
+  Changes" off, or the FMA unreadable, they announce as before. AP, YD, FD and the autothrottle
+  status always announce (`SkywardC680Definition.FmaModeRows`).
 - Every panel switch announces its background changes as on other aircraft; the Ctrl+M monitor
   manager lists them all.
 

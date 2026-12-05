@@ -260,6 +260,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         if (IsCasPseudoVariable(varName)) return true;   // the Ctrl+M rows carry mutes only; the CAS monitor speaks
         if (IsFmaPseudoVariable(varName)) return true;   // likewise the FMA monitor
         if (IsSilentCachedReadout(varName)) return true;
+        if (FmaSpeaksFor(varName)) return true;          // a mode row: the FMA line says it, once (CORE-7)
         return base.ProcessSimVarUpdate(varName, value, announcer);
     }
 

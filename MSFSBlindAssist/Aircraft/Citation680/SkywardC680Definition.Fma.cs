@@ -35,6 +35,25 @@ public partial class SkywardC680Definition
     /// <summary>The whole FMA as the PFD shows it now, for the readable row and the Ctrl+P window.</summary>
     public string FmaStateLine => _fmaMonitor?.StateLine ?? "FMA not available";
 
+    /// <summary>
+    /// The mode rows the FMA speaks for (CORE-7: a mode change is said once). While the FMA is read and
+    /// "FMA Changes" is on, these rows stay readable (panel, Ctrl+P) but do not announce: the FMA line that
+    /// follows a press ("HDG") is its confirmation, and a mode that changes by itself is the FMA's too. With
+    /// the FMA muted or unreadable they announce as before, so modes are never silent. AP, YD, FD and the
+    /// autothrottle's status are not here: the FMA line never carries them.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> FmaModeRows = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "C680_AP_HDG", "C680_AP_NAV", "C680_AP_APR", "C680_AP_BC", "C680_AP_ALT", "C680_AP_VS", "C680_AP_FLC",
+        "C680_AP_VNAV_STATE", "C680_AP_GS_ARMED", "C680_AP_GS",
+    };
+
+    /// <summary>Whether a row's change is announced by the generic path. Pure, for the tests.</summary>
+    internal static bool RowAnnounces(string key, bool fmaReading, bool fmaMuted)
+        => !FmaModeRows.Contains(key) || !fmaReading || fmaMuted;
+
+    private bool FmaSpeaksFor(string key) => !RowAnnounces(key, _fmaMonitor?.IsReading == true, IsFmaMuted);
+
     private bool TryFmaDisplay(string varKey, out string displayText)
     {
         displayText = varKey == FmaStateKey ? FmaStateLine : string.Empty;
