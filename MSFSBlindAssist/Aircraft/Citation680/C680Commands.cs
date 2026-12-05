@@ -10,6 +10,12 @@ public readonly record struct C680Command(string Code, bool Unique);
 /// XML) and verified live on the Sovereign+ (2026-09-27). Pure, so every write is pinned by a test;
 /// the definition only executes what this returns. An unknown key returns an empty list and the
 /// definition's older handlers take it.
+///
+/// Per simulator: on MSFS 2020 a <c>B:</c> input event sent from MobiFlight's calculator does nothing
+/// (each tried once, 2026-12-05, package 1.0.7: STBY PWR, starters, RUN/STOP, GEN, APU GEN, STARTER
+/// DISENG), because input events act only inside the model's own behaviour context. There
+/// <see cref="Fs2020"/> sends what each input event's own code runs (its K: events and L:vars), measured
+/// to act; MSFS 2024 keeps the <c>B:</c> forms measured there.
 /// </summary>
 public static class C680Commands
 {
@@ -21,12 +27,20 @@ public static class C680Commands
     public const int IdleReverseSet = -1638;   // -10 %
     public const int MaxReverseSet = -4915;    // -30 %, the lever's lower limit
 
-    public static IReadOnlyList<C680Command> For(string key, double value)
+    public static IReadOnlyList<C680Command> For(string key, double value, C680Sim sim)
     {
+        // The 2020-only controls (C680ElectricalSources.Switches) exist for 2020 alone.
+        if ((sim == C680Sim.Fs2020 || key.EndsWith(C680ElectricalSources.Fs2020Suffix, StringComparison.Ordinal))
+            && Fs2020(key, value) is { } fs2020)
+            return fs2020;
         switch (key)
         {
-            case "C680_RUN_L": return One(RunStop(1, value > 0.5));
-            case "C680_RUN_R": return One(RunStop(2, value > 0.5));
+            // A repeat of the same pick is byte-identical text, and RUN/STOP can be moved in the cockpit between two picks.
+            case "C680_RUN_L": return One(RunStop(1, value > 0.5), unique: true);
+            case "C680_RUN_R": return One(RunStop(2, value > 0.5), unique: true);
+            // Valueless: a second press in a row would be dropped without the unique path (VAR-4).
+            case "C680_STARTER_L": return One("(>B:ENGINE_Starter_1_On)", unique: true);
+            case "C680_STARTER_R": return One("(>B:ENGINE_Starter_2_On)", unique: true);
             case "C680_REV_L": return One($"{ReverseSet(value)} (>K:THROTTLE1_SET)");
             case "C680_REV_R": return One($"{ReverseSet(value)} (>K:THROTTLE2_SET)");
             case "C680_THR_L_SET": return One($"{LeverSet(value)} (>K:THROTTLE1_SET)");
@@ -101,6 +115,58 @@ public static class C680Commands
         return Array.Empty<C680Command>();
     }
 
+    /// <summary>
+    /// The MSFS 2020 commands, each the code its input event runs (C680-FINDINGS sim2020-commands, 2026-12-05);
+    /// null for a key whose 2024 form serves both. Every one is unique: a valueless one would be dropped on a
+    /// repeat (VAR-4), STBY PWR TEST is held by repeating it, and each of the others can be moved in the cockpit
+    /// between two identical picks.
+    /// </summary>
+    private static IReadOnlyList<C680Command>? Fs2020(string key, double value)
+    {
+        switch (key)
+        {
+            // Asobo's ASOBO_ELECTRICAL_Switch_Battery_STBY_Template (ID 3): battery 3 follows ON, OFF and TEST
+            // through the plugin's passed-through TOGGLE_MASTER_BATTERY, and the position var is what the row reads.
+            case "C680_STBY_PWR": return One(StandbyFs2020(Position(value)), unique: true);
+            // The generator switches' own SET_STATE (0 ON / 1 OFF / 2 RESET). RESET sends OFF's code, as the
+            // cockpit does; the plugin models no reset. SET, never the cockpit's OFF TOGGLE: a toggle sent while
+            // already off would turn it on.
+            case "C680_GEN_L": return One(AlternatorFs2020(1, Position(value) == 0), unique: true);
+            case "C680_GEN_R": return One(AlternatorFs2020(2, Position(value) == 0), unique: true);
+            case "C680_APU_GEN": return One(ApuGeneratorFs2020(Position(value) == 0), unique: true);
+            // The 2020-only controls show the line (1 on line): a pick switches the generator on or off.
+            case "C680_GEN_L_FS2020": return One(AlternatorFs2020(1, value > 0.5), unique: true);
+            case "C680_GEN_R_FS2020": return One(AlternatorFs2020(2, value > 0.5), unique: true);
+            case "C680_APU_GEN_FS2020": return One(ApuGeneratorFs2020(value > 0.5), unique: true);
+            // ENGINE_Starter_n's ON_STATE_CHANGED: toggle only while the starter is off.
+            case "C680_STARTER_L": return One(StarterOnFs2020(1), unique: true);
+            case "C680_STARTER_R": return One(StarterOnFs2020(2), unique: true);
+            // The IGNITION_SET template's SET_STATE_ON/OFF; the plugin turns the ignition set into its run input.
+            // SET-style events are absolute, so nothing gates them; Run keeps the mixture part (a Stop leaves it at 0).
+            case "C680_RUN_L": case "C680_RUN_L_FS2020": return One(RunStopFs2020(1, value > 0.5), unique: true);
+            case "C680_RUN_R": case "C680_RUN_R_FS2020": return One(RunStopFs2020(2, value > 0.5), unique: true);
+            // The TWO_ENGINES DISENGAGE_STARTER code, then the click's own L:var.
+            case "C680_STARTER_DISENG":
+                return One("(A:GENERAL ENG STARTER:1, Bool) if{ (>K:TOGGLE_STARTER1) } (A:GENERAL ENG STARTER:2, Bool) if{ (>K:TOGGLE_STARTER2) } " +
+                           "1 (>L:SW_SOV_STARTER_DISENGAGE, bool)", unique: true);
+        }
+        return null;
+    }
+
+    private static string StandbyFs2020(int position) => position switch
+    {
+        0 => "(A:ELECTRICAL MASTER BATTERY:3, bool) ! if{ 3 (>K:TOGGLE_MASTER_BATTERY) } 0 (>L:XMLVAR_STBYBattery_Test) 0 (>L:XMLVAR_BatterySTBY_SwitchState)",
+        1 => "(A:ELECTRICAL MASTER BATTERY:3, bool) if{ 3 (>K:TOGGLE_MASTER_BATTERY) } 0 (>L:XMLVAR_STBYBattery_Test) 1 (>L:XMLVAR_BatterySTBY_SwitchState)",
+        _ => "(A:ELECTRICAL MASTER BATTERY:3, bool) if{ 3 (>K:TOGGLE_MASTER_BATTERY) } 1 (>L:XMLVAR_STBYBattery_Test) 2 (>L:XMLVAR_BatterySTBY_SwitchState)"
+    };
+
+    private static string AlternatorFs2020(int n, bool on) => $"{n} {(on ? 1 : 0)} (>K:2:ALTERNATOR_SET)";
+    private static string ApuGeneratorFs2020(bool on) => $"3 {(on ? 1 : 0)} (>K:2:APU_GENERATOR_SWITCH_SET)";
+    private static string StarterOnFs2020(int n) => $"(A:GENERAL ENG STARTER:{n}, Bool) ! if{{ (>K:TOGGLE_STARTER{n}) }}";
+    private static string RunStopFs2020(int n, bool run)
+        => run ? $"16384 (>K:MIXTURE{n}_SET) 1 (>K:TURBINE_IGNITION_SWITCH_SET{n})"
+               : $"0 (>K:MIXTURE{n}_SET) 0 (>K:TURBINE_IGNITION_SWITCH_SET{n})";
+
     /// <summary>The release of a held push (ASOBO_GT_Push_Button_Held), sent after the press; null for a control that latches.</summary>
     public static string? ReleaseOf(string key) => key switch
     {
@@ -150,8 +216,9 @@ public static class C680Commands
         => leverPercent > -5 ? 0 : leverPercent > -20 ? 1 : 2;
 
     /// <summary>
-    /// RUN/STOP state is the mixture lever (0 Stop / 100 Run), the model's own RunStop state.
-    /// GENERAL ENG FUEL VALVE reads 1 at rest, so gating on it made the Run press a no-op.
+    /// MSFS 2024: RUN/STOP state is the mixture lever (0 Stop / 100 Run), the model's own RunStop state.
+    /// GENERAL ENG FUEL VALVE reads 1 at rest, so gating on it made the Run press a no-op. MSFS 2020
+    /// never gates (<see cref="RunStopFs2020"/>): there the mixture stays 100 at Stop.
     /// </summary>
     private static string RunStop(int engine, bool run)
         => $"(A:GENERAL ENG MIXTURE LEVER POSITION:{engine}, percent) 50 {(run ? "<" : ">=")} if{{ (>B:FUEL_RunStop_{engine}_Toggle) }}";

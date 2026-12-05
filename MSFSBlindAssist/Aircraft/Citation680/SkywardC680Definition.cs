@@ -177,10 +177,10 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         return base.HandleUIVariableSet(varKey, value, varDef, simConnect, announcer);
     }
 
-    /// <summary>Runs <see cref="C680Commands"/>' writes for a key it owns; false hands the key to the older handlers.</summary>
-    private static bool RunCommands(string varKey, double value, SimConnectManager sc)
+    /// <summary>Runs <see cref="C680Commands"/>' writes for a key it owns, in the running simulator's form; false hands the key to the older handlers.</summary>
+    private bool RunCommands(string varKey, double value, SimConnectManager sc)
     {
-        var commands = C680Commands.For(varKey, value);
+        var commands = C680Commands.For(varKey, value, Sim);
         if (commands.Count == 0) return false;
         foreach (var c in commands)
         {
@@ -195,9 +195,9 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     /// repeats every 50 ms for three seconds (the green LED stays lit through a good test) and the
     /// switch is then released to OFF, where the spring leaves it.
     /// </summary>
-    private static void HoldStandbyTest(SimConnectManager sc)
+    private void HoldStandbyTest(SimConnectManager sc)
     {
-        var test = C680Commands.For("C680_STBY_PWR", 2)[0].Code;
+        var test = C680Commands.For("C680_STBY_PWR", 2, Sim)[0].Code;
         var started = DateTime.UtcNow;
         var t = new System.Windows.Forms.Timer { Interval = 50 };
         t.Tick += (_, _) =>

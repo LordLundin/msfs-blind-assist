@@ -296,8 +296,6 @@ public partial class SkywardC680Definition
             case "C680_EXT_PWR": sc.ExecuteCalculatorCodeUnique("(>H:SW_SOV_ELEC_EXT_PWR)"); return true;
             case "C680_BUS_TIE": sc.ExecuteCalculatorCodeUnique("(>H:SW_SOV_ELEC_BUS_TIE)"); return true;
             case "C680_APU_KNOB": SetApuKnob(sc, (int)Math.Round(value)); return true;
-            case "C680_STARTER_L": sc.ExecuteCalculatorCode("(>B:ENGINE_Starter_1_On)"); return true;
-            case "C680_STARTER_R": sc.ExecuteCalculatorCode("(>B:ENGINE_Starter_2_On)"); return true;
             case "C680_FADEC_RESET_L": Pulse(sc, "FADEC_RESET_L", 600); return true;
             case "C680_FADEC_RESET_R": Pulse(sc, "FADEC_RESET_R", 600); return true;
         }
