@@ -176,8 +176,9 @@ right 28; …".
   name ("AP: Engaged", "HDG: On"); the window marks the pressed row in MainForm's echo window
   (`SuppressUiEcho`, as the PMDG and MD-11 windows), and for a mode button the FMA leaves out, for
   3 s, only the part that repeats that mode by the button's name ("ROL" when HDG goes off, or
-  another slot changing, still speaks). A press on the panel or by hotkey is confirmed by the FMA
-  line. AP (the AP button row, stock `AUTOPILOT MASTER`, also the disconnect), YD and the
+  another slot changing, still speaks). A mode picked in the panel's combo is the same: the screen
+  reader reads the pick and the FMA adds only the rest (the definition's `HandleUIVariableSet` notes
+  every set of a mode row). A hotkey press has no reader, so the FMA line confirms it. AP (the AP button row, stock `AUTOPILOT MASTER`, also the disconnect), YD and the
   autothrottle's on/off ("Autothrottle: On", `L:SW_SOV_Autothrottle_Status`, which now speaks) are
   their own rows and never in the FMA line ([C680-20]).
 - **Autopilot mode buttons** read what the WT G3000 itself writes: HDG `AUTOPILOT HEADING LOCK`,

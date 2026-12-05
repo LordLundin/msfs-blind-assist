@@ -227,6 +227,22 @@ public class C680FmaTests
         Assert.Equal("FMS armed", C680FmaSpeech.Change(R(lat: "ROLL"), R(lat: "ROLL", latArmed: "GPSS"), "NAV", out _));
     }
 
+    [Theory]
+    [InlineData("C680_AP_HDG", "HEADING", "lat")]
+    [InlineData("C680_AP_BC", "BC", "lat")]
+    [InlineData("C680_AP_ALT", "ALT", "vert")]
+    [InlineData("C680_AP_VS", "VS", "vert")]
+    [InlineData("C680_AP_FLC", "FLC", "vert")]
+    public void APanelOrWindowSetEchoesByTheModeThePfdShows(string row, string mode, string axis)
+    {
+        // The label a set of this row notes (panel combo or Ctrl+P) is the PFD's word for the mode it engages,
+        // so the FMA's repeat of the pick is what leaves; NAV and APR engage modes with other names and stay spoken.
+        string label = SkywardC680Definition.FmaEchoLabel(new SkywardC680Definition().GetVariables()[row]);
+        var after = axis == "lat" ? R(lat: mode) : R(vert: mode);
+        Assert.Equal(axis == "lat" ? after.LateralActive : after.VerticalActive, label);
+        Assert.Null(C680FmaSpeech.Change(C680FmaReading.Blank, after, label, out _));
+    }
+
     [Fact]
     public void TheAnnouncerHoldsAPressEchoOnceAndOnlyBriefly()
     {

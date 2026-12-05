@@ -66,7 +66,7 @@ public class C680AutopilotWindow : Form
         {
             var (label, key, toggle, stateKey) = rows[i];
             var b = new Button { Text = label, AccessibleName = label, Location = new Point(i % 2 == 0 ? col1 : col2, y), Size = new Size(w, h), TabIndex = tab++ };
-            b.Click += (_, _) => Press(label, key, toggle, stateKey);
+            b.Click += (_, _) => Press(key, toggle, stateKey);
             _buttons.Add((b, label, key, toggle, stateKey));
             Controls.Add(b);
             if (i % 2 == 1) y += rowH;
@@ -87,19 +87,17 @@ public class C680AutopilotWindow : Form
     /// <summary>
     /// A press is confirmed once (CORE-7): the screen reader reads the focused button's new name ("AP: Engaged",
     /// "HDG: On"), so the row it pressed is marked in MainForm's echo window with the value it should land on
-    /// (as the PMDG and MD-11 Ctrl+P windows do), and a mode button tells the FMA, which then leaves out the part
-    /// that only repeats that mode by the button's name. Side effects on other rows (YD with AP) and what the
+    /// (as the PMDG and MD-11 Ctrl+P windows do); for a mode button the definition's set tells the FMA, which then
+    /// leaves out the part that only repeats that mode. Side effects on other rows (YD with AP) and what the
     /// button cannot say ("ROL" when HDG goes off) still speak.
     /// </summary>
-    private void Press(string label, string key, bool toggle, string? stateKey)
+    private void Press(string key, bool toggle, string? stateKey)
     {
         double value = 1;
         if (toggle) value = (_sc.GetCachedVariableValue(key) ?? 0) > 0.5 ? 0 : 1;
         if (toggle) _markUiEcho?.Invoke(key, value);
         else if (stateKey == "C680_AT_STATUS")   // the AT button arms from Off or Disconnected, else disconnects
             _markUiEcho?.Invoke(stateKey, (_sc.GetCachedVariableValue(stateKey) ?? 0) >= 2 ? 1 : 2);
-        if (_def.FmaModeRows.Contains(key) || (stateKey != null && _def.FmaModeRows.Contains(stateKey)))
-            _def.NoteFmaPress(label);
         var vars = _def.GetVariables();
         if (vars.TryGetValue(key, out var def)) _def.HandleUIVariableSet(key, value, def, _sc, _announcer);
         Task.Delay(400).ContinueWith(_ =>
