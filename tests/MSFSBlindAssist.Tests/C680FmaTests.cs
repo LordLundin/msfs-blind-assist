@@ -289,6 +289,61 @@ public class C680FmaTests
         Assert.Equal(R(lat: "LOC"), a.Current);
     }
 
+    // ---- the monitor's feed
+
+    private static string[] Rows(string lateral, string session = "s1", string vnav = "OFF", string path = "None")
+        => GroundRows.Select(r => r.StartsWith("session=", StringComparison.Ordinal) ? "session=" + session
+            : r.StartsWith("lateralActive=", StringComparison.Ordinal) ? "lateralActive=" + lateral
+            : r.StartsWith("vnavState=", StringComparison.Ordinal) ? "vnavState=" + vnav
+            : r.StartsWith("vnavPathMode=", StringComparison.Ordinal) ? "vnavPathMode=" + path : r).ToArray();
+
+    [Fact]
+    public void RowsTheClientHeldBeforeTheMonitorStartedAreTheBaseline()
+    {
+        // The monitor hands the feed the client's CurrentRows at construction: the first sample then reads them.
+        var feed = new C680FmaFeed(_ => { });
+        feed.Rows(Rows("HEADING"));
+        Assert.Null(feed.Sample(connected: true, 0, muted: false));
+        Assert.Equal("Autothrottle: none; Lateral: HDG; Vertical: none", feed.StateLine);
+        feed.Rows(Rows("LOC"));
+        feed.Sample(true, 100, false);
+        Assert.Equal("LOC", feed.Sample(true, 400, false));   // the next change is spoken, not swallowed as a baseline
+    }
+
+    [Fact]
+    public void AnUnconnectedClientReadsAsNoFmaAndSaysNothing()
+    {
+        var feed = new C680FmaFeed(_ => { });
+        feed.Rows(Rows("HEADING"));
+        Assert.Null(feed.Sample(connected: false, 0, false));
+        Assert.Equal("FMA not available", feed.StateLine);
+        Assert.Null(feed.Sample(true, 100, false));   // reconnected: a silent baseline again
+        Assert.Null(feed.Sample(true, 900, false));
+    }
+
+    [Fact]
+    public void UnnamedVnavStatesAreLoggedOnce()
+    {
+        var log = new List<string>();
+        var feed = new C680FmaFeed(log.Add);
+        feed.Rows(Rows("HEADING", vnav: "#2", path: "#1"));
+        feed.Rows(Rows("LOC", vnav: "#2", path: "#1"));
+        Assert.Equal(2, log.Count);
+        Assert.Contains(log, m => m.Contains("FmaVNavState", StringComparison.Ordinal));
+        Assert.Contains(log, m => m.Contains("VNavPathMode", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnUnavailablePageIsLoggedOnceWithItsReason()
+    {
+        var log = new List<string>();
+        var feed = new C680FmaFeed(log.Add);
+        feed.Rows(new[] { "session=1", "state=unavailable", "why=no autopilot" });
+        feed.Rows(new[] { "session=1", "state=unavailable", "why=no autopilot" });
+        Assert.Contains("no autopilot", Assert.Single(log), StringComparison.Ordinal);
+        Assert.Null(feed.Sample(true, 0, false));
+    }
+
     // ---- the rows
 
     [Fact]

@@ -173,7 +173,7 @@ right 28; …".
   window hold the whole FMA ("Autothrottle: SPD; Lateral: FMS, LOC armed; Vertical: VPATH, ALTV
   armed"). AP (the AP button row, stock `AUTOPILOT MASTER`, also the disconnect), YD and the
   autothrottle's on/off ("Autothrottle: On", `L:SW_SOV_Autothrottle_Status`, which now speaks) are
-  their own rows and never in the FMA line ([C680-19]).
+  their own rows and never in the FMA line ([C680-20]).
 - **Autopilot mode buttons** read what the WT G3000 itself writes: HDG `AUTOPILOT HEADING LOCK`,
   NAV `L:WTAP_Garmin_Nav_Mode_On` and APR `L:WTAP_Garmin_Approach_Mode_On` (mode on, armed or
   active; a press toggles on the same flag), BC `AUTOPILOT BACKCOURSE HOLD`, ALT `AUTOPILOT
@@ -229,7 +229,7 @@ altimeters (or `std`).
   `coherent-c680-mfd-agent.js` (the FMA, engine strip, panes and destination),
   `coherent-c680-efb-agent.js` (EFB). All ES5, installed by `CoherentDisplayClient`, no Community
   package, no sim restart.
-- **The FMA** ([C680-19]): the WT autopilot runs on the MFD view, and the agent's `fma()` reads
+- **The FMA** ([C680-19], [C680-20]): the WT autopilot runs on the MFD view, and the agent's `fma()` reads
   `wtg3000-mfd` → `.fsInstrument.autopilot.fmaData.get()` plus the bus cache
   (`g3000_at_fma_data`, `vnav_path_mode`, `cws_active`), returning each mode by the NAME the page's
   enum gives it (`msfssdk.APLateralModes`, `APVerticalModes`, `APAltitudeModes`, `VNavPathMode`,
