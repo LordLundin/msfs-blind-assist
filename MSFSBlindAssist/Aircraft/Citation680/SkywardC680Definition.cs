@@ -180,7 +180,6 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         }
         if (varKey == "C680_STBY_PWR" && value > 1.5) { HoldStandbyTest(simConnect); return true; }
         if (varKey == "C680_STBY_PWR" && Sim == C680Sim.Fs2020) { SetStandbyFs2020(value > 0.5 ? 1 : 0, simConnect); return true; }
-        if (varKey == "C680_PARK_BRAKE") { SetParkingBrake(value > 0.5, simConnect, announcer); return true; }
         if (varKey == "C680_TRIM_PITCH_SET")
         {
             RunCommands(varKey, value, simConnect);
@@ -279,53 +278,6 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
             }
         }
         catch (Exception ex) { Log.Warn("C680", $"STBY PWR closed loop stopped: {ex.Message}"); }
-    }
-
-    // Each PARK BRAKE pick takes a new number; an older Set's hold stops at its next step. True while a Set holds the pedals.
-    private int _parkBrakeGeneration;
-    private bool _parkBrakePedalsHeld;
-
-    /// <summary>
-    /// PARK BRAKE ([C680-23], <see cref="C680ParkingBrake"/>). Release is the plain handle write. Set sends full
-    /// braking with the handle, holds it, lets the pedals go, then reads back whether the brakes hold and says
-    /// so once: "Parking brake held", or why not. A newer pick takes over: a newer Set holds the pedals itself, a
-    /// Release lets them go at once, and the older Set says nothing. Runs on the UI thread: each await resumes
-    /// there, as every SimConnect write in this app must (SIM-20).
-    /// </summary>
-    private async void SetParkingBrake(bool set, SimConnectManager sc, ScreenReaderAnnouncer announcer)
-    {
-        int generation = ++_parkBrakeGeneration;
-        RunCommands("C680_PARK_BRAKE", set ? 1 : 0, sc);
-        if (!set)
-        {
-            if (_parkBrakePedalsHeld) { _parkBrakePedalsHeld = false; sc.ExecuteCalculatorCodeUnique(C680Commands.ParkBrakePedalsRelease.Code); }
-            return;
-        }
-        _parkBrakePedalsHeld = true;
-        try
-        {
-            await Task.Delay(C680ParkingBrake.HoldMs);
-            if (generation != _parkBrakeGeneration) return;   // the newer pick owns the pedals
-            _parkBrakePedalsHeld = false;
-            sc.ExecuteCalculatorCodeUnique(C680Commands.ParkBrakePedalsRelease.Code);
-            double? held = await sc.ReadFreshAsync("C680_PARK_BRAKE_STATE", 1500);
-            double? psi = ReadNow(sc, "C680_HYD_PSI");   // batched every cycle: a cycle old at most
-            if (generation != _parkBrakeGeneration) return;
-            var outcome = C680ParkingBrake.Decide(held, psi);
-            if (outcome != C680ParkBrakeOutcome.Held)
-                Log.Info("C680", $"PARK BRAKE Set: {outcome}, brakes {held?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unread"}, " +
-                    $"hydraulic pressure {psi?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unread"} psi");
-            if (C680ParkingBrake.Message(outcome, psi) is { } message) announcer.Announce(message);
-        }
-        catch (Exception ex)
-        {
-            Log.Warn("C680", $"PARK BRAKE Set stopped: {ex.Message}");
-            if (_parkBrakePedalsHeld && generation == _parkBrakeGeneration)
-            {
-                _parkBrakePedalsHeld = false;
-                try { sc.ExecuteCalculatorCodeUnique(C680Commands.ParkBrakePedalsRelease.Code); } catch { }
-            }
-        }
     }
 
     /// <summary>One-shot on the UI thread's timer (SimConnect writes never come from a pool thread in this app).</summary>

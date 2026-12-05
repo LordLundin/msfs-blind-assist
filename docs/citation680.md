@@ -83,15 +83,12 @@ release the model itself makes. MSFSBA sends the pilot's input and lets the mode
 the model keeps the gear handle down (the anti-retraction solenoid is not energised), MSFSBA
 says so.
 
-PARK BRAKE ([C680-23]): the handle alone holds nothing. In the vendor's realistic mode (the EFB's
-parking-brake option, on by default) the brakes latch only when both toe brakes are pressed hard with
-hydraulic pressure, which comes from an engine or the AUX pump, never the APU. So PARK BRAKE Set
-applies full braking with the handle, holds it a second and a half, lets the pedals go and reads the
-"Brakes Actually Held" row (the stock `BRAKE PARKING POSITION`, which the plugin sets when the brakes
-are applied, by the parking brake or chocks). Heard once: "Parking brake held"; "Parking brake not
-held: no hydraulic pressure. Start an engine or turn on the AUX hydraulic pump." below 2450 psi; else
-"Parking brake not held". The handle stays Set either way, as in the cockpit. Release is the plain
-handle write.
+PARK BRAKE ([C680-23]) writes the handle only, as the cockpit click. In the vendor's realistic mode
+(the EFB's parking-brake option, on by default) the brakes hold only when the pilot holds both toe
+brakes with hydraulic pressure (an engine or the AUX pump, never the APU) while setting it. The
+"Parking Brake Holding" row is the sim's own state (`BRAKE PARKING POSITION`, also set by chocks);
+when the handle is set and the brakes do not hold, the aircraft's CAS caution PARK BRAKE LOW PRESS
+says so through the CAS monitor. MSFSBA never presses the brakes for the pilot.
 
 Not panels, by design: whatever a touchscreen or the vendor EFB owns. Radios, squawk, baro and
 the FMS are on the touchscreen windows (the hotkeys still read them); doors and service panels,
