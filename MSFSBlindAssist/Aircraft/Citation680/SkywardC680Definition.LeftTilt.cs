@@ -97,7 +97,8 @@ public partial class SkywardC680Definition
         AddButton(v, "C680_STARTER_L", "Left ENGINE STARTER Button", "Cranks the left engine; at 9 percent N2 press the left RUN/STOP to Run. The starter drops out itself.");
         AddButton(v, "C680_STARTER_R", "Right ENGINE STARTER Button", "Cranks the right engine; at 9 percent N2 press the right RUN/STOP to Run. The starter drops out itself.");
         AddButton(v, "C680_STARTER_DISENG", "STARTER DISENG Button");
-        // The model's RunStop state is the mixture lever (0 Stop / 100 Run); the fuel valve reads 1 at rest.
+        // MSFS 2024: the model's RunStop state is the mixture lever (0 Stop / 100 Run); the fuel valve reads 1 at rest.
+        // MSFS 2020 reads the plugin's run input instead (C680_RUN_L_FS2020, below): there the mixture stays 100 at Stop.
         AddSimState(v, "C680_RUN_L", "GENERAL ENG MIXTURE LEVER POSITION:1", "Left RUN/STOP Button",
             new() { [0] = "Stop", [1] = "Run" }, "percent");
         AddSimState(v, "C680_RUN_R", "GENERAL ENG MIXTURE LEVER POSITION:2", "Right RUN/STOP Button",
@@ -236,7 +237,24 @@ public partial class SkywardC680Definition
         AddSimReadout(v, "C680_BUS_R_EMER_V_FS2020", "ELECTRICAL MAIN BUS VOLTAGE:13", "Right EMER Bus Volts", "volts", "F1");
         AddSimReadout(v, "C680_BUS_L_AVN_V_FS2020", "ELECTRICAL MAIN BUS VOLTAGE:1", "Left AVN Bus Volts", "volts", "F1");
         AddSimReadout(v, "C680_BUS_R_AVN_V_FS2020", "ELECTRICAL MAIN BUS VOLTAGE:4", "Right AVN Bus Volts", "volts", "F1");
+        // What STBY PWR switches (Asobo's STBY battery template, ID 3; measured 2026-12-05): On closes battery 3, Off and Test open it.
+        AddFlag(v, "C680_STBY_BATT_FS2020", "ELECTRICAL MASTER BATTERY:3", "Standby Battery", "Off", "On", simvar: true);
+
+        // The 2020 controls of C680ElectricalSources.Switches (measured 2026-12-05). Each streams on its own
+        // subscription, off the shared batch ([C680-18]); the other simulator's one stays hidden and silent.
+        // RUN/STOP: the plugin's run input, which the ignition set drives; the mixture stays 100 at Stop on 2020.
+        // Named apart from the 2024 row ([VAR-1] holds over a panel's whole list, hidden rows included).
+        AddSelector(v, K("C680_RUN_L"), "SW_SOV_ENGINE_RUN:1", "Left RUN/STOP", new[] { "Stop", "Run" });
+        AddSelector(v, K("C680_RUN_R"), "SW_SOV_ENGINE_RUN:2", "Right RUN/STOP", new[] { "Stop", "Run" });
+        // GEN and APU GEN: no switch position is readable on 2020, so the control shows the line and says so.
+        // A pick switches the generator on or off; the aircraft decides whether it goes on line.
+        AddSelector(v, K("C680_GEN_L"), "SW_SOV_L_ELEC_BUS_TO_GEN", "Left GEN Switch, line state", LineWords);
+        AddSelector(v, K("C680_GEN_R"), "SW_SOV_R_ELEC_BUS_TO_R_GEN_CONN", "Right GEN Switch, line state", LineWords);
+        AddSelector(v, K("C680_APU_GEN"), "SW_SOV_APU_GEN_CONN", "APU GEN Switch, line state", LineWords);
+        foreach (var row in C680ElectricalSources.Switches) v[row.Fs2020!].ExcludeFromBatch = true;
     }
+
+    private static readonly string[] LineWords = { "Off line", "On line" };
 
     // A push button and its light are named from one constant ([VAR-1]'s pair rule).
     private const string ButtonSuffix = " Button";
@@ -250,14 +268,16 @@ public partial class SkywardC680Definition
     private static readonly List<string> ElectricalControls = new()
     {
         "C680_BATT_L", "C680_BATT_R", "C680_STBY_PWR", "C680_AVN_L", "C680_AVN_R", "C680_ELEC_L", "C680_ELEC_R",
-        "C680_TRU_L", "C680_TRU_R", "C680_GEN_L", "C680_GEN_R", "C680_EXT_PWR", "C680_APU_GEN", "C680_BUS_TIE",
-        "C680_INTERIOR", "C680_EMER_LTS", "C680_CABIN_INTERNET"
+        "C680_TRU_L", "C680_TRU_R", "C680_GEN_L", "C680_GEN_L_FS2020", "C680_GEN_R", "C680_GEN_R_FS2020", "C680_EXT_PWR",
+        "C680_APU_GEN", "C680_APU_GEN_FS2020", "C680_BUS_TIE", "C680_INTERIOR", "C680_EMER_LTS", "C680_CABIN_INTERNET"
     };
+    // Each *_FS2020 control above and below is its 2024 neighbour's MSFS 2020 form; the panel shows one of
+    // the two (C680ElectricalSources.Switches, IsPanelControlVisible).
     // The Electrical and APU status rows differ by simulator: C680ElectricalSources.Electrical / .Apu.
     private static readonly List<string> ApuControls = new() { "C680_APU_KNOB", "C680_APU_BLEED", "C680_MAX_COOL" };
     private static readonly List<string> StartControls = new()
     {
-        "C680_STARTER_L", "C680_RUN_L", "C680_STARTER_R", "C680_RUN_R", "C680_STARTER_DISENG",
+        "C680_STARTER_L", "C680_RUN_L", "C680_RUN_L_FS2020", "C680_STARTER_R", "C680_RUN_R", "C680_RUN_R_FS2020", "C680_STARTER_DISENG",
         "C680_FADEC_RESET_L", "C680_FADEC_RESET_R", "C680_TR_STOW_L", "C680_TR_STOW_R"
     };
     private static readonly List<string> StartDisplay = new()
@@ -296,8 +316,6 @@ public partial class SkywardC680Definition
             case "C680_EXT_PWR": sc.ExecuteCalculatorCodeUnique("(>H:SW_SOV_ELEC_EXT_PWR)"); return true;
             case "C680_BUS_TIE": sc.ExecuteCalculatorCodeUnique("(>H:SW_SOV_ELEC_BUS_TIE)"); return true;
             case "C680_APU_KNOB": SetApuKnob(sc, (int)Math.Round(value)); return true;
-            case "C680_STARTER_L": sc.ExecuteCalculatorCode("(>B:ENGINE_Starter_1_On)"); return true;
-            case "C680_STARTER_R": sc.ExecuteCalculatorCode("(>B:ENGINE_Starter_2_On)"); return true;
             case "C680_FADEC_RESET_L": Pulse(sc, "FADEC_RESET_L", 600); return true;
             case "C680_FADEC_RESET_R": Pulse(sc, "FADEC_RESET_R", 600); return true;
         }

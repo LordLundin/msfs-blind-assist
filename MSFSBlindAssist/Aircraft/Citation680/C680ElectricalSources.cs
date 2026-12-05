@@ -27,7 +27,8 @@ public readonly record struct C680ElecRow(string? Fs2024, string? Fs2020);
 /// Every key in both columns is registered whatever the simulator; each 2020-only key is an on-request
 /// readout on its own data definition, never in the shared batch, so a name the other sim refuses
 /// shifts nothing ([VAR-7]). The panel shows only the running simulator's column ([C680-18]); Unknown
-/// (not yet connected) reads as 2024, the PR's rows.
+/// (not yet connected) reads as 2024, the PR's rows. The same holds for the few panel controls whose
+/// state differs by simulator (<see cref="Switches"/>): RUN/STOP, GEN L/R and APU GEN.
 /// </summary>
 public static class C680ElectricalSources
 {
@@ -65,7 +66,7 @@ public static class C680ElectricalSources
         Only2020("C680_BUS_L_ELEC_V_FS2020"), Only2020("C680_BUS_R_ELEC_V_FS2020"),
         Only2020("C680_BUS_L_EMER_V_FS2020"), Only2020("C680_BUS_R_EMER_V_FS2020"),
         Only2020("C680_BUS_L_AVN_V_FS2020"), Only2020("C680_BUS_R_AVN_V_FS2020"),
-        Both("C680_STBY_LED_G"), Both("C680_STBY_LED_A"),
+        Both("C680_STBY_LED_G"), Both("C680_STBY_LED_A"), Only2020("C680_STBY_BATT_FS2020"),
     };
 
     /// <summary>The APU panel's status rows, in display order.</summary>
@@ -81,4 +82,36 @@ public static class C680ElectricalSources
     /// <summary>Every key that exists for MSFS 2020 only (the definition registers each).</summary>
     public static IEnumerable<string> Fs2020OnlyKeys
         => Electrical.Concat(Apu).Where(r => r.Fs2020 != null && r.Fs2020 != r.Fs2024).Select(r => r.Fs2020!);
+
+    /// <summary>
+    /// The panel CONTROLS whose state differs by simulator. Both keys of each pair sit in the panel's control
+    /// list; the definition shows the running simulator's one (<c>IsPanelControlVisible</c>) and keeps the other
+    /// silent. On MSFS 2020 (measured 2026-12-05, package 1.0.7):
+    /// RUN/STOP reads the plugin's own run input <c>L:SW_SOV_ENGINE_RUN:n</c> (2024 reads the mixture lever);
+    /// no GEN or APU GEN switch position is readable at all (the plugin keeps it in a JS subject, and
+    /// <c>B:</c> reads answer nothing from MobiFlight), so the 2020 control shows the generator's line
+    /// connection, in words that say so ("On line" / "Off line"), never a switch position the sim does not have.
+    /// </summary>
+    public static IReadOnlyList<C680ElecRow> Switches { get; } = new[]
+    {
+        Split("C680_GEN_L"), Split("C680_GEN_R"), Split("C680_APU_GEN"), Split("C680_RUN_L"), Split("C680_RUN_R"),
+    };
+
+    /// <summary>The MSFS 2020 controls that show a generator's line connection, not its switch: a pick may not move it.</summary>
+    public static bool ShowsLineNotSwitch(string key)
+        => key is "C680_GEN_L_FS2020" or "C680_GEN_R_FS2020" or "C680_APU_GEN_FS2020";
+
+    /// <summary>
+    /// Whether <paramref name="key"/> belongs on the panel in <paramref name="sim"/>: false only for a
+    /// <see cref="Switches"/> key of the other simulator. Its value is then a wrong or meaningless reading there.
+    /// </summary>
+    public static bool IsShownIn(string key, C680Sim sim)
+    {
+        foreach (var row in Switches)
+        {
+            if (key == row.Fs2024) return sim == C680Sim.Fs2024;
+            if (key == row.Fs2020) return sim == C680Sim.Fs2020;
+        }
+        return true;
+    }
 }

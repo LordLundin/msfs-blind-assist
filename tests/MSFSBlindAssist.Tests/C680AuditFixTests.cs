@@ -38,7 +38,7 @@ public class C680AuditFixTests
     [Fact]
     public void MfdTouchscreenBacklightDrivesBothMfdTouchscreens()
         => Assert.Equal("40 (>L:WTG3000_Gtc_Backlight:2) 40 (>L:WTG3000_Gtc_Backlight:3)",
-                        C680Commands.For("C680_KNOB_GTC_MFD", 40).Single().Code);
+                        C680Commands.For("C680_KNOB_GTC_MFD", 40, C680Sim.Fs2024).Single().Code);
 
     [Theory]
     [InlineData("C680_AI_BOOST_L")]
@@ -70,13 +70,13 @@ public class C680AuditFixTests
     [InlineData(1, "1 (>L:Mask_Selector_Position) 1 (>L:Oxy_Flow) 0 (>L:Oxy_Flow_Force)")]
     [InlineData(2, "2 (>L:Mask_Selector_Position) 0 (>L:Oxy_Flow) 1 (>L:Oxy_Flow_Force)")]
     public void PassengerOxygenSetsTheFlowAsTheKnobDoes(double position, string code)
-        => Assert.Equal(code, C680Commands.For("C680_PASS_OXY", position).Single().Code);
+        => Assert.Equal(code, C680Commands.For("C680_PASS_OXY", position, C680Sim.Fs2024).Single().Code);
 
     [Fact]
     public void DumpNeedsItsCoverOpenAsInTheCockpit()
     {
-        Assert.Equal("(B:PRESSURIZATION_Dump_Cover) if{ 1 (>B:PRESSURIZATION_Dump_Set) }", C680Commands.For("C680_PRESS_DUMP", 1).Single().Code);
-        Assert.Equal("1 (>B:PRESSURIZATION_Dump_Cover_Set)", C680Commands.For("C680_PRESS_DUMP_COVER", 1).Single().Code);
+        Assert.Equal("(B:PRESSURIZATION_Dump_Cover) if{ 1 (>B:PRESSURIZATION_Dump_Set) }", C680Commands.For("C680_PRESS_DUMP", 1, C680Sim.Fs2024).Single().Code);
+        Assert.Equal("1 (>B:PRESSURIZATION_Dump_Cover_Set)", C680Commands.For("C680_PRESS_DUMP_COVER", 1, C680Sim.Fs2024).Single().Code);
         Assert.Equal("PRESSURIZATION DUMP SWITCH", Vars["C680_PRESS_DUMP"].Name);
         Assert.Equal(C680SwitchMirror.DumpCover, Vars["C680_PRESS_DUMP_COVER"].Name);
     }
@@ -87,7 +87,7 @@ public class C680AuditFixTests
     public void HydraulicSwitchesNeedTheirCoverOpen(int n)
     {
         Assert.Equal($"(L:HYDRAULICS_Switch_{n}_Cover) 1 == if{{ 1 (>L:SW_SOV_HYDRAULICS_Switch_{n}) }}",
-                     C680Commands.For($"C680_HYD_SW_{n}", 1).Single().Code);
+                     C680Commands.For($"C680_HYD_SW_{n}", 1, C680Sim.Fs2024).Single().Code);
         Assert.Equal($"HYDRAULICS_Switch_{n}_Cover", Vars[$"C680_HYD_SW_{n}_COVER"].Name);
     }
 
@@ -114,7 +114,7 @@ public class C680AuditFixTests
     [InlineData("C680_CRS2_SYNC", "(>H:AS3000_PFD_2_CRS_PUSH)")]
     public void CourseKnobsAreTheG3000CourseEvents(string key, string code)
     {
-        var c = C680Commands.For(key, 1).Single();
+        var c = C680Commands.For(key, 1, C680Sim.Fs2024).Single();
         Assert.Equal(code, c.Code);
         Assert.True(c.Unique);
     }
@@ -127,7 +127,7 @@ public class C680AuditFixTests
     [InlineData("C680_BAG_BOTTLE", "(L:SAFETY_Push_Sec_Bag_Bottle_Cover) 1 == if{ 1 (>L:SAFETY_Push_Sec_Bag_Bottle) }")]
     [InlineData("C680_BOTTLE_L", "1 (>L:SAFETY_Push_Extinguisher_Arm_1)")]
     public void FireButtonsActOnlyAsTheModelLetsThem(string key, string code)
-        => Assert.Equal(code, C680Commands.For(key, 1).Single().Code);
+        => Assert.Equal(code, C680Commands.For(key, 1, C680Sim.Fs2024).Single().Code);
 
     [Theory]
     [InlineData("C680_FIRE_APU", "0 (>L:SAFETY_Push_Extinguisher_APU)")]
@@ -148,15 +148,15 @@ public class C680AuditFixTests
 
     [Fact]
     public void StandbyBaroSetIsTheIndexedKohlsmanSet()
-        => Assert.Equal("3 16208 (>K:2:KOHLSMAN_SET)", C680Commands.For("C680_SAI_BARO_SET", 1013).Single().Code);
+        => Assert.Equal("3 16208 (>K:2:KOHLSMAN_SET)", C680Commands.For("C680_SAI_BARO_SET", 1013, C680Sim.Fs2024).Single().Code);
 
     [Fact]
     public void StandbyKnobIsTheModelsKnob()
     {
         Assert.Equal("(L:LW_SAI_MOD_MENU_OPEN, Bool) 0 == if{ 3 (>K:KOHLSMAN_INC) } els{ 1 (>L:LW_SAI_MOD_SELECTION) }",
-                     C680Commands.For("C680_SAI_KNOB_INC", 1).Single().Code);
+                     C680Commands.For("C680_SAI_KNOB_INC", 1, C680Sim.Fs2024).Single().Code);
         Assert.Equal("(L:LW_SAI_MOD_MENU_OPEN, Bool) 0 == if{ (A:KOHLSMAN SETTING STD:3, Bool) ! (>A:KOHLSMAN SETTING STD:3, Bool) } els{ (L:LW_SAI_MOD_MENU_INDEX, number) 0 == if{ 1 (>L:LW_SAI_MOD_SELECTION_CONFIRM, Bool) } }",
-                     C680Commands.For("C680_SAI_KNOB_PUSH", 1).Single().Code);
+                     C680Commands.For("C680_SAI_KNOB_PUSH", 1, C680Sim.Fs2024).Single().Code);
     }
 
     [Theory]
@@ -174,8 +174,8 @@ public class C680AuditFixTests
     [Fact]
     public void GearGoesUpOnlyWithTheAntiRetractionSolenoidEnergised()
     {
-        Assert.Equal("(L:SW_SOV_SOLENOID_ENERGIZED, Bool) 1 == if{ 0 (>L:SW_SOV_LANDING_GEAR_LEVER, Bool) }", C680Commands.For("C680_GEAR", 0).Single().Code);
-        Assert.Equal("1 (>L:SW_SOV_LANDING_GEAR_LEVER, Bool)", C680Commands.For("C680_GEAR", 1).Single().Code);
+        Assert.Equal("(L:SW_SOV_SOLENOID_ENERGIZED, Bool) 1 == if{ 0 (>L:SW_SOV_LANDING_GEAR_LEVER, Bool) }", C680Commands.For("C680_GEAR", 0, C680Sim.Fs2024).Single().Code);
+        Assert.Equal("1 (>L:SW_SOV_LANDING_GEAR_LEVER, Bool)", C680Commands.For("C680_GEAR", 1, C680Sim.Fs2024).Single().Code);
     }
 
     [Theory]
@@ -201,24 +201,24 @@ public class C680AuditFixTests
     [Fact]
     public void Com121TuneIsTheModelsCodeVerbatim()
         => Assert.Equal("(A:COM ACTIVE FREQUENCY:1, Hz) 121500000 != if{ (A:COM ACTIVE FREQUENCY:1, Hz) (>L:SW_SOV_COM_1_Prev, HZ) 121500000 (>K:COM_RADIO_SET_HZ) } els{ (L:SW_SOV_COM_1_Prev, HZ) 0 == if{ 124850000 (>K:COM_RADIO_SET_HZ) } els{ (L:SW_SOV_COM_1_Prev, HZ) (>K:COM_RADIO_SET_HZ) } }",
-                        C680Commands.For("C680_COM1_121", 1).Single().Code);
+                        C680Commands.For("C680_COM1_121", 1, C680Sim.Fs2024).Single().Code);
 
     [Fact]
     public void RudderBiasNeedsItsCoverOpen()
-        => Assert.Equal("(L:HANDLING_Push_RudderBias_Cover) 1 == if{ 1 (>L:HANDLING_Push_RudderBias) }", C680Commands.For("C680_RUDDER_BIAS", 1).Single().Code);
+        => Assert.Equal("(L:HANDLING_Push_RudderBias_Cover) 1 == if{ 1 (>L:HANDLING_Push_RudderBias) }", C680Commands.For("C680_RUDDER_BIAS", 1, C680Sim.Fs2024).Single().Code);
 
     [Theory]
     [InlineData(30, "4915 (>K:ELEVATOR_TRIM_SET)")]
     [InlineData(0, "1 (>K:ELEVATOR_TRIM_SET)")]          // the plugin drops a zero ELEVATOR_TRIM_SET
     [InlineData(-50, "-2851 (>K:ELEVATOR_TRIM_SET)")]    // nose-down stop 1.2 of 6.9 degrees
     public void TypedPitchTrimIsTheSetThePluginPassesThrough(double percent, string code)
-        => Assert.Equal(code, C680Commands.For("C680_TRIM_PITCH_SET", percent).Single().Code);
+        => Assert.Equal(code, C680Commands.For("C680_TRIM_PITCH_SET", percent, C680Sim.Fs2024).Single().Code);
 
     [Fact]
     public void TypedRudderAndAileronTrimArePercentSets()
     {
-        Assert.Equal("-10 (>K:RUDDER_TRIM_SET)", C680Commands.For("C680_TRIM_RUD_SET", -10).Single().Code);
-        Assert.Equal("5 (>K:AILERON_TRIM_SET)", C680Commands.For("C680_TRIM_AIL_SET", 5).Single().Code);
+        Assert.Equal("-10 (>K:RUDDER_TRIM_SET)", C680Commands.For("C680_TRIM_RUD_SET", -10, C680Sim.Fs2024).Single().Code);
+        Assert.Equal("5 (>K:AILERON_TRIM_SET)", C680Commands.For("C680_TRIM_AIL_SET", 5, C680Sim.Fs2024).Single().Code);
     }
 
     [Fact]

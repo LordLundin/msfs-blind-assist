@@ -20,9 +20,9 @@ never decides, gates or auto-completes a pilot action.
   FMA monitor, the engine strip and the synoptic reader share, and the vendor EFB's client
   (`CoherentPmdgEfbClient.ForC680()`), which the shared tablet window uses (Shift+T).
 - **The vendor plugin intercepts several stock events** (generators, APU generator, autopilot
-  disconnect, autothrottle, pitch trim) and keeps some switch state privately. The generator
-  and APU generator switches are driven through their own input events
-  (`B:ELECTRICAL_Alternator_n_On|Off|Reset`, `B:ELECTRICAL_APU_Generator_1_Set`), and the
+  disconnect, autothrottle, pitch trim) and keeps some switch state privately. On MSFS 2024 the
+  generator and APU generator switches are driven through their own input events
+  (`B:ELECTRICAL_Alternator_n_On|Off|Reset`, `B:ELECTRICAL_APU_Generator_1_Set`; MSFS 2020: below), and the
   bus lines they close (`LINE CONNECTION ON:n`) say whether each is on line. MSFS 2020 has no
   such lines: there the Electrical and APU panels read the vendor's bus-connection mirrors and
   the stock alternator and bus voltages instead, and add battery amps and the main buses' volts
@@ -32,9 +32,31 @@ never decides, gates or auto-completes a pilot action.
   string per continuous-batch cycle (about once a second) that copies them into
   `L:MSFSBA_C680_*`: the GEN, APU GEN and Cabin Internet switches, the DUMP cover, the two
   master lamps (active and not yet acknowledged, as the glareshield draws them) and the course
-  each PFD shows.
-- **Every write is built in one place.** `C680Commands.For(key, value)` returns the calculator
+  each PFD shows. On MSFS 2020 the GEN and APU GEN mirrors read 0 whatever the switch (a `B:` read
+  answers nothing there), so the 2020 panel never shows them (next bullets).
+- **Every write is built in one place.** `C680Commands.For(key, value, sim)` returns the calculator
   strings the cockpit's own click code runs, guard covers included, and is pinned by tests.
+- **On MSFS 2020 the `B:` input events do nothing from outside the model.** The 2020 cockpit's own
+  clicks use the same `B:` events, but sent from MobiFlight's calculator each one was ignored
+  (measured 2026-12-05, package 1.0.7: STBY PWR, both starters, RUN/STOP, GEN L/R, APU GEN, STARTER
+  DISENG). So on 2020 `C680Commands` sends what each input event's own code runs: STBY PWR the
+  Asobo STBY battery template's code (battery 3 through `K:TOGGLE_MASTER_BATTERY`, the test flag,
+  the position var); GEN and APU GEN `n 1|0 (>K:2:ALTERNATOR_SET)` / `3 1|0 (>K:2:APU_GENERATOR_SWITCH_SET)`
+  (RESET sends OFF's code; the plugin models no reset); a starter `K:TOGGLE_STARTERn` while it is off;
+  RUN `16384 (>K:MIXTUREn_SET) 1 (>K:TURBINE_IGNITION_SWITCH_SETn)` and STOP the same with 0
+  (absolute, never gated); STARTER DISENG the template's guarded toggles of both starters. MSFS
+  2024 keeps its measured `B:` forms. Every one of these goes through the unique calculator path.
+- **Some controls read a different variable on each simulator** (`C680ElectricalSources.Switches`,
+  shown like the status rows: the running simulator's one, Unknown as 2024). On 2020 RUN/STOP is
+  "Left/Right RUN/STOP" and reads the plugin's run input `L:SW_SOV_ENGINE_RUN:n` (the mixture,
+  which 2024 reads, stays 100 at Stop there). No GEN or APU GEN switch position is readable on
+  2020 (the plugin keeps it privately; `B:` reads answer nothing from MobiFlight), so those
+  controls are "Left GEN Switch, line state" and so on: they show "On line" / "Off line" from the
+  bus-connection mirrors, a pick switches the generator on or off, and the control is read again
+  two seconds later, so a generator the aircraft keeps off line (the APU generator while the left
+  one is on line) shows and says so instead of the pick. 2020 has no GEN Reset. The Electrical
+  panel adds a "Standby Battery" row on 2020 (battery 3, what STBY PWR switches); STBY PWR itself
+  reads its position var on both simulators.
 
 ## Panels (the cockpit, in the checklist's words)
 
@@ -47,7 +69,8 @@ never decides, gates or auto-completes a pilot action.
 | Circuit Breakers | One panel per bus (Left ELEC Bus 3, Left EMER Bus 2, STBY EQUIP Bus, and so on): all 111 breakers, generated from the model by `tools/c680-gen/gen-breakers.js` and grouped by `C680BreakerBuses` |
 | Simulation | Crew Seat |
 
-Rules that hold everywhere: a combo shows the aircraft's live switch position; a spring-loaded
+Rules that hold everywhere: a combo shows the aircraft's live switch position (on MSFS 2020 the
+GEN and APU GEN controls, having none to read, show the line and are named for it); a spring-loaded
 position springs back as it does in the cockpit (STBY PWR TEST is held three seconds, GEN and
 APU GEN RESET return to OFF); a guarded control acts only with its cover open (DUMP, the
 hydraulic switches, rudder bias, every fire button); a momentary button is the press and

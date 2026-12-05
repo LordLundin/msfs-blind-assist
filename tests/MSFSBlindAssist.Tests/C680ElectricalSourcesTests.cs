@@ -142,6 +142,113 @@ public class C680ElectricalSourcesTests
         Assert.Equal(C680ElectricalSources.Keys(C680ElectricalSources.Apu, C680Sim.Fs2020), panels["APU"]);
     }
 
+    // ---- Controls whose state differs by simulator (measured on 2020 2026-12-05, package 1.0.7)
+
+    [Theory]
+    [InlineData("C680_RUN_L_FS2020", "SW_SOV_ENGINE_RUN:1", "Left RUN/STOP", "Stop", "Run")]
+    [InlineData("C680_RUN_R_FS2020", "SW_SOV_ENGINE_RUN:2", "Right RUN/STOP", "Stop", "Run")]
+    [InlineData("C680_GEN_L_FS2020", "SW_SOV_L_ELEC_BUS_TO_GEN", "Left GEN Switch, line state", "Off line", "On line")]
+    [InlineData("C680_GEN_R_FS2020", "SW_SOV_R_ELEC_BUS_TO_R_GEN_CONN", "Right GEN Switch, line state", "Off line", "On line")]
+    [InlineData("C680_APU_GEN_FS2020", "SW_SOV_APU_GEN_CONN", "APU GEN Switch, line state", "Off line", "On line")]
+    public void Msfs2020ControlsReadTheRealState(string key, string lvar, string display, string at0, string at1)
+    {
+        var d = Vars[key];
+        Assert.Equal(lvar, d.Name);
+        Assert.Equal(SimVarType.LVar, d.Type);
+        Assert.Equal(display, d.DisplayName);
+        Assert.Equal(new Dictionary<double, string> { [0] = at0, [1] = at1 }, d.ValueDescriptions);
+        Assert.Null(d.ValueToDescriptionKey);   // 0/1 as read: never a raw percent spoken ("100.0")
+        Assert.Equal(UpdateFrequency.Continuous, d.UpdateFrequency);
+        Assert.True(d.IsAnnounced);
+        Assert.True(d.ExcludeFromBatch);   // off the shared batch, as every 2020-only key
+        Assert.False(d.RenderAsReadOnlyStatus);
+    }
+
+    [Fact]
+    public void Msfs2024ControlsKeepTheirSources()
+    {
+        Assert.Equal("GENERAL ENG MIXTURE LEVER POSITION:1", Vars["C680_RUN_L"].Name);
+        Assert.Equal("GENERAL ENG MIXTURE LEVER POSITION:2", Vars["C680_RUN_R"].Name);
+        Assert.Equal(C680SwitchMirror.GenLeft, Vars["C680_GEN_L"].Name);
+        Assert.Equal(C680SwitchMirror.GenRight, Vars["C680_GEN_R"].Name);
+        Assert.Equal(C680SwitchMirror.ApuGen, Vars["C680_APU_GEN"].Name);
+        Assert.Equal(new[] { "On", "Off", "Reset" }, Vars["C680_GEN_L"].ValueDescriptions!.OrderBy(p => p.Key).Select(p => p.Value));
+        Assert.Equal("XMLVAR_BatterySTBY_SwitchState", Vars["C680_STBY_PWR"].Name);   // both simulators: the template's position var
+    }
+
+    [Fact]
+    public void EachPerSimControlSitsBesideItsCounterpart()
+    {
+        var controls = new SkywardC680Definition().GetPanelControls();
+        foreach (var row in C680ElectricalSources.Switches)
+        {
+            Assert.Equal(C680ElectricalSources.Fs2020Key(row.Fs2024!), row.Fs2020);
+            var panel = controls.Single(p => p.Value.Contains(row.Fs2024!)).Value;
+            Assert.Equal(panel.IndexOf(row.Fs2024!) + 1, panel.IndexOf(row.Fs2020!));
+        }
+    }
+
+    [Theory]
+    [InlineData("C680_RUN_L", true, false)]
+    [InlineData("C680_RUN_L_FS2020", false, true)]
+    [InlineData("C680_GEN_R", true, false)]
+    [InlineData("C680_GEN_R_FS2020", false, true)]
+    [InlineData("C680_APU_GEN_FS2020", false, true)]
+    [InlineData("C680_STBY_PWR", true, true)]
+    [InlineData("C680_STARTER_L", true, true)]
+    public void EachSimulatorShowsItsOwnControl(string key, bool on2024, bool on2020)
+    {
+        Assert.Equal(on2024, C680ElectricalSources.IsShownIn(key, C680Sim.Fs2024));
+        Assert.Equal(on2020, C680ElectricalSources.IsShownIn(key, C680Sim.Fs2020));
+    }
+
+    [Fact]
+    public void ThePanelShowsTheRunningSimsControlsUnknownAs2024()
+    {
+        string? sim = "Unknown";
+        var def = new SkywardC680Definition();
+        def.AttachSimVersion(() => sim);
+        Assert.True(def.IsPanelControlVisible("C680_GEN_L", null));
+        Assert.False(def.IsPanelControlVisible("C680_GEN_L_FS2020", null));
+        sim = "FS2020";
+        Assert.False(def.IsPanelControlVisible("C680_GEN_L", null));
+        Assert.True(def.IsPanelControlVisible("C680_GEN_L_FS2020", null));
+        Assert.False(def.IsPanelControlVisible("C680_RUN_R", null));
+        Assert.True(def.IsPanelControlVisible("C680_RUN_R_FS2020", null));
+    }
+
+    [Fact]
+    public void CtrlMListsOnlyTheRunningSimsControls()
+    {
+        var def = new SkywardC680Definition();
+        def.AttachSimVersion(() => "FS2020");
+        var rows = def.MonitorVariables();
+        Assert.Contains("C680_RUN_L_FS2020", rows.Keys);
+        Assert.DoesNotContain("C680_RUN_L", rows.Keys);
+        Assert.Contains("C680_STARTER_L_ON", rows.Keys);
+        def.AttachSimVersion(() => "FS2024");
+        Assert.Contains("C680_RUN_L", def.MonitorVariables().Keys);
+        Assert.DoesNotContain("C680_GEN_L_FS2020", def.MonitorVariables().Keys);
+    }
+
+    [Theory]
+    [InlineData("C680_GEN_L_FS2020", true)]
+    [InlineData("C680_GEN_R_FS2020", true)]
+    [InlineData("C680_APU_GEN_FS2020", true)]
+    [InlineData("C680_RUN_L_FS2020", false)]   // the run input follows the ignition set: no re-read needed
+    [InlineData("C680_GEN_L", false)]
+    public void OnlyTheLineControlsAreReadAgainAfterAPick(string key, bool reread)
+        => Assert.Equal(reread, C680ElectricalSources.ShowsLineNotSwitch(key));
+
+    [Fact]
+    public void Msfs2020ShowsWhatStbyPwrSwitches()
+    {
+        Assert.Contains("C680_STBY_BATT_FS2020", C680ElectricalSources.Keys(C680ElectricalSources.Electrical, C680Sim.Fs2020));
+        Assert.DoesNotContain("C680_STBY_BATT_FS2020", C680ElectricalSources.Keys(C680ElectricalSources.Electrical, C680Sim.Fs2024));
+        Assert.Equal("ELECTRICAL MASTER BATTERY:3", Vars["C680_STBY_BATT_FS2020"].Name);
+        Assert.Equal(SimVarType.SimVar, Vars["C680_STBY_BATT_FS2020"].Type);
+    }
+
     [Fact]
     public void TheRowsFollowTheSimLive()
     {
