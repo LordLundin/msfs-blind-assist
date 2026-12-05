@@ -45,6 +45,8 @@ public partial class SkywardC680Definition
         AddStateReadout(v, "C680_AP_VNAV_STATE", "WTAP_VNav_State", "VNAV",
             new Dictionary<double, string> { [0] = "Disabled", [1] = "Off", [2] = "On" });
         Speak(v, "C680_AP_VNAV_STATE");
+        foreach (var mode in new[] { "C680_AP_HDG", "C680_AP_NAV", "C680_AP_APR", "C680_AP_BC", "C680_AP_ALT", "C680_AP_VS", "C680_AP_FLC", "C680_AP_VNAV_STATE" })
+            FmaModeRow(v, mode);   // the FMA line speaks these modes while it reads ([C680-20], CORE-7)
         AddButton(v, "C680_AT_ARM", "AT Button", "Arms the autothrottle, or disconnects it when it is armed or on.");
         AddButton(v, "C680_AT_DISC", "AT Disconnect (throttle)");
         AddSwitch(v, "C680_XFR", "XMLVAR_PushXFR", "XFR Button", "Left side", "Right side",
@@ -82,6 +84,8 @@ public partial class SkywardC680Definition
         // The GS and GP directors write both (msfssdk APGSDirector / APGPDirector): armed, then active once captured.
         AddFlag(v, "C680_AP_GS_ARMED", "AUTOPILOT GLIDESLOPE ARM", "Glideslope or Glidepath", "Not armed", "Armed", simvar: true);
         AddFlag(v, "C680_AP_GS", "AUTOPILOT GLIDESLOPE ACTIVE", "Glideslope or Glidepath Capture", "Not captured", "Captured", simvar: true);
+        FmaModeRow(v, "C680_AP_GS_ARMED");
+        FmaModeRow(v, "C680_AP_GS");
 
         // ---- Warning and Fire (stock master lamps; the vendor's fire panel L:vars)
         AddButton(v, "C680_MASTER_WARN_ACK", "MASTER WARNING Acknowledge");

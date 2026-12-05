@@ -40,19 +40,30 @@ public partial class SkywardC680Definition
     /// "FMA Changes" is on, these rows stay readable (panel, Ctrl+P) but do not announce: the FMA line that
     /// follows a press ("HDG") is its confirmation, and a mode that changes by itself is the FMA's too. With
     /// the FMA muted or unreadable they announce as before, so modes are never silent. AP, YD, FD and the
-    /// autothrottle's status are not here: the FMA line never carries them.
+    /// autothrottle's status are not here: the FMA line never carries them. Each row is marked where it is
+    /// defined (<see cref="FmaModeRow"/>), the way <see cref="Cache"/> marks the silent readouts, and the set
+    /// is taken from this definition's own variables.
     /// </summary>
-    internal static readonly IReadOnlySet<string> FmaModeRows = new HashSet<string>(StringComparer.Ordinal)
+    internal IReadOnlySet<string> FmaModeRows
+        => _fmaModeRows ??= GetVariables().Keys.Where(FmaModeRowMarks.ContainsKey).ToHashSet(StringComparer.Ordinal);
+
+    private IReadOnlySet<string>? _fmaModeRows;
+
+    // Filled as each definition builds its variables (definitions can be built on several threads at once).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> FmaModeRowMarks = new(StringComparer.Ordinal);
+
+    /// <summary>Marks a row as one whose mode the FMA line speaks.</summary>
+    private static void FmaModeRow(Dictionary<string, SimVarDefinition> v, string key)
     {
-        "C680_AP_HDG", "C680_AP_NAV", "C680_AP_APR", "C680_AP_BC", "C680_AP_ALT", "C680_AP_VS", "C680_AP_FLC",
-        "C680_AP_VNAV_STATE", "C680_AP_GS_ARMED", "C680_AP_GS",
-    };
+        if (!v.ContainsKey(key)) throw new ArgumentException($"no variable {key} to mark", nameof(key));
+        FmaModeRowMarks.TryAdd(key, 0);
+    }
 
     /// <summary>Whether a row's change is announced by the generic path. Pure, for the tests.</summary>
-    internal static bool RowAnnounces(string key, bool fmaReading, bool fmaMuted)
-        => !FmaModeRows.Contains(key) || !fmaReading || fmaMuted;
+    internal static bool RowAnnounces(IReadOnlySet<string> fmaModeRows, string key, bool fmaReading, bool fmaMuted)
+        => !fmaModeRows.Contains(key) || !fmaReading || fmaMuted;
 
-    private bool FmaSpeaksFor(string key) => !RowAnnounces(key, _fmaMonitor?.IsReading == true, IsFmaMuted);
+    private bool FmaSpeaksFor(string key) => !RowAnnounces(FmaModeRows, key, _fmaMonitor?.IsReading == true, IsFmaMuted);
 
     private bool TryFmaDisplay(string varKey, out string displayText)
     {

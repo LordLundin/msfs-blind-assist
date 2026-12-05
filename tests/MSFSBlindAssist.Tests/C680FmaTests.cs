@@ -392,15 +392,17 @@ public class C680FmaTests
     [InlineData("C680_AP_FD_L", true, false, true)]
     [InlineData("C680_AT_STATUS", true, false, true)]
     public void TheFmaIsTheOneVoiceForModesWhileItSpeaks(string key, bool fmaReading, bool fmaMuted, bool rowAnnounces)
-        => Assert.Equal(rowAnnounces, SkywardC680Definition.RowAnnounces(key, fmaReading, fmaMuted));
+        => Assert.Equal(rowAnnounces, SkywardC680Definition.RowAnnounces(new SkywardC680Definition().FmaModeRows, key, fmaReading, fmaMuted));
 
     [Fact]
-    public void EveryModeRowTheFmaSpeaksForExistsAndStaysReadable()
+    public void TheModeRowsAreTheMarkedVariablesAndStayReadable()
     {
-        var v = new SkywardC680Definition().GetVariables();
-        foreach (var key in SkywardC680Definition.FmaModeRows) Assert.True(v.ContainsKey(key), key);
+        var def = new SkywardC680Definition();
+        var v = def.GetVariables();
+        Assert.NotEmpty(def.FmaModeRows);
+        Assert.All(def.FmaModeRows, key => Assert.True(v.ContainsKey(key), key));
         // A silent mode row still rides the batch, so the panel and Ctrl+P read its live value.
-        foreach (var key in SkywardC680Definition.FmaModeRows.Where(k => v[k].UpdateFrequency == UpdateFrequency.Continuous))
+        foreach (var key in def.FmaModeRows.Where(k => v[k].UpdateFrequency == UpdateFrequency.Continuous))
             Assert.True(v[key].IsAnnounced, key);
     }
 
