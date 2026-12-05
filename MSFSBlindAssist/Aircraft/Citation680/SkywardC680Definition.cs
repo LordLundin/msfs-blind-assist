@@ -86,9 +86,15 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         return controls;
     }
 
+    /// <summary>
+    /// The shared base variables first, as every aircraft: the ground state, the 1,000-foot and ground-speed
+    /// call-outs, the landing rate, the glideslope and pitch-trim call-outs, hand fly and visual guidance all
+    /// read them ([C680-22]). A C680 row reading the same quantity points at the base key, never a second
+    /// batched copy of its SimVar (VAR-7): the Gear panel's ground row is <c>SIM_ON_GROUND</c>.
+    /// </summary>
     protected override Dictionary<string, SimVarDefinition> BuildVariables()
     {
-        var vars = new Dictionary<string, SimVarDefinition>();
+        var vars = GetBaseVariables();
         void Add(Dictionary<string, SimVarDefinition> more) { foreach (var kv in more) vars[kv.Key] = kv.Value; }
         Add(BuildLeftTiltVariables());
         Add(BuildRightTiltVariables());
@@ -174,6 +180,12 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         }
         if (varKey == "C680_STBY_PWR" && value > 1.5) { HoldStandbyTest(simConnect); return true; }
         if (varKey == "C680_STBY_PWR" && Sim == C680Sim.Fs2020) { SetStandbyFs2020(value > 0.5 ? 1 : 0, simConnect); return true; }
+        if (varKey == "C680_TRIM_PITCH_SET")
+        {
+            RunCommands(varKey, value, simConnect);
+            announcer.Announce(NoteTypedPitchTrim(value));
+            return true;
+        }
         if (RunCommands(varKey, value, simConnect))
         {
             if (C680Commands.SpringsFromResetToOff(varKey) && value > 1.5) After(1000, () => RunCommands(varKey, 1, simConnect));

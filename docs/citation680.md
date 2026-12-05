@@ -224,6 +224,17 @@ right 28; …".
   status always announce (`SkywardC680Definition.FmaModeRows`).
 - Every panel switch announces its background changes as on other aircraft; the Ctrl+M monitor
   manager lists them all.
+- **The shared call-outs** work as on every aircraft, since the definition builds on the base
+  variables ([C680-22]): "Airborne" / "On ground" (Ctrl+M "Ground State"; the Gear and Brakes
+  panel's ground row is the same variable), the 1,000-foot and ground-speed call-outs, the landing
+  rate and peak g read-outs, "Glideslope alive" / "lost" (NAV 1, which the G3000 tunes; Ctrl+M
+  "Glideslope"), hand fly and visual guidance. Pitch trim speaks in tenths of a degree, "Trim up
+  0.3": the number the EIS STAB readout shows (Alt+E "TRIM: stabilizer -0.3"; the EIS shows nose
+  up as minus, the call-out says up or down instead). Output Shift+T and Ctrl+M "Elevator Trim"
+  turn it off. A typed pitch trim (percent, the Flaps Speedbrakes and Trim panel) is confirmed
+  once, "Pitch trim set to 5 percent, trim up 0.3", and the stabiliser's travel there is not
+  spoken again. The autopilot's own trimming is spoken like a pilot's, as on the other aircraft
+  (DA40 excepted).
 
 ## Hotkeys
 

@@ -22,7 +22,8 @@ namespace MSFSBlindAssist.Services;
 /// <item>the PMDGs — the base class's trim callout, the 737's Stab Trim row and ~40 777 callouts;</item>
 /// <item>the MD-11 — its composed flap read-out and every lamp;</item>
 /// <item>the COWS DA40 (NG and XLS) — automixture, doors, magnetos, lamps, the fuel valve and more;</item>
-/// <item>the Skyward Citation Sovereign+ — its master lamps and CAS classes;</item>
+/// <item>the Skyward Citation Sovereign+ — its master lamps and CAS classes, and the base class's trim and
+/// glideslope call-outs;</item>
 /// <item>the FBW A380 — its baro value, STD and unit call-outs, the approach capability and more.
 /// It was the one left out until 2026-09-25 and relied on each branch checking
 /// <c>A380DisabledMonitorVariablesSet</c> itself; the baro branches never did, so their rows muted

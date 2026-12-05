@@ -85,7 +85,7 @@ public partial class SkywardC680Definition
         AddFlag(v, "C680_GEAR_POWER", "SW_SOV_HANDLING_GEAR_POWER_ON", "Gear Power", "Off", "On");
         AddFlag(v, "C680_PARK_BRAKE_STATE", "BRAKE PARKING POSITION", "Brakes Held (parking brake or chocks)", "Released", "Held", simvar: true);
         AddFlag(v, "C680_ANTISKID", "CIRCUIT ON:126", "Anti-Skid Circuit", "Off", "On", simvar: true);
-        AddFlag(v, "C680_ON_GROUND", "SIM ON GROUND", "On Ground", "No", "Yes", simvar: true);
+        // The ground row is the base class's SIM_ON_GROUND ("Ground State"), never a second batched SIM ON GROUND (VAR-7, [C680-22]).
 
         // ---- Flight Controls
         AddSwitch(v, "C680_CONTROL_LOCK", "SW_SOV_CONTROL_LOCK", "Control Lock", "Off", "On");
@@ -121,7 +121,7 @@ public partial class SkywardC680Definition
         AddKnob(v, "C680_MUSIC_VOL", "PAX_MUSIC_VOL", "Cabin Music Volume");
 
         foreach (var k in new[] { "C680_THR_L", "C680_THR_R", "C680_FLAP_DEG", "C680_SPOILER", "C680_GEAR_C", "C680_GEAR_L", "C680_GEAR_R",
-            "C680_PARK_BRAKE_STATE", "C680_TRIM_PITCH", "C680_TRIM_AIL", "C680_TRIM_RUD", "C680_ON_GROUND" })
+            "C680_PARK_BRAKE_STATE", "C680_TRIM_PITCH", "C680_TRIM_AIL", "C680_TRIM_RUD" })
             Cache(v, k);
         return v;
     }
@@ -131,7 +131,7 @@ public partial class SkywardC680Definition
     private static readonly List<string> FlapsControls = new() { "C680_FLAPS", "C680_SPEEDBRAKE", "C680_FLAPS_RESET", "C680_TRIM_NU", "C680_TRIM_ND", "C680_TRIM_AIL_L", "C680_TRIM_AIL_R", "C680_TRIM_RUD_L", "C680_TRIM_RUD_R", "C680_TRIM_PITCH_SET", "C680_TRIM_AIL_SET", "C680_TRIM_RUD_SET", "C680_SEC_TRIM_COVER", "C680_SEC_TRIM" };
     private static readonly List<string> FlapsDisplay = new() { "C680_FLAP_DEG", "C680_SPOILER", "C680_TRIM_PITCH", "C680_TRIM_AIL", "C680_TRIM_RUD" };
     private static readonly List<string> GearControls = new() { "C680_GEAR", "C680_PARK_BRAKE", "C680_EMER_BRAKE", "C680_GRAV_GEAR_MAIN", "C680_GRAV_GEAR_NOSE", "C680_GEAR_BLOWDOWN" };
-    private static readonly List<string> GearDisplay = new() { "C680_GEAR_C", "C680_GEAR_LOCK_C", "C680_GEAR_L", "C680_GEAR_LOCK_L", "C680_GEAR_R", "C680_GEAR_LOCK_R", "C680_GEAR_POWER", "C680_PARK_BRAKE_STATE", "C680_GEAR_SOLENOID", "C680_ANTISKID", "C680_ON_GROUND" };
+    private static readonly List<string> GearDisplay = new() { "C680_GEAR_C", "C680_GEAR_LOCK_C", "C680_GEAR_L", "C680_GEAR_LOCK_L", "C680_GEAR_R", "C680_GEAR_LOCK_R", "C680_GEAR_POWER", "C680_PARK_BRAKE_STATE", "C680_GEAR_SOLENOID", "C680_ANTISKID", "SIM_ON_GROUND" };
     private static readonly List<string> FlightControlsControls = new() { "C680_CONTROL_LOCK", "C680_RUDDER_BIAS_COVER", "C680_RUDDER_BIAS", "C680_CSF_DISC", "C680_TILLER" };
     private static readonly List<string> FlightControlsDisplay = new() { "C680_RB_POWERED", "C680_AIL_DISC", "C680_ELEV_DISC", "C680_SHAKER_L", "C680_SHAKER_R", "C680_OVERSPEED" };
     private static readonly List<string> YokeControls = new() { "C680_IDENT", "C680_MIC_L", "C680_MIC_R", "C680_COM1_121", "C680_COM2_121" };
@@ -145,6 +145,30 @@ public partial class SkywardC680Definition
         "C680_CSF_DISC", "C680_MIC_L", "C680_MIC_R", "C680_TILLER", "C680_SEAT_BELTS", "C680_PAX_SAFETY", "C680_CABIN_OVERHEAD",
         "C680_CABIN_OVERHEAD_BRT", "C680_LIGHT_VANITY", "C680_LIGHT_BAG", "C680_MUSIC_VOL"
     };
+
+    /// <summary>
+    /// Stabiliser degrees per percent of <c>ELEVATOR TRIM PCT</c>: 100 % is the nose-up stop, flight_model.cfg's
+    /// <c>elevator_trim_up_limit</c> 6.9 degrees (the nose-down stop, 1.2 degrees, is
+    /// <see cref="C680Commands.MinPitchTrimPercent"/>). Checked 2026-12-05: 5 % read "-0.3" on the EIS STAB
+    /// readout, which shows <c>ELEVATOR TRIM POSITION</c> with nose up as minus.
+    /// </summary>
+    internal const double PitchTrimDegreesPerPercent = 6.9 / 100;
+
+    /// <summary>
+    /// A typed pitch trim (percent, as the panel row shows it), confirmed once (CORE-7), also with trim
+    /// announcements off: the percent sent, then the shared call-out's words for where the stabiliser goes
+    /// ("Pitch trim set to 5 percent, trim up 0.3"). The call-out is told, so the stabiliser arriving there,
+    /// and the way there, is not spoken again (<see cref="BaseAircraftDefinition.NoteElevatorTrimAnnounced"/>).
+    /// </summary>
+    internal string NoteTypedPitchTrim(double percent)
+    {
+        double sent = Math.Clamp(percent, C680Commands.MinPitchTrimPercent, 100);
+        double degrees = sent * PitchTrimDegreesPerPercent;
+        NoteElevatorTrimAnnounced(degrees);
+        string phrase = DescribeElevatorTrim(degrees).Phrase;
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"Pitch trim set to {sent:0.#} percent, {char.ToLowerInvariant(phrase[0])}{phrase[1..]}");
+    }
 
     private bool HandlePedestalSet(string varKey, double value, SimConnectManager sc, ScreenReaderAnnouncer announcer)
     {
