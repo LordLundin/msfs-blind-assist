@@ -28,6 +28,55 @@ public static class C680StandbyPower
            : sends >= MaxSends ? C680StandbyStep.GiveUp : C680StandbyStep.Resend;
 }
 
+/// <summary>What a PARK BRAKE Set from MSFSBA came to, read back after the brakes were let go.</summary>
+public enum C680ParkBrakeOutcome { Held, NoPressure, NotHeld, Unread }
+
+/// <summary>
+/// PARK BRAKE Set, as the vendor's brake system needs it ([C680-23]). The handle (<c>L:SW_SOV_PARKING_BRAKE</c>)
+/// alone holds nothing: in the plugin's realistic mode (<c>L:SW_SOV_REALISTIC_PB</c> = 1, the EFB option, default on)
+/// the brakes latch only while both toe-brake pressures are over 2000 psi with the handle on, toe psi being pedal
+/// input x (system pressure / 3000) x system pressure; in simplified mode the handle latches by itself above 2400 psi.
+/// So, as the BlueBird 757 sets its realistic brake, MSFSBA sends full braking with the handle in one string, holds
+/// it <see cref="HoldMs"/>, lets the pedals go, and reads back <c>BRAKE PARKING POSITION</c>, which the plugin sets
+/// exactly when the brakes are applied (handle latched, or chocks). Pure, so the decision and its words are pinned.
+/// </summary>
+public static class C680ParkingBrake
+{
+    /// <summary>Full braking held this long with the handle set; the plugin checks every frame.</summary>
+    public const int HoldMs = 1500;
+
+    /// <summary>
+    /// The least system pressure that can latch: full pedal gives toe psi = p x p / 3000, over 2000 from 2450 psi
+    /// (simplified mode needs 2400). Engine pumps give 3000, the AUX pump 2700; the APU drives no pump.
+    /// </summary>
+    public const double MinHoldPressurePsi = 2450;
+
+    /// <summary>Below this the system is taken as unpressurised ("no hydraulic pressure").</summary>
+    public const double NoPressurePsi = 100;
+
+    public static C680ParkBrakeOutcome Decide(double? brakesHeld, double? pressurePsi)
+        => brakesHeld is not { } held ? C680ParkBrakeOutcome.Unread
+           : held > 0.5 ? C680ParkBrakeOutcome.Held
+           : pressurePsi is { } p && p < MinHoldPressurePsi ? C680ParkBrakeOutcome.NoPressure
+           : C680ParkBrakeOutcome.NotHeld;
+
+    /// <summary>
+    /// What the pilot hears once: the screen reader has already read the pick ("Set"), so only what it cannot say
+    /// (CORE-7). Null when the brakes could not be read.
+    /// </summary>
+    public static string? Message(C680ParkBrakeOutcome outcome, double? pressurePsi) => outcome switch
+    {
+        C680ParkBrakeOutcome.Held => "Parking brake held",
+        C680ParkBrakeOutcome.NoPressure => "Parking brake not held: "
+            + (pressurePsi is { } p && p >= NoPressurePsi
+                ? string.Create(CultureInfo.InvariantCulture, $"hydraulic pressure only {p:0} psi")
+                : "no hydraulic pressure")
+            + ". Start an engine or turn on the AUX hydraulic pump.",
+        C680ParkBrakeOutcome.NotHeld => "Parking brake not held",
+        _ => null
+    };
+}
+
 /// <summary>One calculator write. <paramref name="Unique"/> = send through ExecuteCalculatorCodeUnique (a valueless repeat would be dropped).</summary>
 public readonly record struct C680Command(string Code, bool Unique);
 
@@ -131,6 +180,14 @@ public static class C680Commands
             // Rudder and aileron trim sets take percent directly (-10 gave -10 %).
             case "C680_TRIM_RUD_SET": return One($"{Pct(value)} (>K:RUDDER_TRIM_SET)");
             case "C680_TRIM_AIL_SET": return One($"{Pct(value)} (>K:AILERON_TRIM_SET)");
+            // PARK BRAKE (both simulators: the click writes only this L:var, and the plugin turns the stock
+            // PARKING_BRAKE events into it). Set comes with full braking on the axes the plugin intercepts as the
+            // pedals ([C680-23], C680ParkingBrake); the definition lets them go with ParkBrakePedalsRelease. Never
+            // K:BRAKES: the plugin ramps that like a held key and zeroes the input 350 ms after the last one.
+            case "C680_PARK_BRAKE":
+                return One(value > 0.5
+                    ? "16383 (>K:AXIS_LEFT_BRAKE_SET) 16383 (>K:AXIS_RIGHT_BRAKE_SET) 1 (>L:SW_SOV_PARKING_BRAKE, Bool)"
+                    : "0 (>L:SW_SOV_PARKING_BRAKE, Bool)", unique: true);
             case "C680_STARTER_DISENG":
                 return new[]
                 {
@@ -203,6 +260,10 @@ public static class C680Commands
         "C680_BOTTLE_R" => "0 (>L:SAFETY_Push_Extinguisher_Arm_2)",
         _ => null
     };
+
+    /// <summary>The pedals let go after a PARK BRAKE Set's hold (no pedal hardware would otherwise keep braking).</summary>
+    public static readonly C680Command ParkBrakePedalsRelease =
+        new("-16383 (>K:AXIS_LEFT_BRAKE_SET) -16383 (>K:AXIS_RIGHT_BRAKE_SET)", true);
 
     private static string Covered(string lvar, int value) => $"(L:{lvar}_Cover) 1 == if{{ {value} (>L:{lvar}) }}";
 
