@@ -92,7 +92,9 @@ public partial class SkywardC680Definition
         SpeaksOwnResult(v, "C680_CVR_ERASE");
         AddSimSwitch(v, "C680_ELT", "ELT ACTIVATED", "ELT Switch", "Armed", "On");
 
-        foreach (var k in new[] { "C680_FUEL_L_LB", "C680_FUEL_R_LB", "C680_FUEL_TOTAL_LB", "C680_CABIN_ALT", "C680_CABIN_RATE", "C680_CABIN_DIFF", "C680_HYD_PSI", "C680_OXY_L_PSI" })
+        // Both oxygen gauges ride the batch: only the batch reads an L:var in its units (psi). An on-request L:var is
+        // always read as "number", the vendor's stored pascals (the right gauge read 12390461 for 1797 psi, 2026-12-06).
+        foreach (var k in new[] { "C680_FUEL_L_LB", "C680_FUEL_R_LB", "C680_FUEL_TOTAL_LB", "C680_CABIN_ALT", "C680_CABIN_RATE", "C680_CABIN_DIFF", "C680_HYD_PSI", "C680_OXY_L_PSI", "C680_OXY_R_PSI" })
             Cache(v, k);
         return v;
     }

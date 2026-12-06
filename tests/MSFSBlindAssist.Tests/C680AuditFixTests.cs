@@ -300,6 +300,22 @@ public class C680AuditFixTests
     {
         Assert.Equal("psi", Vars[key].Units);
         Assert.DoesNotContain("raw", Vars[key].DisplayName);
+        // Only the batch reads an L:var in its units; an on-request L:var is read as "number" (pascals here).
+        Assert.True(ContinuousBatchLayout.RidesBatch(Vars[key]), $"{key} must ride the batch to read psi");
+    }
+
+    /// <summary>
+    /// The contract the psi row relies on: an individual L:var data definition registers "number" whatever its Units
+    /// (SimConnectManager.Setup), so every C680 L:var row read in other units must ride the batch.
+    /// </summary>
+    [Fact]
+    public void EveryLVarReadInItsOwnUnitsRidesTheBatch()
+    {
+        var offenders = Vars.Where(kv => kv.Value.Type == SimVarType.LVar && kv.Value.UpdateFrequency != UpdateFrequency.Never
+                                         && !string.Equals(kv.Value.Units, "number", StringComparison.OrdinalIgnoreCase)
+                                         && !ContinuousBatchLayout.RidesBatch(kv.Value))
+                            .Select(kv => kv.Key).ToList();
+        Assert.Empty(offenders);
     }
 
     [Theory]
