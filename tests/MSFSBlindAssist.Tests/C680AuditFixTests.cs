@@ -123,7 +123,7 @@ public class C680AuditFixTests
     [InlineData("C680_BAG_BOTTLE", "(L:SAFETY_Push_Sec_Bag_Bottle_Cover) 1 == if{ 1 (>L:SAFETY_Push_Sec_Bag_Bottle) }")]
     [InlineData("C680_BOTTLE_L", "1 (>L:SAFETY_Push_Extinguisher_Arm_1)")]
     public void FireButtonsActOnlyAsTheModelLetsThem(string key, string code)
-        => Assert.Equal(code, C680Commands.For(key, 1, C680Sim.Fs2024).Single().Code);
+        => Assert.Equal(code, C680Commands.For(key, 1, C680Sim.Fs2024)[0].Code);
 
     [Theory]
     [InlineData("C680_FIRE_APU", "0 (>L:SAFETY_Push_Extinguisher_APU)")]
@@ -131,7 +131,11 @@ public class C680AuditFixTests
     [InlineData("C680_BOTTLE_R", "0 (>L:SAFETY_Push_Extinguisher_Arm_2)")]
     [InlineData("C680_FIRE_L", null)]   // the engine fire buttons latch
     public void HeldFirePushesAreReleased(string key, string? release)
-        => Assert.Equal(release, C680Commands.ReleaseOf(key));
+    {
+        var commands = C680Commands.For(key, 1, C680Sim.Fs2024);
+        if (release == null) { Assert.Single(commands); return; }
+        Assert.Equal(new C680Command(release, C680Commands.HeldPushReleaseMs), commands.Last());
+    }
 
     [Theory]
     [InlineData("C680_MASTER_WARN", "MSFSBA_C680_MASTER_WARN")]
@@ -239,8 +243,9 @@ public class C680AuditFixTests
     {
         Assert.Equal("SW_SOV_PARKING_BRAKE", Vars["C680_PARK_BRAKE"].Name);
         Assert.Equal(SimVarType.LVar, Vars["C680_PARK_BRAKE"].Type);
-        Assert.Empty(C680Commands.For("C680_PARK_BRAKE", 1, sim));
-        Assert.Empty(C680Commands.For("C680_PARK_BRAKE", 0, sim));
+        string? LVarOf(string k) => Vars[k].Name;
+        Assert.Equal(new[] { new C680Command("1 (>L:SW_SOV_PARKING_BRAKE)") }, C680Commands.For("C680_PARK_BRAKE", 1, sim, LVarOf));
+        Assert.Equal(new[] { new C680Command("0 (>L:SW_SOV_PARKING_BRAKE)") }, C680Commands.For("C680_PARK_BRAKE", 0, sim, LVarOf));
     }
 
     // ---- Readouts (Task 8)

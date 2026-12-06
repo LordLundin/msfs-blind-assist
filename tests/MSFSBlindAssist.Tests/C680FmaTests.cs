@@ -499,5 +499,5 @@ public class C680FmaTests
     [InlineData(true, "(L:WTAP_Garmin_Nav_Mode_On) 0 == if{ 1 (>K:AP_NAV1_HOLD) }")]
     [InlineData(false, "(L:WTAP_Garmin_Nav_Mode_On) 0 != if{ 1 (>K:AP_NAV1_HOLD) }")]
     public void NavTogglesOnTheFlagItsRowReads(bool on, string code)
-        => Assert.Equal(code, SkywardC680Definition.ToggleToLVarCode("WTAP_Garmin_Nav_Mode_On", on, "AP_NAV1_HOLD"));
+        => Assert.Equal(code, C680Commands.For("C680_AP_NAV", on ? 1 : 0, C680Sim.Fs2024).Single().Code);
 }

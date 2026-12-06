@@ -37,10 +37,13 @@ never decides, gates or auto-completes a pilot action.
   `C680ElectricalSources.AuxHydPumpCircuit`, added by `CodeFor(sim)`; whether the pump runs is the
   "Aux Pump" row). On MSFS 2020 the GEN and APU GEN mirrors read 0 whatever the switch (a `B:` read
   answers nothing there), so the 2020 panel never shows them (next bullets).
-- **Writes.** `C680Commands.For(key, value, sim)` returns the calculator strings the cockpit's own
-  click code runs, guard covers included ([C680-28]), and is pinned by tests; about 60 writes still
-  live in the older per-panel handlers ([C680-1]). Every calculator write, from either place, goes
-  through the unique path ([C680-24]).
+- **Writes.** Every C680 write is built in `C680Commands` ([C680-1]): `For(key, value, sim)` returns
+  the calculator strings the cockpit's own click code runs for each panel control and breaker, guard
+  covers included ([C680-28]), and `ForHotkey` the plain hotkey toggles. A release or a knob's return
+  is a command with a delay. The definition's `Send` executes them, each on the unique path
+  ([C680-24]); the plain vendor switches are calculator writes too (`{value} (>L:name)`), never
+  `SetLVar`. `C680CommandListingTests` pins every string, per control and simulator, in
+  `tests/MSFSBlindAssist.Tests/Fixtures/c680-commands.listing.txt`.
 - **On MSFS 2020 the `B:` input events do nothing from outside the model.** The 2020 cockpit's own
   clicks use the same `B:` events, but sent from MobiFlight's calculator each one was ignored
   (measured 2026-12-05, package 1.0.7: STBY PWR, both starters, RUN/STOP, GEN L/R, APU GEN, STARTER
@@ -240,8 +243,9 @@ right 28; …".
   says "<name> pressed" (COM swap, the trims, FADEC RESET, Baro STD, OXY TEST …); one whose result
   another row speaks stays quiet while that row speaks (AT and the Autothrottle row, a starter and
   its light, VNAV, TO/GA and the FMA, AP Disconnect and the AP row, EXT PWR and its light), and the
-  CVR buttons say "… done". A typed field says its units and range when reached; what a combo or
-  switch does beyond its name is in the hotkey guide's PANEL NOTES.
+  CVR buttons say "… done". A typed field says the default "Type a value and press Enter to set",
+  as on every aircraft; its units and range, and what a combo or switch does beyond its name, are in
+  the hotkey guide's PANEL NOTES (`C680PanelHelpTests` checks every typed field is listed there).
 - **The shared call-outs** work as on every aircraft, since the definition builds on the base
   variables ([C680-22]): "Airborne" / "On ground" (Ctrl+M "Ground State"; the Gear and Brakes
   panel's ground row is the same variable), the 1,000-foot and ground-speed call-outs, the landing

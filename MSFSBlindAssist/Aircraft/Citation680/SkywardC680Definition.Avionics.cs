@@ -30,14 +30,14 @@ public partial class SkywardC680Definition
             new Dictionary<double, string> { [0] = "Off", [1] = "Standby", [2] = "Test", [3] = "On", [4] = "Alt", [5] = "Ground" }, simvar: true, units: "enum");
         AddSimReadout(v, "C680_BARO_1", "KOHLSMAN SETTING MB:1", "Pilot Baro", "millibars", "F0");
         AddSimReadout(v, "C680_BARO_2", "KOHLSMAN SETTING MB:2", "Copilot Baro", "millibars", "F0");
-        AddTyped(v, "C680_COM1_STBY_SET", "COM 1 Standby", "MHz", "118.000 to 136.990", currentKey: "C680_COM1_STBY");
-        AddTyped(v, "C680_COM2_STBY_SET", "COM 2 Standby", "MHz", "118.000 to 136.990", currentKey: "C680_COM2_STBY");
+        AddTyped(v, "C680_COM1_STBY_SET", "COM 1 Standby", "MHz", currentKey: "C680_COM1_STBY");
+        AddTyped(v, "C680_COM2_STBY_SET", "COM 2 Standby", "MHz", currentKey: "C680_COM2_STBY");
         AddButton(v, "C680_COM1_SWAP", "COM 1 Swap");
         AddButton(v, "C680_COM2_SWAP", "COM 2 Swap");
-        AddTyped(v, "C680_NAV1_SET", "NAV 1 Active", "MHz", "108.00 to 117.95", currentKey: "C680_NAV1_ACT");
-        AddTyped(v, "C680_NAV2_SET", "NAV 2 Active", "MHz", "108.00 to 117.95", currentKey: "C680_NAV2_ACT");
-        AddTyped(v, "C680_XPDR_SET", "Squawk", "code", "0000 to 7777", currentKey: "C680_XPDR_CODE");
-        AddTyped(v, "C680_BARO_SET", "Both Baros", "millibars or inHg", "1013 or 29.92 style; both PFDs", currentKey: "C680_BARO_1");
+        AddTyped(v, "C680_NAV1_SET", "NAV 1 Active", "MHz", currentKey: "C680_NAV1_ACT");
+        AddTyped(v, "C680_NAV2_SET", "NAV 2 Active", "MHz", currentKey: "C680_NAV2_ACT");
+        AddTyped(v, "C680_XPDR_SET", "Squawk", "code", currentKey: "C680_XPDR_CODE");
+        AddTyped(v, "C680_BARO_SET", "Both Baros", "millibars or inHg", currentKey: "C680_BARO_1");
         AddButton(v, "C680_BARO_STD", "Both Baros to Standard");
 
         // ---- MFD Touchscreen (FMS summary rows; the window is Input Shift+M)
@@ -55,35 +55,7 @@ public partial class SkywardC680Definition
         return v;
     }
 
-
-    private bool HandleAvionicsSet(string varKey, double value, SimConnectManager sc)
-    {
-        switch (varKey)
-        {
-            case "C680_COM1_STBY_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(Math.Round(value * 1000) * 1000)} (>K:COM_STBY_RADIO_SET_HZ)"); return true;
-            case "C680_COM2_STBY_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(Math.Round(value * 1000) * 1000)} (>K:COM2_STBY_RADIO_SET_HZ)"); return true;
-            case "C680_COM1_SWAP": sc.ExecuteCalculatorCodeUnique("(>K:COM_STBY_RADIO_SWAP)"); return true;
-            case "C680_COM2_SWAP": sc.ExecuteCalculatorCodeUnique("(>K:COM2_RADIO_SWAP)"); return true;
-            case "C680_NAV1_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(Math.Round(value * 100) * 10000)} (>K:NAV1_RADIO_SET_HZ)"); return true;
-            case "C680_NAV2_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(Math.Round(value * 100) * 10000)} (>K:NAV2_RADIO_SET_HZ)"); return true;
-            case "C680_XPDR_SET":
-            {
-                int code = Math.Clamp((int)Math.Round(value), 0, 7777);
-                uint bcd = Convert.ToUInt32(code.ToString("0000", System.Globalization.CultureInfo.InvariantCulture), 16);
-                sc.ExecuteCalculatorCodeUnique($"{bcd} (>K:XPNDR_SET)");
-                return true;
-            }
-            case "C680_BARO_SET":
-            {
-                double mb = value < 100 ? value * 33.8639 : value;           // 29.92-style entries are inHg
-                string v16 = Rpn(Math.Round(mb * 16));
-                sc.ExecuteCalculatorCodeUnique($"1 {v16} (>K:2:KOHLSMAN_SET) 2 {v16} (>K:2:KOHLSMAN_SET)"); // index, then value: the last pushed is the event value
-                return true;
-            }
-            case "C680_BARO_STD": sc.ExecuteCalculatorCodeUnique("1 (>K:BAROMETRIC_STD_PRESSURE) 2 (>K:BAROMETRIC_STD_PRESSURE)"); return true;
-        }
-        return false;
-    }
+    // The radio, transponder and baro writes are built in C680Commands ([C680-1]).
 
     /// <summary>Renders the BCD squawk and the ETE seconds; false for anything else.</summary>
     private static bool TryAvionicsDisplay(string varKey, double value, out string displayText)

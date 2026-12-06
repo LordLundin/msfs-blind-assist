@@ -107,48 +107,23 @@ public partial class SkywardC680Definition
     private static readonly List<string> OxygenControls = new() { "C680_PASS_OXY", "C680_MASK_L", "C680_MASK_R", "C680_OXY_TEST_L", "C680_OXY_TEST_R", "C680_OXY_TWO", "C680_CVR_HEADSET", "C680_CVR_TEST", "C680_CVR_ERASE", "C680_ELT" };
     private static readonly List<string> OxygenDisplay = new() { "C680_OXY_L_PSI", "C680_OXY_R_PSI", "C680_OXY_FLOW", "C680_CVR_IND" };
 
-    private static readonly HashSet<string> RightTiltPlainLVars = new(StringComparer.Ordinal)
-    {
-        "C680_PRESS_SRC", "C680_BLEED_L", "C680_BLEED_R", "C680_PRESS_MODE", "C680_CABIN_ALT_SW", "C680_PRESS_RATE",
-        "C680_BAG_HEAT", "C680_HYD_SW_1_COVER", "C680_HYD_SW_2_COVER", "C680_BOOST_L", "C680_BOOST_R", "C680_CROSSFEED",
-        "C680_MASK_L", "C680_MASK_R", "C680_OXY_TWO", "C680_CVR_HEADSET"
-    };
+    // The panel's writes, the CVR holds among them, are built in C680Commands ([C680-1]).
 
     // The CVR's held buttons: a button and its light are named from one constant ([VAR-1]).
     private const string CvrTest = "CVR Test";
     private const string CvrErase = "CVR Erase";
     private const string HeldButtonSuffix = " Button (hold)";
-    private const int CvrTestHoldMs = 5500;
-    private const int CvrEraseHoldMs = 2500;
     /// <summary>After the release, before the "done": the release write has landed (the BlueBird 757's held buttons wait as long).</summary>
     private const int HeldReleaseReadBackMs = 250;
 
     /// <summary>
-    /// A held button, as the BlueBird 757's test buttons are: pressed for its time, released, then
-    /// "&lt;name&gt; done" once, so the pilot knows the hold is over. What the test lit is its light's to say
-    /// (the CVR test light speaks on its own).
+    /// A held button that speaks its own result (<see cref="SpeaksOwnResult"/>), as the BlueBird 757's test buttons
+    /// do: "&lt;name&gt; done" once after its release, so the pilot knows the hold is over; null for any other key.
+    /// What the test lit is its light's to say (the CVR test light speaks on its own).
     /// </summary>
-    private void Hold(SimConnectManager sc, ScreenReaderAnnouncer announcer, string lvar, int holdMs, string name)
-    {
-        Pulse(sc, lvar, holdMs);
-        After(holdMs + HeldReleaseReadBackMs, () => announcer.AnnounceImmediate(name + " done"));
-    }
-
-    private bool HandleRightTiltSet(string varKey, double value, SimConnectManager sc, ScreenReaderAnnouncer announcer)
-    {
-        if (RightTiltPlainLVars.Contains(varKey))
-        {
-            sc.SetLVar(GetVariables()[varKey].Name, value);
-            return true;
-        }
-        switch (varKey)
-        {
-            case "C680_ELT": sc.ExecuteCalculatorCodeUnique($"{Rpn(value)} (>B:SAFETY_ELT_1_Set)"); return true;
-            case "C680_OXY_TEST_L": Pulse(sc, "Oxygen_L_Test", 1500); return true;
-            case "C680_OXY_TEST_R": Pulse(sc, "Oxygen_R_Test", 1500); return true;
-            case "C680_CVR_TEST": Hold(sc, announcer, "SW_SOV_CVR_test_button", CvrTestHoldMs, CvrTest); return true;
-            case "C680_CVR_ERASE": Hold(sc, announcer, "SW_SOV_CVR_erase_button", CvrEraseHoldMs, CvrErase); return true;
-        }
-        return false;
-    }
+    private string? HeldDoneLine(string varKey)
+        => PressReadBackOf(varKey) == varKey && GetVariables()[varKey].DisplayName is { } name
+           && name.EndsWith(HeldButtonSuffix, StringComparison.Ordinal)
+            ? name[..^HeldButtonSuffix.Length] + " done"
+            : null;
 }

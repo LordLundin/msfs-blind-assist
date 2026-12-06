@@ -24,9 +24,9 @@ public partial class SkywardC680Definition
         // ---- Thrust and Autothrottle (the AT and AT DISC buttons live on the Autopilot panel)
         AddSimReadout(v, "C680_THR_L", "GENERAL ENG THROTTLE LEVER POSITION:1", "Left Thrust Lever", "percent", "F0");
         AddSimReadout(v, "C680_THR_R", "GENERAL ENG THROTTLE LEVER POSITION:2", "Right Thrust Lever", "percent", "F0");
-        AddTyped(v, "C680_THR_SET", "Both Thrust Levers", "percent", "0 to 100", currentKey: "C680_THR_L");
-        AddTyped(v, "C680_THR_L_SET", "Left Thrust Lever", "percent", "0 to 100", currentKey: "C680_THR_L");
-        AddTyped(v, "C680_THR_R_SET", "Right Thrust Lever", "percent", "0 to 100", currentKey: "C680_THR_R");
+        AddTyped(v, "C680_THR_SET", "Both Thrust Levers", "percent", currentKey: "C680_THR_L");
+        AddTyped(v, "C680_THR_L_SET", "Left Thrust Lever", "percent", currentKey: "C680_THR_L");
+        AddTyped(v, "C680_THR_R_SET", "Right Thrust Lever", "percent", currentKey: "C680_THR_R");
         // The reverse levers are the thrust levers below idle (-10 % idle reverse, -30 % the stop).
         var reverse = new Dictionary<double, string> { [0] = "Stowed", [1] = "Idle reverse", [2] = "Maximum reverse" };
         AddSimState(v, "C680_REV_L", "GENERAL ENG THROTTLE LEVER POSITION:1", "Left Thrust Reverser Lever", new(reverse), "percent");
@@ -55,9 +55,9 @@ public partial class SkywardC680Definition
         AddButton(v, "C680_TRIM_AIL_R", "Aileron Trim Right");
         AddButton(v, "C680_TRIM_RUD_L", "Rudder Trim Left");
         AddButton(v, "C680_TRIM_RUD_R", "Rudder Trim Right");
-        AddTyped(v, "C680_TRIM_PITCH_SET", "Pitch Trim", "percent", "-17 (nose-down stop) to 100 (nose-up stop)", currentKey: "C680_TRIM_PITCH");
-        AddTyped(v, "C680_TRIM_AIL_SET", "Aileron Trim", "percent", "-100 (left) to 100 (right)", currentKey: "C680_TRIM_AIL");
-        AddTyped(v, "C680_TRIM_RUD_SET", "Rudder Trim", "percent", "-100 (left) to 100 (right)", currentKey: "C680_TRIM_RUD");
+        AddTyped(v, "C680_TRIM_PITCH_SET", "Pitch Trim", "percent", currentKey: "C680_TRIM_PITCH");
+        AddTyped(v, "C680_TRIM_AIL_SET", "Aileron Trim", "percent", currentKey: "C680_TRIM_AIL");
+        AddTyped(v, "C680_TRIM_RUD_SET", "Rudder Trim", "percent", currentKey: "C680_TRIM_RUD");
         AddSwitch(v, "C680_SEC_TRIM_COVER", "HANDLING_Push_ElevatorTrim_Secondary_Cover", "Secondary Trim Cover", "Closed", "Open");
         AddSwitch(v, "C680_SEC_TRIM", "SW_SOV_HANDLING_Push_ElevatorTrim_Secondary", "Secondary Pitch Trim");
         AddSimReadout(v, "C680_FLAP_DEG", "TRAILING EDGE FLAPS LEFT ANGLE", "Flap Angle", "degrees", "F0");
@@ -136,13 +136,7 @@ public partial class SkywardC680Definition
     private static readonly List<string> YokeDisplay = new() { "C680_WHO_FLIES" };
     private static readonly List<string> SignsControls = new() { "C680_SEAT_BELTS", "C680_PAX_SAFETY", "C680_CABIN_OVERHEAD", "C680_CABIN_OVERHEAD_BRT", "C680_LIGHT_VANITY", "C680_LIGHT_BAG", "C680_MUSIC_VOL" };
 
-    private static readonly HashSet<string> PedestalPlainLVars = new(StringComparer.Ordinal)
-    {
-        "C680_AT_LOCK", "C680_SPEEDBRAKE", "C680_SEC_TRIM_COVER", "C680_SEC_TRIM", "C680_PARK_BRAKE",
-        "C680_GRAV_GEAR_MAIN", "C680_GRAV_GEAR_NOSE", "C680_GEAR_BLOWDOWN", "C680_CONTROL_LOCK", "C680_RUDDER_BIAS_COVER",
-        "C680_CSF_DISC", "C680_MIC_L", "C680_MIC_R", "C680_TILLER", "C680_SEAT_BELTS", "C680_PAX_SAFETY", "C680_CABIN_OVERHEAD",
-        "C680_CABIN_OVERHEAD_BRT", "C680_LIGHT_VANITY", "C680_LIGHT_BAG", "C680_MUSIC_VOL"
-    };
+    // The panel's writes are built in C680Commands ([C680-1]); the plain switches' are C680Commands.PlainLVarKeys.
 
     /// <summary>
     /// Stabiliser degrees per percent of <c>ELEVATOR TRIM PCT</c>: 100 % is the nose-up stop, flight_model.cfg's
@@ -166,31 +160,5 @@ public partial class SkywardC680Definition
         string phrase = DescribeElevatorTrim(degrees).Phrase;
         return string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"Pitch trim set to {sent:0.#} percent, {char.ToLowerInvariant(phrase[0])}{phrase[1..]}");
-    }
-
-    private bool HandlePedestalSet(string varKey, double value, SimConnectManager sc, ScreenReaderAnnouncer announcer)
-    {
-        if (PedestalPlainLVars.Contains(varKey))
-        {
-            sc.SetLVar(GetVariables()[varKey].Name, value);
-            return true;
-        }
-        switch (varKey)
-        {
-            case "C680_THR_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(Math.Clamp(value, 0, 100) * 163.84)} (>K:THROTTLE_SET)"); return true;
-            case "C680_FLAPS":
-                sc.ExecuteCalculatorCodeUnique((int)Math.Round(value) switch { 0 => "(>K:FLAPS_UP)", 1 => "(>K:FLAPS_1)", 2 => "(>K:FLAPS_2)", _ => "(>K:FLAPS_DOWN)" });
-                return true;
-            case "C680_FLAPS_RESET": Pulse(sc, "SW_SOV_HANDLING_Push_FlapsReset", 1200); return true;
-            case "C680_TRIM_NU": sc.ExecuteCalculatorCodeUnique("(>K:ELEV_TRIM_UP)"); return true;
-            case "C680_TRIM_ND": sc.ExecuteCalculatorCodeUnique("(>K:ELEV_TRIM_DN)"); return true;
-            case "C680_TRIM_AIL_L": sc.ExecuteCalculatorCodeUnique("(>K:AILERON_TRIM_LEFT)"); return true;
-            case "C680_TRIM_AIL_R": sc.ExecuteCalculatorCodeUnique("(>K:AILERON_TRIM_RIGHT)"); return true;
-            case "C680_TRIM_RUD_L": sc.ExecuteCalculatorCodeUnique("(>K:RUDDER_TRIM_LEFT)"); return true;
-            case "C680_TRIM_RUD_R": sc.ExecuteCalculatorCodeUnique("(>K:RUDDER_TRIM_RIGHT)"); return true;
-            case "C680_EMER_BRAKE": Pulse(sc, "SW_SOV_HANDLING_SW_SOV_EMER_BRAKE", 1500); return true;
-            case "C680_IDENT": sc.ExecuteCalculatorCodeUnique("(>K:XPNDR_IDENT_TOGGLE)"); return true;
-        }
-        return false;
     }
 }

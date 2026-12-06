@@ -29,23 +29,28 @@ public static class C680StandbyPower
 }
 
 /// <summary>
-/// One calculator write. The definition sends every one through ExecuteCalculatorCodeUnique ([C680-24]): MobiFlight
-/// drops a write byte-identical to the one before it ([VAR-4]), and any C680 write can repeat so (a valueless
-/// press, a conditional toggle, the same pick after the switch was moved in the cockpit).
+/// One calculator write, sent <paramref name="AfterMs"/> after the control was set (0: at once, in list order; a
+/// held push's release, a momentary knob's return). The definition sends every one through
+/// ExecuteCalculatorCodeUnique ([C680-24]): MobiFlight drops a write byte-identical to the one before it ([VAR-4]),
+/// and any C680 write can repeat so (a valueless press, a conditional toggle, the same pick after the switch was
+/// moved in the cockpit).
 /// </summary>
-public readonly record struct C680Command(string Code);
+public readonly record struct C680Command(string Code, int AfterMs = 0);
 
 /// <summary>
 /// The calculator strings a C680 control runs, built from the cockpit's own click code (model
-/// XML) and verified live on the Sovereign+ (2026-09-27). Pure, so every write is pinned by a test;
-/// the definition only executes what this returns. An unknown key returns an empty list and the
-/// definition's older handlers take it.
+/// XML) and verified live on the Sovereign+ (2026-09-27). Pure, so every write is pinned by a test
+/// (<c>C680CommandListingTests</c>); the definition only executes what this returns ([C680-1]). Every
+/// C680 write is built here: the panel controls, the breakers and the hotkeys (<see cref="ForHotkey"/>).
+/// An unknown key returns an empty list.
 ///
 /// Per simulator: on MSFS 2020 a <c>B:</c> input event sent from MobiFlight's calculator does nothing
 /// (each tried once, 2026-12-05, package 1.0.7: STBY PWR, starters, RUN/STOP, GEN, APU GEN, STARTER
 /// DISENG), because input events act only inside the model's own behaviour context. There
 /// <see cref="Fs2020"/> sends what each input event's own code runs (its K: events and L:vars), measured
-/// to act; MSFS 2024 keeps the <c>B:</c> forms measured there.
+/// to act; MSFS 2024 keeps the <c>B:</c> forms measured there. <see cref="Fs2020"/> is the one table of 2020 forms:
+/// every key it does not name sends its 2024 form on both. The DUMP cover, DUMP and ELT still send a <c>B:</c> event
+/// on 2020 (code-review R1, the 2020 sweep).
 /// </summary>
 public static class C680Commands
 {
@@ -57,12 +62,79 @@ public static class C680Commands
     public const int IdleReverseSet = -1638;   // -10 %
     public const int MaxReverseSet = -4915;    // -30 %, the lever's lower limit
 
-    public static IReadOnlyList<C680Command> For(string key, double value, C680Sim sim)
+    /// <summary>
+    /// The writes for a control set to <paramref name="value"/> on <paramref name="sim"/>. <paramref name="lvarOf"/>
+    /// names a plain switch's L:var (<see cref="PlainLVarKeys"/>): the definition's own row name, never a copy here;
+    /// without it a plain key returns nothing.
+    /// </summary>
+    public static IReadOnlyList<C680Command> For(string key, double value, C680Sim sim, Func<string, string?>? lvarOf = null)
     {
         // The 2020-only controls (C680ElectricalSources.Switches) exist for 2020 alone.
         if ((sim == C680Sim.Fs2020 || key.EndsWith(C680ElectricalSources.Fs2020Suffix, StringComparison.Ordinal))
             && Fs2020(key, value) is { } fs2020)
             return fs2020;
+        if (Common(key, value, sim) is { } common) return common;
+        if (BreakerByKey.TryGetValue(key, out var breaker))
+            return One($"(L:{breaker.LVar}, bool) {(value > 0.5 ? 0 : 1)} == if{{ {Num(value)} (>L:{breaker.LVar}) '{breaker.Line}'_n (>K:ELECTRICAL_LINE_BREAKER_TOGGLE) }}");
+        if (PlainLVarKeys.Contains(key) && lvarOf?.Invoke(key) is { Length: > 0 } lvar)
+            return One($"{Num(value)} (>L:{lvar})");
+        return Array.Empty<C680Command>();
+    }
+
+    // The side-console breakers, generated from the package (C680BreakerTable): a pull flips the breaker's L:var and
+    // toggles the line it guards, only when the pick differs from the live state (the model's own click code).
+    private static readonly Dictionary<string, (string LVar, string Line)> BreakerByKey =
+        C680BreakerTable.Rows.ToDictionary(r => r.Key, r => (r.LVar, r.Line), StringComparer.Ordinal);
+
+    /// <summary>
+    /// The vendor switches whose write is simply their row's L:var set to the pick (a value, never valueless), by
+    /// calculator on the unique path like every other C680 write. The L:var name is the row's own (the
+    /// <c>lvarOf</c> of <see cref="For"/>). Breakers are not here: each also toggles its electrical line.
+    /// </summary>
+    public static readonly IReadOnlySet<string> PlainLVarKeys = new HashSet<string>(StringComparer.Ordinal)
+    {
+        // Left Tilt: Electrical, APU, Engine Start, Anti-Ice, Exterior Lights, Interior Lighting
+        "C680_BATT_L", "C680_BATT_R", "C680_AVN_L", "C680_AVN_R", "C680_ELEC_L", "C680_ELEC_R", "C680_TRU_L", "C680_TRU_R",
+        "C680_INTERIOR", "C680_EMER_LTS", "C680_APU_BLEED", "C680_MAX_COOL", "C680_TR_STOW_L", "C680_TR_STOW_R",
+        "C680_PITOT_L", "C680_PITOT_R", "C680_AI_ENG_L", "C680_AI_ENG_R", "C680_AI_WING_L", "C680_AI_WING_R", "C680_WING_XFLOW", "C680_WS_FAN",
+        "C680_LDG_L", "C680_LDG_R", "C680_TAXI", "C680_RECOG", "C680_PULSE", "C680_ANTI_COLL", "C680_WING_LT", "C680_TAIL_FLOOD",
+        "C680_KNOB_PANEL", "C680_KNOB_FLOOD", "C680_KNOB_AUX", "C680_KNOB_MAP_L", "C680_KNOB_MAP_R", "C680_KNOB_CKPT_L", "C680_KNOB_CKPT_R",
+        "C680_KNOB_PFD_L", "C680_KNOB_PFD_R", "C680_KNOB_MFD", "C680_KNOB_GTC_L", "C680_KNOB_GTC_R", "C680_LIGHT_ENTRY",
+        // Right Tilt: Pressurization, Cabin Environment, Hydraulics covers, Fuel, Oxygen
+        "C680_PRESS_SRC", "C680_BLEED_L", "C680_BLEED_R", "C680_PRESS_MODE", "C680_CABIN_ALT_SW", "C680_PRESS_RATE",
+        "C680_BAG_HEAT", "C680_HYD_SW_1_COVER", "C680_HYD_SW_2_COVER", "C680_BOOST_L", "C680_BOOST_R", "C680_CROSSFEED",
+        "C680_MASK_L", "C680_MASK_R", "C680_OXY_TWO", "C680_CVR_HEADSET",
+        // Glareshield: autopilot latches, the fire covers, annunciator test, the standby menu
+        "C680_CWS", "C680_XFR", "C680_AP_SPD_MANUAL", "C680_FIRE_L_COVER", "C680_FIRE_R_COVER", "C680_FIRE_APU_COVER",
+        "C680_BAG_FIRE_COVER", "C680_BAG_BOTTLE_COVER", "C680_TEST_ANNUN", "C680_SAI_MENU",
+        // Pedestal: thrust lock, speedbrake, trim, gear and brakes, flight controls, yoke, signs and cabin
+        "C680_AT_LOCK", "C680_SPEEDBRAKE", "C680_SEC_TRIM_COVER", "C680_SEC_TRIM", "C680_PARK_BRAKE",
+        "C680_GRAV_GEAR_MAIN", "C680_GRAV_GEAR_NOSE", "C680_GEAR_BLOWDOWN", "C680_CONTROL_LOCK", "C680_RUDDER_BIAS_COVER",
+        "C680_CSF_DISC", "C680_MIC_L", "C680_MIC_R", "C680_TILLER", "C680_SEAT_BELTS", "C680_PAX_SAFETY", "C680_CABIN_OVERHEAD",
+        "C680_CABIN_OVERHEAD_BRT", "C680_LIGHT_VANITY", "C680_LIGHT_BAG", "C680_MUSIC_VOL"
+    };
+
+    /// <summary>
+    /// The hotkeys that write without a panel row of their own: a plain stock toggle each, as the house layout's other
+    /// aircraft send them. A hotkey that sets a panel row's value (Ctrl+S, Ctrl+V, Ctrl+B) uses that row's key in
+    /// <see cref="For"/>. Empty for any other action.
+    /// </summary>
+    public static IReadOnlyList<C680Command> ForHotkey(Hotkeys.HotkeyAction action) => action switch
+    {
+        Hotkeys.HotkeyAction.ToggleAutopilot1 => One("(>K:AP_MASTER)"),
+        Hotkeys.HotkeyAction.ToggleApproachMode => One("(>K:AP_APR_HOLD)"),
+        Hotkeys.HotkeyAction.ToggleLocalizer => One("(>K:AP_NAV1_HOLD)"),
+        Hotkeys.HotkeyAction.ToggleAutothrust => One("(>K:AUTO_THROTTLE_ARM)"),
+        _ => Array.Empty<C680Command>()
+    };
+
+    /// <summary>
+    /// The MSFS 2024 writes, which serve 2020 too unless <see cref="Fs2020"/> has a form for the key; a per-simulator
+    /// circuit comes from <see cref="C680ElectricalSources"/> ([C680-18]). Null for a key not here.
+    /// </summary>
+    private static IReadOnlyList<C680Command>? Common(string key, double value, C680Sim sim)
+    {
+        bool on = value > 0.5;
         switch (key)
         {
             // A repeat of the same pick is byte-identical text, and RUN/STOP can be moved in the cockpit between two picks.
@@ -71,8 +143,9 @@ public static class C680Commands
             // Valueless: a second press in a row would be dropped without the unique path (VAR-4).
             case "C680_STARTER_L": return One("(>B:ENGINE_Starter_1_On)");
             case "C680_STARTER_R": return One("(>B:ENGINE_Starter_2_On)");
-            case "C680_REV_L": return One($"{ReverseSet(value)} (>K:THROTTLE1_SET)");
-            case "C680_REV_R": return One($"{ReverseSet(value)} (>K:THROTTLE2_SET)");
+            // Invariant: a negative int under sv-SE formats with U+2212, which the RPN parser does not take.
+            case "C680_REV_L": return One($"{ReverseSet(value).ToString(CultureInfo.InvariantCulture)} (>K:THROTTLE1_SET)");
+            case "C680_REV_R": return One($"{ReverseSet(value).ToString(CultureInfo.InvariantCulture)} (>K:THROTTLE2_SET)");
             case "C680_THR_L_SET": return One($"{LeverSet(value)} (>K:THROTTLE1_SET)");
             case "C680_THR_R_SET": return One($"{LeverSet(value)} (>K:THROTTLE2_SET)");
             // STBY PWR: 0 ON / 1 OFF / 2 TEST (momentary — the definition holds TEST by repeating this write).
@@ -110,14 +183,15 @@ public static class C680Commands
             case "C680_CRS2_INC": return One("(>H:AS3000_PFD_2_CRS_INC)");
             case "C680_CRS2_DEC": return One("(>H:AS3000_PFD_2_CRS_DEC)");
             case "C680_CRS2_SYNC": return One("(>H:AS3000_PFD_2_CRS_PUSH)");
-            // Fire buttons: the engine ones latch, the rest are held pushes; every covered one needs its cover open.
+            // Fire buttons: the engine ones latch, the rest are held pushes (ASOBO_GT_Push_Button_Held), released
+            // HeldPushReleaseMs after the press; every covered one needs its cover open.
             case "C680_FIRE_L": return One(Covered("SAFETY_Push_Extinguisher_1", OnOff(value)));
             case "C680_FIRE_R": return One(Covered("SAFETY_Push_Extinguisher_2", OnOff(value)));
-            case "C680_FIRE_APU": return One(Covered("SAFETY_Push_Extinguisher_APU", 1));
-            case "C680_BAG_FIRE": return One(Covered("SAFETY_Push_Baggage_Fire", 1));
-            case "C680_BAG_BOTTLE": return One(Covered("SAFETY_Push_Sec_Bag_Bottle", 1));
-            case "C680_BOTTLE_L": return One("1 (>L:SAFETY_Push_Extinguisher_Arm_1)");
-            case "C680_BOTTLE_R": return One("1 (>L:SAFETY_Push_Extinguisher_Arm_2)");
+            case "C680_FIRE_APU": return HeldPush(Covered("SAFETY_Push_Extinguisher_APU", 1), "SAFETY_Push_Extinguisher_APU");
+            case "C680_BAG_FIRE": return HeldPush(Covered("SAFETY_Push_Baggage_Fire", 1), "SAFETY_Push_Baggage_Fire");
+            case "C680_BAG_BOTTLE": return HeldPush(Covered("SAFETY_Push_Sec_Bag_Bottle", 1), "SAFETY_Push_Sec_Bag_Bottle");
+            case "C680_BOTTLE_L": return HeldPush("1 (>L:SAFETY_Push_Extinguisher_Arm_1)", "SAFETY_Push_Extinguisher_Arm_1");
+            case "C680_BOTTLE_R": return HeldPush("1 (>L:SAFETY_Push_Extinguisher_Arm_2)", "SAFETY_Push_Extinguisher_Arm_2");
             // Standby instrument (GH3900): the baro knob turns the baro, or moves the menu selection while the menu is open.
             case "C680_SAI_BARO_SET":
                 return One($"3 {Math.Round(Math.Clamp(value, 850, 1100) * 16).ToString("0", CultureInfo.InvariantCulture)} (>K:2:KOHLSMAN_SET)");
@@ -147,9 +221,138 @@ public static class C680Commands
                     new C680Command("(>B:ENGINE_Starter_Disengage_Push)"),
                     new C680Command("1 (>L:SW_SOV_STARTER_DISENGAGE, bool)")
                 };
+
+            // ---- Left Tilt
+            case "C680_EXT_PWR": return One("(>H:SW_SOV_ELEC_EXT_PWR)");
+            case "C680_BUS_TIE": return One("(>H:SW_SOV_ELEC_BUS_TIE)");
+            // The APU knob is the stock ASOBO_ELECTRICAL_Switch_APU_Starter_Template (0 Off, 1 On, 2 Start, momentary).
+            // Measured: knob 1, then 2 with K:APU_STARTER, back to 1 a second later; the APU accelerated 17 -> 63 -> 100
+            // percent within 15 s.
+            case "C680_APU_KNOB":
+                int knob = (int)Math.Round(value);
+                return knob switch
+                {
+                    2 => new[] { new C680Command($"2 (>L:{ApuKnob})"), new C680Command("(>K:APU_STARTER)"), new C680Command($"1 (>L:{ApuKnob})", ApuStartReturnMs) },
+                    0 => new[] { new C680Command($"0 (>L:{ApuKnob})"), new C680Command("(>K:APU_OFF_SWITCH)") },
+                    _ => One($"{knob} (>L:{ApuKnob})")
+                };
+            case "C680_FADEC_RESET_L": return Pulse("FADEC_RESET_L", 600);
+            case "C680_FADEC_RESET_R": return Pulse("FADEC_RESET_R", 600);
+
+            // ---- Right Tilt (ELT keeps its B: input event on both simulators: its 2020 form is the 2020 sweep's)
+            case "C680_ELT": return One($"{Num(value)} (>B:SAFETY_ELT_1_Set)");
+            case "C680_OXY_TEST_L": return Pulse("Oxygen_L_Test", 1500);
+            case "C680_OXY_TEST_R": return Pulse("Oxygen_R_Test", 1500);
+            // The CVR's held buttons (its test light lights after 3 s held); the definition says "<name> done" after the release.
+            case "C680_CVR_TEST": return Pulse("SW_SOV_CVR_test_button", CvrTestHoldMs);
+            case "C680_CVR_ERASE": return Pulse("SW_SOV_CVR_erase_button", CvrEraseHoldMs);
+
+            // ---- Glareshield: the GMC 7200 buttons are conditional stock toggles, fired only when the state differs
+            // from the pick (a repeat is byte-identical, so unique: the state may have changed in the cockpit between).
+            case "C680_AP_MASTER": return One(ToggleTo("AUTOPILOT MASTER", on, "AP_MASTER"));
+            case "C680_AP_YD": return One(ToggleTo("AUTOPILOT YAW DAMPER", on, "YAW_DAMPER_TOGGLE"));
+            case "C680_AP_FD_L": return One($"(A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:1, Bool) {(on ? 0 : 1)} == if{{ 1 (>K:TOGGLE_FLIGHT_DIRECTOR) }}");
+            case "C680_AP_FD_R": return One($"(A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:2, Bool) {(on ? 0 : 1)} == if{{ 2 (>K:TOGGLE_FLIGHT_DIRECTOR) }}");
+            case "C680_AP_HDG": return One(ToggleTo("AUTOPILOT HEADING LOCK", on, "AP_PANEL_HEADING_HOLD"));
+            // NAV and APR toggle on the Garmin mode flag their rows read (NAV1 LOCK is on for an approach's LOC too,
+            // APPROACH HOLD is never written, so a press keyed on either could be dropped or doubled).
+            case "C680_AP_NAV": return One(ToggleToLVar("WTAP_Garmin_Nav_Mode_On", on, "AP_NAV1_HOLD"));
+            case "C680_AP_APR": return One(ToggleToLVar("WTAP_Garmin_Approach_Mode_On", on, "AP_APR_HOLD"));
+            case "C680_AP_BC": return One(ToggleTo("AUTOPILOT BACKCOURSE HOLD", on, "AP_BC_HOLD"));
+            case "C680_AP_ALT": return One(ToggleTo("AUTOPILOT ALTITUDE LOCK", on, "AP_PANEL_ALTITUDE_HOLD"));
+            case "C680_AP_VS": return One(ToggleTo("AUTOPILOT VERTICAL HOLD", on, "AP_PANEL_VS_HOLD"));
+            case "C680_AP_FLC": return One(ToggleTo("AUTOPILOT FLIGHT LEVEL CHANGE", on, "FLIGHT_LEVEL_CHANGE"));
+            case "C680_AP_VNAV": return One("(>H:AS1000_VNAV_TOGGLE)");
+            case "C680_AT_ARM": return One("(>K:AUTO_THROTTLE_ARM)");
+            case "C680_AT_DISC": return One("(>K:AUTO_THROTTLE_DISCONNECT)");
+            case "C680_AP_ALT_SET": return One($"{Num(Math.Round(value / 100) * 100)} (>K:AP_ALT_VAR_SET_ENGLISH)");
+            case "C680_AP_HDG_SET": return One($"{Num(((value % 360) + 360) % 360)} (>K:HEADING_BUG_SET)");
+            case "C680_AP_VS_SET": return One($"{Num(Math.Round(value / 100) * 100)} (>K:AP_VS_VAR_SET_ENGLISH)");
+            // The FLC speed target. The G3000's FmsSpeedManager (mfd.js) INTERCEPTS AP_SPD_VAR_SET, AP_SPD_VAR_SET_EX1,
+            // AP_MACH_VAR_SET and the DEC events and passes them through only while L:XMLVAR_SpeedIsManuallySet is 1: in
+            // FMS speed mode every absolute set is silently swallowed (measured airborne 2026-09-10: 250 (>K:AP_SPD_VAR_SET)
+            // left 80; with the flag set the same set landed 200). So a typed target switches to manual first, as pressing
+            // the speed knob does on the real GTC ([C680-5]). Mach goes as hundredths.
+            case "C680_AP_SPD_SET":
+                string speed = value < 1 ? $"{Num(Math.Round(value * 100))} (>K:AP_MACH_VAR_SET)" : $"{Num(Math.Round(value))} (>K:AP_SPD_VAR_SET)";
+                return One($"1 (>L:XMLVAR_SpeedIsManuallySet) {speed}");
+            case "C680_TOGA": return One("(>K:AUTO_THROTTLE_TO_GA)");
+            // [C680-27]: the vendor plugin owns the yoke disconnect through its _Pressed L:var; the stock AUTOPILOT_OFF too.
+            case "C680_AP_DISC":
+                return new[]
+                {
+                    new C680Command("1 (>L:SW_SOV_AUTOPILOT_Push_Disconnect_1_Pressed)"),
+                    new C680Command("(>K:AUTOPILOT_OFF)"),
+                    new C680Command("0 (>L:SW_SOV_AUTOPILOT_Push_Disconnect_1_Pressed)", 300)
+                };
+            case "C680_MASTER_WARN_ACK": return One("(>K:MASTER_WARNING_ACKNOWLEDGE)");
+            case "C680_MASTER_CAUT_ACK": return One("(>K:MASTER_CAUTION_ACKNOWLEDGE)");
+
+            // ---- Pedestal
+            case "C680_THR_SET": return One($"{Num(Math.Clamp(value, 0, 100) * 163.84)} (>K:THROTTLE_SET)");
+            case "C680_FLAPS":
+                return One((int)Math.Round(value) switch { 0 => "(>K:FLAPS_UP)", 1 => "(>K:FLAPS_1)", 2 => "(>K:FLAPS_2)", _ => "(>K:FLAPS_DOWN)" });
+            case "C680_FLAPS_RESET": return Pulse("SW_SOV_HANDLING_Push_FlapsReset", 1200);
+            case "C680_TRIM_NU": return One("(>K:ELEV_TRIM_UP)");
+            case "C680_TRIM_ND": return One("(>K:ELEV_TRIM_DN)");
+            case "C680_TRIM_AIL_L": return One("(>K:AILERON_TRIM_LEFT)");
+            case "C680_TRIM_AIL_R": return One("(>K:AILERON_TRIM_RIGHT)");
+            case "C680_TRIM_RUD_L": return One("(>K:RUDDER_TRIM_LEFT)");
+            case "C680_TRIM_RUD_R": return One("(>K:RUDDER_TRIM_RIGHT)");
+            case "C680_EMER_BRAKE": return Pulse("SW_SOV_HANDLING_SW_SOV_EMER_BRAKE", 1500);
+            case "C680_IDENT": return One("(>K:XPNDR_IDENT_TOGGLE)");
+
+            // ---- Avionics: stock radio, transponder and baro events (the G5000 is the stock G3000 avionics)
+            case "C680_COM1_STBY_SET": return One($"{Num(Math.Round(value * 1000) * 1000)} (>K:COM_STBY_RADIO_SET_HZ)");
+            case "C680_COM2_STBY_SET": return One($"{Num(Math.Round(value * 1000) * 1000)} (>K:COM2_STBY_RADIO_SET_HZ)");
+            case "C680_COM1_SWAP": return One("(>K:COM_STBY_RADIO_SWAP)");
+            case "C680_COM2_SWAP": return One("(>K:COM2_RADIO_SWAP)");
+            case "C680_NAV1_SET": return One($"{Num(Math.Round(value * 100) * 10000)} (>K:NAV1_RADIO_SET_HZ)");
+            case "C680_NAV2_SET": return One($"{Num(Math.Round(value * 100) * 10000)} (>K:NAV2_RADIO_SET_HZ)");
+            case "C680_XPDR_SET":
+                int code = Math.Clamp((int)Math.Round(value), 0, 7777);
+                uint bcd = Convert.ToUInt32(code.ToString("0000", CultureInfo.InvariantCulture), 16);
+                return One($"{bcd.ToString(CultureInfo.InvariantCulture)} (>K:XPNDR_SET)");
+            // Both PFDs: index, then value (the last pushed is the event value).
+            case "C680_BARO_SET":
+                string v16 = Num(Math.Round(Hectopascals(value) * 16));
+                return One($"1 {v16} (>K:2:KOHLSMAN_SET) 2 {v16} (>K:2:KOHLSMAN_SET)");
+            case "C680_BARO_STD": return One("1 (>K:BAROMETRIC_STD_PRESSURE) 2 (>K:BAROMETRIC_STD_PRESSURE)");
         }
-        return Array.Empty<C680Command>();
+        return null;
     }
+
+    /// <summary>A typed altimeter in hectopascals: an entry under 100 is inches (29.92 style).</summary>
+    public static double Hectopascals(double typed) => typed < 100 ? typed * 33.8639 : typed;
+
+    private const string ApuKnob = "XMLVAR_APU_StarterKnob_Pos";
+    /// <summary>The APU knob's Start is momentary: it returns to On this long after the start pulse (measured, see C680_APU_KNOB).</summary>
+    public const int ApuStartReturnMs = 1000;
+    /// <summary>How long the CVR buttons are held (the test light lights after 3 s held, the vendor's CVR logic).</summary>
+    public const int CvrTestHoldMs = 5500, CvrEraseHoldMs = 2500;
+    /// <summary>When a held fire push (ASOBO_GT_Push_Button_Held) is released after its press.</summary>
+    public const int HeldPushReleaseMs = 500;
+
+    /// <summary>
+    /// Press-and-release of an L:var button: 1 now, 0 after <paramref name="holdMs"/>. A press left at 1 is a button
+    /// held down for the whole session. Both go on the unique path ([C680-24]): a second press repeats both strings.
+    /// </summary>
+    private static IReadOnlyList<C680Command> Pulse(string lvar, int holdMs)
+        => new[] { new C680Command($"1 (>L:{lvar})"), new C680Command($"0 (>L:{lvar})", holdMs) };
+
+    private static IReadOnlyList<C680Command> HeldPush(string press, string lvar)
+        => new[] { new C680Command(press), new C680Command($"0 (>L:{lvar})", HeldPushReleaseMs) };
+
+    /// <summary>Conditional stock toggle: fires the event only when the Bool SimVar disagrees with the pick.</summary>
+    private static string ToggleTo(string simvar, bool on, string toggleEvent)
+        => $"(A:{simvar}, Bool) {(on ? 0 : 1)} == if{{ 1 (>K:{toggleEvent}) }}";
+
+    /// <summary>As <see cref="ToggleTo"/>, keyed on an L:var 0/1.</summary>
+    private static string ToggleToLVar(string lvar, bool on, string toggleEvent)
+        => $"(L:{lvar}) 0 {(on ? "==" : "!=")} if{{ 1 (>K:{toggleEvent}) }}";
+
+    /// <summary>Invariant fixed-point for RPN, never default interpolation (see architecture.md).</summary>
+    private static string Num(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// The MSFS 2020 commands, each the code its input event runs (C680-FINDINGS sim2020-commands, 2026-12-05);
@@ -202,17 +405,6 @@ public static class C680Commands
     private static string RunStopFs2020(int n, bool run)
         => run ? $"16384 (>K:MIXTURE{n}_SET) 1 (>K:TURBINE_IGNITION_SWITCH_SET{n})"
                : $"0 (>K:MIXTURE{n}_SET) 0 (>K:TURBINE_IGNITION_SWITCH_SET{n})";
-
-    /// <summary>The release of a held push (ASOBO_GT_Push_Button_Held), sent after the press; null for a control that latches.</summary>
-    public static string? ReleaseOf(string key) => key switch
-    {
-        "C680_FIRE_APU" => "0 (>L:SAFETY_Push_Extinguisher_APU)",
-        "C680_BAG_FIRE" => "0 (>L:SAFETY_Push_Baggage_Fire)",
-        "C680_BAG_BOTTLE" => "0 (>L:SAFETY_Push_Sec_Bag_Bottle)",
-        "C680_BOTTLE_L" => "0 (>L:SAFETY_Push_Extinguisher_Arm_1)",
-        "C680_BOTTLE_R" => "0 (>L:SAFETY_Push_Extinguisher_Arm_2)",
-        _ => null
-    };
 
     private static string Covered(string lvar, int value) => $"(L:{lvar}_Cover) 1 == if{{ {value} (>L:{lvar}) }}";
 

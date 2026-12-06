@@ -116,24 +116,21 @@ public partial class SkywardC680Definition
                              : !Settings.SettingsManager.Current.C680DisabledMonitorVariablesSet.Contains(row);
 
     /// <summary>
-    /// Typed value entry. The key MUST contain "_SET" (that renders the text box, applied by Enter). Its units and
-    /// accepted range reach the pilot as the field's <see cref="SimVarDefinition.EntryHelpText"/>, which the reader
-    /// says on focus; HelpText never reaches a typed field ([DA40S-6]).
+    /// Typed value entry. The key MUST contain "_SET" (that renders the text box, applied by Enter). The field says
+    /// the default "Type a value and press Enter to set", as on every aircraft; its units and accepted range are in
+    /// the hotkey guide's PANEL NOTES (HelpText never reaches a typed field, [DA40S-6]).
     /// </summary>
     private static void AddTyped(Dictionary<string, SimVarDefinition> v, string key, string display, string units,
-        string range, string? currentKey = null)
+        string? currentKey = null)
     {
         if (!key.Contains("_SET")) throw new ArgumentException("typed entry keys must contain _SET", nameof(key));
         v[key] = new SimVarDefinition
         {
             Name = key, DisplayName = "Set " + display, Type = SimVarType.LVar, Units = units,
             UpdateFrequency = UpdateFrequency.Never, IsAnnounced = false,
-            CurrentValueSourceKey = currentKey ?? string.Empty, EntryHelpText = TypedEntryHelp(units, range)
+            CurrentValueSourceKey = currentKey ?? string.Empty
         };
     }
-
-    /// <summary>What the reader says about a typed field: its units, the range it takes, and that Enter sets it.</summary>
-    internal static string TypedEntryHelp(string units, string range) => $"Units: {units}. Range: {range}. Press Enter to set.";
 
     /// <summary>Read-only numeric row from an L:var.</summary>
     private static void AddReadout(Dictionary<string, SimVarDefinition> v, string key, string lvar, string display,
@@ -237,50 +234,6 @@ public partial class SkywardC680Definition
 
     /// <summary>Cache read for the hotkeys and derived rows. Null until the variable has been delivered.</summary>
     private static double? ReadNow(SimConnectManager simConnect, string key) => simConnect.GetCachedVariableValue(key);
-
-    /// <summary>
-    /// Conditional stock toggle: fires the event only when the SimVar disagrees with the pick. Unique ([C680-24]):
-    /// the same pick twice in a row is byte-identical, and the switch may have been moved in the cockpit between them.
-    /// </summary>
-    private static void ToggleTo(SimConnectManager simConnect, string simvar, string unit, bool on, string toggleEvent)
-        => simConnect.ExecuteCalculatorCodeUnique($"(A:{simvar}, {unit}) {(on ? 0 : 1)} == if{{ 1 (>K:{toggleEvent}) }}");
-
-    /// <summary>As <see cref="ToggleTo"/>, keyed on an L:var 0/1.</summary>
-    private static void ToggleToLVar(SimConnectManager simConnect, string lvar, bool on, string toggleEvent)
-        => simConnect.ExecuteCalculatorCodeUnique(ToggleToLVarCode(lvar, on, toggleEvent));
-
-    internal static string ToggleToLVarCode(string lvar, bool on, string toggleEvent)
-        => $"(L:{lvar}) 0 {(on ? "==" : "!=")} if{{ 1 (>K:{toggleEvent}) }}";
-
-    /// <summary>
-    /// Press-and-release of an L:var button: 1 now, 0 after <paramref name="holdMs"/> on the UI
-    /// thread's timer (SimConnect writes are never made from a pool thread in this app). A press
-    /// left at 1 is a button held down for the whole session. Both writes go by calculator on the
-    /// unique path ([C680-24]), as the fire panel's held pushes (<see cref="C680Commands.ReleaseOf"/>):
-    /// a second press of the same button repeats the same two strings.
-    /// </summary>
-    private static void Pulse(SimConnectManager simConnect, string lvar, int holdMs = 300)
-    {
-        var (press, release) = PulseCodes(lvar);
-        simConnect.ExecuteCalculatorCodeUnique(press);
-        var t = new System.Windows.Forms.Timer { Interval = Math.Max(50, holdMs) };
-        t.Tick += (_, _) => { t.Stop(); t.Dispose(); simConnect.ExecuteCalculatorCodeUnique(release); };
-        t.Start();
-    }
-
-    /// <summary>
-    /// A key whose write is the plain <c>SetLVar</c> of the row's own L:var (a value pick, never valueless): the
-    /// four panels' plain lists. For the tests: no momentary button may take this path ([C680-24]).
-    /// </summary>
-    internal static bool IsPlainLVarWrite(string key)
-        => LeftTiltPlainLVars.Contains(key) || RightTiltPlainLVars.Contains(key)
-           || GlareshieldPlainLVars.Contains(key) || PedestalPlainLVars.Contains(key);
-
-    /// <summary>The press and release strings of <see cref="Pulse"/>. Pure, for the tests.</summary>
-    internal static (string Press, string Release) PulseCodes(string lvar) => ($"1 (>L:{lvar})", $"0 (>L:{lvar})");
-
-    /// <summary>Invariant fixed-point for RPN — never default interpolation (see architecture.md).</summary>
-    private static string Rpn(double value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
     private static string N(double? v, string format = "0")
         => v == null ? "not read" : v.Value.ToString(format, System.Globalization.CultureInfo.InvariantCulture);

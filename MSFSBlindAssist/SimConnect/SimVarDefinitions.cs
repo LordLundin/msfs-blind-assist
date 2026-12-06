@@ -299,8 +299,7 @@ public class SimVarDefinition
     /// <summary>
     /// For a typed <c>_SET</c> field only: what the screen reader says about the field, in place of the default "Type a
     /// value and press Enter to set". It is the reader's only cue that Enter applies the value, so it must say so. Null for
-    /// every field but one whose entry is not obvious: the Fenix pitch trim (in degrees), and the C680's typed fields, which
-    /// say their units and range ("Units: feet. Range: 100 to 47000 …"). <see cref="HelpText"/> is not
+    /// every field but one whose entry is not obvious (the Fenix pitch trim, in degrees). <see cref="HelpText"/> is not
     /// used for a typed field: the MD-11's still says "press Set", for the Set button removed on 2026-10-18, and the PMDG
     /// 737's say nothing of Enter.
     /// </summary>

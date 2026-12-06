@@ -161,7 +161,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     public C680Seat.Side CurrentSeat => C680Seat.FromSetting(Settings.SettingsManager.Current.C680CrewSeat);
 
     // ==================================================================================
-    // Writes — each panel owns its keys; the router tries them in turn.
+    // Writes — C680Commands builds every one ([C680-1]); the router sends them and says what a press needs said.
     // ==================================================================================
 
     public override bool HandleUIVariableSet(string varKey, double value, SimVarDefinition varDef,
@@ -196,32 +196,43 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
             announcer.Announce(NoteTypedPitchTrim(value));
             return true;
         }
-        if (RunCommands(varKey, value, simConnect))
+        var sent = RunCommands(varKey, value, simConnect);
+        if (sent.Count > 0)
         {
             if (C680Commands.SpringsFromResetToOff(varKey) && value > 1.5) After(1000, () => RunCommands(varKey, 1, simConnect));
             // A 2020 GEN control shows the line, which the aircraft may keep as it was (the APU generator stays off
             // line while the left one is on): read it again once the plugin has acted, so the combo shows the line, not the pick.
             if (C680ElectricalSources.ShowsLineNotSwitch(varKey)) After(2000, () => simConnect.RequestVariable(varKey, forceUpdate: true));
-            if (C680Commands.ReleaseOf(varKey) is { } release) After(500, () => simConnect.ExecuteCalculatorCodeUnique(release));
+            if (HeldDoneLine(varKey) is { } done) After(sent.Max(c => c.AfterMs) + HeldReleaseReadBackMs, () => announcer.AnnounceImmediate(done));
             return true;
         }
-        if (HandleLeftTiltSet(varKey, value, simConnect)) return true;
-        if (HandleRightTiltSet(varKey, value, simConnect, announcer)) return true;
-        if (HandleGlareshieldSet(varKey, value, simConnect)) return true;
-        if (HandlePedestalSet(varKey, value, simConnect, announcer)) return true;
-        if (HandleAvionicsSet(varKey, value, simConnect)) return true;
-        if (HandleBreakerSet(varKey, value, simConnect)) return true;
         if (HandleSimulationSet(varKey, value, simConnect)) return true;
         return base.HandleUIVariableSet(varKey, value, varDef, simConnect, announcer);
     }
 
-    /// <summary>Runs <see cref="C680Commands"/>' writes for a key it owns, in the running simulator's form; false hands the key to the older handlers.</summary>
-    private bool RunCommands(string varKey, double value, SimConnectManager sc)
+    /// <summary>
+    /// Sends <see cref="C680Commands"/>' writes for a key in the running simulator's form, each at its time; an empty
+    /// list for a key it does not write. The one place a C680 control writes ([C680-1]).
+    /// </summary>
+    private IReadOnlyList<C680Command> RunCommands(string varKey, double value, SimConnectManager sc)
     {
-        var commands = C680Commands.For(varKey, value, Sim);
-        if (commands.Count == 0) return false;
-        foreach (var c in commands) sc.ExecuteCalculatorCodeUnique(c.Code);   // every C680 write is unique ([C680-24])
-        return true;
+        var commands = C680Commands.For(varKey, value, Sim, LVarOf);
+        Send(commands, sc);
+        return commands;
+    }
+
+    /// <summary>A row's own L:var name, for <see cref="C680Commands.For"/>'s plain switches; null for a SimVar row or an unknown key.</summary>
+    private string? LVarOf(string key)
+        => GetVariables().TryGetValue(key, out var def) && def.Type == SimVarType.LVar ? def.Name : null;
+
+    /// <summary>Executes commands: each one unique ([C680-24]), at once in order or after its <see cref="C680Command.AfterMs"/>.</summary>
+    private static void Send(IReadOnlyList<C680Command> commands, SimConnectManager sc)
+    {
+        foreach (var c in commands)
+        {
+            if (c.AfterMs <= 0) sc.ExecuteCalculatorCodeUnique(c.Code);
+            else After(c.AfterMs, () => sc.ExecuteCalculatorCodeUnique(c.Code));
+        }
     }
 
     /// <summary>
@@ -232,19 +243,18 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     private void HoldStandbyTest(SimConnectManager sc)
     {
         int generation = ++_standbyGeneration;
-        var test = C680Commands.For("C680_STBY_PWR", 2, Sim)[0].Code;
         var started = DateTime.UtcNow;
         var t = new System.Windows.Forms.Timer { Interval = 50 };
         t.Tick += (_, _) =>
         {
             // A newer STBY PWR pick ends the hold without the release: that pick sets the switch.
             if (generation != _standbyGeneration) { t.Stop(); t.Dispose(); return; }
-            if ((DateTime.UtcNow - started).TotalMilliseconds < 3000) { sc.ExecuteCalculatorCodeUnique(test); return; }
+            if ((DateTime.UtcNow - started).TotalMilliseconds < 3000) { RunCommands("C680_STBY_PWR", 2, sc); return; }
             t.Stop(); t.Dispose();
             if (Sim == C680Sim.Fs2020) SetStandbyFs2020(1, sc);
             else RunCommands("C680_STBY_PWR", 1, sc);
         };
-        sc.ExecuteCalculatorCodeUnique(test);
+        RunCommands("C680_STBY_PWR", 2, sc);
         t.Start();
     }
 

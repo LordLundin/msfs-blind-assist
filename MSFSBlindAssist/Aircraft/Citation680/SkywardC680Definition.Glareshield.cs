@@ -57,10 +57,10 @@ public partial class SkywardC680Definition
         AddReadout(v, "C680_CRS2", C680SwitchMirror.Course2, "Right PFD Course", "number", "000");
         Cache(v, "C680_CRS1");
         Cache(v, "C680_CRS2");
-        AddTyped(v, "C680_AP_ALT_SET", "Altitude Preselect", "feet", "100 to 47000, rounded to 100", currentKey: "C680_AP_ALT_SEL");
-        AddTyped(v, "C680_AP_HDG_SET", "Heading Bug", "degrees", "0 to 359", currentKey: "C680_AP_HDG_BUG");
-        AddTyped(v, "C680_AP_VS_SET", "Vertical Speed Target", "feet per minute", "-6000 to 6000, rounded to 100", currentKey: "C680_AP_VS_TGT");
-        AddTyped(v, "C680_AP_SPD_SET", "Speed Target", "knots or Mach", "100 to 305 knots, or 0.30 to 0.80 Mach", currentKey: "C680_AP_SPD_TGT");
+        AddTyped(v, "C680_AP_ALT_SET", "Altitude Preselect", "feet", currentKey: "C680_AP_ALT_SEL");
+        AddTyped(v, "C680_AP_HDG_SET", "Heading Bug", "degrees", currentKey: "C680_AP_HDG_BUG");
+        AddTyped(v, "C680_AP_VS_SET", "Vertical Speed Target", "feet per minute", currentKey: "C680_AP_VS_TGT");
+        AddTyped(v, "C680_AP_SPD_SET", "Speed Target", "knots or Mach", currentKey: "C680_AP_SPD_TGT");
         AddButton(v, "C680_TOGA", "TO/GA Button");
         AddButton(v, "C680_AP_DISC", "AP Disconnect (yoke)");
         AddSwitch(v, "C680_CWS", "SW_SOV_AUTOPILOT_CVS", "CWS Button (yoke)", "Off", "On");
@@ -118,7 +118,7 @@ public partial class SkywardC680Definition
         AddButton(v, "C680_SAI_KNOB_DEC", "Standby Knob, one step left");
         AddButton(v, "C680_SAI_KNOB_INC", "Standby Knob, one step right");
         AddButton(v, "C680_SAI_KNOB_PUSH", "Standby Knob Push", "Toggles standard pressure, or confirms the menu selection while the menu is open.");
-        AddTyped(v, "C680_SAI_BARO_SET", "Standby Baro", "hectopascals", "850 to 1100", currentKey: "C680_SAI_BARO");
+        AddTyped(v, "C680_SAI_BARO_SET", "Standby Baro", "hectopascals", currentKey: "C680_SAI_BARO");
         AddSimReadout(v, "C680_SAI_BARO", "KOHLSMAN SETTING MB:3", "Standby Baro", "millibars", "F0");
         AddFlag(v, "C680_SAI_STD", "KOHLSMAN SETTING STD:3", "Standby Standard Pressure", "Off", "STD", simvar: true);
         AddReadout(v, "C680_SAI_MENU_INDEX", "LW_SAI_MOD_MENU_INDEX", "Standby Menu Item", "number", "F0");
@@ -151,64 +151,6 @@ public partial class SkywardC680Definition
     private static readonly List<string> StandbyControls = new() { "C680_SAI_MENU", "C680_SAI_KNOB_DEC", "C680_SAI_KNOB_INC", "C680_SAI_KNOB_PUSH", "C680_SAI_BARO_SET" };
     private static readonly List<string> StandbyDisplay = new() { "C680_SAI_BARO", "C680_SAI_STD", "C680_SAI_MENU_INDEX" };
 
-    private static readonly HashSet<string> GlareshieldPlainLVars = new(StringComparer.Ordinal)
-    {
-        "C680_CWS", "C680_XFR", "C680_FIRE_L_COVER", "C680_FIRE_R_COVER", "C680_FIRE_APU_COVER",
-        "C680_BAG_FIRE_COVER", "C680_BAG_BOTTLE_COVER", "C680_TEST_ANNUN", "C680_SAI_MENU"
-    };
-
-    /// <summary>
-    /// The FLC speed target. The G3000's FmsSpeedManager (mfd.js) INTERCEPTS AP_SPD_VAR_SET,
-    /// AP_SPD_VAR_SET_EX1, AP_MACH_VAR_SET and the DEC events and only passes them through while
-    /// L:XMLVAR_SpeedIsManuallySet is 1 (its ap_selected_speed_is_manual topic) — in FMS speed mode
-    /// every absolute set is silently swallowed and the target sat at 80 knots (measured airborne
-    /// 2026-09-10: 250 (>K:AP_SPD_VAR_SET) left 80; AP_SPD_VAR_INC, not intercepted, moved it to 81;
-    /// with the flag set the same set landed 200). So a typed target always switches to manual
-    /// first, the same thing pressing the speed knob does on the real GTC. Mach goes as hundredths.
-    /// </summary>
-    private static void SetSpeedTarget(SimConnectManager sc, double value)
-    {
-        string set = value < 1 ? $"{Rpn(Math.Round(value * 100))} (>K:AP_MACH_VAR_SET)" : $"{Rpn(Math.Round(value))} (>K:AP_SPD_VAR_SET)";
-        sc.ExecuteCalculatorCodeUnique($"1 (>L:XMLVAR_SpeedIsManuallySet) {set}");
-    }
-
-    private bool HandleGlareshieldSet(string varKey, double value, SimConnectManager sc)
-    {
-        if (GlareshieldPlainLVars.Contains(varKey))
-        {
-            sc.SetLVar(GetVariables()[varKey].Name, value);
-            return true;
-        }
-        bool on = value > 0.5;
-        switch (varKey)
-        {
-            case "C680_AP_MASTER": ToggleTo(sc, "AUTOPILOT MASTER", "Bool", on, "AP_MASTER"); return true;
-            case "C680_AP_YD": ToggleTo(sc, "AUTOPILOT YAW DAMPER", "Bool", on, "YAW_DAMPER_TOGGLE"); return true;
-            case "C680_AP_FD_L": sc.ExecuteCalculatorCodeUnique($"(A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:1, Bool) {(on ? 0 : 1)} == if{{ 1 (>K:TOGGLE_FLIGHT_DIRECTOR) }}"); return true;
-            case "C680_AP_FD_R": sc.ExecuteCalculatorCodeUnique($"(A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:2, Bool) {(on ? 0 : 1)} == if{{ 2 (>K:TOGGLE_FLIGHT_DIRECTOR) }}"); return true;
-            case "C680_AP_HDG": ToggleTo(sc, "AUTOPILOT HEADING LOCK", "Bool", on, "AP_PANEL_HEADING_HOLD"); return true;
-            // NAV and APR toggle on the Garmin mode flag their rows read (NAV1 LOCK is on for an approach's LOC too,
-            // APPROACH HOLD is never written, so a press keyed on either could be dropped or doubled).
-            case "C680_AP_NAV": ToggleToLVar(sc, "WTAP_Garmin_Nav_Mode_On", on, "AP_NAV1_HOLD"); return true;
-            case "C680_AP_APR": ToggleToLVar(sc, "WTAP_Garmin_Approach_Mode_On", on, "AP_APR_HOLD"); return true;
-            case "C680_AP_BC": ToggleTo(sc, "AUTOPILOT BACKCOURSE HOLD", "Bool", on, "AP_BC_HOLD"); return true;
-            case "C680_AP_ALT": ToggleTo(sc, "AUTOPILOT ALTITUDE LOCK", "Bool", on, "AP_PANEL_ALTITUDE_HOLD"); return true;
-            case "C680_AP_VS": ToggleTo(sc, "AUTOPILOT VERTICAL HOLD", "Bool", on, "AP_PANEL_VS_HOLD"); return true;
-            case "C680_AP_FLC": ToggleTo(sc, "AUTOPILOT FLIGHT LEVEL CHANGE", "Bool", on, "FLIGHT_LEVEL_CHANGE"); return true;
-            case "C680_AP_VNAV": sc.ExecuteCalculatorCodeUnique("(>H:AS1000_VNAV_TOGGLE)"); return true;
-            case "C680_AT_ARM": sc.ExecuteCalculatorCodeUnique("(>K:AUTO_THROTTLE_ARM)"); return true;
-            case "C680_AT_DISC": sc.ExecuteCalculatorCodeUnique("(>K:AUTO_THROTTLE_DISCONNECT)"); return true;
-            case "C680_AP_ALT_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(Math.Round(value / 100) * 100)} (>K:AP_ALT_VAR_SET_ENGLISH)"); return true;
-            case "C680_AP_HDG_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(((value % 360) + 360) % 360)} (>K:HEADING_BUG_SET)"); return true;
-            case "C680_AP_VS_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(Math.Round(value / 100) * 100)} (>K:AP_VS_VAR_SET_ENGLISH)"); return true;
-            case "C680_AP_SPD_SET": SetSpeedTarget(sc, value); return true;
-            case "C680_AP_SPD_MANUAL": sc.SetLVar("XMLVAR_SpeedIsManuallySet", value); return true;
-            case "C680_TOGA": sc.ExecuteCalculatorCodeUnique("(>K:AUTO_THROTTLE_TO_GA)"); return true;
-            case "C680_AP_DISC": Pulse(sc, "SW_SOV_AUTOPILOT_Push_Disconnect_1_Pressed", 300); sc.ExecuteCalculatorCodeUnique("(>K:AUTOPILOT_OFF)"); return true;
-
-            case "C680_MASTER_WARN_ACK": sc.ExecuteCalculatorCodeUnique("(>K:MASTER_WARNING_ACKNOWLEDGE)"); return true;
-            case "C680_MASTER_CAUT_ACK": sc.ExecuteCalculatorCodeUnique("(>K:MASTER_CAUTION_ACKNOWLEDGE)"); return true;
-        }
-        return false;
-    }
+    // The panel's writes (the GMC 7200's conditional toggles, the typed targets, the speed target's switch to
+    // Manual, AP DISC's pulse) are built in C680Commands ([C680-1]).
 }
