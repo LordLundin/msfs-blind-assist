@@ -19,12 +19,23 @@ public class C680SwitchMirrorTests
             "(A:CIRCUIT SWITCH ON:'ATG_4000_BROADBAND_UT580'_n, Bool) (>L:MSFSBA_C680_CABIN_INTERNET) " +
             "(B:PRESSURIZATION_Dump_Cover) (>L:MSFSBA_C680_DUMP_COVER) " +
             "(A:MASTER WARNING ACTIVE, Bool) (A:MASTER WARNING ACKNOWLEDGED, Bool) ! and (>L:MSFSBA_C680_MASTER_WARN) " +
-            "(A:MASTER CAUTION ACTIVE, Bool) (A:MASTER CAUTION ACKNOWLEDGED, Bool) ! and (>L:MSFSBA_C680_MASTER_CAUT) " +
-            // garminsdk.js ActiveNavSource 0 Nav1, 1 Nav2, 2 Gps1, 3 Gps2: both GPS sources read the one GPS OBS
-            // (the copilot's FMS is Gps2; the three-value case read it as 0, live check 2026-12-06, 9b).
-            "(A:GPS OBS VALUE, degree) (A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 4 (L:WTGarmin_Nav_ActiveNavSource:1) case (>L:MSFSBA_C680_CRS_1) " +
-            "(A:GPS OBS VALUE, degree) (A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 4 (L:WTGarmin_Nav_ActiveNavSource:2) case (>L:MSFSBA_C680_CRS_2)",
+            "(A:MASTER CAUTION ACTIVE, Bool) (A:MASTER CAUTION ACKNOWLEDGED, Bool) ! and (>L:MSFSBA_C680_MASTER_CAUT)",
             C680SwitchMirror.Code);
+
+    // garminsdk.js ActiveNavSource 0 Nav1, 1 Nav2, 2 Gps1, 3 Gps2: both GPS sources read the one GPS OBS (the
+    // three-value case read Gps2 as 0, live check 2026-12-06, 9b). The 2020 WT G3000 1.2.3 has one source for both
+    // PFDs, ActiveNavSource:1: :2 read 0 (Nav1) while PFD 2 showed FMS, so the right course read NAV OBS:1 (live
+    // check 2026-12-06, check 5). 2024 keeps :n, unchecked.
+    [Theory]
+    [InlineData(C680Sim.Fs2020, 1, 1)]
+    [InlineData(C680Sim.Fs2024, 1, 2)]
+    public void EachPfdCourseReadsTheSimulatorsNavSource(C680Sim sim, int left, int right)
+        => Assert.Contains(
+            "(A:GPS OBS VALUE, degree) (A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 4 " +
+            $"(L:WTGarmin_Nav_ActiveNavSource:{left}) case (>L:MSFSBA_C680_CRS_1) " +
+            "(A:GPS OBS VALUE, degree) (A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 4 " +
+            $"(L:WTGarmin_Nav_ActiveNavSource:{right}) case (>L:MSFSBA_C680_CRS_2) ",
+            C680SwitchMirror.CodeFor(sim));
 
     [Fact]
     public void EveryMirrorLVarIsAContinuousVariable()
@@ -63,7 +74,8 @@ public class C680SwitchMirrorTests
     public void TheAuxHydPumpReadsTheRunningSimulatorsCircuit(C680Sim sim, int circuit)
     {
         Assert.Equal(circuit, C680ElectricalSources.AuxHydPumpCircuit(sim));
-        Assert.Equal($"{C680SwitchMirror.Code} (A:CIRCUIT SWITCH ON:{circuit}, Bool) (>L:MSFSBA_C680_HYD_AUX)", C680SwitchMirror.CodeFor(sim));
+        Assert.StartsWith($"{C680SwitchMirror.Code} ", C680SwitchMirror.CodeFor(sim));
+        Assert.EndsWith(" (A:CIRCUIT SWITCH ON:" + circuit + ", Bool) (>L:MSFSBA_C680_HYD_AUX)", C680SwitchMirror.CodeFor(sim));
     }
 
     // The pick is gated on the circuit's SWITCH: CIRCUIT ON is also 0 with the switch on and the bus dead,
