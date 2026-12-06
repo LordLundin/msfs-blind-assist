@@ -55,35 +55,7 @@ public partial class SkywardC680Definition
         return v;
     }
 
-
-    private bool HandleAvionicsSet(string varKey, double value, SimConnectManager sc)
-    {
-        switch (varKey)
-        {
-            case "C680_COM1_STBY_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(Math.Round(value * 1000) * 1000)} (>K:COM_STBY_RADIO_SET_HZ)"); return true;
-            case "C680_COM2_STBY_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(Math.Round(value * 1000) * 1000)} (>K:COM2_STBY_RADIO_SET_HZ)"); return true;
-            case "C680_COM1_SWAP": sc.ExecuteCalculatorCodeUnique("(>K:COM_STBY_RADIO_SWAP)"); return true;
-            case "C680_COM2_SWAP": sc.ExecuteCalculatorCodeUnique("(>K:COM2_RADIO_SWAP)"); return true;
-            case "C680_NAV1_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(Math.Round(value * 100) * 10000)} (>K:NAV1_RADIO_SET_HZ)"); return true;
-            case "C680_NAV2_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(Math.Round(value * 100) * 10000)} (>K:NAV2_RADIO_SET_HZ)"); return true;
-            case "C680_XPDR_SET":
-            {
-                int code = Math.Clamp((int)Math.Round(value), 0, 7777);
-                uint bcd = Convert.ToUInt32(code.ToString("0000", System.Globalization.CultureInfo.InvariantCulture), 16);
-                sc.ExecuteCalculatorCodeUnique($"{bcd} (>K:XPNDR_SET)");
-                return true;
-            }
-            case "C680_BARO_SET":
-            {
-                double mb = value < 100 ? value * 33.8639 : value;           // 29.92-style entries are inHg
-                string v16 = Rpn(Math.Round(mb * 16));
-                sc.ExecuteCalculatorCodeUnique($"1 {v16} (>K:2:KOHLSMAN_SET) 2 {v16} (>K:2:KOHLSMAN_SET)"); // index, then value: the last pushed is the event value
-                return true;
-            }
-            case "C680_BARO_STD": sc.ExecuteCalculatorCodeUnique("1 (>K:BAROMETRIC_STD_PRESSURE) 2 (>K:BAROMETRIC_STD_PRESSURE)"); return true;
-        }
-        return false;
-    }
+    // The radio, transponder and baro writes are built in C680Commands ([C680-1]).
 
     /// <summary>Renders the BCD squawk and the ETE seconds; false for anything else.</summary>
     private static bool TryAvionicsDisplay(string varKey, double value, out string displayText)

@@ -294,54 +294,7 @@ public partial class SkywardC680Definition
     private static readonly List<string> ExteriorLightsDisplay = new() { "C680_LDG_STATE", "C680_TAXI_STATE", "C680_STROBE_STATE", "C680_NAV_LT", "C680_BEACON" };
     private static readonly List<string> InteriorLightingControls = new() { "C680_KNOB_PANEL", "C680_KNOB_FLOOD", "C680_KNOB_AUX", "C680_KNOB_MAP_L", "C680_KNOB_MAP_R", "C680_KNOB_CKPT_L", "C680_KNOB_CKPT_R", "C680_KNOB_PFD_L", "C680_KNOB_PFD_R", "C680_KNOB_MFD", "C680_KNOB_GTC_L", "C680_KNOB_GTC_MFD", "C680_KNOB_GTC_R", "C680_LIGHT_ENTRY" };
 
-    /// <summary>Keys whose write is simply the L:var the definition reads (the vendor switch shape).</summary>
-    private static readonly HashSet<string> LeftTiltPlainLVars = new(StringComparer.Ordinal)
-    {
-        "C680_BATT_L", "C680_BATT_R", "C680_AVN_L", "C680_AVN_R", "C680_ELEC_L", "C680_ELEC_R", "C680_TRU_L", "C680_TRU_R",
-        "C680_INTERIOR", "C680_EMER_LTS", "C680_APU_BLEED", "C680_MAX_COOL", "C680_TR_STOW_L", "C680_TR_STOW_R",
-        "C680_PITOT_L", "C680_PITOT_R", "C680_AI_ENG_L", "C680_AI_ENG_R", "C680_AI_WING_L", "C680_AI_WING_R", "C680_WING_XFLOW", "C680_WS_FAN",
-        "C680_LDG_L", "C680_LDG_R", "C680_TAXI", "C680_RECOG", "C680_PULSE", "C680_ANTI_COLL", "C680_WING_LT", "C680_TAIL_FLOOD",
-        "C680_KNOB_PANEL", "C680_KNOB_FLOOD", "C680_KNOB_AUX", "C680_KNOB_MAP_L", "C680_KNOB_MAP_R", "C680_KNOB_CKPT_L", "C680_KNOB_CKPT_R",
-        "C680_KNOB_PFD_L", "C680_KNOB_PFD_R", "C680_KNOB_MFD", "C680_KNOB_GTC_L", "C680_KNOB_GTC_R", "C680_LIGHT_ENTRY"
-    };
-
-    private bool HandleLeftTiltSet(string varKey, double value, SimConnectManager sc)
-    {
-        if (LeftTiltPlainLVars.Contains(varKey))
-        {
-            string lvar = GetVariables()[varKey].Name;
-            if (lvar.Contains(':')) sc.ExecuteCalculatorCodeUnique($"{Rpn(value)} (>L:{lvar})");
-            else sc.SetLVar(lvar, value);
-            return true;
-        }
-        switch (varKey)
-        {
-            case "C680_EXT_PWR": sc.ExecuteCalculatorCodeUnique("(>H:SW_SOV_ELEC_EXT_PWR)"); return true;
-            case "C680_BUS_TIE": sc.ExecuteCalculatorCodeUnique("(>H:SW_SOV_ELEC_BUS_TIE)"); return true;
-            case "C680_APU_KNOB": SetApuKnob(sc, (int)Math.Round(value)); return true;
-            case "C680_FADEC_RESET_L": Pulse(sc, "FADEC_RESET_L", 600); return true;
-            case "C680_FADEC_RESET_R": Pulse(sc, "FADEC_RESET_R", 600); return true;
-        }
-        return false;
-    }
+    // The panel's writes, the plain switches' among them (C680Commands.PlainLVarKeys), are built in C680Commands ([C680-1]).
 
     private static double RunStopKey(double mixturePercent) => mixturePercent >= 50 ? 1 : 0;
-
-    /// <summary>
-    /// The APU knob is the stock ASOBO_ELECTRICAL_Switch_APU_Starter_Template (0 Off, 1 On,
-    /// 2 Start, momentary). Measured: knob 1, then 2 with K:APU_STARTER, back to 1 a second
-    /// later — the APU accelerated 17 → 63 → 100 percent within 15 s.
-    /// </summary>
-    private static void SetApuKnob(SimConnectManager sc, int pos)
-    {
-        sc.SetLVar("XMLVAR_APU_StarterKnob_Pos", pos);
-        if (pos == 2)
-        {
-            sc.ExecuteCalculatorCodeUnique("(>K:APU_STARTER)");
-            var t = new System.Windows.Forms.Timer { Interval = 1000 };
-            t.Tick += (_, _) => { t.Stop(); t.Dispose(); sc.SetLVar("XMLVAR_APU_StarterKnob_Pos", 1); };
-            t.Start();
-        }
-        else if (pos == 0) sc.ExecuteCalculatorCodeUnique("(>K:APU_OFF_SWITCH)");
-    }
 }

@@ -134,25 +134,25 @@ public partial class SkywardC680Definition
             case HotkeyAction.FCUSetSpeed:
                 ShowTypedTarget(parent, ann, "Set Speed Target", "Speed", "100 to 305 knots, or 0.30 to 0.80 Mach",
                     s => Utils.NumberParsing.TryParseTyped(s, out var v) && ((v >= 0.3 && v <= 0.8) || (v >= 100 && v <= 305)) ? (true, "") : (false, "Enter 100 to 305 knots or 0.30 to 0.80 Mach"),
-                    v => { SetSpeedTarget(sc, v); return v < 1 ? FormattableString.Invariant($"Mach {v:0.00}") : FormattableString.Invariant($"{v:0} knots"); });
+                    v => { RunCommands("C680_AP_SPD_SET", v, sc); return v < 1 ? FormattableString.Invariant($"Mach {v:0.00}") : FormattableString.Invariant($"{v:0} knots"); });
                 return true;
             case HotkeyAction.FCUSetVS:
                 ShowTypedTarget(parent, ann, "Set Vertical Speed Target", "Vertical speed", "-6000 to 6000 feet per minute",
                     s => Utils.NumberParsing.TryParseTyped(s, out var v) && v >= -6000 && v <= 6000 ? (true, "") : (false, "Enter -6000 to 6000"),
-                    v => { double r = Math.Round(v / 100) * 100; sc.ExecuteCalculatorCodeUnique($"{Rpn(r)} (>K:AP_VS_VAR_SET_ENGLISH)"); return $"{r:0} feet per minute"; });
+                    v => { RunCommands("C680_AP_VS_SET", v, sc); double r = Math.Round(v / 100) * 100; return $"{r:0} feet per minute"; });
                 return true;
             case HotkeyAction.FCUSetBaro:
                 ShowTypedTarget(parent, ann, "Set Altimeters", "Altimeter", "hPa or inches, both PFDs; std for standard",
                     s => s.Trim().Equals("std", StringComparison.OrdinalIgnoreCase) || (Utils.NumberParsing.TryParseTyped(s, out var v) && ((v >= BaroMinInHg && v <= BaroMaxInHg) || (v >= BaroMinHpa && v <= BaroMaxHpa))) ? (true, "") : (false, BaroRangeMessage),
-                    v => { double mb = v < 100 ? v * 33.8639 : v; string v16 = Rpn(Math.Round(mb * 16)); sc.ExecuteCalculatorCodeUnique($"1 {v16} (>K:2:KOHLSMAN_SET) 2 {v16} (>K:2:KOHLSMAN_SET)"); return $"{mb:0} hectopascals"; },
-                    onStd: () => sc.ExecuteCalculatorCodeUnique("1 (>K:BAROMETRIC_STD_PRESSURE) 2 (>K:BAROMETRIC_STD_PRESSURE)"));
+                    v => { RunCommands("C680_BARO_SET", v, sc); double mb = C680Commands.Hectopascals(v); return $"{mb:0} hectopascals"; },
+                    onStd: () => RunCommands("C680_BARO_STD", 1, sc));
                 return true;
-            case HotkeyAction.ToggleAutopilot1: sc.ExecuteCalculatorCodeUnique("(>K:AP_MASTER)"); return true;
-            case HotkeyAction.ToggleApproachMode: sc.ExecuteCalculatorCodeUnique("(>K:AP_APR_HOLD)"); return true;
-            case HotkeyAction.ToggleLocalizer: sc.ExecuteCalculatorCodeUnique("(>K:AP_NAV1_HOLD)"); return true;
-            case HotkeyAction.ToggleAutothrust: sc.ExecuteCalculatorCodeUnique("(>K:AUTO_THROTTLE_ARM)"); return true;
         }
-        return false;
+        // The plain toggle hotkeys (Shift+A, Shift+P, Ctrl+L, Ctrl+J), built in C680Commands as every C680 write ([C680-1]).
+        var toggle = C680Commands.ForHotkey(action);
+        if (toggle.Count == 0) return false;
+        Send(toggle, sc);
+        return true;
     }
 
     // Ctrl+B's accepted altimeter range: the validator and the message it speaks both read these,
