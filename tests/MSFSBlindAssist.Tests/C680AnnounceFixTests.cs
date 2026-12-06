@@ -90,14 +90,49 @@ public class C680AnnounceFixTests
         var settle = new C680Settle();
         var await_ = new C680PressAwait();
         settle.Stage("C680_SAI_BARO", "1014 hPa", 0);                                  // baseline
-        await_.Await("C680_SAI_BARO", "Standby Knob, one step right pressed");
+        long first = await_.Await("C680_SAI_BARO", "Standby Knob, one step right pressed");
         settle.Stage("C680_SAI_BARO", "1015 hPa", 500);
-        Assert.Null(await_.Delivered("C680_SAI_BARO", settle.IsPending("C680_SAI_BARO")));   // the settle will say it
+        await_.Delivered("C680_SAI_BARO", settle.IsPending("C680_SAI_BARO"));          // the settle will say it
+        Assert.Null(await_.Expire("C680_SAI_BARO", first));
         settle.Flush(2000);
-        await_.Await("C680_SAI_BARO", "Standby Knob, one step right pressed");
+        long second = await_.Await("C680_SAI_BARO", "Standby Knob, one step right pressed");
         settle.Stage("C680_SAI_BARO", "1015 hPa", 3000);                               // moved, same words
-        Assert.Equal("Standby Knob, one step right pressed", await_.Delivered("C680_SAI_BARO", settle.IsPending("C680_SAI_BARO")));
-        Assert.Null(await_.Delivered("C680_SAI_BARO", false));                         // said once
+        await_.Delivered("C680_SAI_BARO", settle.IsPending("C680_SAI_BARO"));
+        Assert.Equal("Standby Knob, one step right pressed", await_.Expire("C680_SAI_BARO", second));   // at the deadline
+        Assert.Null(await_.Expire("C680_SAI_BARO", second));                           // said once
+    }
+
+    /// <summary>
+    /// Live 2026-12-06 18:12 (feature/c680 b89b9d9): every COURSE press said "… pressed" and then "Both PFD Courses: 011".
+    /// The course comes through the 1 Hz switch mirror, so the first delivery after the press still has the old course.
+    /// </summary>
+    [Fact]
+    public void AStaleDeliveryBeforeTheMirrorCatchesUpDoesNotSayPressed()
+    {
+        var settle = new C680Settle();
+        var await_ = new C680PressAwait();
+        settle.Stage("C680_CRS2", "010", 0);                                           // baseline
+        long press = await_.Await("C680_CRS2", "Right COURSE Knob, one degree right pressed");
+        settle.Stage("C680_CRS2", "010", 400);                                         // stale: the mirror has not run since the press
+        await_.Delivered("C680_CRS2", settle.IsPending("C680_CRS2"));
+        settle.Stage("C680_CRS2", "011", 1400);                                        // the mirror's next run
+        await_.Delivered("C680_CRS2", settle.IsPending("C680_CRS2"));
+        Assert.Null(await_.Expire("C680_CRS2", press));                                // only the course line speaks
+        Assert.Equal(new[] { ("C680_CRS2", "011") }, settle.Flush(2600));
+    }
+
+    [Fact]
+    public void ASyncOntoTheSameCourseStillSaysPressedAtTheDeadline()
+    {
+        var settle = new C680Settle();
+        var await_ = new C680PressAwait();
+        settle.Stage("C680_CRS1", "012", 0);
+        long press = await_.Await("C680_CRS1", "Left COURSE Knob Push (sync) pressed");
+        settle.Stage("C680_CRS1", "012", 900);                                         // delivered, same course
+        await_.Delivered("C680_CRS1", settle.IsPending("C680_CRS1"));
+        settle.Stage("C680_CRS1", "012", 1900);
+        await_.Delivered("C680_CRS1", settle.IsPending("C680_CRS1"));
+        Assert.Equal("Left COURSE Knob Push (sync) pressed", await_.Expire("C680_CRS1", press));
     }
 
     [Fact]
