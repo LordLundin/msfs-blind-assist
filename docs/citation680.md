@@ -77,7 +77,7 @@ never decides, gates or auto-completes a pilot action.
 
 | Section | Panels |
 |---|---|
-| Glareshield | Autopilot and Flight Director (the GMC 7200, XFR, both COURSE knobs), Warning and Fire, Standby Instrument (MENU button and baro knob) |
+| Glareshield | Autopilot and Flight Director (the GMC 7200, XFR, both COURSE knobs), Warning and Fire (its "Annunciator Test" is a silent status row: `L:SW_SOV_TEST_ANNUNCIATOR` is the output of the MFD touchscreen's System Tests annunciator test, which no cockpit control writes, so BA does not write it either; run the test on the touchscreen), Standby Instrument (MENU button and baro knob) |
 | Left Tilt Panel | Electrical, APU, Engine Start, Anti-Ice, Exterior Lights, Interior Lighting |
 | Right Tilt Panel | Pressurization and Bleed (DUMP under its cover; on MSFS 2020 no cover row), Cabin Environment, Hydraulics, Fuel, Oxygen and Emergency |
 | Pedestal | Thrust and Autothrottle (reverse levers, per-lever thrust), Flaps Speedbrakes and Trim (typed trims), Gear and Brakes, Flight Controls, Yoke (MIC, COM 121.5), Passenger Signs and Cabin |

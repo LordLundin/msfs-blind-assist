@@ -148,6 +148,23 @@ public class C680BatchFixTests
                 TestCulture.Run(culture, () => C680Commands.For("C680_TRIM_PITCH_SET", percent, C680Sim.Fs2020).Single().Code));
     }
 
+    // ---- 10. The annunciator test is the touchscreen test's output: a silent read-only row
+
+    [Fact]
+    public void TheAnnunciatorTestIsASilentReadOnlyRow()
+    {
+        var def = Vars["C680_TEST_ANNUN"];
+        Assert.Equal("SW_SOV_TEST_ANNUNCIATOR", def.Name);
+        Assert.True(def.RenderAsReadOnlyStatus);
+        Assert.False(def.IsAnnounced);
+        Assert.Equal("Testing", def.ValueDescriptions[1]);
+        var panels = Def.GetPanelControls();
+        Assert.DoesNotContain(panels.Values, keys => keys.Contains("C680_TEST_ANNUN"));
+        Assert.Contains(Def.GetPanelDisplayVariables().Values, keys => keys.Contains("C680_TEST_ANNUN"));
+        Assert.DoesNotContain("C680_TEST_ANNUN", C680Commands.PlainLVarKeys);
+        Assert.Empty(C680Commands.For("C680_TEST_ANNUN", 1, C680Sim.Fs2020, k => Vars[k].Name));
+    }
+
     [Fact]
     public void TheInchesEdgesStayInsideTheHectopascalRange()
     {

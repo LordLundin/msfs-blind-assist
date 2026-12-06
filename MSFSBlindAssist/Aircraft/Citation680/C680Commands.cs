@@ -128,9 +128,10 @@ public static class C680Commands
         "C680_PRESS_SRC", "C680_BLEED_L", "C680_BLEED_R", "C680_PRESS_MODE", "C680_CABIN_ALT_SW", "C680_PRESS_RATE",
         "C680_BAG_HEAT", "C680_HYD_SW_1_COVER", "C680_HYD_SW_2_COVER", "C680_BOOST_L", "C680_BOOST_R", "C680_CROSSFEED",
         "C680_MASK_L", "C680_MASK_R", "C680_OXY_TWO", "C680_CVR_HEADSET",
-        // Glareshield: autopilot latches, the fire covers, annunciator test, the standby menu
+        // Glareshield: autopilot latches, the fire covers, the standby menu (the annunciator test is the touchscreen's
+        // output, a read-only row: no cockpit control writes it)
         "C680_CWS", "C680_XFR", "C680_AP_SPD_MANUAL", "C680_FIRE_L_COVER", "C680_FIRE_R_COVER", "C680_FIRE_APU_COVER",
-        "C680_BAG_FIRE_COVER", "C680_BAG_BOTTLE_COVER", "C680_TEST_ANNUN", "C680_SAI_MENU",
+        "C680_BAG_FIRE_COVER", "C680_BAG_BOTTLE_COVER", "C680_SAI_MENU",
         // Pedestal: thrust lock, speedbrake, trim, gear and brakes, flight controls, yoke, signs and cabin
         "C680_AT_LOCK", "C680_SPEEDBRAKE", "C680_SEC_TRIM_COVER", "C680_SEC_TRIM", "C680_PARK_BRAKE",
         "C680_GRAV_GEAR_MAIN", "C680_GRAV_GEAR_NOSE", "C680_GEAR_BLOWDOWN", "C680_CONTROL_LOCK", "C680_RUDDER_BIAS_COVER",
