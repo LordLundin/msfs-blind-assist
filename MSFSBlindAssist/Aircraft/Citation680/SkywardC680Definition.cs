@@ -106,6 +106,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         Add(BuildSimulationVariables());
         Add(BuildCasVariables());
         Add(BuildFmaVariables());
+        Add(BuildAnnounceVariables());
         return vars;
     }
 
@@ -332,6 +333,8 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         if (TryAvionicsDisplay(varKey, value, out displayText)) return true;
         if (TrySimulationDisplay(varKey, out displayText)) return true;
         if (TryFmaDisplay(varKey, out displayText)) return true;
+        if (TryAnnounceDisplay(varKey, value, out displayText)) return true;
+        if (TryGearDisplay(varKey, out displayText)) return true;
         return base.TryGetDisplayOverride(varKey, value, out displayText);
     }
 
@@ -354,8 +357,11 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         if (!C680ElectricalSources.IsShownIn(varName, Sim)) return true;   // the other simulator's control: a wrong reading here ([C680-37])
         if (IsCasPseudoVariable(varName)) return true;   // the Ctrl+M rows carry mutes only; the CAS monitor speaks
         if (IsFmaPseudoVariable(varName)) return true;   // likewise the FMA monitor
+        if (IsAnnouncePseudoVariable(varName)) return true;   // likewise the gear line's mute row
+        if (StageAnnouncement(varName, value, announcer)) return true;   // a settled reading or a gear leg ([C680-45], [C680-46])
         if (IsSilentCachedReadout(varName)) return true;
         if (FmaSpeaksFor(varName)) return true;          // a mode row: the FMA line says it, once (CORE-7)
+        if (CasSpeaksFor(varName)) return true;          // a fire light: the CAS message says it, once ([C680-47])
         return base.ProcessSimVarUpdate(varName, value, announcer);
     }
 
@@ -428,6 +434,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     public void DisposeWindows()
     {
         StopCasMonitor();
+        StopSettle();
         try { _efbForm?.Dispose(); } catch { }
         _efbForm = null;
         try { _efbClient?.Dispose(); } catch { }

@@ -82,6 +82,7 @@ public partial class SkywardC680Definition
         AddReadout(v, "C680_OXY_L_PSI", "Oxygen_Tank_L_Gauge", "Left Oxygen Pressure", "psi", "F0");
         AddReadout(v, "C680_OXY_R_PSI", "Oxygen_Tank_R_Gauge", "Right Oxygen Pressure", "psi", "F0");
         AddReadout(v, "C680_OXY_FLOW", "Oxy_Flow", "Oxygen Flow", "number", "F1");
+        Settle(v, "C680_OXY_FLOW");   // where the flow comes to rest: a mask test's or a mask's result ([C680-45])
         AddSwitch(v, "C680_CVR_HEADSET", "SW_SOV_CVR_headset_button", "CVR Headset Button");
         AddButton(v, "C680_CVR_TEST", CvrTest + HeldButtonSuffix);
         AddButton(v, "C680_CVR_ERASE", CvrErase + HeldButtonSuffix);
@@ -105,7 +106,7 @@ public partial class SkywardC680Definition
     private static readonly List<string> FuelControls = new() { "C680_BOOST_L", "C680_BOOST_R", "C680_CROSSFEED" };
     private static readonly List<string> FuelDisplay = new() { "C680_FUEL_L_LB", "C680_FUEL_R_LB", "C680_FUEL_TOTAL_LB", "C680_FUEL_LOW", "C680_FUEL_IMBAL", "C680_BOOST_L_ON", "C680_BOOST_R_ON", "C680_FUEL_USED_L", "C680_FUEL_USED_R" };
     private static readonly List<string> OxygenControls = new() { "C680_PASS_OXY", "C680_MASK_L", "C680_MASK_R", "C680_OXY_TEST_L", "C680_OXY_TEST_R", "C680_OXY_TWO", "C680_CVR_HEADSET", "C680_CVR_TEST", "C680_CVR_ERASE", "C680_ELT" };
-    private static readonly List<string> OxygenDisplay = new() { "C680_OXY_L_PSI", "C680_OXY_R_PSI", "C680_OXY_FLOW", "C680_CVR_IND" };
+    private static readonly List<string> OxygenDisplay = new() { "C680_OXY_L_PSI", "C680_OXY_R_PSI", "C680_OXY_FLOW", "C680_CVR_IND", "C680_EMER_LTS_ON" };
 
     // The panel's writes, the CVR holds among them, are built in C680Commands ([C680-1]).
 

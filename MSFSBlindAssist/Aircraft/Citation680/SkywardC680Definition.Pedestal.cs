@@ -38,8 +38,13 @@ public partial class SkywardC680Definition
             v[k].UpdateFrequency = UpdateFrequency.OnRequest;
             v[k].IsAnnounced = false;
         }
-        AddSimReadout(v, "C680_REV_NOZZLE_L", "TURB ENG REVERSE NOZZLE PERCENT:1", "Left Reverser Deployed", "percent", "F0");
-        AddSimReadout(v, "C680_REV_NOZZLE_R", "TURB ENG REVERSE NOZZLE PERCENT:2", "Right Reverser Deployed", "percent", "F0");
+        // The reverser doors as the vendor's hydraulic model moves them (SovereignMfdPlugins.js: -1 overstowed, 0 stowed,
+        // 100 deployed), which the EIS's T/R DEPLOY reads and SOV_Logic.xml animates the doors from; the stock nozzle
+        // percent is not what the cockpit shows. Spoken once settled: "Left Reverser: Deployed" ([C680-48]).
+        AddReadout(v, "C680_REV_L_DOOR", "SW_SOV_LH_THRUST_REV_ASSY", "Left Reverser", "number", "F0");
+        AddReadout(v, "C680_REV_R_DOOR", "SW_SOV_RH_THRUST_REV_ASSY", "Right Reverser", "number", "F0");
+        Settle(v, "C680_REV_L_DOOR");
+        Settle(v, "C680_REV_R_DOOR");
         AddSwitch(v, "C680_AT_LOCK", "SW_SOV_CONFIG_LOCK_THROTTLE_ON_AT", "Lock Throttle On Autothrottle");
         AddSimReadout(v, "C680_N1_TGT_L", "TURB ENG N1:1", "Left N1", "percent", "F1");
         AddSimReadout(v, "C680_N1_TGT_R", "TURB ENG N1:2", "Right N1", "percent", "F1");
@@ -65,6 +70,14 @@ public partial class SkywardC680Definition
         AddSimReadout(v, "C680_TRIM_PITCH", "ELEVATOR TRIM PCT", "Pitch Trim", "percent", "F1");
         AddSimReadout(v, "C680_TRIM_AIL", "AILERON TRIM PCT", "Aileron Trim", "percent", "F1");
         AddSimReadout(v, "C680_TRIM_RUD", "RUDDER TRIM PCT", "Rudder Trim", "percent", "F1");
+        // The aileron and rudder trims speak where they come to rest, so the trim buttons read back ([C680-45]).
+        Settle(v, "C680_TRIM_AIL");
+        Settle(v, "C680_TRIM_RUD");
+        foreach (var side in new[] { "_L", "_R" })
+        {
+            ConfirmedBy(v, "C680_TRIM_AIL" + side, "C680_TRIM_AIL");
+            ConfirmedBy(v, "C680_TRIM_RUD" + side, "C680_TRIM_RUD");
+        }
 
         // ---- Gear and Brakes (the vendor's lever L:var; the plugin moves the gear)
         AddSelector(v, "C680_GEAR", "SW_SOV_LANDING_GEAR_LEVER", "Landing Gear Handle", new[] { "Up", "Down" });
@@ -95,6 +108,8 @@ public partial class SkywardC680Definition
         AddFlag(v, "C680_RB_POWERED", "SW_SOV_RUDDER_BIAS_IS_POWERED", "Rudder Bias Power", "Off", "On");
         AddFlag(v, "C680_AIL_DISC", "Skyward_Ailerons_Disconnected", "Ailerons", "Connected", "Disconnected");
         AddFlag(v, "C680_ELEV_DISC", "Skyward_Elevator_L_Disconnected", "Elevators", "Connected", "Disconnected");
+        Speak(v, "C680_AIL_DISC");    // the Control Disconnect Handle's result
+        Speak(v, "C680_ELEV_DISC");
         AddFlag(v, "C680_SHAKER_L", "SW_SOV_HANDLING_STICKSHAKER_L", "Left Stick Shaker", "Off", "Active");
         AddFlag(v, "C680_SHAKER_R", "SW_SOV_HANDLING_STICKSHAKER_R", "Right Stick Shaker", "Off", "Active");
         AddFlag(v, "C680_OVERSPEED", "SW_SOV_OVERSPEED", "Overspeed", "No", "Yes");
@@ -105,6 +120,9 @@ public partial class SkywardC680Definition
         AddSwitch(v, "C680_MIC_R", "INSTRUMENT_Push_Microphone_2", "Right MIC Button");
         AddButton(v, "C680_COM1_121", "COM 1 121.5 Button", "Tunes COM 1 to 121.5; press again for the frequency it replaced.");
         AddButton(v, "C680_COM2_121", "COM 2 121.5 Button", "Tunes COM 2 to 121.5; press again for the frequency it replaced.");
+        // The active frequency the press tunes speaks ([C680-25]; the row is the Avionics panel's).
+        ConfirmedBy(v, "C680_COM1_121", "C680_COM1_ACT");
+        ConfirmedBy(v, "C680_COM2_121", "C680_COM2_ACT");
         AddFlag(v, "C680_GEAR_SOLENOID", "SW_SOV_SOLENOID_ENERGIZED", "Gear Anti-Retraction Solenoid", "Locked (on ground)", "Released");
         Cache(v, "C680_GEAR_SOLENOID");
         AddFlag(v, "C680_WHO_FLIES", "SW_SOV_Pilot_CoPilot_Control", "Control Seat", "Pilot", "Copilot");
@@ -119,17 +137,19 @@ public partial class SkywardC680Definition
         AddKnob(v, "C680_MUSIC_VOL", "PAX_MUSIC_VOL", "Cabin Music Volume");
 
         foreach (var k in new[] { "C680_THR_L", "C680_THR_R", "C680_FLAP_DEG", "C680_SPOILER", "C680_GEAR_C", "C680_GEAR_L", "C680_GEAR_R",
-            "C680_PARK_BRAKE_STATE", "C680_TRIM_PITCH", "C680_TRIM_AIL", "C680_TRIM_RUD" })
+            "C680_PARK_BRAKE_STATE", "C680_TRIM_PITCH" })
             Cache(v, k);
+        // The three legs stay silent one by one: they speak as ONE gear line, as the EIS gear gauge shows them, under
+        // the one Ctrl+M row "Gear" ([C680-46]); the lever and the lock L:vars are never what is announced.
         return v;
     }
 
     private static readonly List<string> ThrustControls = new() { "C680_THR_SET", "C680_THR_L_SET", "C680_THR_R_SET", "C680_REV_L", "C680_REV_R", "C680_AT_LOCK" };
-    private static readonly List<string> ThrustDisplay = new() { "C680_THR_L", "C680_THR_R", "C680_REV_NOZZLE_L", "C680_REV_NOZZLE_R", "C680_N1_TGT_L", "C680_N1_TGT_R", "C680_AT_STATUS" };
+    private static readonly List<string> ThrustDisplay = new() { "C680_THR_L", "C680_THR_R", "C680_REV_L_DOOR", "C680_REV_R_DOOR", "C680_N1_TGT_L", "C680_N1_TGT_R", "C680_AT_STATUS" };
     private static readonly List<string> FlapsControls = new() { "C680_FLAPS", "C680_SPEEDBRAKE", "C680_FLAPS_RESET", "C680_TRIM_NU", "C680_TRIM_ND", "C680_TRIM_AIL_L", "C680_TRIM_AIL_R", "C680_TRIM_RUD_L", "C680_TRIM_RUD_R", "C680_TRIM_PITCH_SET", "C680_TRIM_AIL_SET", "C680_TRIM_RUD_SET", "C680_SEC_TRIM_COVER", "C680_SEC_TRIM" };
     private static readonly List<string> FlapsDisplay = new() { "C680_FLAP_DEG", "C680_SPOILER", "C680_TRIM_PITCH", "C680_TRIM_AIL", "C680_TRIM_RUD" };
     private static readonly List<string> GearControls = new() { "C680_GEAR", "C680_PARK_BRAKE", "C680_EMER_BRAKE", "C680_GRAV_GEAR_MAIN", "C680_GRAV_GEAR_NOSE", "C680_GEAR_BLOWDOWN" };
-    private static readonly List<string> GearDisplay = new() { "C680_GEAR_C", "C680_GEAR_LOCK_C", "C680_GEAR_L", "C680_GEAR_LOCK_L", "C680_GEAR_R", "C680_GEAR_LOCK_R", "C680_GEAR_POWER", "C680_PARK_BRAKE_STATE", "C680_GEAR_SOLENOID", "C680_ANTISKID", "SIM_ON_GROUND" };
+    private static readonly List<string> GearDisplay = new() { GearStateKey, "C680_GEAR_C", "C680_GEAR_LOCK_C", "C680_GEAR_L", "C680_GEAR_LOCK_L", "C680_GEAR_R", "C680_GEAR_LOCK_R", "C680_GEAR_POWER", "C680_PARK_BRAKE_STATE", "C680_GEAR_SOLENOID", "C680_ANTISKID", "SIM_ON_GROUND" };
     private static readonly List<string> FlightControlsControls = new() { "C680_CONTROL_LOCK", "C680_RUDDER_BIAS_COVER", "C680_RUDDER_BIAS", "C680_CSF_DISC", "C680_TILLER" };
     private static readonly List<string> FlightControlsDisplay = new() { "C680_RB_POWERED", "C680_AIL_DISC", "C680_ELEV_DISC", "C680_SHAKER_L", "C680_SHAKER_R", "C680_OVERSPEED" };
     private static readonly List<string> YokeControls = new() { "C680_IDENT", "C680_MIC_L", "C680_MIC_R", "C680_COM1_121", "C680_COM2_121" };

@@ -59,6 +59,11 @@ public partial class SkywardC680Definition
         v["C680_BUS_TIE"].StateLitText = v["C680_BUS_TIE_LIGHT"].ValueDescriptions[1];
         v["C680_BUS_TIE"].StateDarkText = v["C680_BUS_TIE_LIGHT"].ValueDescriptions[0];
         AddSelector(v, "C680_EMER_LTS", "SW_SOV_SAFETY_LIGHTS_POSITION", "EMER LTS Switch", new[] { "Arm", "On", "Off" });
+        // Whether the cabin emergency lights are on: SOV_Logic.xml's EMER_LIGHTS sets it from the switch, and while
+        // armed from the ELEC and EMER buses losing power, PAX SAFETY or a 5 g load. Not paired with the switch: the
+        // switch has three positions and the lights two, and whether they came on is the system's answer, not the pick.
+        // Its row is on the Oxygen and Emergency panel.
+        AddLamp(v, "C680_EMER_LTS_ON", "SW_SOV_SAFETY_LIGHTS_ON", "Emergency Lights", "Off", "On");
         AddSwitch(v, "C680_CABIN_INTERNET", C680SwitchMirror.CabinInternet, "Cabin Internet Button");
         AddSimReadout(v, "C680_BATT_L_V", "ELECTRICAL BATTERY VOLTAGE:1", "Left Battery Volts", "volts", "F1");
         AddSimReadout(v, "C680_BATT_R_V", "ELECTRICAL BATTERY VOLTAGE:2", "Right Battery Volts", "volts", "F1");
@@ -104,6 +109,10 @@ public partial class SkywardC680Definition
         v["C680_RUN_R"].ValueToDescriptionKey = RunStopKey;
         AddButton(v, "C680_FADEC_RESET_L", "Left FADEC RESET Button");
         AddButton(v, "C680_FADEC_RESET_R", "Right FADEC RESET Button");
+        // The FADEC RESET fault lights (SOV_Logic.xml FADEC_RESET_L/R SEQ1 emissive), which the plugin sets when a
+        // FADEC fails; the CAS has no FADEC message, so these speak.
+        AddLamp(v, "C680_FADEC_RESET_L_LIGHT", "FADEC_EXT_RESET_L", "Left FADEC RESET Light", "Out", "Lit");
+        AddLamp(v, "C680_FADEC_RESET_R_LIGHT", "FADEC_EXT_RESET_R", "Right FADEC RESET Light", "Out", "Lit");
         AddSwitch(v, "C680_TR_STOW_L", "SW_SOV_TR_EMER_STOW_L", "Left T/R EMER STOW Button");
         AddSwitch(v, "C680_TR_STOW_R", "SW_SOV_TR_EMER_STOW_R", "Right T/R EMER STOW Button");
         // Each STARTER button's light is its engine's starter (SOV_Subtemplates.xml,
@@ -183,7 +192,17 @@ public partial class SkywardC680Definition
         AddKnob(v, "C680_KNOB_GTC_R", "WTG3000_Gtc_Backlight:4", "Right PFD Touchscreen Backlight");
         AddSwitch(v, "C680_LIGHT_ENTRY", "SW_SOV_LIGHT_ENTRY", "Entry Light");
 
-        foreach (var k in new[] { "C680_EXT_PWR_ON", "C680_APU_RPM", "C680_COMB_L", "C680_COMB_R",
+        // The APU's speed where it comes to rest (100 at the end of a start, 0 after a shutdown) ([C680-45]).
+        Settle(v, "C680_APU_RPM");
+        // MSFS 2024's generators on line speak (on 2020 the GEN controls already show and speak the line). The stock
+        // LINE CONNECTION ON is unknown to 2020, so each streams on its own subscription ([C680-38]).
+        foreach (var k in new[] { "C680_GEN_L_ON", "C680_GEN_R_ON", "C680_APU_GEN_ON" })
+        {
+            Speak(v, k);
+            v[k].ExcludeFromBatch = true;
+        }
+
+        foreach (var k in new[] { "C680_EXT_PWR_ON", "C680_COMB_L", "C680_COMB_R",
             "C680_N1_L", "C680_N1_R", "C680_N2_L", "C680_N2_R", "C680_ITT_L", "C680_ITT_R", "C680_FF_L", "C680_FF_R",
             "C680_OIL_P_L", "C680_OIL_P_R", "C680_OIL_T_L", "C680_OIL_T_R", "C680_AVN_POWER" })
             Cache(v, k);
@@ -283,10 +302,11 @@ public partial class SkywardC680Definition
         "C680_STARTER_L", "C680_RUN_L", "C680_RUN_L_FS2020", "C680_STARTER_R", "C680_RUN_R", "C680_RUN_R_FS2020", "C680_STARTER_DISENG",
         "C680_FADEC_RESET_L", "C680_FADEC_RESET_R", "C680_TR_STOW_L", "C680_TR_STOW_R"
     };
+    // The lights' rows sit among the engine rows (StartDisplay); the emergency lights' among the Electrical status rows.
     private static readonly List<string> StartDisplay = new()
     {
-        "C680_COMB_L", "C680_STARTER_L_ON", "C680_N1_L", "C680_N2_L", "C680_ITT_L", "C680_FF_L", "C680_OIL_P_L", "C680_OIL_T_L", "C680_FADEC_TGT_L", "C680_FADEC_MAX_L", "C680_ENG_RUN_L",
-        "C680_COMB_R", "C680_STARTER_R_ON", "C680_N1_R", "C680_N2_R", "C680_ITT_R", "C680_FF_R", "C680_OIL_P_R", "C680_OIL_T_R", "C680_FADEC_TGT_R", "C680_FADEC_MAX_R", "C680_ENG_RUN_R"
+        "C680_COMB_L", "C680_STARTER_L_ON", "C680_N1_L", "C680_N2_L", "C680_ITT_L", "C680_FF_L", "C680_OIL_P_L", "C680_OIL_T_L", "C680_FADEC_TGT_L", "C680_FADEC_MAX_L", "C680_FADEC_RESET_L_LIGHT", "C680_ENG_RUN_L",
+        "C680_COMB_R", "C680_STARTER_R_ON", "C680_N1_R", "C680_N2_R", "C680_ITT_R", "C680_FF_R", "C680_OIL_P_R", "C680_OIL_T_R", "C680_FADEC_TGT_R", "C680_FADEC_MAX_R", "C680_FADEC_RESET_R_LIGHT", "C680_ENG_RUN_R"
     };
     private static readonly List<string> AntiIceControls = new() { "C680_PITOT_L", "C680_PITOT_R", "C680_AI_ENG_L", "C680_AI_ENG_R", "C680_AI_WING_L", "C680_AI_WING_R", "C680_WING_XFLOW", "C680_WS_FAN" };
     private static readonly List<string> AntiIceDisplay = new() { "C680_PITOT_HEAT_L", "C680_PITOT_HEAT_R", "C680_ENG_AI_L", "C680_ENG_AI_R", "C680_STRUCT_AI", "C680_AI_BOOST_L", "C680_AI_BOOST_R", "C680_OAT" };

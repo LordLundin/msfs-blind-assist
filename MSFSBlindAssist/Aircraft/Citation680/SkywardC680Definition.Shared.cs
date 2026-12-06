@@ -86,6 +86,33 @@ public partial class SkywardC680Definition
         PressReadBackMarks[buttonKey] = readBackKey;
     }
 
+    /// <summary>
+    /// As <see cref="ConfirmedBy"/>, for a button whose press does something else while <paramref name="modeKey"/>'s
+    /// state is on: then <paramref name="readBackWhenOn"/> confirms it, or nothing does and it says "pressed" (null).
+    /// The standby knob moves the baro with its menu closed and the menu item with it open.
+    /// </summary>
+    private static void ConfirmedBy(Dictionary<string, SimVarDefinition> v, string buttonKey, string readBackKey, string modeKey, string? readBackWhenOn)
+    {
+        ConfirmedBy(v, buttonKey, readBackKey);
+        PressReadBackModes[buttonKey] = (modeKey, readBackWhenOn);
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string modeKey, string? row)> PressReadBackModes = new(StringComparer.Ordinal);
+
+    /// <summary>The row that confirms a press now: the mode's row while the mode is on, else the mark; null when nothing does.</summary>
+    private string? PressReadBackNow(string buttonKey)
+    {
+        if (!PressReadBackMarks.TryGetValue(buttonKey, out var row)) return null;
+        return PressReadBackModes.TryGetValue(buttonKey, out var mode) && Live(mode.modeKey) >= 0.5 ? mode.row : row;
+    }
+
+    /// <summary>For the tests: the mode a press depends on and the row that confirms it then, or null.</summary>
+    internal static (string modeKey, string? row)? PressReadBackModeOf(string buttonKey)
+        => PressReadBackModes.TryGetValue(buttonKey, out var m) ? m : null;
+
+    /// <summary>For the tests: sets a delivered value, as ProcessSimVarUpdate would.</summary>
+    internal void SetLiveForTest(string key, double value) => _live[key] = value;
+
     /// <summary>Marks a momentary button whose handler speaks its own result (the CVR's "… done").</summary>
     private static void SpeaksOwnResult(Dictionary<string, SimVarDefinition> v, string buttonKey) => ConfirmedBy(v, buttonKey, buttonKey);
 
@@ -106,7 +133,7 @@ public partial class SkywardC680Definition
     {
         if (value < 0.5 || !GetVariables().TryGetValue(varKey, out var def) || !def.IsMomentary || !def.RenderAsButton) return null;
         if (!string.IsNullOrEmpty(def.StateVariable)) return null;
-        if (PressReadBackMarks.TryGetValue(varKey, out var row) && (row == varKey || readBackSpeaks(row))) return null;
+        if (PressReadBackNow(varKey) is { } row && (row == varKey || readBackSpeaks(row))) return null;
         return $"{def.DisplayName} pressed";
     }
 

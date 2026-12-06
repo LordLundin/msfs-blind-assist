@@ -19,19 +19,9 @@ public class C680PressConfirmationTests
         => Vars.Where(kv => kv.Value.IsMomentary && kv.Value.RenderAsButton).Select(kv => kv.Key);
 
     // The maintainability review's silent presses (2026-12-06), each by its key.
+    // The radios, courses, trims and standby baro now speak their value, so those presses moved to the next test.
     [Theory]
-    [InlineData("C680_COM1_SWAP")]
-    [InlineData("C680_COM2_SWAP")]
-    [InlineData("C680_COM1_121")]
-    [InlineData("C680_COM2_121")]
-    [InlineData("C680_CRS1_INC")]
-    [InlineData("C680_CRS2_DEC")]
-    [InlineData("C680_CRS1_SYNC")]
-    [InlineData("C680_TRIM_AIL_L")]
-    [InlineData("C680_TRIM_RUD_R")]
     [InlineData("C680_IDENT")]
-    [InlineData("C680_SAI_KNOB_INC")]
-    [InlineData("C680_SAI_KNOB_PUSH")]
     [InlineData("C680_FLAPS_RESET")]
     [InlineData("C680_EMER_BRAKE")]
     [InlineData("C680_OXY_TEST_L")]
@@ -49,11 +39,39 @@ public class C680PressConfirmationTests
     [InlineData("C680_STARTER_L")]
     [InlineData("C680_EXT_PWR")]
     [InlineData("C680_MASTER_CAUT_ACK")]
+    // Read back by the value they move, once it settles ([C680-45]).
+    [InlineData("C680_COM1_SWAP")]
+    [InlineData("C680_COM2_SWAP")]
+    [InlineData("C680_COM1_121")]
+    [InlineData("C680_COM2_121")]
+    [InlineData("C680_CRS1_INC")]
+    [InlineData("C680_CRS2_DEC")]
+    [InlineData("C680_CRS1_SYNC")]
+    [InlineData("C680_TRIM_AIL_L")]
+    [InlineData("C680_TRIM_RUD_R")]
+    [InlineData("C680_SAI_KNOB_INC")]
+    [InlineData("C680_SAI_KNOB_PUSH")]
     public void APressAnotherRowConfirmsSaysNothingMoreWhileThatRowSpeaks(string key)
     {
         Assert.Null(Def.PressConfirmation(key, 1, Speaks));
         // That row muted in Ctrl+M (or the FMA unread): the press is not left silent.
         Assert.Equal($"{Vars[key].DisplayName} pressed", Def.PressConfirmation(key, 1, Muted));
+    }
+
+    /// <summary>The standby knob with its menu open: a turn moves the menu item, which speaks; the push confirms a choice no row shows, so it says "pressed".</summary>
+    [Fact]
+    public void TheStandbyKnobIsConfirmedByWhatItMovesInEachMode()
+    {
+        var def = new SkywardC680Definition();
+        string? row(string key) => SkywardC680Definition.PressReadBackModeOf(key)?.row;
+        Assert.Equal("C680_SAI_MENU", SkywardC680Definition.PressReadBackModeOf("C680_SAI_KNOB_INC")?.modeKey);
+        Assert.Equal("C680_SAI_MENU_INDEX", row("C680_SAI_KNOB_INC"));
+        Assert.Null(def.PressConfirmation("C680_SAI_KNOB_INC", 1, Speaks));
+        Assert.Null(def.PressConfirmation("C680_SAI_KNOB_PUSH", 1, Speaks));         // menu closed: STD speaks
+        def.SetLiveForTest("C680_SAI_MENU", 1);
+        Assert.Null(def.PressConfirmation("C680_SAI_KNOB_DEC", 1, Speaks));          // the menu item speaks
+        Assert.Equal($"{Vars["C680_SAI_KNOB_PUSH"].DisplayName} pressed", def.PressConfirmation("C680_SAI_KNOB_PUSH", 1, Speaks));
+        Assert.Equal($"{Vars["C680_SAI_KNOB_INC"].DisplayName} pressed", def.PressConfirmation("C680_SAI_KNOB_INC", 1, Muted));
     }
 
     [Theory]

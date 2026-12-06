@@ -49,9 +49,18 @@ public partial class SkywardC680Definition
 
         // ---- Displays
 
+        // A frequency, the squawk or a baro set anywhere (a typed field, the touchscreen, SayIntentions, a hardware
+        // panel, the G3000 tuning a NAV radio for an approach) speaks once it has settled ([C680-45]). The touchscreen
+        // window reads back its own change, so inside its read-back these stay quiet.
         foreach (var k in new[] { "C680_COM1_ACT", "C680_COM1_STBY", "C680_COM2_ACT", "C680_COM2_STBY", "C680_NAV1_ACT", "C680_NAV2_ACT",
-            "C680_XPDR_CODE", "C680_XPDR_STATE", "C680_BARO_1", "C680_BARO_2", "C680_FMS_DIST", "C680_FMS_ETE", "C680_FMS_DEST_ETE" })
+            "C680_XPDR_CODE", "C680_BARO_1", "C680_BARO_2" })
+            Settle(v, k, touchscreen: true);
+        Speak(v, "C680_XPDR_STATE");   // set on the touchscreen; the CAS says only STANDBY, never Alt or On
+        foreach (var k in new[] { "C680_FMS_DIST", "C680_FMS_ETE", "C680_FMS_DEST_ETE" })
             Cache(v, k);
+        // The swaps' result is the new active frequency, which speaks ([C680-25]).
+        ConfirmedBy(v, "C680_COM1_SWAP", "C680_COM1_ACT");
+        ConfirmedBy(v, "C680_COM2_SWAP", "C680_COM2_ACT");
         return v;
     }
 

@@ -30,6 +30,9 @@ public sealed class C680CasMonitor : IDisposable
 
     public IReadOnlyList<(string cls, string text)> Current => _current;
 
+    /// <summary>The list has been read and the PFD is connected: a message posted now will be spoken (a fire light leaves its fire to it, [C680-47]).</summary>
+    public bool IsReading => _baselined && _client?.IsConnected == true;
+
     /// <summary>Raised on the UI thread after every change to the list.</summary>
     public event Action? Changed;
 

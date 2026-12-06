@@ -39,10 +39,12 @@ public class C680SwitchMirrorTests
     [Theory]
     [InlineData(C680SwitchMirror.Course1)]
     [InlineData(C680SwitchMirror.Course2)]
-    public void CoursesAreSilentTheFmsMovesThemEverySecond(string lvar)
+    public void CoursesSpeakOnlyOnceSettled(string lvar)
     {
+        // Was cached silent because the mirror updates every second; the settle ([C680-45]) says only where it comes to rest.
         var def = Assert.Single(new SkywardC680Definition().GetVariables(), p => p.Value.Name == lvar);
-        Assert.Contains(def.Key, SkywardC680Definition.SilentCachedReadoutKeys);
+        Assert.DoesNotContain(def.Key, SkywardC680Definition.SilentCachedReadoutKeys);
+        Assert.Contains(def.Key, SkywardC680Definition.SettledReadoutKeys);
     }
 
     [Theory]
