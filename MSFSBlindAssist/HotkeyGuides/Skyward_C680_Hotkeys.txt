@@ -187,6 +187,9 @@ PANEL NOTES - what a control does that its name and positions do not say
   Covers         A guarded control acts only with its cover open: both ENG FIRE buttons, DUMP,
                  Hydraulic Switch 1 and 2, Rudder Bias, Secondary Pitch Trim, APU FIRE,
                  BAGGAGE FIRE and Second Bag Bottle. Open the cover row first.
+  MSFS 2020      The 2020 aircraft has no DUMP cover BA can reach, no working Cabin Internet
+                 button and no circuit breakers, so those rows and the Circuit Breakers section
+                 are left out there. DUMP acts directly.
   Autopilot and Flight Director
     AP Button        The G3000 refuses to engage on the ground.
     NAV, APR         On while that mode is armed or active; the FMA says which.

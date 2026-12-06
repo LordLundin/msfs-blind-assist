@@ -31,12 +31,14 @@ never decides, gates or auto-completes a pilot action.
 - **Switch positions the app cannot read are mirrored.** A SimConnect data definition cannot
   read a `B:` input-event value or a named circuit, so `C680SwitchMirror` runs one calculator
   string per continuous-batch cycle (about once a second) that copies them into
-  `L:MSFSBA_C680_*`: the GEN, APU GEN and Cabin Internet switches, the DUMP cover, the two
+  `L:MSFSBA_C680_*`: the GEN and APU GEN switches, the two
   master lamps (active and not yet acknowledged, as the glareshield draws them), the course
-  each PFD shows, and the AUX HYD PUMP's circuit switch (circuit 81 on MSFS 2020, 120 on 2024,
+  each PFD shows, the AUX HYD PUMP's circuit switch (circuit 81 on MSFS 2020, 120 on 2024,
   `C680ElectricalSources.AuxHydPumpCircuit`, added by `CodeFor(sim)`; whether the pump runs is the
-  "Aux Pump" row). On MSFS 2020 the GEN and APU GEN mirrors read 0 whatever the switch (a `B:` read
-  answers nothing there), so the 2020 panel never shows them (next bullets).
+  "Aux Pump" row), the anti-skid's circuit (40 on 2020, 126 on 2024, `AntiSkidCircuit`) and, on
+  MSFS 2024 only, the Cabin Internet switch and the DUMP cover (`Fs2024Only`). On MSFS 2020 the GEN
+  and APU GEN mirrors read 0 whatever the switch (a `B:` read answers nothing there), so the 2020
+  panel never shows them (next bullets).
 - **Writes.** Every C680 write is built in `C680Commands` ([C680-1]): `For(key, value, sim)` returns
   the calculator strings the cockpit's own click code runs for each panel control and breaker, guard
   covers included ([C680-28]), and `ForHotkey` the plain hotkey toggles. A release or a knob's return
@@ -77,15 +79,15 @@ never decides, gates or auto-completes a pilot action.
 |---|---|
 | Glareshield | Autopilot and Flight Director (the GMC 7200, XFR, both COURSE knobs), Warning and Fire, Standby Instrument (MENU button and baro knob) |
 | Left Tilt Panel | Electrical, APU, Engine Start, Anti-Ice, Exterior Lights, Interior Lighting |
-| Right Tilt Panel | Pressurization and Bleed (DUMP under its cover), Cabin Environment, Hydraulics, Fuel, Oxygen and Emergency |
+| Right Tilt Panel | Pressurization and Bleed (DUMP under its cover; on MSFS 2020 no cover row), Cabin Environment, Hydraulics, Fuel, Oxygen and Emergency |
 | Pedestal | Thrust and Autothrottle (reverse levers, per-lever thrust), Flaps Speedbrakes and Trim (typed trims), Gear and Brakes, Flight Controls, Yoke (MIC, COM 121.5), Passenger Signs and Cabin |
-| Circuit Breakers | One panel per bus (Left ELEC Bus 3, Left EMER Bus 2, STBY EQUIP Bus, and so on): all 111 breakers, generated from the model by `tools/c680-gen/gen-breakers.js` and grouped by `C680BreakerBuses` |
+| Circuit Breakers | One panel per bus (Left ELEC Bus 3, Left EMER Bus 2, STBY EQUIP Bus, and so on): all 111 breakers, generated from the model by `tools/c680-gen/gen-breakers.js` and grouped by `C680BreakerBuses`. MSFS 2024 only: the section is left out on 2020 |
 | Simulation | Crew Seat |
 
 Rules that hold everywhere: a combo shows the aircraft's live switch position (on MSFS 2020 the
 GEN and APU GEN controls, having none to read, show the line and are named for it); a spring-loaded
 position springs back as it does in the cockpit (STBY PWR TEST is held three seconds, GEN and
-APU GEN RESET return to OFF); a guarded control acts only with its cover open (DUMP, the
+APU GEN RESET return to OFF); a guarded control acts only with its cover open (DUMP on MSFS 2024, the
 hydraulic switches, rudder bias, every fire button); a momentary button is the press and
 release the model itself makes. MSFSBA sends the pilot's input and lets the model decide: when
 the model keeps the gear handle down (the anti-retraction solenoid is not energised), MSFSBA
@@ -334,6 +336,43 @@ altimeters (or `std`).
 - The display reversion "buttons": lamp-only variables with no clickable and no reader.
 - The standby instrument's EFB settings (backlight mode, units, overlays). Its configured speed
   and altitude limits read 0 unless the EFB sets them, so no limits row is shown.
+
+### MSFS 2020 package gaps (recheck on every Skyward update)
+
+What the MSFS 2020 package (1.0.7, October 2026) cannot do, BA hides there; where its cockpit acts
+through other code, BA sends that code. Read from the package on 2026-12-06 (model files under
+`SimObjects\Airplanes\cessna-citation-c680\`, Asobo templates under `fs-base-aircraft-common\ModelBehaviorDefs\Asobo\`).
+The hidden ones are `C680ElectricalSources.Fs2024OnlyControls`; the rerouted ones are `C680Commands.Fs2020`.
+When a new package ships, open each file named below and check the line, then update the code, this list
+and its tests:
+
+- **DUMP cover: hidden.** Why: its state is only `B:PRESSURIZATION_Dump_Cover` and the component-local
+  `O:PRESSURIZATION_Dump_Cover_Position` (`Asobo\Generic\Complex\PushButton.xml:178-180`, `:264-285`; used from
+  `model\SOV_Logic.xml:522-544`), unreachable from outside ([C680-28]). Check: whether `SOV_Logic.xml` gives the
+  cover an L:var, or a `B:` read from MobiFlight answers on 2020.
+- **DUMP push: rerouted, ungated.** Sends the template's `(A:PRESSURIZATION DUMP SWITCH, Bool) 0|1 != if{ (>K:PRESSURIZATION_PRESSURE_DUMP_SWITCH) }`
+  (`Asobo\Common\Subtemplates\Pressurization_Subtemplates.xml:480`, `:511`). Check: the template still sends that
+  event, and the cover is still unreachable (else restore the 2024 cover check).
+- **ELT: rerouted.** Sends the template's position code and its `K:ELT_ON` / `K:ELT_OFF` send
+  (`Asobo\Common\Subtemplates\Safety_Subtemplates.xml:415-422`, `:439`; `SOV_Logic.xml:3583-3593`). Check: whether
+  the live probe confirmed ELT_ON/OFF act from MobiFlight (fallbacks `K:ELT_SET`, then `K:TOGGLE_ELT`), and whether
+  the vendor still uses `ASOBO_SAFETY_Switch_ELT_Template`.
+- **Cabin Internet: hidden.** The 2020 cockpit button toggles `CIRCUIT_ID ATG_4000_BROADBAND_UT580`
+  (`SOV_Logic.xml:233-240`), a 2024 circuit name `systems.cfg` does not have (its Cabin Internet is `circuit.143`,
+  line 264), so the cockpit button does nothing. Check: whether the button's `CIRCUIT_ID` or the systems.cfg changes.
+- **Circuit breakers: the whole section hidden.** The 2020 model has no `SOV_Circuit_Breakers.xml`, its include is
+  commented out (`model\C680_INT.xml:22`, `:33`), and `systems.cfg` `[ELECTRICAL]` has no `line.` entries. Check: whether
+  the file ships and the include is live; then generate a 2020 table with `tools/c680-gen/gen-breakers.js`.
+- **Anti-Skid Circuit row: circuit 40 on 2020.** `systems.cfg` line 143 `circuit.40` `Anti_skid`, bus 12 L_EMER
+  (its 126 is `Weather_off`, line 238). Check: the index is still 40 (`C680ElectricalSources.AntiSkidCircuit`).
+- **Open (MSFS 2024): the Anti-Skid row's circuit 126.** Kept as recorded, suspected wrong: the vendor's 2024 circuit
+  table, shipped in `panel\Instruments\G3000\Plugins\SovereignMfdPlugins.js`, names 126 `ENG_AI_TEMP_SENSOR_TD001`
+  and the anti-skid controller 275 `ANTI_SKID_CONTROLLER_UT002`. Check against the 2024 `systems.cfg`, or live, then switch.
+- **Earlier 2020 differences** (each kept in its own place, check them the same way): the `B:` input events that do
+  nothing from MobiFlight and the K:/L: code sent instead ("What the aircraft is", [C680-21]); the controls that read
+  another variable, and the Electrical and APU rows (`C680ElectricalSources.Switches`, `.Electrical`, `.Apu`, [C680-18]);
+  STBY PWR's closed loop (`C680StandbyPower`); the AUX HYD PUMP's circuit 81 and both PFD courses on
+  `ActiveNavSource:1` (citation680-variables.md, the AUX HYD PUMP and Course knobs rows).
 
 ## Development notes
 
