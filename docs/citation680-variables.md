@@ -260,7 +260,7 @@ Every row below was measured on the live aircraft and is what `C680Commands` now
 | Gear handle | The model lifts it only with `L:SW_SOV_SOLENOID_ENERGIZED` = 1. |
 | MIC buttons | Latching toggles of `INSTRUMENT_Push_Microphone_n`. |
 | COM 121.5 | `NAVCOM_Push_COM_n_Tune`: swaps the active frequency to 121.5 and back to the one saved in `L:SW_SOV_COM_n_Prev`. |
-| Pitch trim | The plugin intercepts `ELEVATOR_TRIM_SET` and re-issues a NON-ZERO value clamped to the stops (1.2° nose down to 6.9° nose up, -17.4 % to 100 %); a zero is dropped. 4915 gave 30.0 %. Any trim input disconnects the autopilot. |
+| Pitch trim | The plugin intercepts `ELEVATOR_TRIM_SET` and re-issues a NON-ZERO value clamped to the stops (1.2° nose down to 6.9° nose up, -17.4 % to 100 %); a zero is dropped. 4915 gave 30.0 %. Any trim input disconnects the autopilot. It keeps the set in a Subject (`trimInput`, SovereignMfdPlugins.js) that notifies only on a CHANGE, which the trim buttons and the autopilot never touch: a set equal to the last one any source sent is dropped (a second typed 0 never took, measured 2026-12-06). A typed pitch trim therefore sends a value one raw unit away first, then the target, in one string (`2 (>K:ELEVATOR_TRIM_SET) 1 (>K:ELEVATOR_TRIM_SET)` for 0 %): 3 of 3 took. |
 | Rudder and aileron trim | `RUDDER_TRIM_SET` / `AILERON_TRIM_SET` take percent directly (-10 gave -10 %). |
 | FADEC N1 | `FADEC_TGT_N1_n` / `FADEC_MAX_N1_n` are fractions (0.984 = 98.4 %). |
 | Oxygen gauges | `Oxygen_Tank_L/R_Gauge` read in psi (1918 psi). |

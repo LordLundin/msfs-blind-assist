@@ -241,9 +241,10 @@ public class C680AuditFixTests
         => Assert.Equal("(L:HANDLING_Push_RudderBias_Cover) 1 == if{ 1 (>L:HANDLING_Push_RudderBias) }", C680Commands.For("C680_RUDDER_BIAS", 1, C680Sim.Fs2024).Single().Code);
 
     [Theory]
-    [InlineData(30, "4915 (>K:ELEVATOR_TRIM_SET)")]
-    [InlineData(0, "1 (>K:ELEVATOR_TRIM_SET)")]          // the plugin drops a zero ELEVATOR_TRIM_SET
-    [InlineData(-50, "-2851 (>K:ELEVATOR_TRIM_SET)")]    // nose-down stop 1.2 of 6.9 degrees
+    // A raw unit away first, then the target: the plugin's trim subject passes on only a change (C680-FINDINGS batch-typed-hotkeys 4).
+    [InlineData(30, "4914 (>K:ELEVATOR_TRIM_SET) 4915 (>K:ELEVATOR_TRIM_SET)")]
+    [InlineData(0, "2 (>K:ELEVATOR_TRIM_SET) 1 (>K:ELEVATOR_TRIM_SET)")]          // the plugin drops a zero ELEVATOR_TRIM_SET
+    [InlineData(-50, "-2850 (>K:ELEVATOR_TRIM_SET) -2851 (>K:ELEVATOR_TRIM_SET)")]    // nose-down stop 1.2 of 6.9 degrees
     public void TypedPitchTrimIsTheSetThePluginPassesThrough(double percent, string code)
         => Assert.Equal(code, C680Commands.For("C680_TRIM_PITCH_SET", percent, C680Sim.Fs2024).Single().Code);
 

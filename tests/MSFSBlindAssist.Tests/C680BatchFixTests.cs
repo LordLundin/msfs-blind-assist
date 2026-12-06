@@ -133,6 +133,21 @@ public class C680BatchFixTests
         Assert.Contains("C680_AP_VS_TGT", SkywardC680Definition.SettledReadoutKeys);
     }
 
+    // ---- 7. A typed pitch trim goes a raw unit away first, so a repeat of the last set takes
+
+    [Theory]
+    [InlineData(0, 2, 1)]
+    [InlineData(-0.006, -2, -1)]
+    [InlineData(5, 818, 819)]
+    [InlineData(-50, -2850, -2851)]
+    [InlineData(100, 16383, 16384)]
+    public void ATypedPitchTrimSendsANeighbourThenTheTarget(double percent, int neighbour, int target)
+    {
+        foreach (var culture in new[] { "sv-SE", "de-DE" })
+            Assert.Equal($"{neighbour} (>K:ELEVATOR_TRIM_SET) {target} (>K:ELEVATOR_TRIM_SET)".Replace('−', '-'),
+                TestCulture.Run(culture, () => C680Commands.For("C680_TRIM_PITCH_SET", percent, C680Sim.Fs2020).Single().Code));
+    }
+
     [Fact]
     public void TheInchesEdgesStayInsideTheHectopascalRange()
     {
