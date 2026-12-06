@@ -97,7 +97,9 @@ public partial class SkywardC680Definition
         AddSimReadout(v, "C680_APU_RPM", "APU PCT RPM", "APU RPM Percent", "percent", "F0");
         AddFlag(v, "C680_APU_GEN_ON", "LINE CONNECTION ON:639", "APU Generator", "Off line", "On line", simvar: true);
         AddFlag(v, "C680_APU_FIRE", "SW_SOV_APU_FIRE_LIGHT", "APU FIRE Light", "Out", "Lit");
-        AddFlag(v, "C680_APU_BLEED_ON", "ELECTRICAL_APU_Bleed", "APU Bleed", "Closed", "Open");
+        // No APU bleed valve row: the valve's state is plugin-internal (a GSD pin the CAS reads for APU BLD VALVE OPEN /
+        // CLOSED), and L:ELECTRICAL_APU_Bleed is only an enum entry in the plugin, never written (it read Closed with the
+        // valve open, 2026-12-06). The CAS line is the valve's voice; the APU BLEED AIR Button row shows the switch.
 
         // ---- Engine Start
         AddButton(v, "C680_STARTER_L", "Left ENGINE STARTER Button", "Cranks the left engine; at 9 percent N2 press the left RUN/STOP to Run. The starter drops out itself.");

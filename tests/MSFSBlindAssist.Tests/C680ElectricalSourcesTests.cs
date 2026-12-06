@@ -39,8 +39,18 @@ public class C680ElectricalSourcesTests
 
     [Fact]
     public void Msfs2024KeepsThePrsApuRows()
-        => Assert.Equal(new[] { "C680_APU_RPM", "C680_APU_GEN_ON", "C680_APU_BLEED_ON", "C680_APU_FIRE" },
+        => Assert.Equal(new[] { "C680_APU_RPM", "C680_APU_GEN_ON", "C680_APU_FIRE" },
             C680ElectricalSources.Keys(C680ElectricalSources.Apu, C680Sim.Fs2024));
+
+    // The APU Bleed row read L:ELECTRICAL_APU_Bleed, which nothing writes (it stayed Closed with the valve open): removed.
+    [Fact]
+    public void ThereIsNoApuBleedValveRow()
+    {
+        Assert.False(Vars.ContainsKey("C680_APU_BLEED_ON"));
+        Assert.DoesNotContain(Vars.Values, d => d.Name == "ELECTRICAL_APU_Bleed");
+        foreach (var sim in new[] { C680Sim.Fs2020, C680Sim.Fs2024 })
+            Assert.DoesNotContain("C680_APU_BLEED_ON", C680ElectricalSources.Keys(C680ElectricalSources.Apu, sim));
+    }
 
     [Fact]
     public void Msfs2024RowsKeepTheirMeasuredNames()

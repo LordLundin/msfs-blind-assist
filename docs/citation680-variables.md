@@ -67,7 +67,7 @@ Each panel task appends its rows here: `Control | Variable | Encoding / behaviou
 | Control | Variable | Measured |
 |---|---|---|
 | APU knob | `L:XMLVAR_APU_StarterKnob_Pos` | see Transports; `APU PCT RPM` 100 held for 20 s. `APU SWITCH` 1. |
-| APU BLEED AIR | `L:SW_SOV_APU_BLEED` | 1 written, sticks; `L:ELECTRICAL_APU_Bleed` stayed 0 (the vendor's bleed logic uses its own duct flags). |
+| APU BLEED AIR | `L:SW_SOV_APU_BLEED` | 1 written, sticks; `L:ELECTRICAL_APU_Bleed` stayed 0 (the vendor's bleed logic uses its own duct flags). In package 1.0.7 that name is only an enum entry in the three plugin files, never read or written, and no model XML has it; the valve's state is plugin-internal (the CAS binds APU BLD VALVE OPEN / CLOSED to a GSD pin and APU RPM). The "APU Bleed" status row that read it (always Closed) was removed 2026-12-06: the CAS line speaks the valve, the APU BLEED AIR Button row shows the switch. |
 
 ### Electrical on MSFS 2020 (2026-12-03, package 1.0.7, at the gate on batteries and the APU generator, engines off)
 
