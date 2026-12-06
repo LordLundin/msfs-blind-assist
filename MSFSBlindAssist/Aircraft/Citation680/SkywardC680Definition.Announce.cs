@@ -94,8 +94,25 @@ public partial class SkywardC680Definition
         if (due.Count == 0 || _settleAnnouncer == null) return;
         var now = DateTime.UtcNow;
         var readBacks = TouchscreenReadBacksWithin(now);
-        string said = ComposeSettled(due.Where(d => SettledSpeaks(d.key, d.text, now, readBacks)), _ => true, SettledName);
+        string said = ComposeSettled(MergeSharedCourse(due.Where(d => SettledSpeaks(d.key, d.text, now, readBacks))), _ => true, SettledName);
         if (said.Length > 0) _settleAnnouncer.Announce(said);
+    }
+
+    private const string CourseLeftKey = "C680_CRS1", CourseRightKey = "C680_CRS2", CourseBothKey = "C680_CRS_BOTH";
+
+    /// <summary>
+    /// Both PFDs on their FMS show the one GPS OBS course (C680SwitchMirror.CourseOf), so either knob moves both rows
+    /// together: said once as "Both PFD Courses: 009", never as the side the pilot did not turn (live check 2026-12-06,
+    /// 9b). Two courses that moved to different values (each on its own NAV) stay apart. Pure.
+    /// </summary>
+    internal static IReadOnlyList<(string key, string text)> MergeSharedCourse(IEnumerable<(string key, string text)> due)
+    {
+        var list = due.ToList();
+        int l = list.FindIndex(d => d.key == CourseLeftKey), r = list.FindIndex(d => d.key == CourseRightKey);
+        if (l < 0 || r < 0 || list[l].text != list[r].text) return list;
+        list[Math.Min(l, r)] = (CourseBothKey, list[l].text);
+        list.RemoveAt(Math.Max(l, r));
+        return list;
     }
 
     /// <summary>
@@ -105,7 +122,8 @@ public partial class SkywardC680Definition
     internal static string ComposeSettled(IEnumerable<(string key, string text)> due, Func<string, bool> speaks, Func<string, string?> name)
         => string.Join(". ", due.Where(d => speaks(d.key)).Select(d => name(d.key) is { } n ? $"{n}: {d.text}" : d.text));
 
-    private string? SettledName(string key) => key == GearMuteKey ? null : GetVariables().TryGetValue(key, out var def) ? def.DisplayName : key;
+    private string? SettledName(string key) => key == GearMuteKey ? null : key == CourseBothKey ? "Both PFD Courses"
+        : GetVariables().TryGetValue(key, out var def) ? def.DisplayName : key;
 
     /// <summary>Whether a settled reading is said: not muted in Ctrl+M, not just said by BA itself, not just read back by a touchscreen window, and in use.</summary>
     private bool SettledSpeaks(string key, string text, DateTime now, IReadOnlyList<string> readBacks)

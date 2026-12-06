@@ -252,7 +252,7 @@ Every row below was measured on the live aircraft and is what `C680Commands` now
 | DUMP | Cover `1 (>B:PRESSURIZATION_Dump_Cover_Set)`, push `N (>B:PRESSURIZATION_Dump_Set)`, state `PRESSURIZATION DUMP SWITCH`. |
 | Hydraulic switches | Act only with `L:HYDRAULICS_Switch_n_Cover` = 1 (the model's click code). |
 | ECS temperature buttons | `B:SOV_ECS_n_Temp_Inc/Dec` change nothing; the MFD touchscreen owns cabin temperature. |
-| Course knobs | `H:AS3000_PFD_n_CRS_INC/DEC/PUSH`, one degree a press. The course shown is the knob's own `(A:GPS OBS VALUE) (A:NAV OBS:2) (A:NAV OBS:1) 3 (L:WTGarmin_Nav_ActiveNavSource:n) case`. |
+| Course knobs | `H:AS3000_PFD_n_CRS_INC/DEC/PUSH`, one degree a press. The course shown is the knob's own `(A:GPS OBS VALUE) (A:GPS OBS VALUE) (A:NAV OBS:2) (A:NAV OBS:1) 4 (L:WTGarmin_Nav_ActiveNavSource:n) case`: the source is 0 Nav1, 1 Nav2, 2 Gps1, 3 Gps2 (garminsdk.js), and the G3000's course handler sends `K:GPS_OBS_*` for either GPS, so both PFDs on their FMS share one course and either knob moves both (spoken once as "Both PFD Courses"). The template's three-value case read the copilot's FMS (Gps2) as 0 (live check 2026-12-06). |
 | XFR | `L:XMLVAR_PushXFR`, 0 left side / 1 right side. |
 | Fire buttons | ENG FIRE latches; APU FIRE, BAGGAGE FIRE and the second bag bottle are held pushes; all four need their cover open. BOTTLE ARMED is a held push with no cover. |
 | Master lamps | Lit while `MASTER WARNING/CAUTION ACTIVE` and not `… ACKNOWLEDGED`. |

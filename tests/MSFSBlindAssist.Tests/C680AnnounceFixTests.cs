@@ -35,4 +35,24 @@ public class C680AnnounceFixTests
     [InlineData("", "4521")]
     public void AReadBackThatDidNotSayTheValueLeavesItToTheSettle(string readBack, string settled)
         => Assert.False(SkywardC680Definition.ReadBackSaid(readBack, settled));
+
+    // ---- 4: both PFDs on their FMS share the GPS course: said once, naming neither side
+
+    [Fact]
+    public void BothCoursesMovingToOneValueAreSaidOnce()
+    {
+        var merged = SkywardC680Definition.MergeSharedCourse(new[] { ("C680_TRIM_AIL", "0.1"), ("C680_CRS2", "009"), ("C680_CRS1", "009") });
+        Assert.Equal(new[] { ("C680_TRIM_AIL", "0.1"), ("C680_CRS_BOTH", "009") }, merged);
+        Assert.Equal("Both PFD Courses: 009",
+            SkywardC680Definition.ComposeSettled(merged.Skip(1), _ => true, k => k == "C680_CRS_BOTH" ? "Both PFD Courses" : Vars[k].DisplayName));
+    }
+
+    [Theory]
+    [InlineData("009", "120")]   // each PFD on its own NAV: each says its own course
+    public void CoursesThatDifferStayApart(string left, string right)
+        => Assert.Equal(2, SkywardC680Definition.MergeSharedCourse(new[] { ("C680_CRS1", left), ("C680_CRS2", right) }).Count);
+
+    [Fact]
+    public void OneCourseAloneKeepsItsSide()
+        => Assert.Equal(("C680_CRS2", "045"), Assert.Single(SkywardC680Definition.MergeSharedCourse(new[] { ("C680_CRS2", "045") })));
 }
