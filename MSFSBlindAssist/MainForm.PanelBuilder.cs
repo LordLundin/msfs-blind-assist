@@ -1004,6 +1004,10 @@ public partial class MainForm
                     // definition's value→key classifier (identity unless set): a var whose value
                     // is a travel but whose keys are positions (the MD-11 gear lever, 0-25 against
                     // {0 Up, 1 Down}) would otherwise never match and the combo would open blank.
+                    // A control the definition answers itself (an MSFSBA setting, not a sim
+                    // variable) takes its value from there, also after a restart.
+                    if (currentAircraft.TryGetLocalControlValue(varKey, out double localValue))
+                        currentSimVarValues[varKey] = localValue;
                     if (currentSimVarValues.ContainsKey(varKey))
                     {
                         double currentValue = varDef.DescriptionKeyFor(currentSimVarValues[varKey]);

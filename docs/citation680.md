@@ -118,7 +118,8 @@ Access, Services, Payload and Settings tabs, in the EFB window (Shift+T).
 | Alt+S (output) | The crew seat's MFD half — a synoptic or the checklist — with a Page combo that selects it through the touchscreen. |
 
 The Crew Seat setting (Simulation section, saved) decides which units the seat keys open and
-which altimeter B reads.
+which altimeter B reads. Its row is never read from the simulator (`UpdateFrequency.Never`): the
+combo takes its value from the setting through `TryGetLocalControlValue`, and a pick only saves it.
 
 Touchscreen conveniences: a page's own buttons come first and the two bars every page carries
 (radios on top, XPDR / Back / Home / MSG at the bottom) follow under "Radio bar:" and "Bottom
