@@ -111,7 +111,7 @@ going off line, external power connecting, and battery amps while charging.
 | L / R BLEED AIR knobs | `L:SW_SOV_L_BLEED_AIR`, `_R_` | 2 at load; 3 written and read back. 4 positions. |
 | CABIN ALT switch | `L:SW_SOV_CABIN_ALT_SWITCH_POS` | -1 / 0 / 1 (the model's STATE tests), 0 at rest. |
 | Pressurization rate knob | `L:SW_SOV_PRESSURIZATION_RATE` | 50 at load. `SW_SOV_CABIN_ALT` 764 ft, ducts and ECS active with the APU bleed on. |
-| AUX HYD PUMP | `CIRCUIT ON:120` ← `120 (>K:ELECTRICAL_CIRCUIT_TOGGLE)` | 0 → 1 → 0; `SW_SOV_HYD_AUX_PUMP` followed 0 → 1 → 0. `SW_SOV_HYD_PRESSURE` 3000, `_RESERVOIR` 265. |
+| AUX HYD PUMP | `CIRCUIT ON:120` ← `120 (>K:ELECTRICAL_CIRCUIT_TOGGLE)` (circuit 81 on MSFS 2020, per its systems.cfg; MSFSBA gates the toggle on `CIRCUIT SWITCH ON`) | 0 → 1 → 0; `SW_SOV_HYD_AUX_PUMP` followed 0 → 1 → 0. `SW_SOV_HYD_PRESSURE` 3000, `_RESERVOIR` 265. |
 | BOOST PUMP L | `L:SW_SOV_FUEL_PUMP_1_ON_SWITCH` | 1 → `FUELSYSTEM PUMP ACTIVE:1` 1 → 0 restored. |
 | CROSSFEED knob | `L:SW_SOV_FUEL_TRANSFER` | 1 = Off (valve 1 closed). 0 = Left Tank, 2 = Right Tank: the crossfeed valve (`FUELSYSTEM VALVE OPEN:1`) opens to 100 percent and the named side's boost pump runs (position 2: pump 2 active, 35 gph through lines 2 and 9). |
 | PASS OXY knob | `L:Mask_Selector_Position` | 1 at load; 0 written and read back. |

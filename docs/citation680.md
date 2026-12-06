@@ -31,8 +31,10 @@ never decides, gates or auto-completes a pilot action.
   read a `B:` input-event value or a named circuit, so `C680SwitchMirror` runs one calculator
   string per continuous-batch cycle (about once a second) that copies them into
   `L:MSFSBA_C680_*`: the GEN, APU GEN and Cabin Internet switches, the DUMP cover, the two
-  master lamps (active and not yet acknowledged, as the glareshield draws them) and the course
-  each PFD shows. On MSFS 2020 the GEN and APU GEN mirrors read 0 whatever the switch (a `B:` read
+  master lamps (active and not yet acknowledged, as the glareshield draws them), the course
+  each PFD shows, and the AUX HYD PUMP's circuit switch (circuit 81 on MSFS 2020, 120 on 2024,
+  `C680ElectricalSources.AuxHydPumpCircuit`, added by `CodeFor(sim)`; whether the pump runs is the
+  "Aux Pump" row). On MSFS 2020 the GEN and APU GEN mirrors read 0 whatever the switch (a `B:` read
   answers nothing there), so the 2020 panel never shows them (next bullets).
 - **Every write is built in one place.** `C680Commands.For(key, value, sim)` returns the calculator
   strings the cockpit's own click code runs, guard covers included, and is pinned by tests.
