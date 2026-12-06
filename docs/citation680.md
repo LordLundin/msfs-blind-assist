@@ -227,7 +227,9 @@ right 28; …".
   A value Ctrl+A/H/S/V/B just confirmed (`MarkSpokenByUs`) and, for the radios, squawk and PFD
   baros, one a touchscreen window read back within 3 s (`C680GtcForm.LastReadBackUtc`) is not
   said again. A typed field and the Ctrl+P window say nothing of their own, so the settle is their
-  confirmation.
+  confirmation. The standby baro speaks in the standby's own unit and resolution ("1014 hPa" or
+  "29.96 inHg", by `L:SW_SOV_GH3900_QNH`); a knob click the display does not show says "pressed"
+  (`C680PressAwait`).
 - **Thrust reversers** ([C680-48]): from the vendor's door position `L:SW_SOV_LH/RH_THRUST_REV_ASSY`
   (-1 overstowed, 0 stowed, 100 deployed), written by the plugin's hydraulic reverser model on both
   simulators, which the EIS reads for T/R DEPLOY (its full-deploy switch at 100) and the model

@@ -27,6 +27,9 @@ public sealed class C680Settle
     /// <summary>The text last said (or the baseline) for a key, or null before its first reading.</summary>
     public string? Spoken(string key) => _spoken.TryGetValue(key, out var s) ? s : null;
 
+    /// <summary>Whether a key has a changed text waiting: it will be said once it holds.</summary>
+    public bool IsPending(string key) => _pending.ContainsKey(key);
+
     /// <summary>
     /// A reading of <paramref name="key"/> at <paramref name="nowMs"/>. <paramref name="restart"/> restarts the
     /// settle even when the text is the one already waiting (the gear: its legs still moving under one line).
@@ -82,6 +85,47 @@ public sealed class C680Settle
         _pending.Clear();
         _order.Clear();
     }
+}
+
+/// <summary>
+/// Presses whose confirmation is a settled row's change ([C680-25], [C680-45]). A press waits on its row; the row's
+/// next delivery either moves the spoken words (the settle will say them: nothing more) or does not (a standby baro
+/// click of 0.3125 hPa under a whole-hPa display, a course sync onto the same course): then "&lt;name&gt; pressed"
+/// is said at once. No delivery at all within <see cref="NoDeliveryMs"/> (the value did not move: a knob at its stop)
+/// says it too. A burst of presses on one row waits as one. Pure and clocked by the caller.
+/// </summary>
+public sealed class C680PressAwait
+{
+    /// <summary>Two batch deliveries (1 Hz) and a margin: a value that moved has been delivered by then.</summary>
+    public const int NoDeliveryMs = 2500;
+
+    private readonly Dictionary<string, (string said, long token)> _waiting = new(StringComparer.Ordinal);
+    private long _next;
+
+    /// <summary>A press waiting on <paramref name="row"/>, saying <paramref name="said"/> if the row's words do not move. Returns its token for <see cref="Expire"/>.</summary>
+    public long Await(string row, string said)
+    {
+        long token = ++_next;
+        _waiting[row] = (said, token);
+        return token;
+    }
+
+    /// <summary>The row was delivered: null when nothing waits or the settle will speak (<paramref name="willSpeak"/>); else the "pressed" line to say now.</summary>
+    public string? Delivered(string row, bool willSpeak)
+    {
+        if (!_waiting.Remove(row, out var w)) return null;
+        return willSpeak ? null : w.said;
+    }
+
+    /// <summary>The no-delivery deadline of the press <paramref name="token"/>: its "pressed" line if it still waits (no later press replaced it), else null.</summary>
+    public string? Expire(string row, long token)
+    {
+        if (!_waiting.TryGetValue(row, out var w) || w.token != token) return null;
+        _waiting.Remove(row);
+        return w.said;
+    }
+
+    public void Reset() => _waiting.Clear();
 }
 
 /// <summary>

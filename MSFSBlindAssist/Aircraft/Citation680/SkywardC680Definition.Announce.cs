@@ -72,8 +72,54 @@ public partial class SkywardC680Definition
         if (!SettledReadouts.ContainsKey(key)) return false;
         _settleAnnouncer = announcer;
         _settle.Stage(key, SettledText(key, value), _settleClock.ElapsedMilliseconds);
+        // A press this row confirms: its change will speak, or (the words the display shows did not move) "pressed" now.
+        if (_pressAwait.Delivered(key, willSpeak: _settle.IsPending(key)) is { } pressed) announcer.Announce(pressed);
         RunSettleTimer();
         return true;
+    }
+
+    // ==================================================================================
+    // A press a settled row confirms ([C680-25], [C680-45])
+    // ==================================================================================
+
+    private readonly C680PressAwait _pressAwait = new();
+
+    /// <summary>
+    /// A press whose confirmation is a settled row's change (a standby knob click, a course knob, a trim button): if
+    /// the row's words do not move (a 0.3125 hPa click the whole-hPa display does not show, a sync onto the same
+    /// course, a knob at its stop), "&lt;name&gt; pressed" is said instead, so every press gives feedback.
+    /// </summary>
+    private void AwaitPressConfirmation(string buttonKey, ScreenReaderAnnouncer announcer)
+    {
+        if (PressReadBackNow(buttonKey) is not { } row || !SettledReadouts.ContainsKey(row)) return;
+        if (!GetVariables().TryGetValue(buttonKey, out var def)) return;
+        _settleAnnouncer = announcer;
+        long token = _pressAwait.Await(row, $"{def.DisplayName} pressed");
+        After(C680PressAwait.NoDeliveryMs, () =>
+        {
+            if (_pressAwait.Expire(row, token) is { } pressed) announcer.Announce(pressed);
+        });
+    }
+
+    // ==================================================================================
+    // The standby baro in the unit the standby shows ([C680-45])
+    // ==================================================================================
+
+    internal const string StandbyBaroUnitsKey = "C680_SAI_UNITS";
+
+    /// <summary>
+    /// The standby baro as C680_SAI.js draws it (updateBaroPressure): whole hPa ("1014 hPa", JavaScript's toFixed(0)
+    /// rounds half up) or, with L:SW_SOV_GH3900_QNH at 1, inHg to hundredths ("29.96 inHg"). Invariant culture. Pure.
+    /// </summary>
+    internal static string StandbyBaroWords(double millibars, bool inHg)
+        => inHg
+            ? FormattableString.Invariant($"{Math.Round(millibars / AltimeterPhrase.HpaPerInHg, 2, MidpointRounding.AwayFromZero):0.00} inHg")
+            : FormattableString.Invariant($"{Math.Round(millibars, MidpointRounding.AwayFromZero):0} hPa");
+
+    private bool TryStandbyBaroDisplay(string varKey, double value, out string displayText)
+    {
+        displayText = varKey == "C680_SAI_BARO" ? StandbyBaroWords(value, Live(StandbyBaroUnitsKey) >= 0.5) : string.Empty;
+        return displayText.Length > 0;
     }
 
     private void RunSettleTimer()
@@ -182,6 +228,7 @@ public partial class SkywardC680Definition
         try { _settleTimer?.Stop(); _settleTimer?.Dispose(); } catch { }
         _settleTimer = null;
         _settle.Reset();
+        _pressAwait.Reset();
         _spokenByUs.Clear();
     }
 

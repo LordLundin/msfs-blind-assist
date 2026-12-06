@@ -132,7 +132,10 @@ WHAT BA SAYS BY ITSELF - each has its own row in Ctrl+M
   and each thrust reverser ("Left Reverser: Deployed" / "Stowed", the doors as the engine
   strip's T/R DEPLOY shows them). Changes that land together are one line (a COM swap says
   both frequencies). A value a touchscreen window just read back, or one Ctrl+A, Ctrl+H, Ctrl+S,
-  Ctrl+V or Ctrl+B just confirmed, is not said again.
+  Ctrl+V or Ctrl+B just confirmed, is not said again. The standby baro is said as the standby
+  shows it, whole hectopascals or inches to hundredths ("1014 hPa", "29.96 inHg"), and its
+  unit is said when it changes. A standby knob click too small for the display to show says
+  "pressed".
   Gear: one line, as the engine strip's GEAR gauge shows the three legs: "Gear in transit" as
   they leave, then "Gear down" or "Gear up"; a leg that stops short is said per leg ("Gear:
   nose down, left in transit, right down"). Ctrl+M row "Gear". The handle is not what is said.

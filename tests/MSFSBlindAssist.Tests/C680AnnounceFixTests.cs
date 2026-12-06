@@ -52,6 +52,65 @@ public class C680AnnounceFixTests
     public void CoursesThatDifferStayApart(string left, string right)
         => Assert.Equal(2, SkywardC680Definition.MergeSharedCourse(new[] { ("C680_CRS1", left), ("C680_CRS2", right) }).Count);
 
+    // ---- 5: the standby baro in the unit the standby shows, and a click the display does not show says "pressed"
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("sv-SE")]
+    [InlineData("en-US")]
+    public void TheStandbyBaroReadsAsTheStandbyDrawsIt(string culture)
+    {
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(culture);
+            Assert.Equal("1015 hPa", SkywardC680Definition.StandbyBaroWords(1014.5, inHg: false));      // toFixed(0) rounds half up
+            Assert.Equal("1014 hPa", SkywardC680Definition.StandbyBaroWords(1014.1875, inHg: false));
+            Assert.Equal("29.92 inHg", SkywardC680Definition.StandbyBaroWords(1013.25, inHg: true));
+            Assert.Equal("29.96 inHg", SkywardC680Definition.StandbyBaroWords(1014.5, inHg: true));
+            var def = new SkywardC680Definition();
+            def.SetLiveForTest(SkywardC680Definition.StandbyBaroUnitsKey, 1);
+            Assert.Equal("29.92 inHg", def.SettledText("C680_SAI_BARO", 1013.25));
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = before; }
+    }
+
+    [Fact]
+    public void TheStandbyBaroUnitsSpeakWithTheirOwnCtrlMRow()
+    {
+        var units = Vars[SkywardC680Definition.StandbyBaroUnitsKey];
+        Assert.Equal("SW_SOV_GH3900_QNH", units.Name);
+        Assert.True(units.IsAnnounced && units.UpdateFrequency == UpdateFrequency.Continuous);
+    }
+
+    [Fact]
+    public void AStandbyClickTheDisplayDoesNotShowSaysPressed()
+    {
+        // The live sequence (10a): 1014.5 said as "1015 hPa"; the next click to 1014.8125 still reads "1015 hPa".
+        var settle = new C680Settle();
+        var await_ = new C680PressAwait();
+        settle.Stage("C680_SAI_BARO", "1014 hPa", 0);                                  // baseline
+        await_.Await("C680_SAI_BARO", "Standby Knob, one step right pressed");
+        settle.Stage("C680_SAI_BARO", "1015 hPa", 500);
+        Assert.Null(await_.Delivered("C680_SAI_BARO", settle.IsPending("C680_SAI_BARO")));   // the settle will say it
+        settle.Flush(2000);
+        await_.Await("C680_SAI_BARO", "Standby Knob, one step right pressed");
+        settle.Stage("C680_SAI_BARO", "1015 hPa", 3000);                               // moved, same words
+        Assert.Equal("Standby Knob, one step right pressed", await_.Delivered("C680_SAI_BARO", settle.IsPending("C680_SAI_BARO")));
+        Assert.Null(await_.Delivered("C680_SAI_BARO", false));                         // said once
+    }
+
+    [Fact]
+    public void APressWithNoDeliverySaysPressedOnceAtItsDeadline()
+    {
+        var await_ = new C680PressAwait();
+        long first = await_.Await("C680_CRS1", "Left COURSE Knob Push (sync) pressed");
+        long second = await_.Await("C680_CRS1", "Left COURSE Knob Push (sync) pressed");   // a burst waits as one
+        Assert.Null(await_.Expire("C680_CRS1", first));
+        Assert.Equal("Left COURSE Knob Push (sync) pressed", await_.Expire("C680_CRS1", second));
+        Assert.Null(await_.Expire("C680_CRS1", second));
+    }
+
     [Fact]
     public void OneCourseAloneKeepsItsSide()
         => Assert.Equal(("C680_CRS2", "045"), Assert.Single(SkywardC680Definition.MergeSharedCourse(new[] { ("C680_CRS2", "045") })));

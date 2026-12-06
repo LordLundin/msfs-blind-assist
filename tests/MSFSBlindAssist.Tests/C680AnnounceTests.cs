@@ -30,7 +30,7 @@ public class C680AnnounceTests
         "C680_SAI_BARO", "C680_SAI_STD", "C680_AP_GS_ARMED", "C680_AP_GS", "C680_FADEC_RESET_L_LIGHT", "C680_FADEC_RESET_R_LIGHT",
         "C680_BARO_1", "C680_BARO_2", "C680_AP_ALT_SEL", "C680_AP_HDG_BUG", "C680_AP_VS_TGT", "C680_AP_SPD_TGT", "C680_AP_MACH_TGT",
         "C680_AP_SPD_IS_MACH", "C680_APU_RPM", "C680_TRIM_AIL", "C680_TRIM_RUD", "C680_AIL_DISC", "C680_ELEV_DISC",
-        "C680_SAI_MENU_INDEX", "C680_OXY_FLOW", "C680_EMER_LTS_ON"
+        "C680_SAI_MENU_INDEX", "C680_SAI_UNITS", "C680_OXY_FLOW", "C680_EMER_LTS_ON"
     }.Select(k => new object[] { k });
 
     [Theory]
@@ -169,7 +169,7 @@ public class C680AnnounceTests
             Assert.Equal("095", Def.SettledText("C680_AP_HDG_BUG", 95.2));
             Assert.Equal("-2.5", Def.SettledText("C680_TRIM_AIL", -2.5));
             Assert.Equal("0.72", Def.SettledText("C680_AP_MACH_TGT", 0.72));
-            Assert.Equal("1013", Def.SettledText("C680_SAI_BARO", 1013.25));
+            Assert.Equal("1013 hPa", Def.SettledText("C680_SAI_BARO", 1013.25));   // the standby's own words (announce-fixes 5)
         }
         finally { CultureInfo.CurrentCulture = before; }
     }

@@ -172,6 +172,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         // The definition handles every press, so MainForm's "<name> pressed" fallback never runs: a momentary
         // button with no readable state says it here, once ([C680-25], CORE-7).
         if (handled && PressConfirmation(varKey, value, ReadBackSpeaks) is { } pressed) announcer.Announce(pressed);
+        else if (handled && value >= 0.5) AwaitPressConfirmation(varKey, announcer);   // its settled row speaks, or "pressed" if its words do not move
         return handled;
     }
 
@@ -334,6 +335,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         if (TrySimulationDisplay(varKey, out displayText)) return true;
         if (TryFmaDisplay(varKey, out displayText)) return true;
         if (TryAnnounceDisplay(varKey, value, out displayText)) return true;
+        if (TryStandbyBaroDisplay(varKey, value, out displayText)) return true;
         if (TryGearDisplay(varKey, out displayText)) return true;
         return base.TryGetDisplayOverride(varKey, value, out displayText);
     }
