@@ -442,7 +442,24 @@
   // keypad's own keys decide what it takes: the SimBrief User ID pad has digits only.
   function failText(r) {
     if (r.indexOf("nokey:") === 0) return "not changed: the EFB's keypad has no key for " + r.slice(6);
+    if (r === "noconfirm") return "not confirmed: the keypad has no confirm key";
     return "not changed: no keypad opened";
+  }
+  // A typed value that failed on a button no longer read as a field (it opened no keypad, so it is a
+  // plain button from then on; or the keypad had no confirm key): keypadField cannot say why, so the
+  // read says it once after that button, else at the end (CORE-7: a validation error always speaks).
+  function typedFailAlert(out) {
+    var t = A._typed;
+    if (!t || !t.fail || !t.btn || new Date().getTime() - t.at >= TYPED_FLASH_MS) return;
+    var key = "typed:" + t.n;
+    for (var i = 0; i < out.length; i++) if (out[i].key === key) return;
+    var alert = { kind: "alert", text: fieldName(t.btn) + " " + t.fail, key: key };
+    var at = out.length;
+    for (var j = 0; j < out.length; j++) if (out[j].idx && out[j].idx === t.btn.__msfsbaIdx && t.btn.__msfsbaIdxOwner === idxOwner) { at = j + 1; break; }
+    out.splice(at, 0, alert);
+  }
+  function typedFail(btn, r) {
+    A._typed = { btn: btn, at: new Date().getTime(), n: (A._typed ? A._typed.n : 0) + 1, fail: failText(r) };
   }
   A.typeEntry = function (value) {
     var ov = overlay(); if (!ov || !entryDisplay(ov)) return "none";
@@ -479,7 +496,7 @@
   A.typeInto = function (btn, value) {
     clickEl(btn);
     var ov = overlay();
-    if (!ov || !entryDisplay(ov)) { btn.__msfsbaNoKeypad = idxOwner; return "nokeypad"; }
+    if (!ov || !entryDisplay(ov)) { btn.__msfsbaNoKeypad = idxOwner; typedFail(btn, "nokeypad"); return "nokeypad"; }
     var r = A.typeEntry(value);
     if (r !== "ok") {
       var cancel = ov.querySelector(".keyboard-control-btn.cancel"); if (cancel) cancel.click();
@@ -487,7 +504,7 @@
       return r;
     }
     var ok = ov.querySelector(".keyboard-control-btn.confirm");
-    if (!ok) return "noconfirm";
+    if (!ok) { typedFail(btn, "noconfirm"); return "noconfirm"; }
     ok.click();
     A._typed = { btn: btn, at: new Date().getTime(), n: A._typed.n };
     return "ok";
@@ -827,6 +844,7 @@
         out.push(headItem(tab || pn || "Page", 2, "content"));
         if (isChecklists(p)) checklistItems(out); else pageItems(p, out);
       }
+      typedFailAlert(out);
       for (var i = 0; i < out.length; i++) if (!out[i].idx) out[i].idx = 0;
       var json = JSON.stringify({ ok: true, page: pageLabel, elements: out });
       // Nothing changed: say so, but send everything every FULL_EVERY reads all the same.
