@@ -219,7 +219,7 @@ right 28; …".
   row's own format, several in one line in the order they moved: COM 1/2 active and standby
   ("COM 1 Active: 118.300"), NAV 1/2 active, the squawk, both PFD baros, both PFD courses (the
   switch mirror's course, formerly cached silent because it updates every second; the settle says
-  only where it rests), the standby baro and menu item, the selected altitude, heading bug,
+  only where it rests), the standby baro, the selected altitude, heading bug,
   vertical speed and the speed target in use (knots or Mach by `AUTOPILOT MANAGED SPEED IN
   MACH`), the aileron and rudder trims, the APU's RPM, oxygen flow and the reversers. The first
   reading is a baseline; a value turned back to what was said says nothing; each has its own
@@ -289,8 +289,8 @@ right 28; …".
   result another row speaks stays quiet while that row speaks (AT and the Autothrottle row, a starter
   and its light, VNAV, TO/GA and the FMA, AP Disconnect and the AP row, EXT PWR and its light, COM
   swap and 121.5 and the active frequency, a COURSE knob and the course, the aileron and rudder trim
-  buttons and their trims, the standby knob and the baro or STD, or with its menu open the menu
-  item, its push then saying "pressed"), and the
+  buttons and their trims, the standby knob and the baro or STD; with the standby's menu open the
+  knob says "pressed", as the standby publishes its menu cursor nowhere), and the
   CVR buttons say "… done". A typed field says the default "Type a value and press Enter to set",
   as on every aircraft; its units and range, and what a combo or switch does beyond its name, are in
   the hotkey guide's PANEL NOTES (`C680PanelHelpTests` checks every typed field is listed there).

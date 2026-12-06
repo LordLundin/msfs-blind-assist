@@ -58,20 +58,24 @@ public class C680PressConfirmationTests
         Assert.Equal($"{Vars[key].DisplayName} pressed", Def.PressConfirmation(key, 1, Muted));
     }
 
-    /// <summary>The standby knob with its menu open: a turn moves the menu item, which speaks; the push confirms a choice no row shows, so it says "pressed".</summary>
+    /// <summary>
+    /// The standby knob with its menu open: C680_SAI.js keeps its menu cursor in a script variable no L:var publishes
+    /// (L:LW_SAI_MOD_MENU_INDEX is written by nothing), so the turn and the push say "pressed" (live check 2026-12-06, 10c).
+    /// </summary>
     [Fact]
     public void TheStandbyKnobIsConfirmedByWhatItMovesInEachMode()
     {
         var def = new SkywardC680Definition();
         string? row(string key) => SkywardC680Definition.PressReadBackModeOf(key)?.row;
         Assert.Equal("C680_SAI_MENU", SkywardC680Definition.PressReadBackModeOf("C680_SAI_KNOB_INC")?.modeKey);
-        Assert.Equal("C680_SAI_MENU_INDEX", row("C680_SAI_KNOB_INC"));
+        Assert.Null(row("C680_SAI_KNOB_INC"));
+        Assert.Null(row("C680_SAI_KNOB_DEC"));
+        Assert.False(Vars.ContainsKey("C680_SAI_MENU_INDEX"), "no row may claim a menu item nothing publishes");
         Assert.Null(def.PressConfirmation("C680_SAI_KNOB_INC", 1, Speaks));
         Assert.Null(def.PressConfirmation("C680_SAI_KNOB_PUSH", 1, Speaks));         // menu closed: STD speaks
         def.SetLiveForTest("C680_SAI_MENU", 1);
-        Assert.Null(def.PressConfirmation("C680_SAI_KNOB_DEC", 1, Speaks));          // the menu item speaks
-        Assert.Equal($"{Vars["C680_SAI_KNOB_PUSH"].DisplayName} pressed", def.PressConfirmation("C680_SAI_KNOB_PUSH", 1, Speaks));
-        Assert.Equal($"{Vars["C680_SAI_KNOB_INC"].DisplayName} pressed", def.PressConfirmation("C680_SAI_KNOB_INC", 1, Muted));
+        foreach (var key in new[] { "C680_SAI_KNOB_DEC", "C680_SAI_KNOB_INC", "C680_SAI_KNOB_PUSH" })
+            Assert.Equal($"{Vars[key].DisplayName} pressed", def.PressConfirmation(key, 1, Speaks));
     }
 
     [Theory]
