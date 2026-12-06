@@ -28,7 +28,8 @@ public readonly record struct C680ElecRow(string? Fs2024, string? Fs2020);
 /// readout on its own data definition, never in the shared batch, so a name the other sim refuses
 /// shifts nothing ([VAR-7], [C680-38]). The panel shows only the running simulator's column ([C680-37]); Unknown
 /// (not yet connected) reads as 2024, the PR's rows. The same holds for the few panel controls whose
-/// state differs by simulator (<see cref="Switches"/>): RUN/STOP, GEN L/R and APU GEN.
+/// state differs by simulator (<see cref="Switches"/>): RUN/STOP, GEN L/R and APU GEN, and for the controls the
+/// 2020 package does not have at all (<see cref="Fs2024OnlyControls"/>).
 /// </summary>
 public static class C680ElectricalSources
 {
@@ -49,9 +50,21 @@ public static class C680ElectricalSources
     /// </summary>
     public static int AuxHydPumpCircuit(C680Sim sim) => sim == C680Sim.Fs2020 ? 81 : 120;
 
+    /// <summary>
+    /// The anti-skid's electrical circuit, the Gear and Brakes panel's "Anti-Skid Circuit" row: 40 in MSFS 2020, whose
+    /// systems.cfg (package 1.0.7, line 143) names circuit 40 Anti_skid on bus 12 L_EMER (its circuit 126 is
+    /// Weather_off, the weather radar's). 126 in MSFS 2024 is kept as it was recorded (citation680-variables.md),
+    /// though it is suspected wrong: the vendor's own 2024 circuit table, shipped in the 2020 package's G3000 plugins,
+    /// names 126 ENG_AI_TEMP_SENSOR_TD001 and the anti-skid controller 275 (ANTI_SKID_CONTROLLER_UT002). Not checkable
+    /// without the 2024 package or a 2024 sim; see C680-FINDINGS sweep2020-circuits.md, row 5, and docs/citation680.md,
+    /// "MSFS 2020 package gaps".
+    /// </summary>
+    public static int AntiSkidCircuit(C680Sim sim) => sim == C680Sim.Fs2020 ? 40 : 126;
+
     private static C680ElecRow Both(string key) => new(key, key);
     private static C680ElecRow Split(string fs2024Key) => new(fs2024Key, Fs2020Key(fs2024Key));
     private static C680ElecRow Only2020(string key) => new(null, key);
+    private static C680ElecRow Only2024(string key) => new(key, null);
 
     /// <summary>The Electrical panel's status rows, in display order.</summary>
     public static IReadOnlyList<C680ElecRow> Electrical { get; } = new[]
@@ -102,18 +115,49 @@ public static class C680ElectricalSources
         => key is "C680_GEN_L_FS2020" or "C680_GEN_R_FS2020" or "C680_APU_GEN_FS2020";
 
     /// <summary>
-    /// Whether <paramref name="key"/> belongs on the panel and in Ctrl+M in <paramref name="sim"/>: false only for a
-    /// <see cref="Switches"/> key, or a status row's key, that only the other simulator reads (a 2024 generator's
-    /// line, which speaks there, has no Ctrl+M row on 2020). Its value is then a wrong or meaningless reading there.
+    /// The panel controls the MSFS 2020 package (1.0.7) does not have, so they are left out there: what the 2020
+    /// cockpit cannot do, BA does not offer. Each is a decision recorded in docs/citation680.md, "MSFS 2020 package
+    /// gaps", to be checked again on every Skyward update:
+    /// <list type="bullet">
+    /// <item>the DUMP cover: its state is the input event and a component-local <c>O:</c> var, neither readable nor
+    /// settable from outside on 2020 ([C680-21]), so DUMP itself acts without it there ([C680-28]);</item>
+    /// <item>Cabin Internet: the 2020 cockpit button toggles the 2024 circuit name ATG_4000_BROADBAND_UT580, which the
+    /// 2020 systems.cfg does not have (SOV_Logic.xml:233-240), so the button does nothing there;</item>
+    /// <item>every circuit breaker (<see cref="C680BreakerTable"/>): the 2020 model has no SOV_Circuit_Breakers.xml
+    /// (its include is commented out, C680_INT.xml:22 and :33) and its systems.cfg no electrical lines to pull.</item>
+    /// </list>
     /// </summary>
-    public static bool IsShownIn(string key, C680Sim sim)
+    public static IReadOnlyList<C680ElecRow> Fs2024OnlyControls { get; } =
+        new[] { Only2024("C680_PRESS_DUMP_COVER"), Only2024("C680_CABIN_INTERNET") }
+            .Concat(C680BreakerTable.Rows.Select(r => Only2024(r.Key)))
+            .ToArray();
+
+    /// <summary>Whether <paramref name="key"/> is a control the MSFS 2020 package lacks (<see cref="Fs2024OnlyControls"/>): it writes nothing there.</summary>
+    public static bool LacksFs2020Control(string key) => Fs2024OnlyKeys.Contains(key);
+
+    private static readonly HashSet<string> Fs2024OnlyKeys = new(Fs2024OnlyControls.Select(r => r.Fs2024!), StringComparer.Ordinal);
+
+    // Every key one simulator alone shows, with that simulator: built once, as IsShownIn runs on every update.
+    private static readonly Dictionary<string, C680Sim> ShownOnlyIn = BuildShownOnlyIn();
+
+    private static Dictionary<string, C680Sim> BuildShownOnlyIn()
     {
-        foreach (var row in Switches.Concat(Electrical).Concat(Apu))
+        var only = new Dictionary<string, C680Sim>(StringComparer.Ordinal);
+        foreach (var row in Switches.Concat(Electrical).Concat(Apu).Concat(Fs2024OnlyControls))
         {
             if (row.Fs2024 == row.Fs2020) continue;
-            if (key == row.Fs2024) return sim == C680Sim.Fs2024;
-            if (key == row.Fs2020) return sim == C680Sim.Fs2020;
+            if (row.Fs2024 != null) only.TryAdd(row.Fs2024, C680Sim.Fs2024);
+            if (row.Fs2020 != null) only.TryAdd(row.Fs2020, C680Sim.Fs2020);
         }
-        return true;
+        return only;
     }
+
+    /// <summary>
+    /// Whether <paramref name="key"/> belongs on the panel and in Ctrl+M in <paramref name="sim"/>: false only for a
+    /// <see cref="Switches"/> key, or a status row's key, that only the other simulator reads (a 2024 generator's
+    /// line, which speaks there, has no Ctrl+M row on 2020), and for a control the 2020 package lacks
+    /// (<see cref="Fs2024OnlyControls"/>). Its value is then a wrong or meaningless reading there.
+    /// </summary>
+    public static bool IsShownIn(string key, C680Sim sim)
+        => !ShownOnlyIn.TryGetValue(key, out var only) || only == sim;
 }

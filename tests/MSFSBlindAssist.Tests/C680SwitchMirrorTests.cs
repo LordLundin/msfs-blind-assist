@@ -16,11 +16,24 @@ public class C680SwitchMirrorTests
             "(B:ELECTRICAL_Alternator_1) (>L:MSFSBA_C680_GEN_L_POS) " +
             "(B:ELECTRICAL_Alternator_2) (>L:MSFSBA_C680_GEN_R_POS) " +
             "(B:ELECTRICAL_APU_Generator_1) (>L:MSFSBA_C680_APU_GEN_POS) " +
-            "(A:CIRCUIT SWITCH ON:'ATG_4000_BROADBAND_UT580'_n, Bool) (>L:MSFSBA_C680_CABIN_INTERNET) " +
-            "(B:PRESSURIZATION_Dump_Cover) (>L:MSFSBA_C680_DUMP_COVER) " +
             "(A:MASTER WARNING ACTIVE, Bool) (A:MASTER WARNING ACKNOWLEDGED, Bool) ! and (>L:MSFSBA_C680_MASTER_WARN) " +
             "(A:MASTER CAUTION ACTIVE, Bool) (A:MASTER CAUTION ACKNOWLEDGED, Bool) ! and (>L:MSFSBA_C680_MASTER_CAUT)",
             C680SwitchMirror.Code);
+
+    // The 2020 package has no circuit named ATG_4000_BROADBAND_UT580, and the DUMP cover's state is out of reach there
+    // (sweep2020-circuits.md row 3, sweep2020-dump-elt.md section 2): both rows are hidden on 2020, and so are their copies.
+    private const string Fs2024OnlyCopies =
+        "(A:CIRCUIT SWITCH ON:'ATG_4000_BROADBAND_UT580'_n, Bool) (>L:MSFSBA_C680_CABIN_INTERNET) " +
+        "(B:PRESSURIZATION_Dump_Cover) (>L:MSFSBA_C680_DUMP_COVER)";
+
+    [Fact]
+    public void CabinInternetAndTheDumpCoverAreCopiedOnMsfs2024Only()
+    {
+        Assert.Equal(Fs2024OnlyCopies, C680SwitchMirror.Fs2024Only);
+        Assert.EndsWith(" " + Fs2024OnlyCopies, C680SwitchMirror.CodeFor(C680Sim.Fs2024));
+        Assert.DoesNotContain("CABIN_INTERNET", C680SwitchMirror.CodeFor(C680Sim.Fs2020));
+        Assert.DoesNotContain("Dump_Cover", C680SwitchMirror.CodeFor(C680Sim.Fs2020));
+    }
 
     // garminsdk.js ActiveNavSource 0 Nav1, 1 Nav2, 2 Gps1, 3 Gps2: both GPS sources read the one GPS OBS (the
     // three-value case read Gps2 as 0, live check 2026-12-06, 9b). The 2020 WT G3000 1.2.3 has one source for both
@@ -75,7 +88,7 @@ public class C680SwitchMirrorTests
     {
         Assert.Equal(circuit, C680ElectricalSources.AuxHydPumpCircuit(sim));
         Assert.StartsWith($"{C680SwitchMirror.Code} ", C680SwitchMirror.CodeFor(sim));
-        Assert.EndsWith(" (A:CIRCUIT SWITCH ON:" + circuit + ", Bool) (>L:MSFSBA_C680_HYD_AUX)", C680SwitchMirror.CodeFor(sim));
+        Assert.Contains(" (A:CIRCUIT SWITCH ON:" + circuit + ", Bool) (>L:MSFSBA_C680_HYD_AUX)", C680SwitchMirror.CodeFor(sim));
     }
 
     // The pick is gated on the circuit's SWITCH: CIRCUIT ON is also 0 with the switch on and the bus dead,

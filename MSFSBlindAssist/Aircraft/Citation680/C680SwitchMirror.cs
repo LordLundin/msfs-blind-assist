@@ -4,7 +4,7 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// Copies the C680 switch positions the app cannot read into L:vars it can. The generator and
 /// APU generator switches live only in B: input events (0 ON / 1 OFF / 2 RESET), and the Cabin
 /// Internet button is a named circuit (the DUMP cover is an input event too); a SimConnect data definition reads neither, the calculator
-/// does. The definition runs <see cref="Code"/> once per continuous-batch cycle.
+/// does. The definition runs <see cref="CodeFor"/> once per continuous-batch cycle.
 /// </summary>
 public static class C680SwitchMirror
 {
@@ -25,22 +25,31 @@ public static class C680SwitchMirror
     /// <summary>
     /// The string run each cycle in <paramref name="sim"/>: <see cref="Code"/>, the two PFD courses (whose source
     /// L:var differs by simulator, <see cref="NavSourceIndex"/>), then the AUX HYD PUMP's circuit switch, which is a
-    /// different circuit in each simulator (<see cref="C680ElectricalSources.AuxHydPumpCircuit"/>).
-    /// The button row shows the switch the pilot sets; whether the pump runs is the "Aux Pump" row.
+    /// different circuit in each simulator (<see cref="C680ElectricalSources.AuxHydPumpCircuit"/>), then on MSFS 2024
+    /// only <see cref="Fs2024Only"/>. The button row shows the switch the pilot sets; whether the pump runs is the
+    /// "Aux Pump" row.
     /// </summary>
     public static string CodeFor(C680Sim sim)
         => $"{Code} {CourseOf(sim, 1)} (>L:{Course1}) {CourseOf(sim, 2)} (>L:{Course2}) " +
-           $"(A:CIRCUIT SWITCH ON:{C680ElectricalSources.AuxHydPumpCircuit(sim)}, Bool) (>L:{AuxHydPump})";
+           $"(A:CIRCUIT SWITCH ON:{C680ElectricalSources.AuxHydPumpCircuit(sim)}, Bool) (>L:{AuxHydPump})" +
+           (sim == C680Sim.Fs2024 ? " " + Fs2024Only : "");
 
     public static string Code { get; } =
         $"(B:ELECTRICAL_Alternator_1) (>L:{GenLeft}) " +
         $"(B:ELECTRICAL_Alternator_2) (>L:{GenRight}) " +
         $"(B:ELECTRICAL_APU_Generator_1) (>L:{ApuGen}) " +
-        $"(A:CIRCUIT SWITCH ON:'{C680Commands.CabinInternetCircuit}'_n, Bool) (>L:{CabinInternet}) " +
-        $"(B:PRESSURIZATION_Dump_Cover) (>L:{DumpCover}) " +
         // The master lamps light while a warning/caution is active AND not yet acknowledged (the glareshield template).
         $"(A:MASTER WARNING ACTIVE, Bool) (A:MASTER WARNING ACKNOWLEDGED, Bool) ! and (>L:{MasterWarn}) " +
         $"(A:MASTER CAUTION ACTIVE, Bool) (A:MASTER CAUTION ACKNOWLEDGED, Bool) ! and (>L:{MasterCaut})";
+
+    /// <summary>
+    /// The copies only MSFS 2024 runs: the Cabin Internet button's named circuit and the DUMP cover's input event. The
+    /// 2020 package has neither (its systems.cfg has no circuit by that name, and the cover's state is out of reach
+    /// there), so both rows are left out on 2020 (<see cref="C680ElectricalSources.Fs2024OnlyControls"/>).
+    /// </summary>
+    public static string Fs2024Only { get; } =
+        $"(A:CIRCUIT SWITCH ON:'{C680Commands.CabinInternetCircuit}'_n, Bool) (>L:{CabinInternet}) " +
+        $"(B:PRESSURIZATION_Dump_Cover) (>L:{DumpCover})";
 
     /// <summary>
     /// The course one PFD's knob sets: the knob template's own GET_COURSE over that PFD's active nav source,

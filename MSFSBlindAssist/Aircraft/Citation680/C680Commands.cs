@@ -89,6 +89,9 @@ public static class C680Commands
     /// </summary>
     public static IReadOnlyList<C680Command> For(string key, double value, C680Sim sim, Func<string, string?>? lvarOf = null)
     {
+        // A control the 2020 package does not have (the DUMP cover, Cabin Internet, the breakers) is hidden there and
+        // writes nothing: the 2020 cockpit cannot do it either (C680ElectricalSources.Fs2024OnlyControls).
+        if (sim == C680Sim.Fs2020 && C680ElectricalSources.LacksFs2020Control(key)) return Array.Empty<C680Command>();
         // The 2020-only controls (C680ElectricalSources.Switches) exist for 2020 alone.
         if ((sim == C680Sim.Fs2020 || key.EndsWith(C680ElectricalSources.Fs2020Suffix, StringComparison.Ordinal))
             && Fs2020(key, value) is { } fs2020)

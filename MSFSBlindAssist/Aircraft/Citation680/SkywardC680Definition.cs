@@ -31,15 +31,25 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
 
     // Not panels: what a touchscreen or the vendor EFB owns (radios, FMS, doors, ground equipment,
     // fuel and payload, water, the EFB's options) - the touchscreen windows and the EFB window do those.
-    public override Dictionary<string, List<string>> GetPanelStructure() => new()
+    // The breakers' section lists the bus panels with a breaker the running simulator shows: none on MSFS 2020, whose
+    // package has no breakers (C680ElectricalSources.Fs2024OnlyControls), so the section is left out there.
+    // MainForm rebuilds its section list once the simulator is known (RefreshSectionsForSimulator).
+    public override Dictionary<string, List<string>> GetPanelStructure()
     {
-        ["Glareshield"] = new() { AutopilotPanel, WarningPanel, StandbyPanel },
-        ["Left Tilt Panel"] = new() { ElectricalPanel, ApuPanel, StartPanel, AntiIcePanel, ExteriorLightsPanel, InteriorLightingPanel },
-        ["Right Tilt Panel"] = new() { PressPanel, EnvironmentPanel, HydraulicsPanel, FuelPanel, OxygenPanel },
-        ["Pedestal"] = new() { ThrustPanel, FlapsPanel, GearPanel, FlightControlsPanel, YokePanel, SignsPanel },
-        ["Circuit Breakers"] = C680BreakerBuses.Panels().Select(p => p.Title).ToList(),
-        ["Simulation"] = new() { SeatPanel }
-    };
+        var structure = new Dictionary<string, List<string>>
+        {
+            ["Glareshield"] = new() { AutopilotPanel, WarningPanel, StandbyPanel },
+            ["Left Tilt Panel"] = new() { ElectricalPanel, ApuPanel, StartPanel, AntiIcePanel, ExteriorLightsPanel, InteriorLightingPanel },
+            ["Right Tilt Panel"] = new() { PressPanel, EnvironmentPanel, HydraulicsPanel, FuelPanel, OxygenPanel },
+            ["Pedestal"] = new() { ThrustPanel, FlapsPanel, GearPanel, FlightControlsPanel, YokePanel, SignsPanel },
+        };
+        var breakerPanels = C680BreakerBuses.Panels().Where(p => p.Keys.Any(k => C680ElectricalSources.IsShownIn(k, Sim))).Select(p => p.Title).ToList();
+        if (breakerPanels.Count > 0) structure[BreakersSection] = breakerPanels;
+        structure["Simulation"] = new() { SeatPanel };
+        return structure;
+    }
+
+    private const string BreakersSection = "Circuit Breakers";
 
     private const string AutopilotPanel = "Autopilot and Flight Director", WarningPanel = "Warning and Fire", StandbyPanel = "Standby Instrument",
         ElectricalPanel = "Electrical", ApuPanel = "APU", StartPanel = "Engine Start", AntiIcePanel = "Anti-Ice",
