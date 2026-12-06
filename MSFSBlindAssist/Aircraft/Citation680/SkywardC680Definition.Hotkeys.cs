@@ -192,11 +192,21 @@ public partial class SkywardC680Definition
     /// </summary>
     private string ApplySpeedTarget(double v, SimConnectManager sc)
     {
+        // From FMS the set also switches the source to Manual ([C680-5]): the one line says so, and the Speed Source
+        // row's own change stays quiet (CORE-7).
+        bool fromFms = Has(SpeedSourceKey) && Live(SpeedSourceKey) < 0.5;
         RunCommands("C680_AP_SPD_SET", v, sc);
-        MarkSpokenByUs(SpeedTargetRows);
-        After(C680Commands.SpeedSetAfterManualMs, () => MarkSpokenByUs(SpeedTargetRows));
-        return SpeedTargetWords(v);
+        string[] said = fromFms ? SpeedTargetRows.Append(SpeedSourceKey).ToArray() : SpeedTargetRows;
+        MarkSpokenByUs(said);
+        After(C680Commands.SpeedSetAfterManualMs, () => MarkSpokenByUs(said));
+        return SpeedTargetWords(v, fromFms);
     }
+
+    private const string SpeedSourceKey = "C680_AP_SPD_MANUAL";
+
+    /// <summary>"230 knots", plus ", speed source Manual" when the set switched the source from FMS. Pure.</summary>
+    internal static string SpeedTargetWords(double v, bool switchedToManual)
+        => switchedToManual ? SpeedTargetWords(v) + ", speed source Manual" : SpeedTargetWords(v);
 
     /// <summary>Sets the vertical speed target and marks its row said. Returns the words.</summary>
     private string ApplyVerticalSpeedTarget(double v, SimConnectManager sc)

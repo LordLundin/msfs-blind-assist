@@ -117,6 +117,13 @@ public class C680BatchFixTests
             SkywardC680Definition.TargetSetLine(SkywardC680Definition.SpeedWhat, SkywardC680Definition.SpeedTargetWords(typed))));
 
     [Theory]
+    [InlineData("de-DE", 200, "Speed set to 200 knots, speed source Manual")]
+    [InlineData("sv-SE", 0.78, "Speed set to Mach 0.78, speed source Manual")]
+    public void ASpeedTypedFromFmsSaysTheSourceSwitchInTheSameLine(string culture, double typed, string line)
+        => Assert.Equal(line, TestCulture.Run(culture, () =>
+            SkywardC680Definition.TargetSetLine(SkywardC680Definition.SpeedWhat, SkywardC680Definition.SpeedTargetWords(typed, switchedToManual: true))));
+
+    [Theory]
     [InlineData("de-DE", 500, "Vertical speed set to 500 feet per minute")]
     [InlineData("sv-SE", -1480, "Vertical speed set to -1500 feet per minute")]   // a U+2212 minus under sv-SE would not be read
     [InlineData("sv-SE", -40, "Vertical speed set to 0 feet per minute")]          // never "-0"

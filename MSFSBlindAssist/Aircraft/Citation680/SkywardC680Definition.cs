@@ -384,6 +384,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         if (IsAnnouncePseudoVariable(varName)) return true;   // likewise the gear line's mute row
         if (StageAnnouncement(varName, value, announcer)) return true;   // a settled reading or a gear leg ([C680-45], [C680-46])
         if (IsSilentCachedReadout(varName)) return true;
+        if (SpokenByUs(varName, DateTime.UtcNow)) return true;   // BA's own line just said it (the Speed Source a typed speed switched)
         if (FmaSpeaksFor(varName)) return true;          // a mode row: the FMA line says it, once (CORE-7)
         if (AnnounceCasVoicedLamp(varName, value, announcer)) return true;   // a light the CAS has a message for: said once between them ([C680-47])
         return base.ProcessSimVarUpdate(varName, value, announcer);
