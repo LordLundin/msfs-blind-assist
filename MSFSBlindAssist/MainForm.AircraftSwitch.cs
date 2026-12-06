@@ -176,6 +176,9 @@ public partial class MainForm
 
         // Announce the detected simulator version
         announcer.Announce(version);
+
+        // An aircraft whose sections depend on the simulator (the C680 has no breakers on MSFS 2020).
+        RefreshSectionsForSimulator();
     }
 
     /// <summary>When AircraftLoaded last fired (Environment.TickCount64), or null if it never has.</summary>

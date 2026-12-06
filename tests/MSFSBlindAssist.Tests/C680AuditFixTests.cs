@@ -81,6 +81,39 @@ public class C680AuditFixTests
         Assert.Equal(C680SwitchMirror.DumpCover, Vars["C680_PRESS_DUMP_COVER"].Name);
     }
 
+    // MSFS 2020: a B: input event does nothing from MobiFlight ([C680-21]), and the DUMP cover is out of reach and
+    // hidden, so DUMP sends its template's own conditional K: toggle with no cover check (sweep2020-dump-elt.md, 1).
+    [Theory]
+    [InlineData(1, "(A:PRESSURIZATION DUMP SWITCH, Bool) 1 != if{ (>K:PRESSURIZATION_PRESSURE_DUMP_SWITCH) }")]
+    [InlineData(0, "(A:PRESSURIZATION DUMP SWITCH, Bool) 0 != if{ (>K:PRESSURIZATION_PRESSURE_DUMP_SWITCH) }")]
+    public void DumpOnMsfs2020SendsTheTemplatesToggle(double value, string code)
+    {
+        Assert.Equal(code, C680Commands.For("C680_PRESS_DUMP", value, C680Sim.Fs2020).Single().Code);
+        Assert.Equal(code, TestCulture.Run("sv-SE", () => C680Commands.For("C680_PRESS_DUMP", value, C680Sim.Fs2020).Single().Code));
+    }
+
+    // MSFS 2020's ELT template (ASOBO_SAFETY_ELT_SubTemplate, ARM_ON): the position's SET_STATE code, then its
+    // ON_STATE_CHANGED_EXTERNAL_CODE, which sends K:ELT_ON / K:ELT_OFF (sweep2020-dump-elt.md, 3).
+    private const string EltSend = "(L:XMLVAR_ELT_STATE) 2 == (A:ELT ACTIVATED, Bool) s0 != if{ l0 if{ (>K:ELT_OFF) } els{ (>K:ELT_ON) } }";
+
+    [Theory]
+    [InlineData(1, "2 (>L:XMLVAR_ELT_STATE) (E:SIMULATION TIME, second) (>L:XMLVAR_ELT_ACTIVATION_TIME) " + EltSend)]
+    [InlineData(0, "(E:SIMULATION TIME, second) (L:XMLVAR_ELT_TEST_TIME) - 1 > (A:ELT ACTIVATED, Bool) and " +
+                   "if{ 3 (>L:XMLVAR_ELT_STATE) (E:SIMULATION TIME, second) (>L:XMLVAR_ELT_TEST_TIME) } els{ 1 (>L:XMLVAR_ELT_STATE) } " + EltSend)]
+    public void EltOnMsfs2020SendsTheTemplatesCode(double value, string code)
+    {
+        Assert.Equal(code, C680Commands.For("C680_ELT", value, C680Sim.Fs2020).Single().Code);
+        Assert.Equal(code, TestCulture.Run("de-DE", () => C680Commands.For("C680_ELT", value, C680Sim.Fs2020).Single().Code));
+        Assert.Equal("ELT ACTIVATED", Vars["C680_ELT"].Name);   // the template's GET_STATE, on both simulators
+    }
+
+    [Fact]
+    public void Msfs2024KeepsTheDumpAndEltInputEvents()
+    {
+        Assert.Equal("1 (>B:SAFETY_ELT_1_Set)", C680Commands.For("C680_ELT", 1, C680Sim.Fs2024).Single().Code);
+        Assert.Contains("(B:PRESSURIZATION_Dump_Cover) if{", C680Commands.For("C680_PRESS_DUMP", 1, C680Sim.Fs2024).Single().Code);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]

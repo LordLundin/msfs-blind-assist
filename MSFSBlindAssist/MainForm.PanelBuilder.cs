@@ -102,6 +102,34 @@ public partial class MainForm
         displayValues.Clear();
     }
 
+    /// <summary>
+    /// The section list follows the connected simulator: it is built at start and on an aircraft switch, possibly
+    /// before the simulator is known, and the C680 has no Circuit Breakers section on MSFS 2020. Rebuilt only when the
+    /// aircraft's sections differ from the list; the open section stays open if it is still there.
+    /// </summary>
+    private void RefreshSectionsForSimulator()
+    {
+        var sections = currentAircraft.GetPanelStructure().Keys.ToList();
+        var shown = sectionsListBox.Items.Cast<object>().Select(o => o.ToString() ?? "").ToList();
+        if (sections.SequenceEqual(shown)) return;
+
+        bool keepSection = !string.IsNullOrEmpty(currentSection) && sections.Contains(currentSection);
+        sectionsListBox.SelectedIndexChanged -= SectionsListBox_SelectedIndexChanged;
+        sectionsListBox.Items.Clear();
+        foreach (var section in sections) sectionsListBox.Items.Add(section);
+        if (keepSection) sectionsListBox.SelectedItem = currentSection;
+        sectionsListBox.SelectedIndexChanged += SectionsListBox_SelectedIndexChanged;
+        if (keepSection) return;
+
+        // The open section is gone: tear down its panels and controls, as a section change does.
+        currentSection = "";
+        currentPanel = "";
+        panelsListBox.Items.Clear();
+        controlsContainer.Controls.Clear();
+        currentControls.Clear();
+        displayValues.Clear();
+    }
+
     // The Fenix reads its variant a few seconds into a flight, possibly after the pilot opened a section or a
     // panel. Its panels list and the open panel's controls then follow the variant (FNX-11) without waiting
     // for the pilot to change section. VariantChanged comes in bursts as the config values arrive one by one,

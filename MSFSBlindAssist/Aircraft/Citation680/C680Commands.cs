@@ -69,8 +69,9 @@ public static class C680CommandTiming
 /// DISENG), because input events act only inside the model's own behaviour context. There
 /// <see cref="Fs2020"/> sends what each input event's own code runs (its K: events and L:vars), measured
 /// to act; MSFS 2024 keeps the <c>B:</c> forms measured there. <see cref="Fs2020"/> is the one table of 2020 forms:
-/// every key it does not name sends its 2024 form on both. The DUMP cover, DUMP and ELT still send a <c>B:</c> event
-/// on 2020 (code-review R1, the 2020 sweep).
+/// every key it does not name sends its 2024 form on both. DUMP and ELT send their templates' K: code on 2020 too
+/// (the 2020 sweep, 2026-12-06); the DUMP cover, Cabin Internet and the breakers do not exist in the 2020 package and
+/// write nothing there (<see cref="C680ElectricalSources.Fs2024OnlyControls"/>).
 /// </summary>
 public static class C680Commands
 {
@@ -89,6 +90,9 @@ public static class C680Commands
     /// </summary>
     public static IReadOnlyList<C680Command> For(string key, double value, C680Sim sim, Func<string, string?>? lvarOf = null)
     {
+        // A control the 2020 package does not have (the DUMP cover, Cabin Internet, the breakers) is hidden there and
+        // writes nothing: the 2020 cockpit cannot do it either (C680ElectricalSources.Fs2024OnlyControls).
+        if (sim == C680Sim.Fs2020 && C680ElectricalSources.LacksFs2020Control(key)) return Array.Empty<C680Command>();
         // The 2020-only controls (C680ElectricalSources.Switches) exist for 2020 alone.
         if ((sim == C680Sim.Fs2020 || key.EndsWith(C680ElectricalSources.Fs2020Suffix, StringComparison.Ordinal))
             && Fs2020(key, value) is { } fs2020)
@@ -190,7 +194,8 @@ public static class C680Commands
             case "C680_PASS_OXY":
                 int oxy = Position(value);
                 return One($"{oxy} (>L:Mask_Selector_Position) {(oxy == 1 ? 1 : 0)} (>L:Oxy_Flow) {(oxy == 2 ? 1 : 0)} (>L:Oxy_Flow_Force)");
-            // DUMP is guarded: the push acts only with its cover open.
+            // DUMP is guarded: the push acts only with its cover open (MSFS 2024; on 2020 the cover is out of reach and
+            // hidden, and DUMP sends its own K: toggle, Fs2020).
             case "C680_PRESS_DUMP_COVER": return One($"{OnOff(value)} (>B:PRESSURIZATION_Dump_Cover_Set)");
             case "C680_PRESS_DUMP": return One($"(B:PRESSURIZATION_Dump_Cover) if{{ {OnOff(value)} (>B:PRESSURIZATION_Dump_Set) }}");
             // The hydraulic switches act only with their covers open (LEFT_SINGLE_CODE).
@@ -259,7 +264,7 @@ public static class C680Commands
             case "C680_FADEC_RESET_L": return Pulse("FADEC_RESET_L", 600);
             case "C680_FADEC_RESET_R": return Pulse("FADEC_RESET_R", 600);
 
-            // ---- Right Tilt (ELT keeps its B: input event on both simulators: its 2020 form is the 2020 sweep's)
+            // ---- Right Tilt (ELT: the MSFS 2024 input event; 2020 sends the template's own code, Fs2020)
             case "C680_ELT": return One($"{Num(value)} (>B:SAFETY_ELT_1_Set)");
             case "C680_OXY_TEST_L": return Pulse("Oxygen_L_Test", 1500);
             case "C680_OXY_TEST_R": return Pulse("Oxygen_R_Test", 1500);
@@ -408,9 +413,35 @@ public static class C680Commands
             case "C680_STARTER_DISENG":
                 return One("(A:GENERAL ENG STARTER:1, Bool) if{ (>K:TOGGLE_STARTER1) } (A:GENERAL ENG STARTER:2, Bool) if{ (>K:TOGGLE_STARTER2) } " +
                            "1 (>L:SW_SOV_STARTER_DISENGAGE, bool)");
+            // DUMP: ASOBO_PRESSURIZATION_Dump_SubTemplate's SET_STATE_EXTERNAL (Pressurization_Subtemplates.xml:480/:511),
+            // a toggle sent only when the switch differs from the pick. No cover check: on 2020 the cover's state cannot be
+            // read from outside and its row is hidden; the K: event itself has none, the cover gates only the 3D click ([C680-28]).
+            case "C680_PRESS_DUMP": return One(DumpFs2020(value > 0.5));
+            case "C680_ELT": return One(EltFs2020(value > 0.5));
         }
         return null;
     }
+
+    private static string DumpFs2020(bool dump)
+        => $"(A:PRESSURIZATION DUMP SWITCH, Bool) {(dump ? 1 : 0)} != if{{ (>K:PRESSURIZATION_PRESSURE_DUMP_SWITCH) }}";
+
+    /// <summary>
+    /// The 2020 ELT switch (ASOBO_SAFETY_ELT_SubTemplate, TYPE ARM_ON, ID 1; Safety_Subtemplates.xml, package templates of
+    /// MSFS 2020): the position's SET_STATE code, then the template's ON_STATE_CHANGED_EXTERNAL_CODE, which sends
+    /// <c>K:ELT_ON</c> or <c>K:ELT_OFF</c> when <c>L:XMLVAR_ELT_STATE</c> and <c>A:ELT ACTIVATED</c> disagree. On (:416) sets
+    /// the state to 2; Armed (:415-422) to 1, or to 3 (TEST/RESET) when picked within a second of a test while
+    /// transmitting. Whether ELT_ON/OFF act from MobiFlight is being checked live: if not, the fallbacks to try are
+    /// <c>0|1 (&gt;K:ELT_SET)</c>, then a gated <c>(&gt;K:TOGGLE_ELT)</c> (C680-FINDINGS sweep2020-dump-elt.md, section 3).
+    /// Swap <see cref="EltFs2020Send"/> alone for either.
+    /// </summary>
+    private static string EltFs2020(bool on)
+        => (on ? "2 (>L:XMLVAR_ELT_STATE) (E:SIMULATION TIME, second) (>L:XMLVAR_ELT_ACTIVATION_TIME)"
+               : "(E:SIMULATION TIME, second) (L:XMLVAR_ELT_TEST_TIME) - 1 > (A:ELT ACTIVATED, Bool) and " +
+                 "if{ 3 (>L:XMLVAR_ELT_STATE) (E:SIMULATION TIME, second) (>L:XMLVAR_ELT_TEST_TIME) } els{ 1 (>L:XMLVAR_ELT_STATE) }")
+           + " " + EltFs2020Send;
+
+    /// <summary>The ELT template's ON_STATE_CHANGED_EXTERNAL_CODE (ID 1): the K: event that moves <c>A:ELT ACTIVATED</c>.</summary>
+    private const string EltFs2020Send = "(L:XMLVAR_ELT_STATE) 2 == (A:ELT ACTIVATED, Bool) s0 != if{ l0 if{ (>K:ELT_OFF) } els{ (>K:ELT_ON) } }";
 
     private static string StandbyFs2020(int position) => position switch
     {

@@ -121,12 +121,16 @@ public class C680CommandListingTests
     public void NoCultureChangesAString(string culture)
         => Assert.Equal(Listing(), TestCulture.Run(culture, Listing));
 
-    /// <summary>Every panel control writes, on both simulators, except the listed settings: nothing falls through to a handler.</summary>
+    /// <summary>
+    /// Every panel control writes, on both simulators, except the listed settings: nothing falls through to a handler.
+    /// A control the 2020 package lacks (C680ElectricalSources.Fs2024OnlyControls) is hidden there and writes nothing.
+    /// </summary>
     [Fact]
     public void EveryControlWritesThroughC680Commands()
     {
         var silent = ControlKeys().Where(k => !NoWrite.ContainsKey(k))
             .SelectMany(k => Sims.Select(s => (k, s)))
+            .Where(ks => !(ks.s == C680Sim.Fs2020 && C680ElectricalSources.LacksFs2020Control(ks.k)))
             .Where(ks => ValuesOf(ks.k).Any(v => C680Commands.For(ks.k, v, ks.s, LVarOf).Count == 0))
             .Select(ks => $"{ks.k} on {ks.s}").ToList();
         Assert.True(silent.Count == 0, "controls with a position that writes nothing: " + string.Join(", ", silent));

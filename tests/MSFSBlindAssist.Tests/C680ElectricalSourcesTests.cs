@@ -249,6 +249,72 @@ public class C680ElectricalSourcesTests
         Assert.Equal(SimVarType.SimVar, Vars["C680_STBY_BATT_FS2020"].Type);
     }
 
+    // ---- Controls the MSFS 2020 package (1.0.7) does not have: hidden there (sweep2020, 2026-12-06)
+
+    [Theory]
+    [InlineData("C680_PRESS_DUMP_COVER")]   // the cover's state is an input event and an O: var, out of reach on 2020
+    [InlineData("C680_CABIN_INTERNET")]     // the 2020 cockpit button toggles a circuit name 2020 does not have
+    public void Msfs2020HidesTheControlsItsPackageLacks(string key)
+    {
+        Assert.True(C680ElectricalSources.IsShownIn(key, C680Sim.Fs2024));
+        Assert.False(C680ElectricalSources.IsShownIn(key, C680Sim.Fs2020));
+        Assert.True(C680ElectricalSources.LacksFs2020Control(key));
+        Assert.Empty(C680Commands.For(key, 1, C680Sim.Fs2020));
+        Assert.NotEmpty(C680Commands.For(key, 1, C680Sim.Fs2024));
+    }
+
+    [Theory]
+    [InlineData("C680_PRESS_DUMP")]
+    [InlineData("C680_ELT")]
+    [InlineData("C680_HYD_AUX")]
+    public void Msfs2020KeepsTheControlsItHas(string key)
+    {
+        Assert.True(C680ElectricalSources.IsShownIn(key, C680Sim.Fs2020));
+        Assert.False(C680ElectricalSources.LacksFs2020Control(key));
+    }
+
+    [Fact]
+    public void EveryBreakerIsMsfs2024Only()
+    {
+        Assert.NotEmpty(C680BreakerTable.Rows);
+        foreach (var row in C680BreakerTable.Rows)
+        {
+            Assert.True(C680ElectricalSources.IsShownIn(row.Key, C680Sim.Fs2024), row.Key);
+            Assert.False(C680ElectricalSources.IsShownIn(row.Key, C680Sim.Fs2020), row.Key);
+            Assert.Empty(C680Commands.For(row.Key, 1, C680Sim.Fs2020));
+        }
+    }
+
+    [Theory]
+    [InlineData("FS2024", true)]
+    [InlineData("Unknown", true)]
+    [InlineData("FS2020", false)]
+    public void TheBreakersSectionIsLeftOutOnMsfs2020(string sim, bool listed)
+    {
+        var def = new SkywardC680Definition();
+        def.AttachSimVersion(() => sim);
+        var sections = def.GetPanelStructure();
+        Assert.Equal(listed, sections.ContainsKey("Circuit Breakers"));
+        Assert.Equal("Simulation", sections.Keys.Last());
+        // The panels' control lists keep every breaker bus whatever the simulator: IsShownIn decides what shows.
+        Assert.All(C680BreakerBuses.Panels(), p => Assert.Contains(p.Title, def.GetPanelControls().Keys));
+    }
+
+    [Fact]
+    public void CtrlMOnMsfs2020ListsNoBreakerNorAMissingControl()
+    {
+        var def = new SkywardC680Definition();
+        def.AttachSimVersion(() => "FS2020");
+        var rows = def.MonitorVariables().Keys.ToHashSet();
+        foreach (var row in C680ElectricalSources.Fs2024OnlyControls)
+            Assert.DoesNotContain(row.Fs2024!, rows);
+        Assert.False(def.IsPanelControlVisible("C680_PRESS_DUMP_COVER", null));
+        Assert.True(def.IsPanelControlVisible("C680_PRESS_DUMP", null));
+        def.AttachSimVersion(() => "FS2024");
+        Assert.Contains("C680_PRESS_DUMP_COVER", def.MonitorVariables().Keys);
+        Assert.Contains(C680BreakerTable.Rows[0].Key, def.MonitorVariables().Keys);
+    }
+
     [Fact]
     public void TheRowsFollowTheSimLive()
     {
