@@ -1,0 +1,55 @@
+using MSFSBlindAssist.Aircraft.Citation680;
+using MSFSBlindAssist.SimConnect;
+using Xunit;
+
+namespace MSFSBlindAssist.Tests;
+
+/// <summary>The 2026-12-06 C680 batch (rows, typed values and hotkeys, checklist readouts), pinned so it stays fixed.</summary>
+public class C680BatchFixTests
+{
+    private static readonly SkywardC680Definition Def = new();
+    private static Dictionary<string, SimVarDefinition> Vars => Def.GetVariables();
+
+    // ---- 1. A row BA speaks shows in its own format, never "-0"
+
+    [Theory]
+    [InlineData("de-DE", -0.1, "F1", "-0.1")]
+    [InlineData("sv-SE", -0.1, "F1", "-0.1")]
+    [InlineData("de-DE", -4.7e-9, "F1", "0.0")]    // the trim back at zero: no "-0.0"
+    [InlineData("sv-SE", -4.7e-9, "F1", "0.0")]
+    [InlineData("sv-SE", -0.04, "F0", "0")]
+    [InlineData("de-DE", 12, "000", "012")]
+    [InlineData("sv-SE", -2.5, "F1", "-2.5")]
+    public void OwnFormatKeepsTheRowsDecimalsAndDropsAMinusOnZero(string culture, double value, string format, string text)
+        => Assert.Equal(text, TestCulture.Run(culture, () => SkywardC680Definition.OwnFormat(new SimVarDefinition { Format = format }, value)));
+
+    [Theory]
+    [InlineData("C680_TRIM_AIL", -0.1000000047, "-0.1")]
+    [InlineData("C680_TRIM_AIL", -4.7e-9, "0.0")]
+    [InlineData("C680_TRIM_RUD", 2.04, "2.0")]
+    [InlineData("C680_TRIM_PITCH", -0.04, "0.0")]
+    [InlineData("C680_TRIM_PITCH", 5.26, "5.3")]
+    [InlineData("C680_COM1_ACT", 118.3, "118.300")]
+    [InlineData("C680_AP_HDG_BUG", 95.2, "095")]
+    [InlineData("C680_AP_MACH_TGT", 0.72, "0.72")]
+    public void TheStatusRowShowsWhatTheSettleSays(string key, double value, string text)
+    {
+        TestCulture.Run("sv-SE", () =>
+        {
+            Assert.True(Def.TryGetDisplayOverride(key, value, out var shown));
+            Assert.Equal(text, shown);
+            Assert.Equal(shown, Def.SettledText(key, value));   // the spoken line and the row: one helper
+            return 0;
+        });
+    }
+
+    [Theory]
+    [InlineData("C680_BARO_1")]   // millibars: MainForm's list shows "1013.25 hPa" itself
+    [InlineData("C680_FLAP_DEG")] // not a settled or own-format row
+    public void OtherRowsKeepTheStatusListsOwnFormatting(string key)
+        => Assert.False(Def.TryGetDisplayOverride(key, 1013.25, out _));
+
+    [Fact]
+    public void TheSpokenTrimNeverSaysMinusZero()
+        => Assert.Equal("0.0", TestCulture.Run("de-DE", () => Def.SettledText("C680_TRIM_AIL", -4.7e-9)));
+}

@@ -73,6 +73,8 @@ public partial class SkywardC680Definition
         // The aileron and rudder trims speak where they come to rest, so the trim buttons read back ([C680-45]).
         Settle(v, "C680_TRIM_AIL");
         Settle(v, "C680_TRIM_RUD");
+        // The pitch trim row (spoken by the shared trim call-out, not a settle) shows its own tenths too, never "-0".
+        ShowOwnFormat(v, "C680_TRIM_PITCH");
         foreach (var side in new[] { "_L", "_R" })
         {
             ConfirmedBy(v, "C680_TRIM_AIL" + side, "C680_TRIM_AIL");

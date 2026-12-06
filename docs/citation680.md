@@ -235,7 +235,13 @@ right 28; …".
   said again. A typed field and the Ctrl+P window say nothing of their own, so the settle is their
   confirmation. The standby baro speaks in the standby's own unit and resolution ("1014 hPa" or
   "29.96 inHg", by `L:SW_SOV_GH3900_QNH`); a knob click the display does not show says "pressed"
-  (`C680PressAwait`).
+  (`C680PressAwait`). The panel's status list shows each settled row in the words its settle
+  speaks (`OwnFormat`, one helper for both, through `TryGetDisplayOverride`): "Aileron Trim: -0.1",
+  "COM 1 Active: 118.300", "Heading Bug: 095", never the list's whole-number default ("-0"), and
+  never "-0.0" for a trim back at zero (-4.7e-9 reads "0.0"). The Pitch Trim row shows its tenths
+  the same way (`ShowOwnFormat`). Rows whose unit MainForm's list formats itself (the PFD baros in
+  hPa) keep its form; MainForm's shared default is unchanged (any aircraft's `Format` is ignored
+  there: its own item).
 - **Thrust reversers** ([C680-48]): from the vendor's door position `L:SW_SOV_LH/RH_THRUST_REV_ASSY`
   (-1 overstowed, 0 stowed, 100 deployed), written by the plugin's hydraulic reverser model on both
   simulators, which the EIS reads for T/R DEPLOY (its full-deploy switch at 100) and the model

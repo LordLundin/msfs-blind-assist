@@ -354,6 +354,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         if (TryAnnounceDisplay(varKey, value, out displayText)) return true;
         if (TryStandbyBaroDisplay(varKey, value, out displayText)) return true;
         if (TryGearDisplay(varKey, out displayText)) return true;
+        if (TryOwnFormatDisplay(varKey, value, out displayText)) return true;   // a settled row shows what its settle says
         return base.TryGetDisplayOverride(varKey, value, out displayText);
     }
 
