@@ -198,8 +198,9 @@ L AVN, …", "Crossfeed valve: closed", "Electric hydraulic pump: off", "Landing
 3 GREEN, not done, current item". Temp, Propulsion, Cabin Pressure, Systems Test, Cabin
 Management and Exterior Lights are touchscreen pages, not synoptics — read them in Shift+M.
 The Alt+E engine strip reads "TRIM: stabilizer 0.0", "FUEL QTY: total 9900 LBS, left 4940, right
-4940 …", "HYDRAULICS: pressure 3000 PSI, volume 260 CU IN" and "ELECTRICAL: BATT V left 28,
-right 28; …".
+4940 …", "FLAPS: 1" ("between 1 and 2, selected 2" while the flaps travel), "APU: RPM% 100,
+EGT°C 412", "HYDRAULICS: pressure 3000 PSI, volume 260 CU IN" and "ELECTRICAL: BATT V left 28,
+right 28; …; APU 120 A, 28 V" (the last part only while the APU generator is on).
 
 ## Announcements
 
