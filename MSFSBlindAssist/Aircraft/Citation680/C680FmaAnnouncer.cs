@@ -44,9 +44,9 @@ internal sealed class C680FmaAnnouncer
 
         if (!_settle.Held(reading, nowMs)) return null;
 
-        string? echo = _pressed is { } p && nowMs - p.atMs <= PressEchoMs ? p.label : null;
-        string? text = C680FmaSpeech.Change(_baseline, reading, echo, out bool removed);
-        if (removed || echo is null) _pressed = null;   // an echo is consumed once, like MainForm's UI-set echo
+        _pressed.RemoveAll(p => nowMs - p.atMs > PressEchoMs);
+        string? text = C680FmaSpeech.Change(_baseline, reading, _pressed.Select(p => p.label).ToList(), out var used);
+        _pressed.RemoveAll(p => used.Contains(p.label));   // an echo is consumed once, like MainForm's UI-set echo
         _baseline = reading;
         return muted ? null : text;
     }
@@ -54,14 +54,19 @@ internal sealed class C680FmaAnnouncer
     /// <summary>How long a window press's echo is held back, as MainForm's UI-set echo window (UiSetEchoSuppressMs).</summary>
     public const long PressEchoMs = 3000;
 
-    private (string label, long atMs)? _pressed;
+    // One entry per pressed mode: two presses before the FMA settles each leave out their own echo.
+    private readonly List<(string label, long atMs)> _pressed = new();
 
     /// <summary>
     /// A mode button was pressed in the Ctrl+P window, whose name now reads its new state ("HDG: On"): the next
     /// change inside <see cref="PressEchoMs"/> leaves out the part that only repeats that mode by the button's
-    /// name, so the press is confirmed once (CORE-7).
+    /// name, so the press is confirmed once (CORE-7). A second press of the same mode refreshes its entry.
     /// </summary>
-    public void NotePress(string label, long nowMs) => _pressed = (label, nowMs);
+    public void NotePress(string label, long nowMs)
+    {
+        _pressed.RemoveAll(p => p.label == label);
+        _pressed.Add((label, nowMs));
+    }
 
     private void Forget()
     {

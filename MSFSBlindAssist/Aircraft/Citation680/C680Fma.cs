@@ -166,11 +166,26 @@ public static class C680FmaSpeech
     /// </summary>
     public static string? Change(C680FmaReading before, C680FmaReading after, string? pressedEcho, out bool removed)
     {
+        string? text = Change(before, after, string.IsNullOrEmpty(pressedEcho) ? Array.Empty<string>() : new[] { pressedEcho }, out var used);
+        removed = used.Count > 0;
+        return text;
+    }
+
+    /// <summary>
+    /// <see cref="Change"/> less the echo of every button in <paramref name="pressedEchoes"/> (two quick presses each
+    /// leave out their own mode). <paramref name="used"/> holds the labels that took something, so the caller consumes
+    /// only those.
+    /// </summary>
+    public static string? Change(C680FmaReading before, C680FmaReading after, IReadOnlyCollection<string> pressedEchoes, out IReadOnlyCollection<string> used)
+    {
         var parts = ChangeParts(before, after);
-        int count = parts.Count;
-        if (!string.IsNullOrEmpty(pressedEcho))
-            parts.RemoveAll(p => p == pressedEcho || p == pressedEcho + " armed");
-        removed = parts.Count != count;
+        var took = new List<string>();
+        foreach (var echo in pressedEchoes)
+        {
+            if (string.IsNullOrEmpty(echo)) continue;
+            if (parts.RemoveAll(p => p == echo || p == echo + " armed") > 0) took.Add(echo);
+        }
+        used = took;
         return parts.Count == 0 ? null : string.Join(", ", parts);
     }
 

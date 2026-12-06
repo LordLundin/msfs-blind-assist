@@ -261,6 +261,36 @@ public class C680FmaTests
     }
 
     [Fact]
+    public void TwoQuickPressesEachLeaveOutTheirOwnEcho()
+    {
+        // HDG then ALT pressed before the FMA settled: the one settled line repeats both, so neither is said again.
+        var a = new C680FmaAnnouncer();
+        a.Sample(R(lat: "ROLL", vert: "PITCH"), "s1", 0, false);
+        a.NotePress("HDG", 100);
+        a.NotePress("ALT", 200);
+        a.Sample(R(lat: "HEADING", vert: "ALT"), "s1", 500, false);
+        Assert.Null(a.Sample(R(lat: "HEADING", vert: "ALT"), "s1", 800, false));
+        // Both were consumed: a later change back to HDG speaks.
+        a.Sample(R(lat: "ROLL", vert: "ALT"), "s1", 900, false);
+        Assert.Equal("ROL", a.Sample(R(lat: "ROLL", vert: "ALT"), "s1", 1200, false));
+        a.Sample(R(lat: "HEADING", vert: "ALT"), "s1", 1300, false);
+        Assert.Equal("HDG", a.Sample(R(lat: "HEADING", vert: "ALT"), "s1", 1600, false));
+    }
+
+    [Fact]
+    public void AnEchoThatTookNothingWaitsForItsChange()
+    {
+        // ALT is pressed, but the FMA's next change is HDG (from elsewhere): HDG speaks, and ALT's echo waits.
+        var a = new C680FmaAnnouncer();
+        a.Sample(R(lat: "ROLL", vert: "PITCH"), "s1", 0, false);
+        a.NotePress("ALT", 100);
+        a.Sample(R(lat: "HEADING", vert: "PITCH"), "s1", 200, false);
+        Assert.Equal("HDG", a.Sample(R(lat: "HEADING", vert: "PITCH"), "s1", 500, false));
+        a.Sample(R(lat: "HEADING", vert: "ALT"), "s1", 600, false);
+        Assert.Null(a.Sample(R(lat: "HEADING", vert: "ALT"), "s1", 900, false));
+    }
+
+    [Fact]
     public void TheWordsDoNotDependOnTheCulture()
     {
         var saved = CultureInfo.CurrentCulture;
