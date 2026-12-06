@@ -135,21 +135,14 @@ public partial class SkywardC680Definition
                     MarkSpokenByUs("C680_AP_HDG_BUG");
                 return true;
             case HotkeyAction.FCUSetSpeed:
-                ShowTypedTarget(parent, ann, "Set Speed Target", "Speed", "100 to 305 knots, or 0.30 to 0.80 Mach",
+                ShowTypedTarget(parent, ann, "Set Speed Target", SpeedWhat, "100 to 305 knots, or 0.30 to 0.80 Mach",
                     s => Utils.NumberParsing.TryParseTyped(s, out var v) && ((v >= 0.3 && v <= 0.8) || (v >= 100 && v <= 305)) ? (true, "") : (false, "Enter 100 to 305 knots or 0.30 to 0.80 Mach"),
-                    v =>
-                    {
-                        RunCommands("C680_AP_SPD_SET", v, sc);
-                        MarkSpokenByUs("C680_AP_SPD_TGT", "C680_AP_MACH_TGT", "C680_AP_SPD_IS_MACH");
-                        // The set itself goes out after the Manual flag: its settle is quiet from then on too.
-                        After(C680Commands.SpeedSetAfterManualMs, () => MarkSpokenByUs("C680_AP_SPD_TGT", "C680_AP_MACH_TGT", "C680_AP_SPD_IS_MACH"));
-                        return v < 1 ? FormattableString.Invariant($"Mach {v:0.00}") : FormattableString.Invariant($"{v:0} knots");
-                    });
+                    v => ApplySpeedTarget(v, sc));
                 return true;
             case HotkeyAction.FCUSetVS:
-                ShowTypedTarget(parent, ann, "Set Vertical Speed Target", "Vertical speed", "-6000 to 6000 feet per minute",
+                ShowTypedTarget(parent, ann, "Set Vertical Speed Target", VerticalSpeedWhat, "-6000 to 6000 feet per minute",
                     s => Utils.NumberParsing.TryParseTyped(s, out var v) && v >= -6000 && v <= 6000 ? (true, "") : (false, "Enter -6000 to 6000"),
-                    v => { RunCommands("C680_AP_VS_SET", v, sc); MarkSpokenByUs("C680_AP_VS_TGT"); double r = Math.Round(v / 100) * 100; return FormattableString.Invariant($"{r:0} feet per minute"); });
+                    v => ApplyVerticalSpeedTarget(v, sc));
                 return true;
             case HotkeyAction.FCUSetBaro:
                 ShowTypedTarget(parent, ann, "Set Altimeters", "Altimeter", "hPa or inches, both PFDs; std for standard",
@@ -172,6 +165,46 @@ public partial class SkywardC680Definition
         BaroMinInHg = C680Commands.AltimeterMinInHg, BaroMaxInHg = C680Commands.AltimeterMaxInHg;
     internal static readonly string BaroRangeMessage = FormattableString.Invariant(
         $"Enter {BaroMinHpa:0} to {BaroMaxHpa:0} hPa, {BaroMinInHg:0.00} to {BaroMaxInHg:0.00} inches, or std");
+
+    // ---- The speed and vertical speed targets: Ctrl+S / Ctrl+V and the Autopilot panel's typed fields set them
+    // through the same code and confirm them in the same words, once, also when the value is the one already set (CORE-7).
+
+    internal const string SpeedWhat = "Speed", VerticalSpeedWhat = "Vertical speed";
+    private static readonly string[] SpeedTargetRows = { "C680_AP_SPD_TGT", "C680_AP_MACH_TGT", "C680_AP_SPD_IS_MACH" };
+
+    /// <summary>"Speed set to 230 knots": the one confirmation of a typed target. Pure.</summary>
+    internal static string TargetSetLine(string what, string words) => $"{what} set to {words}";
+
+    /// <summary>"230 knots" or "Mach 0.78", as the set rounds it. Invariant culture. Pure.</summary>
+    internal static string SpeedTargetWords(double v)
+        => v < 1 ? FormattableString.Invariant($"Mach {v:0.00}") : FormattableString.Invariant($"{v:0} knots");
+
+    /// <summary>"-1500 feet per minute", rounded to 100 as the set is (never "-0"). Invariant culture. Pure.</summary>
+    internal static string VerticalSpeedWords(double v)
+    {
+        double rounded = Math.Round(v / 100) * 100 + 0.0;   // + 0.0 turns a -0 into 0
+        return FormattableString.Invariant($"{rounded:0} feet per minute");
+    }
+
+    /// <summary>
+    /// Sets the speed target and marks its rows said, so their settle does not say it again: now and when the set goes
+    /// out after the Manual flag (<see cref="C680Commands.SpeedSetAfterManualMs"/>, [C680-5]). Returns the words.
+    /// </summary>
+    private string ApplySpeedTarget(double v, SimConnectManager sc)
+    {
+        RunCommands("C680_AP_SPD_SET", v, sc);
+        MarkSpokenByUs(SpeedTargetRows);
+        After(C680Commands.SpeedSetAfterManualMs, () => MarkSpokenByUs(SpeedTargetRows));
+        return SpeedTargetWords(v);
+    }
+
+    /// <summary>Sets the vertical speed target and marks its row said. Returns the words.</summary>
+    private string ApplyVerticalSpeedTarget(double v, SimConnectManager sc)
+    {
+        RunCommands("C680_AP_VS_SET", v, sc);
+        MarkSpokenByUs("C680_AP_VS_TGT");
+        return VerticalSpeedWords(v);
+    }
 
     /// <summary>Output D: the MFD agent's FMS distance, spoken on the UI thread the hotkey came from.</summary>
     private async Task SpeakDestinationAsync(SimConnectManager sc, ScreenReaderAnnouncer ann)
@@ -219,7 +252,7 @@ public partial class SkywardC680Definition
         string text = dialog.InputValue.Trim();
         if (onStd != null && text.Equals("std", StringComparison.OrdinalIgnoreCase)) { onStd(); ann.AnnounceImmediate($"{what} set to standard"); return; }
         if (!Utils.NumberParsing.TryParseTyped(text, out double value)) return;
-        ann.AnnounceImmediate($"{what} set to {apply(value)}");
+        ann.AnnounceImmediate(TargetSetLine(what, apply(value)));
     }
 
     private void ShowGtc(bool isMfd, C680Seat.Side seat, ScreenReaderAnnouncer ann, string? openPage = null)

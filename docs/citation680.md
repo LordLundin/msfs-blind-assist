@@ -233,7 +233,11 @@ right 28; …".
   A value Ctrl+A/H/S/V/B just confirmed (`MarkSpokenByUs`) and, for the radios, squawk and PFD
   baros, one a touchscreen window read back within 3 s (`C680GtcForm.LastReadBackUtc`) is not
   said again. A typed field and the Ctrl+P window say nothing of their own, so the settle is their
-  confirmation. The standby baro speaks in the standby's own unit and resolution ("1014 hPa" or
+  confirmation; the Autopilot panel's typed speed and V/S fields are the exception: they speak
+  Ctrl+S's and Ctrl+V's own line ("Speed set to 230 knots", "Vertical speed set to 500 feet per
+  minute", the same helpers `ApplySpeedTarget` / `ApplyVerticalSpeedTarget`), once, also when the
+  value is the one already set (which the settle, speaking only a change, left silent), and mark
+  their rows said so the settle does not repeat it. The standby baro speaks in the standby's own unit and resolution ("1014 hPa" or
   "29.96 inHg", by `L:SW_SOV_GH3900_QNH`); a knob click the display does not show says "pressed"
   (`C680PressAwait`). The panel's status list shows each settled row in the words its settle
   speaks (`OwnFormat`, one helper for both, through `TryGetDisplayOverride`): "Aileron Trim: -0.1",

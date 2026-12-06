@@ -106,6 +106,33 @@ public class C680BatchFixTests
         Assert.InRange(C680Commands.SpeedSetAfterManualMs, 300, 1000);   // past the 300 ms measured, well inside the settle grace
     }
 
+    // ---- 6. The typed speed and V/S fields speak Ctrl+S's and Ctrl+V's words
+
+    [Theory]
+    [InlineData("de-DE", 230, "Speed set to 230 knots")]
+    [InlineData("sv-SE", 0.78, "Speed set to Mach 0.78")]
+    [InlineData("sv-SE", 229.6, "Speed set to 230 knots")]
+    public void TheSpeedFieldSaysWhatCtrlSSays(string culture, double typed, string line)
+        => Assert.Equal(line, TestCulture.Run(culture, () =>
+            SkywardC680Definition.TargetSetLine(SkywardC680Definition.SpeedWhat, SkywardC680Definition.SpeedTargetWords(typed))));
+
+    [Theory]
+    [InlineData("de-DE", 500, "Vertical speed set to 500 feet per minute")]
+    [InlineData("sv-SE", -1480, "Vertical speed set to -1500 feet per minute")]   // a U+2212 minus under sv-SE would not be read
+    [InlineData("sv-SE", -40, "Vertical speed set to 0 feet per minute")]          // never "-0"
+    public void TheVerticalSpeedFieldSaysWhatCtrlVSays(string culture, double typed, string line)
+        => Assert.Equal(line, TestCulture.Run(culture, () =>
+            SkywardC680Definition.TargetSetLine(SkywardC680Definition.VerticalSpeedWhat, SkywardC680Definition.VerticalSpeedWords(typed))));
+
+    [Fact]
+    public void TheTypedSpeedAndVsFieldsAreTheTargetsTheirRowsSettle()
+    {
+        Assert.Equal("C680_AP_SPD_TGT", Vars["C680_AP_SPD_SET"].CurrentValueSourceKey);
+        Assert.Equal("C680_AP_VS_TGT", Vars["C680_AP_VS_SET"].CurrentValueSourceKey);
+        Assert.Contains("C680_AP_SPD_TGT", SkywardC680Definition.SettledReadoutKeys);
+        Assert.Contains("C680_AP_VS_TGT", SkywardC680Definition.SettledReadoutKeys);
+    }
+
     [Fact]
     public void TheInchesEdgesStayInsideTheHectopascalRange()
     {

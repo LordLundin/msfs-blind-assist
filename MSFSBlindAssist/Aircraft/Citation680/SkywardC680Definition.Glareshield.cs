@@ -146,9 +146,10 @@ public partial class SkywardC680Definition
         Speak(v, "C680_SAI_STD");
         Speak(v, StandbyBaroUnitsKey);
 
-        // The selected values speak once they settle ([C680-45]): a typed field and the Ctrl+P window say nothing of their
-        // own, so this is their confirmation; Ctrl+A, Ctrl+H, Ctrl+S and Ctrl+V speak theirs and mark it said. Only the
-        // speed target in use speaks (knots or Mach); the units speak as they change.
+        // The selected values speak once they settle ([C680-45]): the altitude and heading fields say nothing of their own,
+        // so this is their confirmation; Ctrl+A, Ctrl+H, Ctrl+S and Ctrl+V, and the speed and V/S fields (in Ctrl+S's and
+        // Ctrl+V's words, ApplySpeedTarget / ApplyVerticalSpeedTarget), speak theirs and mark it said. Only the speed target
+        // in use speaks (knots or Mach); the units speak as they change.
         foreach (var k in new[] { "C680_AP_ALT_SEL", "C680_AP_HDG_BUG", "C680_AP_VS_TGT", "C680_AP_SPD_TGT", "C680_AP_MACH_TGT" })
             Settle(v, k);
         Speak(v, "C680_AP_SPD_IS_MACH");
