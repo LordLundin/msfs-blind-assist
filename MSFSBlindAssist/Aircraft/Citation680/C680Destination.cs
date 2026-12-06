@@ -14,8 +14,7 @@ public static class C680Destination
         public bool ok { get; set; }
         public bool plan { get; set; }
         public string? dest { get; set; }
-        public double? remainingNm { get; set; }
-        public double? nextNm { get; set; }
+        public double? remainingNm { get; set; }   // the agent also sends nextNm, which only its own remainingNm needs
         public string? next { get; set; }
     }
 
@@ -29,7 +28,7 @@ public static class C680Destination
         Reply? r = Parse(agentJson);
         if (r is { ok: true, plan: false }) return "No active flight plan";
         return r is { ok: true, remainingNm: not null }
-            ? $"Destination {(string.IsNullOrEmpty(r.dest) ? "" : r.dest + ", ")}{Miles(r.remainingNm.Value, "0")}, {Hm(destEteSec)}"
+            ? $"Destination {(string.IsNullOrEmpty(r.dest) ? "" : r.dest + ", ")}{Miles(r.remainingNm.Value)}, {Hm(destEteSec)}"
             : "Destination distance not available from the MFD";
     }
 
@@ -49,7 +48,7 @@ public static class C680Destination
         try { return JsonSerializer.Deserialize<Reply>(agentJson); } catch (JsonException) { return null; }
     }
 
-    private static string Miles(double nm, string format) => nm.ToString(format, CultureInfo.InvariantCulture) + " miles";
+    private static string Miles(double nm) => nm.ToString("0", CultureInfo.InvariantCulture) + " miles";
 
     /// <summary>"1 hour 14 minutes", "55 minutes", or "time not available".</summary>
     public static string Hm(double? seconds)
