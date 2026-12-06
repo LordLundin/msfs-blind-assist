@@ -244,7 +244,7 @@ public partial class SkywardC680Definition
         AddFlag(v, "C680_STBY_BATT_FS2020", "ELECTRICAL MASTER BATTERY:3", "Standby Battery", "Off", "On", simvar: true);
 
         // The 2020 controls of C680ElectricalSources.Switches (measured 2026-12-05). Each streams on its own
-        // subscription, off the shared batch ([C680-18]); the other simulator's one stays hidden and silent.
+        // subscription, off the shared batch ([C680-38]); the other simulator's one stays hidden and silent.
         // RUN/STOP: the plugin's run input, which the ignition set drives; the mixture stays 100 at Stop on 2020.
         // Named apart from the 2024 row ([VAR-1] holds over a panel's whole list, hidden rows included).
         AddSelector(v, K("C680_RUN_L"), "SW_SOV_ENGINE_RUN:1", "Left RUN/STOP", new[] { "Stop", "Run" });

@@ -37,8 +37,10 @@ never decides, gates or auto-completes a pilot action.
   `C680ElectricalSources.AuxHydPumpCircuit`, added by `CodeFor(sim)`; whether the pump runs is the
   "Aux Pump" row). On MSFS 2020 the GEN and APU GEN mirrors read 0 whatever the switch (a `B:` read
   answers nothing there), so the 2020 panel never shows them (next bullets).
-- **Every write is built in one place.** `C680Commands.For(key, value, sim)` returns the calculator
-  strings the cockpit's own click code runs, guard covers included, and is pinned by tests.
+- **Writes.** `C680Commands.For(key, value, sim)` returns the calculator strings the cockpit's own
+  click code runs, guard covers included ([C680-28]), and is pinned by tests; about 60 writes still
+  live in the older per-panel handlers ([C680-1]). Every calculator write, from either place, goes
+  through the unique path ([C680-24]).
 - **On MSFS 2020 the `B:` input events do nothing from outside the model.** The 2020 cockpit's own
   clicks use the same `B:` events, but sent from MobiFlight's calculator each one was ignored
   (measured 2026-12-05, package 1.0.7: STBY PWR, both starters, RUN/STOP, GEN L/R, APU GEN, STARTER
@@ -234,6 +236,12 @@ right 28; …".
   status always announce (`SkywardC680Definition.FmaModeRows`).
 - Every panel switch announces its background changes as on other aircraft; the Ctrl+M monitor
   manager lists them all.
+- **A press is confirmed once** ([C680-25]): a momentary button with no light or state of its own
+  says "<name> pressed" (COM swap, the trims, FADEC RESET, Baro STD, OXY TEST …); one whose result
+  another row speaks stays quiet while that row speaks (AT and the Autothrottle row, a starter and
+  its light, VNAV, TO/GA and the FMA, AP Disconnect and the AP row, EXT PWR and its light), and the
+  CVR buttons say "… done". A typed field says its units and range when reached; what a combo or
+  switch does beyond its name is in the hotkey guide's PANEL NOTES.
 - **The shared call-outs** work as on every aircraft, since the definition builds on the base
   variables ([C680-22]): "Airborne" / "On ground" (Ctrl+M "Ground State"; the Gear and Brakes
   panel's ground row is the same variable), the 1,000-foot and ground-speed call-outs, the landing
@@ -290,7 +298,7 @@ altimeters (or `std`).
   `coherent-c680-efb-agent.js` (EFB). All ES5; the first three are installed by
   `CoherentDisplayClient`, the EFB agent by `CoherentPmdgEfbClient.ForC680()`. No Community
   package, no sim restart.
-- **The FMA** ([C680-19], [C680-20]): the WT autopilot runs on the MFD view, and the agent's `fma()` reads
+- **The FMA** ([C680-4], [C680-20]): the WT autopilot runs on the MFD view, and the agent's `fma()` reads
   `wtg3000-mfd` → `.fsInstrument.autopilot.fmaData.get()` plus the bus cache
   (`g3000_at_fma_data`, `vnav_path_mode`, `cws_active`), returning each mode by the NAME the page's
   enum gives it (`msfssdk.APLateralModes`, `APVerticalModes`, `APAltitudeModes`, `VNavPathMode`,

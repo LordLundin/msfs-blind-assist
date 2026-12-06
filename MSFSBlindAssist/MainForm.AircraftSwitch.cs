@@ -880,7 +880,7 @@ public partial class MainForm
         // The 757 reads the loaded aircraft's title through it, for the engine type its section lists follow.
         if (newAircraft is BBS757Definition newBbs757)
             newBbs757.Attach(simConnectManager);
-        // The Sovereign+ picks its electrical rows by simulator ([C680-18]). Attached here, before the
+        // The Sovereign+ picks its electrical rows by simulator ([C680-40]). Attached here, before the
         // re-registration below pumps SimVar events that build the display-list cache; Start() runs too late.
         if (newAircraft is Aircraft.Citation680.SkywardC680Definition newC680Sim)
             newC680Sim.AttachSimSource(simConnectManager);
