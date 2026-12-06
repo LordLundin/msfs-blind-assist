@@ -363,7 +363,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         if (StageAnnouncement(varName, value, announcer)) return true;   // a settled reading or a gear leg ([C680-45], [C680-46])
         if (IsSilentCachedReadout(varName)) return true;
         if (FmaSpeaksFor(varName)) return true;          // a mode row: the FMA line says it, once (CORE-7)
-        if (CasSpeaksFor(varName)) return true;          // a fire light: the CAS message says it, once ([C680-47])
+        if (AnnounceCasVoicedLamp(varName, value, announcer)) return true;   // a light the CAS has a message for: said once between them ([C680-47])
         return base.ProcessSimVarUpdate(varName, value, announcer);
     }
 

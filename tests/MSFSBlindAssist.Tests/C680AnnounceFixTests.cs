@@ -111,6 +111,49 @@ public class C680AnnounceFixTests
         Assert.Null(await_.Expire("C680_CRS1", second));
     }
 
+    // ---- 7: a fire light's Lit after a cycle the CAS voiced is said when the CAS cannot say it
+
+    [Fact]
+    public void TheLiveFireTestSequenceSaysLitAndOutWithTheCasOff()
+    {
+        var voice = new C680CasLampVoice();
+        const string L = "C680_FIRE_L_LIT";
+        Assert.Empty(voice.Deliver(L, false, C680CasView.Shows));                 // the first reading, Out
+        // 21a: Engine Fire test with the CAS reading: the CAS line is the one voice.
+        Assert.Empty(voice.Deliver(L, true, C680CasView.Shows));
+        Assert.Empty(voice.Deliver(L, false, C680CasView.Shows));
+        // 21b: Ctrl+E off, the same test: the light says Lit (it was lost) and Out.
+        Assert.Equal(new[] { true }, voice.Deliver(L, true, C680CasView.CannotSpeak));
+        Assert.Equal(new[] { false }, voice.Deliver(L, false, C680CasView.CannotSpeak));
+        // An unchanged delivery says nothing.
+        Assert.Empty(voice.Deliver(L, false, C680CasView.CannotSpeak));
+    }
+
+    [Fact]
+    public void TheVoiceThatSaidLitSaysOut()
+    {
+        var voice = new C680CasLampVoice();
+        Assert.Equal(new[] { true }, voice.Deliver("K", true, C680CasView.CannotSpeak));   // Ctrl+E off at Lit
+        Assert.Equal(new[] { false }, voice.Deliver("K", false, C680CasView.Shows));       // back on at Out: the light said Lit, it says Out
+        Assert.Empty(voice.Deliver("K", true, C680CasView.Shows));
+        Assert.Equal(new[] { false }, voice.Deliver("K", false, C680CasView.CannotSpeak)); // the CAS cannot say the clear now
+    }
+
+    [Fact]
+    public void ACasVoicedLightNeverTakesTheGenericPath()
+    {
+        // The generic path's baseline is the bug: the definition must consume every update of these lights.
+        // No CAS monitor in the suite: the CAS cannot speak, so the light says both, in its row's words.
+        foreach (var key in SkywardC680Definition.CasVoicedLampKeys.Keys)
+        {
+            var def = new SkywardC680Definition();
+            var speech = new SpeechCapture();
+            Assert.True(def.ProcessSimVarUpdate(key, 1, speech), $"{key} fell through to the generic path");
+            Assert.True(def.ProcessSimVarUpdate(key, 0, speech));
+            Assert.Equal(new[] { $"{Vars[key].DisplayName}: Lit", $"{Vars[key].DisplayName}: Out" }, speech.All);
+        }
+    }
+
     [Fact]
     public void OneCourseAloneKeepsItsSide()
         => Assert.Equal(("C680_CRS2", "045"), Assert.Single(SkywardC680Definition.MergeSharedCourse(new[] { ("C680_CRS2", "045") })));

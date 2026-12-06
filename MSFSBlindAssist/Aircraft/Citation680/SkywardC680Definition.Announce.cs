@@ -229,6 +229,7 @@ public partial class SkywardC680Definition
         _settleTimer = null;
         _settle.Reset();
         _pressAwait.Reset();
+        _casLamps.Reset();
         _spokenByUs.Clear();
     }
 
@@ -314,7 +315,31 @@ public partial class SkywardC680Definition
     internal static bool LampAnnounces(bool casReading, bool casCallOutsOn, bool casClassMuted)
         => !casReading || !casCallOutsOn || casClassMuted;
 
-    private bool CasSpeaksFor(string key)
+    private readonly C680CasLampVoice _casLamps = new();
+
+    /// <summary>What the CAS does about a light's message now.</summary>
+    private C680CasView CasViewFor(string key)
         => CasVoicedLamps.TryGetValue(key, out var cls)
-           && !LampAnnounces(_casMonitor?.IsReading == true, _casMonitor?.Enabled == true, IsCasClassMuted(cls));
+           && !LampAnnounces(_casMonitor?.IsReading == true, _casMonitor?.Enabled == true, IsCasClassMuted(cls))
+            ? C680CasView.Shows : C680CasView.CannotSpeak;
+
+    /// <summary>
+    /// A light the CAS has a message for: spoken here, against its own last state, never on the generic path (its
+    /// baseline missed the changes consumed while the CAS spoke, so a Lit after them was lost, live check 21b).
+    /// False for any other key. MainForm's mute wrap covers what is said here.
+    /// </summary>
+    private bool AnnounceCasVoicedLamp(string key, double value, ScreenReaderAnnouncer announcer)
+    {
+        if (!CasVoicedLamps.ContainsKey(key)) return false;
+        foreach (var lit in _casLamps.Deliver(key, value >= 0.5, CasViewFor(key)))
+            announcer.Announce(LampLine(key, lit));
+        return true;
+    }
+
+    /// <summary>"Left ENG FIRE Light: Lit", in the row's own words.</summary>
+    private string LampLine(string key, bool lit)
+    {
+        var def = GetVariables()[key];
+        return def.ValueDescriptions.TryGetValue(lit ? 1 : 0, out var word) ? $"{def.DisplayName}: {word}" : def.DisplayName;
+    }
 }

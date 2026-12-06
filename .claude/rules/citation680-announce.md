@@ -2,6 +2,7 @@
 paths:
   - "MSFSBlindAssist/Aircraft/Citation680/SkywardC680Definition.Announce.cs"
   - "MSFSBlindAssist/Aircraft/Citation680/C680Settle.cs"
+  - "MSFSBlindAssist/Aircraft/Citation680/C680CasLamps.cs"
   - "tests/MSFSBlindAssist.Tests/**/*C680Announce*.cs"
 ---
 # Skyward Citation Sovereign+ (C680) announcement rules
