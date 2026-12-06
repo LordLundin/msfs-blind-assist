@@ -199,6 +199,16 @@ public sealed class C680GtcForm : Form
     /// </summary>
     private bool Gone(CoherentDisplayClient client) => IsDisposed || client != _client;
 
+    /// <summary>
+    /// Re-read after an action the page refused: a poll that arrived while it ran was dropped (_acting), and the
+    /// client pushes again only on the next change, so the list would keep naming buttons by stale positions.
+    /// </summary>
+    private async Task Reread(CoherentDisplayClient client)
+    {
+        var rows = await client.ScrapeNowAsync();
+        if (!Gone(client)) ApplyRows(rows);
+    }
+
     private void ApplyRows(IReadOnlyList<string> rows)
     {
         if (C680GtcRows.IsScreenOff(rows))
@@ -278,7 +288,7 @@ public sealed class C680GtcForm : Form
                 e.Handled = true; e.SuppressKeyPress = true;
                 var b = _rows[i];
                 if (!b.Enabled) { _announcer.AnnounceImmediate(b.Label + " is disabled"); return; }
-                await Act($"__MSFSBA_GTC.click({b.ButtonIndex})", b.Label, pressedIndex: i);
+                await Act($"__MSFSBA_GTC.click({b.ButtonIndex}, {Js(b.Label)})", b.Label, pressedIndex: i);
                 return;
             }
         }
@@ -343,7 +353,12 @@ public sealed class C680GtcForm : Form
         {
             string r = await client.InvokeAsync(expr);
             if (Gone(client)) return false;
-            if (r == "none" || r == "stale") { _announcer.AnnounceImmediate(spoken + " is not on this page"); return false; }
+            if (r == "none" || r == "stale")
+            {
+                _announcer.AnnounceImmediate(spoken + " is not on this page");
+                await Reread(client);   // a poll dropped while _acting was set would leave the list stale
+                return false;
+            }
             if (r.Length == 0) { _announcer.AnnounceImmediate("The touchscreen did not answer"); return false; }
             await Task.Delay(settleMs);
             if (Gone(client)) return false;
@@ -403,7 +418,12 @@ public sealed class C680GtcForm : Form
         {
             string r = await client.InvokeAsync($"__MSFSBA_GTC.knobAct({Js(selected.KnobKind)}, {Js(command)})");
             if (Gone(client)) return;
-            if (r == "none") { _announcer.AnnounceImmediate(command is "inc2" or "dec2" ? $"{selected.Label} has one ring" : $"{selected.Label} does not do that"); return; }
+            if (r == "none")
+            {
+                _announcer.AnnounceImmediate(command is "inc2" or "dec2" ? $"{selected.Label} has one ring" : $"{selected.Label} does not do that");
+                await Reread(client);
+                return;
+            }
             if (r.Length == 0) { _announcer.AnnounceImmediate("The touchscreen did not answer"); return; }
             await Task.Delay(KeySettleMs);
             if (Gone(client)) return;
