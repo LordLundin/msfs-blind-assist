@@ -57,10 +57,10 @@ public partial class SkywardC680Definition
         AddReadout(v, "C680_CRS2", C680SwitchMirror.Course2, "Right PFD Course", "number", "000");
         Cache(v, "C680_CRS1");
         Cache(v, "C680_CRS2");
-        AddTyped(v, "C680_AP_ALT_SET", "Altitude Preselect", "feet", "100 to 47000, rounded to 100", currentKey: "C680_AP_ALT_SEL");
-        AddTyped(v, "C680_AP_HDG_SET", "Heading Bug", "degrees", "0 to 359", currentKey: "C680_AP_HDG_BUG");
-        AddTyped(v, "C680_AP_VS_SET", "Vertical Speed Target", "feet per minute", "-6000 to 6000, rounded to 100", currentKey: "C680_AP_VS_TGT");
-        AddTyped(v, "C680_AP_SPD_SET", "Speed Target", "knots or Mach", "100 to 305 knots, or 0.30 to 0.80 Mach", currentKey: "C680_AP_SPD_TGT");
+        AddTyped(v, "C680_AP_ALT_SET", "Altitude Preselect", "feet", currentKey: "C680_AP_ALT_SEL");
+        AddTyped(v, "C680_AP_HDG_SET", "Heading Bug", "degrees", currentKey: "C680_AP_HDG_BUG");
+        AddTyped(v, "C680_AP_VS_SET", "Vertical Speed Target", "feet per minute", currentKey: "C680_AP_VS_TGT");
+        AddTyped(v, "C680_AP_SPD_SET", "Speed Target", "knots or Mach", currentKey: "C680_AP_SPD_TGT");
         AddButton(v, "C680_TOGA", "TO/GA Button");
         AddButton(v, "C680_AP_DISC", "AP Disconnect (yoke)");
         AddSwitch(v, "C680_CWS", "SW_SOV_AUTOPILOT_CVS", "CWS Button (yoke)", "Off", "On");
@@ -118,7 +118,7 @@ public partial class SkywardC680Definition
         AddButton(v, "C680_SAI_KNOB_DEC", "Standby Knob, one step left");
         AddButton(v, "C680_SAI_KNOB_INC", "Standby Knob, one step right");
         AddButton(v, "C680_SAI_KNOB_PUSH", "Standby Knob Push", "Toggles standard pressure, or confirms the menu selection while the menu is open.");
-        AddTyped(v, "C680_SAI_BARO_SET", "Standby Baro", "hectopascals", "850 to 1100", currentKey: "C680_SAI_BARO");
+        AddTyped(v, "C680_SAI_BARO_SET", "Standby Baro", "hectopascals", currentKey: "C680_SAI_BARO");
         AddSimReadout(v, "C680_SAI_BARO", "KOHLSMAN SETTING MB:3", "Standby Baro", "millibars", "F0");
         AddFlag(v, "C680_SAI_STD", "KOHLSMAN SETTING STD:3", "Standby Standard Pressure", "Off", "STD", simvar: true);
         AddReadout(v, "C680_SAI_MENU_INDEX", "LW_SAI_MOD_MENU_INDEX", "Standby Menu Item", "number", "F0");

@@ -137,7 +137,19 @@ INPUT MODE - Press left bracket to activate
 
 PANEL NOTES - what a control does that its name and positions do not say
 
-  Typed fields   Each says its units and range when you reach it; type and press Enter.
+  Typed fields   Type a value and press Enter. Units and accepted range of each:
+    Altitude Preselect      feet, 100 to 47000, rounded to 100
+    Heading Bug             degrees, 0 to 359
+    Vertical Speed Target   feet per minute, -6000 to 6000, rounded to 100
+    Speed Target            100 to 305 knots, or 0.30 to 0.80 Mach (switches Speed Source to Manual)
+    Standby Baro            hectopascals, 850 to 1100
+    Both Thrust Levers, Left Thrust Lever, Right Thrust Lever   percent, 0 to 100
+    Pitch Trim              percent, -17 (nose-down stop) to 100 (nose-up stop)
+    Aileron Trim, Rudder Trim   percent, -100 (left) to 100 (right)
+    COM 1 Standby, COM 2 Standby   MHz, 118.000 to 136.990
+    NAV 1 Active, NAV 2 Active     MHz, 108.00 to 117.95
+    Squawk                  code, 0000 to 7777
+    Both Baros              hectopascals (1013) or inches (29.92); sets both PFDs
   Buttons        A button with no light of its own says "<name> pressed" (COM swap, the trims,
                  FADEC RESET, ...). One whose result is heard anyway stays quiet: AT says the
                  Autothrottle state, a STARTER button "Cranking", the CVR buttons "... done".

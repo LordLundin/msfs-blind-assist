@@ -116,24 +116,21 @@ public partial class SkywardC680Definition
                              : !Settings.SettingsManager.Current.C680DisabledMonitorVariablesSet.Contains(row);
 
     /// <summary>
-    /// Typed value entry. The key MUST contain "_SET" (that renders the text box, applied by Enter). Its units and
-    /// accepted range reach the pilot as the field's <see cref="SimVarDefinition.EntryHelpText"/>, which the reader
-    /// says on focus; HelpText never reaches a typed field ([DA40S-6]).
+    /// Typed value entry. The key MUST contain "_SET" (that renders the text box, applied by Enter). The field says
+    /// the default "Type a value and press Enter to set", as on every aircraft; its units and accepted range are in
+    /// the hotkey guide's PANEL NOTES (HelpText never reaches a typed field, [DA40S-6]).
     /// </summary>
     private static void AddTyped(Dictionary<string, SimVarDefinition> v, string key, string display, string units,
-        string range, string? currentKey = null)
+        string? currentKey = null)
     {
         if (!key.Contains("_SET")) throw new ArgumentException("typed entry keys must contain _SET", nameof(key));
         v[key] = new SimVarDefinition
         {
             Name = key, DisplayName = "Set " + display, Type = SimVarType.LVar, Units = units,
             UpdateFrequency = UpdateFrequency.Never, IsAnnounced = false,
-            CurrentValueSourceKey = currentKey ?? string.Empty, EntryHelpText = TypedEntryHelp(units, range)
+            CurrentValueSourceKey = currentKey ?? string.Empty
         };
     }
-
-    /// <summary>What the reader says about a typed field: its units, the range it takes, and that Enter sets it.</summary>
-    internal static string TypedEntryHelp(string units, string range) => $"Units: {units}. Range: {range}. Press Enter to set.";
 
     /// <summary>Read-only numeric row from an L:var.</summary>
     private static void AddReadout(Dictionary<string, SimVarDefinition> v, string key, string lvar, string display,

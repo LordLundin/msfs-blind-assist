@@ -240,8 +240,9 @@ right 28; …".
   says "<name> pressed" (COM swap, the trims, FADEC RESET, Baro STD, OXY TEST …); one whose result
   another row speaks stays quiet while that row speaks (AT and the Autothrottle row, a starter and
   its light, VNAV, TO/GA and the FMA, AP Disconnect and the AP row, EXT PWR and its light), and the
-  CVR buttons say "… done". A typed field says its units and range when reached; what a combo or
-  switch does beyond its name is in the hotkey guide's PANEL NOTES.
+  CVR buttons say "… done". A typed field says the default "Type a value and press Enter to set",
+  as on every aircraft; its units and range, and what a combo or switch does beyond its name, are in
+  the hotkey guide's PANEL NOTES (`C680PanelHelpTests` checks every typed field is listed there).
 - **The shared call-outs** work as on every aircraft, since the definition builds on the base
   variables ([C680-22]): "Airborne" / "On ground" (Ctrl+M "Ground State"; the Gear and Brakes
   panel's ground row is the same variable), the 1,000-foot and ground-speed call-outs, the landing
