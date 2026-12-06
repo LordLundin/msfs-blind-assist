@@ -20,7 +20,7 @@ public partial class SkywardC680Definition
         var v = new Dictionary<string, SimVarDefinition>();
 
         // ---- Autopilot and Flight Director (GMC 7200)
-        AddSimSwitch(v, "C680_AP_MASTER", "AUTOPILOT MASTER", "AP Button", "Off", "Engaged", "The G3000 refuses to engage on the ground.");
+        AddSimSwitch(v, "C680_AP_MASTER", "AUTOPILOT MASTER", "AP Button", "Off", "Engaged");
         AddSimSwitch(v, "C680_AP_YD", "AUTOPILOT YAW DAMPER", "YD Button");
         AddSimSwitch(v, "C680_AP_FD_L", "AUTOPILOT FLIGHT DIRECTOR ACTIVE:1", "Left FD Button");
         AddSimSwitch(v, "C680_AP_FD_R", "AUTOPILOT FLIGHT DIRECTOR ACTIVE:2", "Right FD Button");
@@ -31,13 +31,10 @@ public partial class SkywardC680Definition
         // NAV1 LOCK is also on for an approach's LOC, and APPROACH HOLD / APPROACH ARM are never written. Armed versus
         // active, and every mode by its PFD name, is the FMA's (C680FmaMonitor).
         AddSimSwitch(v, "C680_AP_HDG", "AUTOPILOT HEADING LOCK", "HDG Button");
-        AddSwitch(v, "C680_AP_NAV", "WTAP_Garmin_Nav_Mode_On", "NAV Button", "Off", "On",
-            "On while NAV mode is armed or active; the PFD flight mode annunciator says which.");
-        AddSwitch(v, "C680_AP_APR", "WTAP_Garmin_Approach_Mode_On", "APR Button", "Off", "On",
-            "On while approach mode is armed or active; the PFD flight mode annunciator says which.");
+        AddSwitch(v, "C680_AP_NAV", "WTAP_Garmin_Nav_Mode_On", "NAV Button");
+        AddSwitch(v, "C680_AP_APR", "WTAP_Garmin_Approach_Mode_On", "APR Button");
         AddSimSwitch(v, "C680_AP_BC", "AUTOPILOT BACKCOURSE HOLD", "BC Button");
-        AddSimSwitch(v, "C680_AP_ALT", "AUTOPILOT ALTITUDE LOCK", "ALT Button", "Off", "Holding or capturing",
-            "On while the autopilot holds an altitude or captures the preselected one (ALT, ALTS or ALTV on the PFD).");
+        AddSimSwitch(v, "C680_AP_ALT", "AUTOPILOT ALTITUDE LOCK", "ALT Button", "Off", "Holding or capturing");
         AddSimSwitch(v, "C680_AP_VS", "AUTOPILOT VERTICAL HOLD", "VS Button");
         AddSimSwitch(v, "C680_AP_FLC", "AUTOPILOT FLIGHT LEVEL CHANGE", "FLC Button");
         AddButton(v, "C680_AP_VNAV", "VNAV Button", "Turns VNAV on or off; the armed vertical mode reads on the PFD flight mode annunciator.");
@@ -49,8 +46,7 @@ public partial class SkywardC680Definition
             FmaModeRow(v, mode);   // the FMA line speaks these modes while it reads ([C680-20], CORE-7)
         AddButton(v, "C680_AT_ARM", "AT Button", "Arms the autothrottle, or disconnects it when it is armed or on.");
         AddButton(v, "C680_AT_DISC", "AT Disconnect (throttle)");
-        AddSwitch(v, "C680_XFR", "XMLVAR_PushXFR", "XFR Button", "Left side", "Right side",
-            "Which side's flight guidance the autopilot and flight directors couple to.");
+        AddSwitch(v, "C680_XFR", "XMLVAR_PushXFR", "XFR Button", "Left side", "Right side");
         AddButton(v, "C680_CRS1_DEC", "Left COURSE Knob, one degree left");
         AddButton(v, "C680_CRS1_INC", "Left COURSE Knob, one degree right");
         AddButton(v, "C680_CRS1_SYNC", "Left COURSE Knob Push (sync)");
@@ -74,8 +70,7 @@ public partial class SkywardC680Definition
         AddSimReadout(v, "C680_AP_SPD_TGT", "AUTOPILOT AIRSPEED HOLD VAR", "Speed Target", "knots", "F0");
         AddSimReadout(v, "C680_AP_MACH_TGT", "AUTOPILOT MACH HOLD VAR", "Mach Target", "number", "F2");
         AddFlag(v, "C680_AP_SPD_IS_MACH", "AUTOPILOT MANAGED SPEED IN MACH", "Speed Units", "Knots", "Mach", simvar: true);
-        AddSwitch(v, "C680_AP_SPD_MANUAL", "XMLVAR_SpeedIsManuallySet", "Speed Source", "FMS", "Manual",
-            "FMS lets the G3000 compute the FLC speed from the performance plan and REFUSES every typed target; Manual takes the typed target. Setting a target switches to Manual.");
+        AddSwitch(v, "C680_AP_SPD_MANUAL", "XMLVAR_SpeedIsManuallySet", "Speed Source", "FMS", "Manual");
         // The vendor's own autothrottle state (STATUS_SIMVAR_ENUM_MAP in SovereignMfdPlugins.js); it SPEAKS, so the
         // autothrottle going on and off is heard. Its modes are the FMA's.
         AddStateReadout(v, "C680_AT_STATUS", "SW_SOV_Autothrottle_Status", "Autothrottle",
@@ -94,10 +89,10 @@ public partial class SkywardC680Definition
         AddAnnounced(v, "C680_MASTER_WARN", C680SwitchMirror.MasterWarn, "Master Warning", "Master warning out", "Master warning");
         AddAnnounced(v, "C680_MASTER_CAUT", C680SwitchMirror.MasterCaut, "Master Caution", "Master caution out", "Master caution");
         AddSwitch(v, "C680_FIRE_L_COVER", "SAFETY_Push_Extinguisher_1_Cover", "Left ENG FIRE Cover", "Closed", "Open");
-        AddSwitch(v, "C680_FIRE_L", "SAFETY_Push_Extinguisher_1", "Left ENG FIRE Button", "Normal", "Pushed", "Needs the cover open. Pushing arms the bottles and closes the fuel and hydraulic shutoffs.");
+        AddSwitch(v, "C680_FIRE_L", "SAFETY_Push_Extinguisher_1", "Left ENG FIRE Button", "Normal", "Pushed");
         AddButton(v, "C680_BOTTLE_L", "Left BOTTLE ARMED Button (discharge)");
         AddSwitch(v, "C680_FIRE_R_COVER", "SAFETY_Push_Extinguisher_2_Cover", "Right ENG FIRE Cover", "Closed", "Open");
-        AddSwitch(v, "C680_FIRE_R", "SAFETY_Push_Extinguisher_2", "Right ENG FIRE Button", "Normal", "Pushed", "Needs the cover open.");
+        AddSwitch(v, "C680_FIRE_R", "SAFETY_Push_Extinguisher_2", "Right ENG FIRE Button", "Normal", "Pushed");
         AddButton(v, "C680_BOTTLE_R", "Right BOTTLE ARMED Button (discharge)");
         AddSwitch(v, "C680_FIRE_APU_COVER", "SAFETY_Push_Extinguisher_APU_Cover", "APU FIRE Cover", "Closed", "Open");
         AddButton(v, "C680_FIRE_APU", "APU FIRE Button");
@@ -119,8 +114,7 @@ public partial class SkywardC680Definition
         AddSwitch(v, "C680_TEST_ANNUN", "SW_SOV_TEST_ANNUNCIATOR", "Annunciator Test", "Off", "Testing");
 
         // ---- Standby Instrument (GH-3900; the EFB Settings page writes the same L:vars)
-        AddSwitch(v, "C680_SAI_MENU", "LW_SAI_MOD_MENU_OPEN", "Standby MENU Button", "Menu closed", "Menu open",
-            "With the menu open the knob moves the selection and its push confirms.");
+        AddSwitch(v, "C680_SAI_MENU", "LW_SAI_MOD_MENU_OPEN", "Standby MENU Button", "Menu closed", "Menu open");
         AddButton(v, "C680_SAI_KNOB_DEC", "Standby Knob, one step left");
         AddButton(v, "C680_SAI_KNOB_INC", "Standby Knob, one step right");
         AddButton(v, "C680_SAI_KNOB_PUSH", "Standby Knob Push", "Toggles standard pressure, or confirms the menu selection while the menu is open.");
@@ -131,6 +125,15 @@ public partial class SkywardC680Definition
 
         foreach (var k in new[] { "C680_AP_ALT_SEL", "C680_AP_HDG_BUG", "C680_AP_VS_TGT", "C680_AP_SPD_TGT", "C680_AP_MACH_TGT", "C680_AP_SPD_IS_MACH" })
             Cache(v, k);
+
+        // Presses another row's change confirms ([C680-25]); every other button here says "<name> pressed".
+        ConfirmedBy(v, "C680_AP_VNAV", "C680_AP_VNAV_STATE");
+        ConfirmedBy(v, "C680_AT_ARM", "C680_AT_STATUS");
+        ConfirmedBy(v, "C680_AT_DISC", "C680_AT_STATUS");
+        ConfirmedBy(v, "C680_TOGA", FmaMuteKey);   // the FMA line says the TO/GA modes
+        ConfirmedBy(v, "C680_AP_DISC", "C680_AP_MASTER");
+        ConfirmedBy(v, "C680_MASTER_WARN_ACK", "C680_MASTER_WARN");
+        ConfirmedBy(v, "C680_MASTER_CAUT_ACK", "C680_MASTER_CAUT");
         return v;
     }
 
@@ -166,7 +169,7 @@ public partial class SkywardC680Definition
     private static void SetSpeedTarget(SimConnectManager sc, double value)
     {
         string set = value < 1 ? $"{Rpn(Math.Round(value * 100))} (>K:AP_MACH_VAR_SET)" : $"{Rpn(Math.Round(value))} (>K:AP_SPD_VAR_SET)";
-        sc.ExecuteCalculatorCode($"1 (>L:XMLVAR_SpeedIsManuallySet) {set}");
+        sc.ExecuteCalculatorCodeUnique($"1 (>L:XMLVAR_SpeedIsManuallySet) {set}");
     }
 
     private bool HandleGlareshieldSet(string varKey, double value, SimConnectManager sc)
@@ -181,8 +184,8 @@ public partial class SkywardC680Definition
         {
             case "C680_AP_MASTER": ToggleTo(sc, "AUTOPILOT MASTER", "Bool", on, "AP_MASTER"); return true;
             case "C680_AP_YD": ToggleTo(sc, "AUTOPILOT YAW DAMPER", "Bool", on, "YAW_DAMPER_TOGGLE"); return true;
-            case "C680_AP_FD_L": sc.ExecuteCalculatorCode($"(A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:1, Bool) {(on ? 0 : 1)} == if{{ 1 (>K:TOGGLE_FLIGHT_DIRECTOR) }}"); return true;
-            case "C680_AP_FD_R": sc.ExecuteCalculatorCode($"(A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:2, Bool) {(on ? 0 : 1)} == if{{ 2 (>K:TOGGLE_FLIGHT_DIRECTOR) }}"); return true;
+            case "C680_AP_FD_L": sc.ExecuteCalculatorCodeUnique($"(A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:1, Bool) {(on ? 0 : 1)} == if{{ 1 (>K:TOGGLE_FLIGHT_DIRECTOR) }}"); return true;
+            case "C680_AP_FD_R": sc.ExecuteCalculatorCodeUnique($"(A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:2, Bool) {(on ? 0 : 1)} == if{{ 2 (>K:TOGGLE_FLIGHT_DIRECTOR) }}"); return true;
             case "C680_AP_HDG": ToggleTo(sc, "AUTOPILOT HEADING LOCK", "Bool", on, "AP_PANEL_HEADING_HOLD"); return true;
             // NAV and APR toggle on the Garmin mode flag their rows read (NAV1 LOCK is on for an approach's LOC too,
             // APPROACH HOLD is never written, so a press keyed on either could be dropped or doubled).
@@ -195,9 +198,9 @@ public partial class SkywardC680Definition
             case "C680_AP_VNAV": sc.ExecuteCalculatorCodeUnique("(>H:AS1000_VNAV_TOGGLE)"); return true;
             case "C680_AT_ARM": sc.ExecuteCalculatorCodeUnique("(>K:AUTO_THROTTLE_ARM)"); return true;
             case "C680_AT_DISC": sc.ExecuteCalculatorCodeUnique("(>K:AUTO_THROTTLE_DISCONNECT)"); return true;
-            case "C680_AP_ALT_SET": sc.ExecuteCalculatorCode($"{Rpn(Math.Round(value / 100) * 100)} (>K:AP_ALT_VAR_SET_ENGLISH)"); return true;
-            case "C680_AP_HDG_SET": sc.ExecuteCalculatorCode($"{Rpn(((value % 360) + 360) % 360)} (>K:HEADING_BUG_SET)"); return true;
-            case "C680_AP_VS_SET": sc.ExecuteCalculatorCode($"{Rpn(Math.Round(value / 100) * 100)} (>K:AP_VS_VAR_SET_ENGLISH)"); return true;
+            case "C680_AP_ALT_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(Math.Round(value / 100) * 100)} (>K:AP_ALT_VAR_SET_ENGLISH)"); return true;
+            case "C680_AP_HDG_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(((value % 360) + 360) % 360)} (>K:HEADING_BUG_SET)"); return true;
+            case "C680_AP_VS_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(Math.Round(value / 100) * 100)} (>K:AP_VS_VAR_SET_ENGLISH)"); return true;
             case "C680_AP_SPD_SET": SetSpeedTarget(sc, value); return true;
             case "C680_AP_SPD_MANUAL": sc.SetLVar("XMLVAR_SpeedIsManuallySet", value); return true;
             case "C680_TOGA": sc.ExecuteCalculatorCodeUnique("(>K:AUTO_THROTTLE_TO_GA)"); return true;

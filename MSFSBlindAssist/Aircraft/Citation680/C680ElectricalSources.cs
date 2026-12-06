@@ -26,7 +26,7 @@ public readonly record struct C680ElecRow(string? Fs2024, string? Fs2020);
 ///
 /// Every key in both columns is registered whatever the simulator; each 2020-only key is an on-request
 /// readout on its own data definition, never in the shared batch, so a name the other sim refuses
-/// shifts nothing ([VAR-7]). The panel shows only the running simulator's column ([C680-18]); Unknown
+/// shifts nothing ([VAR-7], [C680-38]). The panel shows only the running simulator's column ([C680-37]); Unknown
 /// (not yet connected) reads as 2024, the PR's rows. The same holds for the few panel controls whose
 /// state differs by simulator (<see cref="Switches"/>): RUN/STOP, GEN L/R and APU GEN.
 /// </summary>

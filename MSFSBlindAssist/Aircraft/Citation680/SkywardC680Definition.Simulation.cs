@@ -11,8 +11,7 @@ public partial class SkywardC680Definition
     private static Dictionary<string, SimVarDefinition> BuildSimulationVariables()
     {
         var v = new Dictionary<string, SimVarDefinition>();
-        AddSelector(v, "C680_SEAT", "C680_SEAT", "Crew Seat", new[] { "Pilot", "Copilot" },
-            "Which touchscreens the windows open on and which altimeter the readouts use. Saved between sessions.");
+        AddSelector(v, "C680_SEAT", "C680_SEAT", "Crew Seat", new[] { "Pilot", "Copilot" });
         v["C680_SEAT"].UpdateFrequency = UpdateFrequency.OnRequest;
         v["C680_SEAT"].IsAnnounced = false;
 

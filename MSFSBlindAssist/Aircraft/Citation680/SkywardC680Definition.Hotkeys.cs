@@ -139,13 +139,13 @@ public partial class SkywardC680Definition
             case HotkeyAction.FCUSetVS:
                 ShowTypedTarget(parent, ann, "Set Vertical Speed Target", "Vertical speed", "-6000 to 6000 feet per minute",
                     s => Utils.NumberParsing.TryParseTyped(s, out var v) && v >= -6000 && v <= 6000 ? (true, "") : (false, "Enter -6000 to 6000"),
-                    v => { double r = Math.Round(v / 100) * 100; sc.ExecuteCalculatorCode($"{Rpn(r)} (>K:AP_VS_VAR_SET_ENGLISH)"); return $"{r:0} feet per minute"; });
+                    v => { double r = Math.Round(v / 100) * 100; sc.ExecuteCalculatorCodeUnique($"{Rpn(r)} (>K:AP_VS_VAR_SET_ENGLISH)"); return $"{r:0} feet per minute"; });
                 return true;
             case HotkeyAction.FCUSetBaro:
                 ShowTypedTarget(parent, ann, "Set Altimeters", "Altimeter", "hPa or inches, both PFDs; std for standard",
                     s => s.Trim().Equals("std", StringComparison.OrdinalIgnoreCase) || (Utils.NumberParsing.TryParseTyped(s, out var v) && ((v >= BaroMinInHg && v <= BaroMaxInHg) || (v >= BaroMinHpa && v <= BaroMaxHpa))) ? (true, "") : (false, BaroRangeMessage),
-                    v => { double mb = v < 100 ? v * 33.8639 : v; string v16 = Rpn(Math.Round(mb * 16)); sc.ExecuteCalculatorCode($"1 {v16} (>K:2:KOHLSMAN_SET) 2 {v16} (>K:2:KOHLSMAN_SET)"); return $"{mb:0} hectopascals"; },
-                    onStd: () => sc.ExecuteCalculatorCode("1 (>K:BAROMETRIC_STD_PRESSURE) 2 (>K:BAROMETRIC_STD_PRESSURE)"));
+                    v => { double mb = v < 100 ? v * 33.8639 : v; string v16 = Rpn(Math.Round(mb * 16)); sc.ExecuteCalculatorCodeUnique($"1 {v16} (>K:2:KOHLSMAN_SET) 2 {v16} (>K:2:KOHLSMAN_SET)"); return $"{mb:0} hectopascals"; },
+                    onStd: () => sc.ExecuteCalculatorCodeUnique("1 (>K:BAROMETRIC_STD_PRESSURE) 2 (>K:BAROMETRIC_STD_PRESSURE)"));
                 return true;
             case HotkeyAction.ToggleAutopilot1: sc.ExecuteCalculatorCodeUnique("(>K:AP_MASTER)"); return true;
             case HotkeyAction.ToggleApproachMode: sc.ExecuteCalculatorCodeUnique("(>K:AP_APR_HOLD)"); return true;

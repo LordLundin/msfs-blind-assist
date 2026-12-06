@@ -26,7 +26,7 @@ public partial class SkywardC680Definition
     private static bool HandleBreakerSet(string varKey, double value, SimConnectManager sc)
     {
         if (!BreakerByKey.TryGetValue(varKey, out var b)) return false;
-        sc.ExecuteCalculatorCode($"(L:{b.LVar}, bool) {(value > 0.5 ? 0 : 1)} == if{{ {Rpn(value)} (>L:{b.LVar}) '{b.Line}'_n (>K:ELECTRICAL_LINE_BREAKER_TOGGLE) }}");
+        sc.ExecuteCalculatorCodeUnique($"(L:{b.LVar}, bool) {(value > 0.5 ? 0 : 1)} == if{{ {Rpn(value)} (>L:{b.LVar}) '{b.Line}'_n (>K:ELECTRICAL_LINE_BREAKER_TOGGLE) }}");
         return true;
     }
 }

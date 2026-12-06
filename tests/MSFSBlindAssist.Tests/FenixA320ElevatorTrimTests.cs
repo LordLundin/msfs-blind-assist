@@ -143,14 +143,16 @@ public sealed class FenixA320ElevatorTrimTests : IDisposable
     {
         // The panel's typed field reads EntryHelpText, or the default "Type a value and press Enter to set", never
         // HelpText (the MD-11's says "press Set", for a button removed on 2026-10-18). Whatever a field says instead
-        // must still say that Enter applies it, and the only field that says something else is the Fenix pitch trim.
+        // must still say that Enter applies it. The fields that say something else: the Fenix pitch trim, and the C680's
+        // typed fields, which say their units and range (their HelpText never reached the pilot, DA40S-6; 2026-12-06).
         foreach ((string key, SimVarDefinition variable) in def.GetVariables())
         {
             if (variable.EntryHelpText is not { } help) continue;
 
             Assert.Contains("_SET", key);
             Assert.Contains("Press Enter to set", help);
-            Assert.Equal(FenixA320ElevatorTrim.SetKey, key);
+            Assert.True(key == FenixA320ElevatorTrim.SetKey || def is MSFSBlindAssist.Aircraft.Citation680.SkywardC680Definition,
+                $"{def.AircraftName} {key} sets EntryHelpText");
         }
     }
 

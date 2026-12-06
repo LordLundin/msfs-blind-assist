@@ -54,7 +54,7 @@ public partial class SkywardC680Definition
 
     /// <summary>
     /// Where the definition reads the connected simulator from, for its per-sim electrical rows
-    /// ([C680-18]). SwitchAircraft attaches it as soon as the C680 is the current aircraft, before
+    /// ([C680-40]). SwitchAircraft attaches it as soon as the C680 is the current aircraft, before
     /// the re-registration's DoEvents pump: a SimVar event in that pump builds MainForm's display-list
     /// cache, keyed on the simulator already known, and rows built from no source then stayed 2024 on 2020.
     /// </summary>

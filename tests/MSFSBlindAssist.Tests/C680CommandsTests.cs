@@ -71,10 +71,6 @@ public class C680CommandsTests
         Assert.Equal("0 (>K:THROTTLE2_SET)", C680Commands.For("C680_THR_R_SET", -20, Fs2024).Single().Code);
     }
 
-    [Fact]
-    public void ValuelessCommandsAreUnique()
-        => Assert.True(C680Commands.For("C680_STARTER_DISENG", 1, Fs2024).All(c => c.Unique));
-
     // ---- Electrical (Task 2)
 
     [Theory]
@@ -85,7 +81,6 @@ public class C680CommandsTests
     {
         var c = C680Commands.For("C680_STBY_PWR", position, Fs2024).Single();
         Assert.Equal(code, c.Code);
-        Assert.True(c.Unique);   // TEST is held by repeating the same write every 50 ms
     }
 
     [Theory]
@@ -98,7 +93,6 @@ public class C680CommandsTests
     {
         var c = C680Commands.For(key, position, Fs2024).Single();
         Assert.Equal(code, c.Code);
-        Assert.True(c.Unique);
     }
 
     [Fact]
@@ -140,7 +134,6 @@ public class C680CommandsTests
     {
         var c = C680Commands.For(key, value, Fs2024).Single();
         Assert.Equal(code, c.Code);
-        Assert.True(c.Unique);
     }
 
     [Fact]
@@ -155,7 +148,7 @@ public class C680CommandsTests
     [InlineData(1, "(A:ELECTRICAL MASTER BATTERY:3, bool) if{ 3 (>K:TOGGLE_MASTER_BATTERY) } 0 (>L:XMLVAR_STBYBattery_Test) 1 (>L:XMLVAR_BatterySTBY_SwitchState)")]
     [InlineData(2, "(A:ELECTRICAL MASTER BATTERY:3, bool) if{ 3 (>K:TOGGLE_MASTER_BATTERY) } 1 (>L:XMLVAR_STBYBattery_Test) 2 (>L:XMLVAR_BatterySTBY_SwitchState)")]
     public void Msfs2020StandbyPowerIsTheTemplatesCodeAndPosition(double position, string code)
-        => AssertUnique(code, C680Commands.For("C680_STBY_PWR", position, Fs2020));
+        => AssertOne(code, C680Commands.For("C680_STBY_PWR", position, Fs2020));
 
     [Theory]
     [InlineData("C680_GEN_L", 0, "1 1 (>K:2:ALTERNATOR_SET)")]
@@ -167,7 +160,7 @@ public class C680CommandsTests
     [InlineData("C680_APU_GEN", 1, "3 0 (>K:2:APU_GENERATOR_SWITCH_SET)")]
     [InlineData("C680_APU_GEN", 2, "3 0 (>K:2:APU_GENERATOR_SWITCH_SET)")]
     public void Msfs2020GeneratorSwitchesAreAbsoluteSets(string key, double position, string code)
-        => AssertUnique(code, C680Commands.For(key, position, Fs2020));
+        => AssertOne(code, C680Commands.For(key, position, Fs2020));
 
     // The 2020-only controls read the line (1 on line): a pick of On line switches the generator on.
     [Theory]
@@ -179,16 +172,16 @@ public class C680CommandsTests
     [InlineData("C680_APU_GEN_FS2020", 0, "3 0 (>K:2:APU_GENERATOR_SWITCH_SET)")]
     public void Msfs2020LineControlsSwitchTheGenerator(string key, double value, string code)
     {
-        AssertUnique(code, C680Commands.For(key, value, Fs2020));
+        AssertOne(code, C680Commands.For(key, value, Fs2020));
         // A 2020-only control has its 2020 command even while the simulator is not yet known (read as 2024).
-        AssertUnique(code, C680Commands.For(key, value, Fs2024));
+        AssertOne(code, C680Commands.For(key, value, Fs2024));
     }
 
     [Theory]
     [InlineData("C680_STARTER_L", "(A:GENERAL ENG STARTER:1, Bool) ! if{ (>K:TOGGLE_STARTER1) }")]
     [InlineData("C680_STARTER_R", "(A:GENERAL ENG STARTER:2, Bool) ! if{ (>K:TOGGLE_STARTER2) }")]
     public void Msfs2020StarterTogglesOnlyAStoppedStarter(string key, string code)
-        => AssertUnique(code, C680Commands.For(key, 1, Fs2020));
+        => AssertOne(code, C680Commands.For(key, 1, Fs2020));
 
     [Theory]
     [InlineData("C680_RUN_L", 1, "16384 (>K:MIXTURE1_SET) 1 (>K:TURBINE_IGNITION_SWITCH_SET1)")]
@@ -200,13 +193,13 @@ public class C680CommandsTests
     public void Msfs2020RunStopIsTheIgnitionSetNeverGatedOnTheMixture(string key, double value, string code)
     {
         var commands = C680Commands.For(key, value, Fs2020);
-        AssertUnique(code, commands);
+        AssertOne(code, commands);
         Assert.DoesNotContain("LEVER POSITION", commands.Single().Code);
     }
 
     [Fact]
     public void Msfs2020StarterDisengageTogglesOnlyARunningStarter()
-        => AssertUnique("(A:GENERAL ENG STARTER:1, Bool) if{ (>K:TOGGLE_STARTER1) } (A:GENERAL ENG STARTER:2, Bool) if{ (>K:TOGGLE_STARTER2) } 1 (>L:SW_SOV_STARTER_DISENGAGE, bool)",
+        => AssertOne("(A:GENERAL ENG STARTER:1, Bool) if{ (>K:TOGGLE_STARTER1) } (A:GENERAL ENG STARTER:2, Bool) if{ (>K:TOGGLE_STARTER2) } 1 (>L:SW_SOV_STARTER_DISENGAGE, bool)",
                         C680Commands.For("C680_STARTER_DISENG", 1, Fs2020));
 
     [Theory]
@@ -276,10 +269,9 @@ public class C680CommandsTests
         Assert.InRange(C680StandbyPower.MaxSends, 2, 5);
     }
 
-    private static void AssertUnique(string code, IReadOnlyList<C680Command> commands)
+    private static void AssertOne(string code, IReadOnlyList<C680Command> commands)
     {
         var c = Assert.Single(commands);
         Assert.Equal(code, c.Code);
-        Assert.True(c.Unique);
     }
 }

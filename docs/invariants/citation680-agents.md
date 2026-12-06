@@ -1,0 +1,62 @@
+# Skyward Citation Sovereign+ (C680) page-reading rules — rules in full
+
+Each section is the complete text of one rule. Its one-line form, under the same ID, is in `.claude/rules/citation680-agents.md`, which Claude Code loads when it reads the C680's Coherent agents, its windows or `C680GtcRows`. These rules moved here from [citation680.md](citation680.md) on 2026-12-06, when the C680 rule file outgrew its budget; their IDs are unchanged. Background: [citation680.md](../citation680.md).
+
+## C680-6
+
+- Liveness is per `.gtc-view`: skip `hidden`, `occlude-hidden` and any `-close-…animation` class, AND every view but the topmost live popup when one is open (overlay-stack popups above main-stack ones, last in the DOM on top). Audio & Radios slides over PFD Home without marking Home at all, so class checks alone are not enough. Rect checks are useless: the slid-away page keeps a 480-px rect at x = -480. A press reads the new page after 400 ms. (Measured 2026-09-15.) → [citation680.md](../citation680.md)
+
+## C680-7
+
+- Labels and text rows are built from TEXT NODES, not leaf elements — "4000<span>FT</span>" lost its number and "EGNX" "-" "EKCH" (adjacent text nodes) needs joining with no separator, while "Wind REQ<br>ALT" keeps its space. → [citation680.md](../citation680.md)
+
+## C680-8
+
+- A flight-plan leg is ONE row, its waypoint button labelled with the whole leg and marked " (menu)" when it has boxes. Its altitude and FPA/speed boxes are kept in `A._buttons` AFTER every listed button (bar "sub"), never listed, so listed indices stay dense. The window's context menu (Applications key / Shift+F10) asks `A.legBoxes(label)` for "Altitude: …" / "Speed and angle: …" (`legSummary(item, "alt" | "spd")`, "none" when empty) and presses one with `A.legBox(label, kind)`: by the leg's LABEL, read fresh, because the list's indices go stale between polls. The boxes' touch buttons have no text, which is why they are named from the leg.
+- History (2026-12-03): the A / S keys over a `{alt=N;spd=M}` suffix were replaced by rows under each leg, which took too much room; the user then chose one row per leg with a context menu. → [citation680.md](../citation680.md)
+
+## C680-29
+
+- The meaning of a leg's altitude display comes from the WT G3000 v2 source (`FlightPlanLegData.isAltitudeCyan` / `altDescDisplay`): cyan = designated, `-unused` = no constraint (a number there is the VNAV prediction). Do not guess colours from other Garmins. Split from C680-8 on 2026-12-06. → [citation680.md](../citation680.md)
+
+## C680-9
+
+- State (measured in flight 2026-09-15): `touch-button-set-value` is a CHOICE and a `touch-button-toggle` whose text is a state word (On / Off / Normal / Auto / Standby) behaves as one — both read ", selected" when `toggle-status-bar-on`, nothing otherwise; only a real toggle reads ", on" / ", off". Never render "On, on".
+- The "first button names the rest" rule applies only to a button that is a bare value or a generic word (`BARE_VALUE`: "117 KT", "1000 NM", "Settings") — MFD Home lays out its directory buttons four to a row, and "Map Settings: TAWS" was the result without that gate. `press(label)` matches the spoken label first, then the button's own text. → [citation680.md](../citation680.md)
+
+## C680-30
+
+- A group title is ONLY a `<label>` or a class ending in `title`, placed BEFORE the group's first button. "-label" classes are value captions (Landing Data's "Landing Weight" after its buttons, Weight and Fuel's `wf-label-value-row`) and named unrelated buttons when they were accepted. Split from C680-9 on 2026-12-06. → [citation680.md](../citation680.md)
+
+## C680-10
+
+- Marks left on page elements (`__msfsbaGroupTitle`, `__msfsbaPair`, and `__msfsbaLayer`, the top popup's number the window resets its cursor on) are stamped from a RANDOM start per install: they outlive a re-installed agent, and counting from 1 again collides with the old marks and hides content.
+- EFB `scrapeId` starts at a RANDOM value per install. Ownership marks are expando properties on page elements and survive a re-install; counting from 0 made read N of a new install match read N of the old one, and the whole Payload weight table vanished. → [citation680.md](../citation680.md)
+
+## C680-11
+
+- Checklists has its own reader over ONE `.cl-checklist-group`; never run the whole-page walk there (every category is pre-rendered: Abnormal ~9,800 elements, Emergency ~9,300). A read costs ~20 ms. Checklist text comes from `textContent`, severity from `cl-cas-{warning,caution,advisory}` with `-pfd` and `-clr` variants. → [citation680.md](../citation680.md)
+
+## C680-31
+
+- Reading order is by column: a container whose children include two tall blocks side by side is a column container (absolutely placed children count only at >= 180 x 150 px, so the Access door panels stay spatial); the key is the column's LEFT EDGE, not its DOM index. Split from C680-11 on 2026-12-06. → [citation680.md](../citation680.md)
+
+## C680-32
+
+- Icon-only buttons are named from `data-tip` / `title` / `aria-label` (the Home cover alerts' Remove and Dismiss buttons have nothing else). A paragraph with inline highlights is read whole, in markup order. Split from C680-11 on 2026-12-06. → [citation680.md](../citation680.md)
+
+## C680-33
+
+- A control's idx is stamped on its DOM element once (from a random start per install, [C680-10]) and `clickElement` / `setValue` look the element up by it in the latest read: a press made against an older read reaches the same control, or answers "none" when it has gone, never whatever now sits at that position (a removed cover's alert shifts every line below it). The old window pressed by list position and spoke the result itself (`C680EfbRows`, retired 2026-12-03 with the move to the shared tablet window). Split from C680-11 on 2026-12-06. → [citation680.md](../citation680.md)
+
+## C680-34
+
+- A greyed-out control is read as dimmed and refused ("disabled"), never pressed: the vendor's `_applyGroundOpsState` sets `disabled` on the service-card and Access switches (their card gets `ground-service-disabled` / `access-panel-disabled`) and on the O2/N2, hydraulic, water and lavatory buttons whenever the aircraft is airborne or above 2 kt, and pointer-events:none on the battery terminals. The old window read none of this, so a press on a greyed-out card seemed to work and did nothing. Split from C680-11 on 2026-12-06. → [citation680.md](../citation680.md)
+
+## C680-13
+
+- **MFD agent (synoptics and strip) rules**: the synoptic diagrams are unclassed SVG tspans, so they are read by GROUP ID (`L-GEN-OUTPUT`, `L-AVN-BUS`, `LEFT-BOOST-PUMP`, `FUEL-TRANSFER-VALVE`, `Frame 6`…) and colour (green `#00BF4A` = powered / running / open, white = off / closed; a valve's one visible line is green when open). Only the two engine generators have a GEN OFF box. The checklist pane is `.checklist-pane-item`. In the strip, HYDRAULICS values are spans with children and ELECTRICAL labels sit between their left and right values: both are read by class, not position. → [citation680.md](../citation680.md)
+
+## C680-17
+
+- **Walking the touchscreens in flight** (2026-09-15, owner-authorised): never press a choice button (`touch-button-set-value`, state-word toggles), a pane selector (Map / Traffic / Weather, the synoptics), a test (Engine Fire, Smoke Detect, Overspeed, HF1/HF2), or Nav Source / Bearing; revert a relabelled button by its POSITION, not its label; never press inside a popup (most are selection lists). The first attempt broke each of these rules once. Nav Source on PFD Home CYCLES the autopilot's lateral source on every press. → [citation680.md](../citation680.md)
