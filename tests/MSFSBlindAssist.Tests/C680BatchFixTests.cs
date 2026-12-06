@@ -52,4 +52,26 @@ public class C680BatchFixTests
     [Fact]
     public void TheSpokenTrimNeverSaysMinusZero()
         => Assert.Equal("0.0", TestCulture.Run("de-DE", () => Def.SettledText("C680_TRIM_AIL", -4.7e-9)));
+
+    // ---- 2. A PFD course the source does not hold reads "not set"
+
+    [Theory]
+    [InlineData("C680_CRS1", 3.99988e252, "not set")]   // GPS OBS VALUE before the first knob press (measured)
+    [InlineData("C680_CRS2", -5, "not set")]
+    [InlineData("C680_CRS1", double.NaN, "not set")]
+    [InlineData("C680_CRS1", 360.5, "not set")]
+    [InlineData("C680_CRS2", 12, "012")]
+    [InlineData("C680_CRS1", 0, "000")]
+    [InlineData("C680_CRS1", 360, "360")]
+    public void ACourseRowAndItsSettleSayNotSetForNoCourse(string key, double value, string text)
+    {
+        foreach (var culture in new[] { "de-DE", "sv-SE" })
+            TestCulture.Run(culture, () =>
+            {
+                Assert.True(Def.TryGetDisplayOverride(key, value, out var shown));
+                Assert.Equal(text, shown);
+                Assert.Equal(text, Def.SettledText(key, value));
+                return 0;
+            });
+    }
 }
