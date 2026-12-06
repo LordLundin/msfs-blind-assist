@@ -55,6 +55,7 @@ function load(file) {
   return root;
 }
 const interior = load('C680_INT.xml');
+if (!interior) { console.error('C680_INT.xml not found under ' + model); process.exit(2); }
 
 // ---- the sim's own Asobo autopilot templates (the GMC 7200 buttons' lamps live there, not in the package) ----
 // C680_ASOBO names the fs-base-aircraft-common folder; else it is looked for beside the package (MSFS 2020 keeps
@@ -211,6 +212,7 @@ function expand(children, scope, componentNode, depth) {
   }
 }
 const behaviors = (function find(el) { if (el.name === 'Behaviors') return el; for (const c of elems(el)) { const r = find(c); if (r) return r; } return null; })(interior);
+if (!behaviors) { console.error('no <Behaviors> in ' + path.join(model, 'C680_INT.xml')); process.exit(2); }
 expand(elems(behaviors), new Map(), '', 0);
 
 // ---- the variables each segment reads (A:, L:, B:, O:), and which L:vars the vendor plugin JS writes ----
