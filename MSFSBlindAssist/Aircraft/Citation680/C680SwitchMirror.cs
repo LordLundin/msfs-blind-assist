@@ -23,11 +23,12 @@ public static class C680SwitchMirror
     public static IReadOnlyList<string> Targets { get; } = new[] { GenLeft, GenRight, ApuGen, CabinInternet, DumpCover, MasterWarn, MasterCaut, Course1, Course2, AuxHydPump };
 
     /// <summary>
-    /// The string run each cycle in <paramref name="sim"/>: <see cref="Code"/> plus the AUX HYD PUMP's circuit,
-    /// which is a different circuit in each simulator (<see cref="C680ElectricalSources.AuxHydPumpCircuit"/>).
+    /// The string run each cycle in <paramref name="sim"/>: <see cref="Code"/> plus the AUX HYD PUMP's circuit
+    /// switch, which is a different circuit in each simulator (<see cref="C680ElectricalSources.AuxHydPumpCircuit"/>).
+    /// The button row shows the switch the pilot sets; whether the pump runs is the "Aux Pump" row.
     /// </summary>
     public static string CodeFor(C680Sim sim)
-        => $"{Code} (A:CIRCUIT ON:{C680ElectricalSources.AuxHydPumpCircuit(sim)}, Bool) (>L:{AuxHydPump})";
+        => $"{Code} (A:CIRCUIT SWITCH ON:{C680ElectricalSources.AuxHydPumpCircuit(sim)}, Bool) (>L:{AuxHydPump})";
 
     public static string Code { get; } =
         $"(B:ELECTRICAL_Alternator_1) (>L:{GenLeft}) " +

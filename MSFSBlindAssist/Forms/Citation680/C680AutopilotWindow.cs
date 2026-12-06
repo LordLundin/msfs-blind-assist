@@ -124,7 +124,17 @@ public class C680AutopilotWindow : Form
     private void RefreshStates()
     {
         string fma = FmaText();
-        if (_fma.Text != fma) _fma.Text = fma;
+        if (_fma.Text != fma)
+        {
+            // Setting Text puts the caret back at the top: keep a reader on the line they were on.
+            int line = _fma.Focused ? _fma.GetLineFromCharIndex(_fma.SelectionStart) : 0;
+            _fma.Text = fma;
+            if (_fma.Focused && _fma.Lines.Length > 0)
+            {
+                _fma.SelectionStart = _fma.GetFirstCharIndexFromLine(Math.Min(line, _fma.Lines.Length - 1));
+                _fma.SelectionLength = 0;
+            }
+        }
         foreach (var (button, label, key, toggle, stateKey) in _buttons)
         {
             string text = label;

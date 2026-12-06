@@ -35,10 +35,11 @@ function load(html) {
   const dom = new JSDOM('<!DOCTYPE html><html><body>' + html + '</body></html>');
   const { window } = dom;
   const doc = window.document;
-  global.window = window; global.document = doc;
+  global.window = window; global.document = doc; global.NodeFilter = window.NodeFilter;   // the page walk's TreeWalker
   window.Element.prototype.getBoundingClientRect = function () { return { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 }; };
   window.getComputedStyle = function () { return { visibility: 'visible', pointerEvents: 'auto' }; };
-  doc.getElementById('cl-nav-sections').addEventListener('click', function (ev) {
+  const navSections = doc.getElementById('cl-nav-sections');   // only a Checklists page has one
+  if (navSections) navSections.addEventListener('click', function (ev) {
     const item = ev.target.closest('.cl-nav-section-item'); if (!item) return;
     doc.querySelectorAll('.cl-nav-section-item').forEach(n => n.classList.remove('active'));
     item.classList.add('active');

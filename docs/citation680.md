@@ -1,6 +1,7 @@
 # Skyward Citation Sovereign+ (C680)
 
-The Skyward Simulations Cessna Citation Sovereign+ for MSFS 2024 (Community package
+The Skyward Simulations Cessna Citation Sovereign+ for MSFS 2020 (package 1.0.7, measured) and
+MSFS 2024; where the two differ, see the per-simulator bullets below, [C680-18] and [C680-21] (Community package
 `skyward-cessna-citation-c680`, title `Cessna C680: …`, atc_model `C680+`, MSFSBA code
 `SKYWARD_C680`). Select it from the Aircraft menu ("Skyward Citation Sovereign+"). Everything a
 sighted pilot can reach from either seat is exposed, in the vendor checklist's own words, and
@@ -31,8 +32,10 @@ never decides, gates or auto-completes a pilot action.
   read a `B:` input-event value or a named circuit, so `C680SwitchMirror` runs one calculator
   string per continuous-batch cycle (about once a second) that copies them into
   `L:MSFSBA_C680_*`: the GEN, APU GEN and Cabin Internet switches, the DUMP cover, the two
-  master lamps (active and not yet acknowledged, as the glareshield draws them) and the course
-  each PFD shows. On MSFS 2020 the GEN and APU GEN mirrors read 0 whatever the switch (a `B:` read
+  master lamps (active and not yet acknowledged, as the glareshield draws them), the course
+  each PFD shows, and the AUX HYD PUMP's circuit switch (circuit 81 on MSFS 2020, 120 on 2024,
+  `C680ElectricalSources.AuxHydPumpCircuit`, added by `CodeFor(sim)`; whether the pump runs is the
+  "Aux Pump" row). On MSFS 2020 the GEN and APU GEN mirrors read 0 whatever the switch (a `B:` read
   answers nothing there), so the 2020 panel never shows them (next bullets).
 - **Every write is built in one place.** `C680Commands.For(key, value, sim)` returns the calculator
   strings the cockpit's own click code runs, guard covers included, and is pinned by tests.
@@ -284,7 +287,8 @@ altimeters (or `std`).
   `C680InteractionSurfaceTests` checks that each is either a control or a named omission.
 - The agents: `coherent-gtc-agent.js` (touchscreens), `coherent-c680-cas-agent.js` (PFD CAS),
   `coherent-c680-mfd-agent.js` (the FMA, engine strip, panes and destination),
-  `coherent-c680-efb-agent.js` (EFB). All ES5, installed by `CoherentDisplayClient`, no Community
+  `coherent-c680-efb-agent.js` (EFB). All ES5; the first three are installed by
+  `CoherentDisplayClient`, the EFB agent by `CoherentPmdgEfbClient.ForC680()`. No Community
   package, no sim restart.
 - **The FMA** ([C680-19], [C680-20]): the WT autopilot runs on the MFD view, and the agent's `fma()` reads
   `wtg3000-mfd` → `.fsInstrument.autopilot.fmaData.get()` plus the bus cache

@@ -174,13 +174,16 @@ public sealed class C680GtcForm : Form
     /// </summary>
     private async Task SpeakFieldAfterKey(int at, C680GtcRows.GtcRow? before, bool interrupt, int seq)
     {
-        if (before == null || before.Kind != C680GtcRows.Kind.Text || _client == null) return;
+        var client = _client;
+        if (before == null || before.Kind != C680GtcRows.Kind.Text || client == null) return;
         _acting = true;
         try
         {
             await Task.Delay(FieldSettleMs);
-            if (seq != _keySeq) return;
-            ApplyRows(await _client.ScrapeNowAsync());
+            if (seq != _keySeq || Gone(client)) return;
+            var rows = await client.ScrapeNowAsync();
+            if (Gone(client)) return;
+            ApplyRows(rows);
         }
         finally { _acting = false; }
         if (seq != _keySeq || _list.SelectedIndex != at) return;
@@ -188,6 +191,22 @@ public sealed class C680GtcForm : Form
         if (said.Length == 0) return;
         if (interrupt) SayResult(said);
         else { _justSpoken = said; _justSpokenAt = DateTime.UtcNow; _announcer.Announce(said); }
+    }
+
+    /// <summary>
+    /// True when the window closed (Escape during a press) or the Side combo swapped the client while an
+    /// action awaited: the action stops instead of reading a disposed or the other unit's client.
+    /// </summary>
+    private bool Gone(CoherentDisplayClient client) => IsDisposed || client != _client;
+
+    /// <summary>
+    /// Re-read after an action the page refused: a poll that arrived while it ran was dropped (_acting), and the
+    /// client pushes again only on the next change, so the list would keep naming buttons by stale positions.
+    /// </summary>
+    private async Task Reread(CoherentDisplayClient client)
+    {
+        var rows = await client.ScrapeNowAsync();
+        if (!Gone(client)) ApplyRows(rows);
     }
 
     private void ApplyRows(IReadOnlyList<string> rows)
@@ -269,7 +288,7 @@ public sealed class C680GtcForm : Form
                 e.Handled = true; e.SuppressKeyPress = true;
                 var b = _rows[i];
                 if (!b.Enabled) { _announcer.AnnounceImmediate(b.Label + " is disabled"); return; }
-                await Act($"__MSFSBA_GTC.click({b.ButtonIndex})", b.Label, pressedIndex: i);
+                await Act($"__MSFSBA_GTC.click({b.ButtonIndex}, {Js(b.Label)})", b.Label, pressedIndex: i);
                 return;
             }
         }
@@ -325,17 +344,26 @@ public sealed class C680GtcForm : Form
     /// <returns>True when the touchscreen took the action.</returns>
     private async Task<bool> Act(string expr, string spoken, bool speak = true, bool speakTitleChange = true, int pressedIndex = -1, int settleMs = PressSettleMs)
     {
-        if (_client == null) return false;
+        var client = _client;
+        if (client == null) return false;
         _acting = true;
         int countBefore = _rows.Count;
         string layerBefore = C680GtcRows.LayerOf(_page);
         try
         {
-            string r = await _client.InvokeAsync(expr);
-            if (r == "none" || r == "stale") { _announcer.AnnounceImmediate(spoken + " is not on this page"); return false; }
+            string r = await client.InvokeAsync(expr);
+            if (Gone(client)) return false;
+            if (r == "none" || r == "stale")
+            {
+                _announcer.AnnounceImmediate(spoken + " is not on this page");
+                await Reread(client);   // a poll dropped while _acting was set would leave the list stale
+                return false;
+            }
             if (r.Length == 0) { _announcer.AnnounceImmediate("The touchscreen did not answer"); return false; }
             await Task.Delay(settleMs);
-            var rows = await _client.ScrapeNowAsync();
+            if (Gone(client)) return false;
+            var rows = await client.ScrapeNowAsync();
+            if (Gone(client)) return false;
             ApplyRows(rows);
             string title = C680GtcRows.TitleOf(_rows);
             bool titleChanged = title != _lastTitle && title.Length > 0;
@@ -360,7 +388,8 @@ public sealed class C680GtcForm : Form
     /// </summary>
     private async Task Knob(string command)
     {
-        if (_client == null) return;
+        var client = _client;
+        if (client == null) return;
         if (_knobs.Count == 0) { _announcer.AnnounceImmediate("No knobs on this page"); return; }
         int at = Math.Max(0, _knobs.ToList().FindIndex(k => k.KnobKind == _knobKind));
         if (command is "prev" or "next")
@@ -387,13 +416,23 @@ public sealed class C680GtcForm : Form
         _acting = true;
         try
         {
-            string r = await _client.InvokeAsync($"__MSFSBA_GTC.knobAct({Js(selected.KnobKind)}, {Js(command)})");
-            if (r == "none") { _announcer.AnnounceImmediate(command is "inc2" or "dec2" ? $"{selected.Label} has one ring" : $"{selected.Label} does not do that"); return; }
+            string r = await client.InvokeAsync($"__MSFSBA_GTC.knobAct({Js(selected.KnobKind)}, {Js(command)})");
+            if (Gone(client)) return;
+            if (r == "none")
+            {
+                _announcer.AnnounceImmediate(command is "inc2" or "dec2" ? $"{selected.Label} has one ring" : $"{selected.Label} does not do that");
+                await Reread(client);
+                return;
+            }
             if (r.Length == 0) { _announcer.AnnounceImmediate("The touchscreen did not answer"); return; }
             await Task.Delay(KeySettleMs);
-            ApplyRows(await _client.ScrapeNowAsync());
+            if (Gone(client)) return;
+            var rows = await client.ScrapeNowAsync();
+            if (Gone(client)) return;
+            ApplyRows(rows);
             string said = C680GtcRows.ChangedAfterTurn(before, _rows);
-            if (said.Length == 0) said = await _client.InvokeAsync($"__MSFSBA_GTC.knobValue({Js(selected.KnobKind)})");
+            if (said.Length == 0) said = await client.InvokeAsync($"__MSFSBA_GTC.knobValue({Js(selected.KnobKind)})");
+            if (Gone(client)) return;
             if (said.Length == 0) said = selected.Label;
             SayResult(said);
         }

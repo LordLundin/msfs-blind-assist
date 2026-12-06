@@ -59,8 +59,17 @@ public class C680SwitchMirrorTests
     public void TheAuxHydPumpReadsTheRunningSimulatorsCircuit(C680Sim sim, int circuit)
     {
         Assert.Equal(circuit, C680ElectricalSources.AuxHydPumpCircuit(sim));
-        Assert.Equal($"{C680SwitchMirror.Code} (A:CIRCUIT ON:{circuit}, Bool) (>L:MSFSBA_C680_HYD_AUX)", C680SwitchMirror.CodeFor(sim));
+        Assert.Equal($"{C680SwitchMirror.Code} (A:CIRCUIT SWITCH ON:{circuit}, Bool) (>L:MSFSBA_C680_HYD_AUX)", C680SwitchMirror.CodeFor(sim));
     }
+
+    // The pick is gated on the circuit's SWITCH: CIRCUIT ON is also 0 with the switch on and the bus dead,
+    // and gating on it made a pick of On toggle the switch off.
+    [Theory]
+    [InlineData(C680Sim.Fs2024, 1, "(A:CIRCUIT SWITCH ON:120, Bool) 0 == if{ 120 (>K:ELECTRICAL_CIRCUIT_TOGGLE) }")]
+    [InlineData(C680Sim.Fs2024, 0, "(A:CIRCUIT SWITCH ON:120, Bool) 1 == if{ 120 (>K:ELECTRICAL_CIRCUIT_TOGGLE) }")]
+    [InlineData(C680Sim.Fs2020, 1, "(A:CIRCUIT SWITCH ON:81, Bool) 0 == if{ 81 (>K:ELECTRICAL_CIRCUIT_TOGGLE) }")]
+    public void TheAuxHydPumpPickTogglesOnlyWhenTheSwitchDiffers(C680Sim sim, double value, string code)
+        => Assert.Equal(new[] { new C680Command(code, true) }, C680Commands.For("C680_HYD_AUX", value, sim));
 
     [Fact]
     public void TheAuxHydPumpButtonReadsTheMirror()

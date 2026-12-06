@@ -66,6 +66,8 @@ Inside the EFB window (a web page: read it in browse mode, H moves by heading):
   Text boxes      SimBrief User ID, the ACARS keys, Cargo Bay: type, Enter; BA types it on the EFB's keypad
   Buttons         The page's buttons
   Checklist list  (Checklists) the checklist to read, in the chosen category; Space on a step ticks it
+  Colour list     (Abnormal) Advisory, Caution or Warning: narrows the Checklist list to that colour;
+                  its entries read name first, so a letter jumps to the CAS message
   Payload         A check box per seat ("Pilot occupied"); FUEL QTY total, left and right are text boxes
   Slider          Manual Brightness (shown when Auto Brightness is Manual)
   Dimmed          A greyed-out control (ground services in flight or moving); pressing says Unavailable

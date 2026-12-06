@@ -671,7 +671,14 @@
     function ev(type) { var m = document.createEvent("MouseEvents"); m.initMouseEvent(type, true, true, window, 1, x, y, x, y, false, false, false, false, 0, null); return m; }
     e.dispatchEvent(ev("mousedown")); e.dispatchEvent(ev("mouseup")); e.dispatchEvent(ev("click"));
   }
-  A.click = function (i) { var b = A._buttons[i]; if (!b || !b.el || isHidden(b.el)) return "stale"; clickEl(b.el); return "ok"; };
+  // By index AND the label the pilot heard: A._buttons is rebuilt on every read, so the index alone
+  // can name a different button once the page moved under a list the window had not re-read.
+  A.click = function (i, label) {
+    var b = A._buttons[i];
+    if (!b || !b.el || isHidden(b.el)) return "stale";
+    if (typeof label === "string" && b.label !== label) return "stale";
+    clickEl(b.el); return "ok";
+  };
   // By the label the pilot hears OR the button's own text: callers name buttons by their text
   // ("Home", "Aircraft Systems", a synoptic, a keyboard key), and the spoken label may carry ", on",
   // " tab" or a list row's text in front. The exact spoken label wins over a text-only match.

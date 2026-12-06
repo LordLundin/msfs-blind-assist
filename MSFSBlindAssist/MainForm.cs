@@ -1590,6 +1590,14 @@ public partial class MainForm : Form
             iflyExitDef.Shutdown();
         }
 
+        // The C680's windows, its CAS and FMA monitors and its MFD and EFB Coherent clients (same leak
+        // class: otherwise only torn down on an aircraft swap, MainForm.AircraftSwitch.cs). The FMA
+        // monitor's 250 ms poll and the CAS monitor could still speak through Disconnect()'s DoEvents
+        // pump. Then its Ctrl+M monitor manager, as the MD-11's above.
+        (currentAircraft as Aircraft.Citation680.SkywardC680Definition)?.DisposeWindows();
+        if (c680MonitorManagerForm != null && !c680MonitorManagerForm.IsDisposed) c680MonitorManagerForm.Dispose();
+        c680MonitorManagerForm = null;
+
         // Definition-owned UI-thread timers (both FBW defs' TCAS RA compose timer) and any held
         // call-out. StopAllMotion is otherwise only reached from the aircraft-SWAP path, so a
         // quit left them live across simConnectManager.Disconnect()'s 500 ms DoEvents pump —

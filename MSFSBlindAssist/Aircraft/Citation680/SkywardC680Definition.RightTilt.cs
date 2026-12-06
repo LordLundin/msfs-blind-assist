@@ -146,10 +146,6 @@ public partial class SkywardC680Definition
         switch (varKey)
         {
             case "C680_ELT": sc.ExecuteCalculatorCode($"{Rpn(value)} (>B:SAFETY_ELT_1_Set)"); return true;
-            case "C680_HYD_AUX":
-                int circuit = C680ElectricalSources.AuxHydPumpCircuit(Sim);
-                sc.ExecuteCalculatorCode($"(A:CIRCUIT ON:{circuit}, Bool) {(value > 0.5 ? 0 : 1)} == if{{ {circuit} (>K:ELECTRICAL_CIRCUIT_TOGGLE) }}");
-                return true;
             case "C680_OXY_TEST_L": Pulse(sc, "Oxygen_L_Test", 1500); return true;
             case "C680_OXY_TEST_R": Pulse(sc, "Oxygen_R_Test", 1500); return true;
             case "C680_CVR_TEST": Hold(sc, announcer, "SW_SOV_CVR_test_button", CvrTestHoldMs, CvrTest); return true;
