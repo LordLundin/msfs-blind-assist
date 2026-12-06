@@ -85,7 +85,7 @@ public static class C680ElectricalSources
     /// <summary>The APU panel's status rows, in display order.</summary>
     public static IReadOnlyList<C680ElecRow> Apu { get; } = new[]
     {
-        Both("C680_APU_RPM"), Split("C680_APU_GEN_ON"), Both("C680_APU_BLEED_ON"), Both("C680_APU_FIRE"),
+        Both("C680_APU_RPM"), Split("C680_APU_GEN_ON"), Both("C680_APU_FIRE"),
     };
 
     /// <summary>The keys <paramref name="rows"/> show in <paramref name="sim"/>, in order.</summary>

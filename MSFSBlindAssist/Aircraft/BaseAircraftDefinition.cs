@@ -659,6 +659,13 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
         return false;
     }
 
+    /// <summary>Default: every panel control shows what the simulator last read.</summary>
+    public virtual bool TryGetLocalControlValue(string varKey, out double value)
+    {
+        value = 0;
+        return false;
+    }
+
     /// <summary>
     /// Generic ARINC429 decode. If the var is flagged <see cref="SimConnect.SimVarDefinition.IsArinc429"/>,
     /// decode the raw double via <see cref="SimConnect.Arinc429Word"/> and return "&lt;value&gt; &lt;unit&gt;"

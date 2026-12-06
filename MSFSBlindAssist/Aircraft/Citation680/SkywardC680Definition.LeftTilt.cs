@@ -97,7 +97,9 @@ public partial class SkywardC680Definition
         AddSimReadout(v, "C680_APU_RPM", "APU PCT RPM", "APU RPM Percent", "percent", "F0");
         AddFlag(v, "C680_APU_GEN_ON", "LINE CONNECTION ON:639", "APU Generator", "Off line", "On line", simvar: true);
         AddFlag(v, "C680_APU_FIRE", "SW_SOV_APU_FIRE_LIGHT", "APU FIRE Light", "Out", "Lit");
-        AddFlag(v, "C680_APU_BLEED_ON", "ELECTRICAL_APU_Bleed", "APU Bleed", "Closed", "Open");
+        // No APU bleed valve row: the valve's state is plugin-internal (a GSD pin the CAS reads for APU BLD VALVE OPEN /
+        // CLOSED), and L:ELECTRICAL_APU_Bleed is only an enum entry in the plugin, never written (it read Closed with the
+        // valve open, 2026-12-06). The CAS line is the valve's voice; the APU BLEED AIR Button row shows the switch.
 
         // ---- Engine Start
         AddButton(v, "C680_STARTER_L", "Left ENGINE STARTER Button", "Cranks the left engine; at 9 percent N2 press the left RUN/STOP to Run. The starter drops out itself.");
@@ -176,7 +178,10 @@ public partial class SkywardC680Definition
         // No cockpit switch: navigation and beacon lights are set on the MFD touchscreen's Exterior Lights page.
         AddFlag(v, "C680_NAV_LT", "LIGHT NAV", "Navigation Lights", "Off", "On", simvar: true);
         AddFlag(v, "C680_BEACON", "LIGHT BEACON", "Beacon", "Off", "On", simvar: true);
-        AddFlag(v, "C680_LDG_STATE", "LIGHT LANDING", "Landing Lights", "Off", "On", simvar: true);
+        // The landing-light FIXTURES, which the C680 lights for three things (SovereignMfdPlugins.js landingFixtureMode):
+        // Landing with either LDG switch on, else Recog with RECOG (both at 25 %), else Pulse with PULSE; so LIGHT LANDING
+        // reads On with RECOG alone (checked 2026-12-06), and the row is named for what it reads, not the LDG switches.
+        AddFlag(v, "C680_LDG_STATE", "LIGHT LANDING", "Landing Light Fixtures", "Off", "On", simvar: true);
         AddFlag(v, "C680_TAXI_STATE", "LIGHT TAXI", "Taxi Light", "Off", "On", simvar: true);
         AddFlag(v, "C680_STROBE_STATE", "LIGHT STROBE", "Anti-Collision Lights", "Off", "On", simvar: true);
 

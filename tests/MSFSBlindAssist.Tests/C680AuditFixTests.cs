@@ -241,9 +241,10 @@ public class C680AuditFixTests
         => Assert.Equal("(L:HANDLING_Push_RudderBias_Cover) 1 == if{ 1 (>L:HANDLING_Push_RudderBias) }", C680Commands.For("C680_RUDDER_BIAS", 1, C680Sim.Fs2024).Single().Code);
 
     [Theory]
-    [InlineData(30, "4915 (>K:ELEVATOR_TRIM_SET)")]
-    [InlineData(0, "1 (>K:ELEVATOR_TRIM_SET)")]          // the plugin drops a zero ELEVATOR_TRIM_SET
-    [InlineData(-50, "-2851 (>K:ELEVATOR_TRIM_SET)")]    // nose-down stop 1.2 of 6.9 degrees
+    // A raw unit away first, then the target: the plugin's trim subject passes on only a change (C680-FINDINGS batch-typed-hotkeys 4).
+    [InlineData(30, "4914 (>K:ELEVATOR_TRIM_SET) 4915 (>K:ELEVATOR_TRIM_SET)")]
+    [InlineData(0, "2 (>K:ELEVATOR_TRIM_SET) 1 (>K:ELEVATOR_TRIM_SET)")]          // the plugin drops a zero ELEVATOR_TRIM_SET
+    [InlineData(-50, "-2850 (>K:ELEVATOR_TRIM_SET) -2851 (>K:ELEVATOR_TRIM_SET)")]    // nose-down stop 1.2 of 6.9 degrees
     public void TypedPitchTrimIsTheSetThePluginPassesThrough(double percent, string code)
         => Assert.Equal(code, C680Commands.For("C680_TRIM_PITCH_SET", percent, C680Sim.Fs2024).Single().Code);
 
@@ -299,6 +300,22 @@ public class C680AuditFixTests
     {
         Assert.Equal("psi", Vars[key].Units);
         Assert.DoesNotContain("raw", Vars[key].DisplayName);
+        // Only the batch reads an L:var in its units; an on-request L:var is read as "number" (pascals here).
+        Assert.True(ContinuousBatchLayout.RidesBatch(Vars[key]), $"{key} must ride the batch to read psi");
+    }
+
+    /// <summary>
+    /// The contract the psi row relies on: an individual L:var data definition registers "number" whatever its Units
+    /// (SimConnectManager.Setup), so every C680 L:var row read in other units must ride the batch.
+    /// </summary>
+    [Fact]
+    public void EveryLVarReadInItsOwnUnitsRidesTheBatch()
+    {
+        var offenders = Vars.Where(kv => kv.Value.Type == SimVarType.LVar && kv.Value.UpdateFrequency != UpdateFrequency.Never
+                                         && !string.Equals(kv.Value.Units, "number", StringComparison.OrdinalIgnoreCase)
+                                         && !ContinuousBatchLayout.RidesBatch(kv.Value))
+                            .Select(kv => kv.Key).ToList();
+        Assert.Empty(offenders);
     }
 
     [Theory]

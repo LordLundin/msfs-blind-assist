@@ -308,6 +308,16 @@ public interface IAircraftDefinition
     /// </summary>
     bool TryDescribeControlState(string varKey, out string stateText);
 
+    /// <summary>
+    /// Lets an aircraft answer a panel combo's value itself, for a control that is an MSFSBA
+    /// setting rather than a simulator variable (the C680's Crew Seat). Return true and set
+    /// <paramref name="value"/> to a key of the control's ValueDescriptions; MainForm selects it
+    /// when it builds the panel, in place of the last value read from the simulator. Such a
+    /// control's variable is <see cref="SimConnect.UpdateFrequency.Never"/>, so no read ever
+    /// arrives to move the combo. UI thread; must not request.
+    /// </summary>
+    bool TryGetLocalControlValue(string varKey, out double value);
+
     // Variable Update Processing
 
     /// <summary>

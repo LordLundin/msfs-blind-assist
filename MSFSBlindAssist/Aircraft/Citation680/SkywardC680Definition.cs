@@ -208,6 +208,10 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
             announcer.Announce(NoteTypedPitchTrim(value));
             return true;
         }
+        // The typed speed and V/S targets confirm themselves in Ctrl+S's and Ctrl+V's words, once, also when the target
+        // does not move (the settle speaks only a change; a typed value always speaks, CORE-7); their rows stay quiet.
+        if (varKey == "C680_AP_SPD_SET") { announcer.Announce(TargetSetLine(SpeedWhat, ApplySpeedTarget(value, simConnect))); return true; }
+        if (varKey == "C680_AP_VS_SET") { announcer.Announce(TargetSetLine(VerticalSpeedWhat, ApplyVerticalSpeedTarget(value, simConnect))); return true; }
         var sent = RunCommands(varKey, value, simConnect);
         if (sent.Count > 0)
         {
@@ -354,6 +358,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         if (TryAnnounceDisplay(varKey, value, out displayText)) return true;
         if (TryStandbyBaroDisplay(varKey, value, out displayText)) return true;
         if (TryGearDisplay(varKey, out displayText)) return true;
+        if (TryOwnFormatDisplay(varKey, value, out displayText)) return true;   // a settled row shows what its settle says
         return base.TryGetDisplayOverride(varKey, value, out displayText);
     }
 

@@ -156,7 +156,8 @@ INPUT MODE - Press left bracket to activate
   Ctrl+S     Set speed target (knots, or 0.xx for Mach). Switches the G3000's speed source
              from FMS to Manual first - in FMS mode the aircraft ignores typed targets
   Ctrl+V     Set vertical speed target (negative for down)
-  Ctrl+B     Set both PFD altimeters (hPa or inches; "std" for standard)
+  Ctrl+B     Set both PFD altimeters (948 to 1084 hPa or 28.00 to 32.01 inches, the range the
+             simulator holds; "std" for standard)
   Ctrl+N     NAV radios dialog
   Shift+A    AP on / off
   Shift+P    APR mode
@@ -168,9 +169,11 @@ PANEL NOTES - what a control does that its name and positions do not say
   Typed fields   Type a value and press Enter. Units and accepted range of each:
     Altitude Preselect      feet, 100 to 47000, rounded to 100
     Heading Bug             degrees, 0 to 359
-    Vertical Speed Target   feet per minute, -6000 to 6000, rounded to 100
-    Speed Target            100 to 305 knots, or 0.30 to 0.80 Mach (switches Speed Source to Manual)
-    Standby Baro            hectopascals, 850 to 1100
+    Vertical Speed Target   feet per minute, -6000 to 6000, rounded to 100; says "Vertical speed
+                            set to ...", as Ctrl+V does
+    Speed Target            100 to 305 knots, or 0.30 to 0.80 Mach (switches Speed Source to Manual);
+                            says "Speed set to ...", as Ctrl+S does
+    Standby Baro            hectopascals, 948 to 1084 (the range the simulator holds)
     Both Thrust Levers, Left Thrust Lever, Right Thrust Lever   percent, 0 to 100
     Pitch Trim              percent, -17 (nose-down stop) to 100 (nose-up stop)
     Aileron Trim, Rudder Trim   percent, -100 (left) to 100 (right)

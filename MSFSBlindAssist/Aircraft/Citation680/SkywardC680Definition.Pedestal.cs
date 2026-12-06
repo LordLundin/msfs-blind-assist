@@ -73,6 +73,8 @@ public partial class SkywardC680Definition
         // The aileron and rudder trims speak where they come to rest, so the trim buttons read back ([C680-45]).
         Settle(v, "C680_TRIM_AIL");
         Settle(v, "C680_TRIM_RUD");
+        // The pitch trim row (spoken by the shared trim call-out, not a settle) shows its own tenths too, never "-0".
+        ShowOwnFormat(v, "C680_TRIM_PITCH");
         foreach (var side in new[] { "_L", "_R" })
         {
             ConfirmedBy(v, "C680_TRIM_AIL" + side, "C680_TRIM_AIL");
@@ -135,7 +137,9 @@ public partial class SkywardC680Definition
         AddKnob(v, "C680_CABIN_OVERHEAD_BRT", "SW_SOV_LIGHT_OVERHEAD_BRT", "Cabin Overhead Brightness", max: 1);
         AddSwitch(v, "C680_LIGHT_VANITY", "SW_SOV_LIGHT_VANITY", "Vanity Light");
         AddSwitch(v, "C680_LIGHT_BAG", "SW_SOV_LIGHTS_BAGGAGE", "Baggage Compartment Light");
-        AddKnob(v, "C680_MUSIC_VOL", "PAX_MUSIC_VOL", "Cabin Music Volume");
+        // The selector the touchscreen's Audio & Radios CABIN slider and the PAX display write (0-1); SOV_Animations.xml
+        // copies it, times 100, into L:PAX_MUSIC_VOL every frame, so a write to that one snapped back (measured 2026-12-06).
+        AddKnob(v, "C680_MUSIC_VOL", "PAX_MUSIC_VOL_SEL", "Cabin Music Volume", max: 1);
 
         foreach (var k in new[] { "C680_THR_L", "C680_THR_R", "C680_FLAP_DEG", "C680_SPOILER", "C680_GEAR_C", "C680_GEAR_L", "C680_GEAR_R",
             "C680_PARK_BRAKE_STATE", "C680_TRIM_PITCH" })

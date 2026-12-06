@@ -219,10 +219,55 @@ public partial class SkywardC680Definition
 
     /// <summary>A settled reading's words, as its panel row shows it: the display override, else its own format.</summary>
     internal string SettledText(string key, double value)
+        => TryGetDisplayOverride(key, value, out var shown) ? shown : OwnFormat(GetVariables()[key], value);
+
+    // ==================================================================================
+    // Rows in their own format: the spoken line and the panel row from one helper
+    // ==================================================================================
+
+    // Filled as each definition builds its variables (definitions can be built on several threads at once).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> OwnFormatRows = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Marks a numeric status row the panel's status list shows in its own <see cref="SimVarDefinition.Format"/>, as a
+    /// settled reading is: the status list's numeric default for a unit it has no case for is a whole number, so the
+    /// pitch trim's -0.04 % read "-0".
+    /// </summary>
+    private static void ShowOwnFormat(Dictionary<string, SimVarDefinition> v, string key)
     {
-        if (TryGetDisplayOverride(key, value, out var shown)) return shown;
-        var def = GetVariables()[key];
-        return value.ToString(string.IsNullOrEmpty(def.Format) ? "0.##" : def.Format, System.Globalization.CultureInfo.InvariantCulture);
+        if (!v.ContainsKey(key)) throw new ArgumentException($"no variable {key} to format", nameof(key));
+        OwnFormatRows.TryAdd(key, 0);
+    }
+
+    /// <summary>
+    /// The units MainForm's status list already shows with their unit and decimals (its numeric switch in
+    /// MainForm.Announcers.cs: volts, millibars, inHg, kHz). Those rows stay its own: the pilot and copilot baros keep "1013.25 hPa".
+    /// </summary>
+    private static readonly HashSet<string> StatusListUnitRows = new(StringComparer.Ordinal) { "volts", "millibars", "inHg", "kHz" };
+
+    /// <summary>
+    /// A settled reading (or a <see cref="ShowOwnFormat"/> row) on the panel's status list in the words its settle
+    /// speaks: "Aileron Trim: -0.1", never the list's whole-number "-0". Not a described row, nor a unit the list formats itself.
+    /// </summary>
+    private bool TryOwnFormatDisplay(string key, double value, out string displayText)
+    {
+        displayText = string.Empty;
+        // The variables first: building them fills the two sets.
+        if (!GetVariables().TryGetValue(key, out var def) || (!SettledReadouts.ContainsKey(key) && !OwnFormatRows.ContainsKey(key))) return false;
+        if (def.ValueDescriptions is { Count: > 0 } || StatusListUnitRows.Contains(def.Units)) return false;
+        displayText = OwnFormat(def, value);
+        return true;
+    }
+
+    /// <summary>
+    /// A row's value in its own format (<c>value × Scale + Offset</c>), invariant culture, with no minus sign left on a
+    /// zero: the trims come back to -4.7e-9 and "-0.0" is not a number a pilot reads. Pure.
+    /// </summary>
+    internal static string OwnFormat(SimVarDefinition def, double value)
+    {
+        string text = (value * def.Scale + def.Offset).ToString(string.IsNullOrEmpty(def.Format) ? "0.##" : def.Format,
+            System.Globalization.CultureInfo.InvariantCulture);
+        return text.StartsWith('-') && !text.Any(c => c is >= '1' and <= '9') ? text[1..] : text;
     }
 
     private void StopSettle()

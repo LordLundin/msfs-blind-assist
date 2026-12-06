@@ -128,9 +128,10 @@ public static class C680Commands
         "C680_PRESS_SRC", "C680_BLEED_L", "C680_BLEED_R", "C680_PRESS_MODE", "C680_CABIN_ALT_SW", "C680_PRESS_RATE",
         "C680_BAG_HEAT", "C680_HYD_SW_1_COVER", "C680_HYD_SW_2_COVER", "C680_BOOST_L", "C680_BOOST_R", "C680_CROSSFEED",
         "C680_MASK_L", "C680_MASK_R", "C680_OXY_TWO", "C680_CVR_HEADSET",
-        // Glareshield: autopilot latches, the fire covers, annunciator test, the standby menu
+        // Glareshield: autopilot latches, the fire covers, the standby menu (the annunciator test is the touchscreen's
+        // output, a read-only row: no cockpit control writes it)
         "C680_CWS", "C680_XFR", "C680_AP_SPD_MANUAL", "C680_FIRE_L_COVER", "C680_FIRE_R_COVER", "C680_FIRE_APU_COVER",
-        "C680_BAG_FIRE_COVER", "C680_BAG_BOTTLE_COVER", "C680_TEST_ANNUN", "C680_SAI_MENU",
+        "C680_BAG_FIRE_COVER", "C680_BAG_BOTTLE_COVER", "C680_SAI_MENU",
         // Pedestal: thrust lock, speedbrake, trim, gear and brakes, flight controls, yoke, signs and cabin
         "C680_AT_LOCK", "C680_SPEEDBRAKE", "C680_SEC_TRIM_COVER", "C680_SEC_TRIM", "C680_PARK_BRAKE",
         "C680_GRAV_GEAR_MAIN", "C680_GRAV_GEAR_NOSE", "C680_GEAR_BLOWDOWN", "C680_CONTROL_LOCK", "C680_RUDDER_BIAS_COVER",
@@ -219,7 +220,7 @@ public static class C680Commands
             case "C680_BOTTLE_R": return HeldPush("1 (>L:SAFETY_Push_Extinguisher_Arm_2)", "SAFETY_Push_Extinguisher_Arm_2");
             // Standby instrument (GH3900): the baro knob turns the baro, or moves the menu selection while the menu is open.
             case "C680_SAI_BARO_SET":
-                return One($"3 {Math.Round(Math.Clamp(value, 850, 1100) * 16).ToString("0", CultureInfo.InvariantCulture)} (>K:2:KOHLSMAN_SET)");
+                return One($"3 {Math.Round(Math.Clamp(value, AltimeterMinHpa, AltimeterMaxHpa) * 16).ToString("0", CultureInfo.InvariantCulture)} (>K:2:KOHLSMAN_SET)");
             case "C680_SAI_KNOB_INC": return One("(L:LW_SAI_MOD_MENU_OPEN, Bool) 0 == if{ 3 (>K:KOHLSMAN_INC) } els{ 1 (>L:LW_SAI_MOD_SELECTION) }");
             case "C680_SAI_KNOB_DEC": return One("(L:LW_SAI_MOD_MENU_OPEN, Bool) 0 == if{ 3 (>K:KOHLSMAN_DEC) } els{ -1 (>L:LW_SAI_MOD_SELECTION) }");
             case "C680_SAI_KNOB_PUSH":
@@ -234,9 +235,15 @@ public static class C680Commands
             case "C680_RUDDER_BIAS": return One($"(L:HANDLING_Push_RudderBias_Cover) 1 == if{{ {OnOff(value)} (>L:HANDLING_Push_RudderBias) }}");
             // Pitch trim: the plugin re-issues a NON-ZERO ELEVATOR_TRIM_SET clamped to the trim stops
             // (1.2 nose down to 6.9 nose up = -17.4 % to 100 %); a zero is dropped, so 0 % is sent as 1.
+            // The plugin keeps the set in a Subject (trimInput) that notifies only when its value CHANGES, and the trim
+            // buttons and the autopilot move the trim without touching it: a set equal to the last one any source sent is
+            // dropped (a second typed 0 never took, measured 2026-12-06). So a value one raw unit away (0.006 %, never
+            // visible) goes first, then the target, in one string: stateless, and 3 of 3 took (C680-FINDINGS batch-typed-hotkeys 4).
             case "C680_TRIM_PITCH_SET":
                 double units = Math.Round(Math.Clamp(value, MinPitchTrimPercent, 100) * 163.84);
-                return One($"{(units == 0 ? 1 : units).ToString("0", CultureInfo.InvariantCulture)} (>K:ELEVATOR_TRIM_SET)");
+                double target = units == 0 ? 1 : units;
+                double neighbour = Math.Abs(target) == 1 ? 2 * target : target - Math.Sign(target);
+                return One($"{neighbour.ToString("0", CultureInfo.InvariantCulture)} (>K:ELEVATOR_TRIM_SET) {target.ToString("0", CultureInfo.InvariantCulture)} (>K:ELEVATOR_TRIM_SET)");
             // Rudder and aileron trim sets take percent directly (-10 gave -10 %).
             case "C680_TRIM_RUD_SET": return One($"{Pct(value)} (>K:RUDDER_TRIM_SET)");
             case "C680_TRIM_AIL_SET": return One($"{Pct(value)} (>K:AILERON_TRIM_SET)");
@@ -298,9 +305,13 @@ public static class C680Commands
             // FMS speed mode every absolute set is silently swallowed (measured airborne 2026-09-10: 250 (>K:AP_SPD_VAR_SET)
             // left 80; with the flag set the same set landed 200). So a typed target switches to manual first, as pressing
             // the speed knob does on the real GTC ([C680-5]). Mach goes as hundredths.
+            // Two writes, the set SpeedSetAfterManualMs after the flag: the manager reads the flag from a bus topic the
+            // SimVar publisher polls on the instrument's update, so a set in the same string as the flag is judged before
+            // the 1 arrives and swallowed (measured 2026-12-06 from FMS: one string kept the FMS speed in 2 of 7; the two
+            // writes 300 ms apart took 6 of 6).
             case "C680_AP_SPD_SET":
                 string speed = value < 1 ? $"{Num(Math.Round(value * 100))} (>K:AP_MACH_VAR_SET)" : $"{Num(Math.Round(value))} (>K:AP_SPD_VAR_SET)";
-                return One($"1 (>L:XMLVAR_SpeedIsManuallySet) {speed}");
+                return new[] { new C680Command("1 (>L:XMLVAR_SpeedIsManuallySet)"), new C680Command(speed, SpeedSetAfterManualMs) };
             case "C680_TOGA": return One("(>K:AUTO_THROTTLE_TO_GA)");
             // [C680-27]: the vendor plugin owns the yoke disconnect through its _Pressed L:var; the stock AUTOPILOT_OFF too.
             case "C680_AP_DISC":
@@ -347,6 +358,17 @@ public static class C680Commands
         return null;
     }
 
+    /// <summary>
+    /// The altimeter range the simulator holds, the limits of Ctrl+B and the standby baro field. Neither the WT G3000
+    /// (its PFD baro knob fires the stock KOHLSMAN_INC/DEC/BAROMETRIC_STD_PRESSURE with no limit of its own,
+    /// PFD.js handleBaroKnobInput) nor the Skyward plugin (its baro sync passes KOHLSMAN_SET through) clamps: the
+    /// sim's own altimeter does. Measured on MSFS 2020, 2026-12-06 (C680-FINDINGS batch-typed-hotkeys.md), Ctrl+B's own
+    /// <c>KOHLSMAN_SET</c> on both PFDs: 1090 held 1084, 1083 held 1083, 947 / 940 / 900 held 948.0625 (28.00 inHg in
+    /// the sim's 1/16 hPa steps). The standby (index 3) takes the same stock event, not measured; MSFS 2024 is unmeasured.
+    /// These limits cannot be read from the sim at runtime.
+    /// </summary>
+    public const double AltimeterMinHpa = 948, AltimeterMaxHpa = 1084, AltimeterMinInHg = 28.00, AltimeterMaxInHg = 32.01;
+
     /// <summary>A typed altimeter in hectopascals: an entry under 100 is inches (29.92 style).</summary>
     public static double Hectopascals(double typed) => typed < 100 ? typed * 33.8639 : typed;
 
@@ -355,6 +377,11 @@ public static class C680Commands
     public const int ApuStartReturnMs = 1000;
     /// <summary>How long the CVR buttons are held (the test light lights after 3 s held, the vendor's CVR logic).</summary>
     public const int CvrTestHoldMs = 5500, CvrEraseHoldMs = 2500;
+    /// <summary>
+    /// How long after the Manual speed flag a typed speed target is sent: past the G3000 publisher's poll of the flag
+    /// (300 ms measured enough, 6 of 6; this keeps a margin), so its FmsSpeedManager passes the set through ([C680-5]).
+    /// </summary>
+    public const int SpeedSetAfterManualMs = 500;
     /// <summary>When a held fire push (ASOBO_GT_Push_Button_Held) is released after its press.</summary>
     public const int HeldPushReleaseMs = 500;
 

@@ -66,11 +66,26 @@ public partial class SkywardC680Definition
 
     // The radio, transponder and baro writes are built in C680Commands ([C680-1]).
 
-    /// <summary>Renders the BCD squawk and the ETE seconds; false for anything else.</summary>
+    /// <summary>
+    /// A PFD course as the row and its settle show it: "012", or "not set" while the source holds no course. On the FMS
+    /// the rows read GPS OBS VALUE, which nothing writes before the first course-knob press and which reads uninitialised
+    /// until then (3.99988e252 measured 2026-12-06); Working Title guards the same SimVar the same way (garminsdk.js:
+    /// <c>obsCourse &lt; 0 || obsCourse &gt; 360</c>). Invariant culture. Pure.
+    /// </summary>
+    internal static string CourseWords(double course)
+        => double.IsNaN(course) || course < 0 || course > 360
+            ? "not set"
+            : course.ToString("000", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Renders the BCD squawk, the ETE seconds and the PFD courses; false for anything else.</summary>
     private static bool TryAvionicsDisplay(string varKey, double value, out string displayText)
     {
         switch (varKey)
         {
+            case CourseLeftKey:
+            case CourseRightKey:
+                displayText = CourseWords(value);
+                return true;
             case "C680_XPDR_CODE":
                 displayText = ((int)Math.Round(value)).ToString("X4");
                 return true;
