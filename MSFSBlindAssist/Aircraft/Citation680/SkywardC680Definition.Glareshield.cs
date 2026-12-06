@@ -55,8 +55,9 @@ public partial class SkywardC680Definition
         AddButton(v, "C680_CRS2_SYNC", "Right COURSE Knob Push (sync)");
         AddReadout(v, "C680_CRS1", C680SwitchMirror.Course1, "Left PFD Course", "number", "000");
         AddReadout(v, "C680_CRS2", C680SwitchMirror.Course2, "Right PFD Course", "number", "000");
-        Cache(v, "C680_CRS1");
-        Cache(v, "C680_CRS2");
+        // The course speaks once it settles, whoever moved it (the knob, SYNC, the G3000 for a LOC approach) ([C680-45]).
+        Settle(v, "C680_CRS1");
+        Settle(v, "C680_CRS2");
         AddTyped(v, "C680_AP_ALT_SET", "Altitude Preselect", "feet", currentKey: "C680_AP_ALT_SEL");
         AddTyped(v, "C680_AP_HDG_SET", "Heading Bug", "degrees", currentKey: "C680_AP_HDG_BUG");
         AddTyped(v, "C680_AP_VS_SET", "Vertical Speed Target", "feet per minute", currentKey: "C680_AP_VS_TGT");
@@ -65,7 +66,7 @@ public partial class SkywardC680Definition
         AddButton(v, "C680_AP_DISC", "AP Disconnect (yoke)");
         AddSwitch(v, "C680_CWS", "SW_SOV_AUTOPILOT_CVS", "CWS Button (yoke)", "Off", "On");
         AddSimReadout(v, "C680_AP_ALT_SEL", "AUTOPILOT ALTITUDE LOCK VAR", "Altitude Preselect", "feet", "F0");
-        AddSimReadout(v, "C680_AP_HDG_BUG", "AUTOPILOT HEADING LOCK DIR", "Heading Bug", "degrees", "F0");
+        AddSimReadout(v, "C680_AP_HDG_BUG", "AUTOPILOT HEADING LOCK DIR", "Heading Bug", "degrees", "000");
         AddSimReadout(v, "C680_AP_VS_TGT", "AUTOPILOT VERTICAL HOLD VAR", "Vertical Speed Target", "feet per minute", "F0");
         AddSimReadout(v, "C680_AP_SPD_TGT", "AUTOPILOT AIRSPEED HOLD VAR", "Speed Target", "knots", "F0");
         AddSimReadout(v, "C680_AP_MACH_TGT", "AUTOPILOT MACH HOLD VAR", "Mach Target", "number", "F2");
@@ -79,6 +80,9 @@ public partial class SkywardC680Definition
         // The GS and GP directors write both (msfssdk APGSDirector / APGPDirector): armed, then active once captured.
         AddFlag(v, "C680_AP_GS_ARMED", "AUTOPILOT GLIDESLOPE ARM", "Glideslope or Glidepath", "Not armed", "Armed", simvar: true);
         AddFlag(v, "C680_AP_GS", "AUTOPILOT GLIDESLOPE ACTIVE", "Glideslope or Glidepath Capture", "Not captured", "Captured", simvar: true);
+        // They speak as the other mode rows do: silent while the FMA line says them, announced when it is muted or unread.
+        Speak(v, "C680_AP_GS_ARMED");
+        Speak(v, "C680_AP_GS");
         FmaModeRow(v, "C680_AP_GS_ARMED");
         FmaModeRow(v, "C680_AP_GS");
 
@@ -100,10 +104,12 @@ public partial class SkywardC680Definition
         AddButton(v, "C680_BAG_FIRE", "BAGGAGE FIRE Button");
         AddSwitch(v, "C680_BAG_BOTTLE_COVER", "SAFETY_Push_Sec_Bag_Bottle_Cover", "Second Bag Bottle Cover", "Closed", "Open");
         AddButton(v, "C680_BAG_BOTTLE", "Second Bag Bottle Button");
-        // The fire panel's lights speak when they change. The CAS has no fire message of its own (no
-        // ENG, APU or BAGGAGE FIRE text anywhere in the 1.0.7 package, checked 2026-12-04), so nothing
-        // here is said twice. The APU panel's own APU FIRE light (C680_APU_FIRE) stays readable only:
-        // it lights for the same fire as this panel's APU FIRE light.
+        // The fire panel's lights. The 1.0.7 CAS posts its own fire warnings (SovereignMfdPlugins.js registers
+        // ENGINE FIRE L and R, APU FIRE and BAGGAGE FIRE; checked 2026-12-06, the 2026-12-04 note that it had none
+        // was wrong), so a fire light whose fire the CAS says stays readable and leaves the fire to the CAS line,
+        // what the pilot sees on the PFD; with the CAS unread, its call-outs off or Warnings muted, the light
+        // speaks ([C680-47]). The bottle lights have no CAS message and always speak. The APU panel's own APU FIRE
+        // light (C680_APU_FIRE) stays readable only: it lights for the same fire as this panel's APU FIRE light.
         AddLamp(v, "C680_FIRE_L_LIT", "SAFETY_Push_Extinguisher_1_LIT", "Left ENG FIRE Light", "Out", "Lit");
         AddLamp(v, "C680_FIRE_R_LIT", "SAFETY_Push_Extinguisher_2_LIT", "Right ENG FIRE Light", "Out", "Lit");
         AddLamp(v, "C680_BOTTLE_L_LIT", "SAFETY_Push_Extinguisher_Arm_1_LIT", "Left Bottle Armed Light", "Out", "Lit");
@@ -111,6 +117,8 @@ public partial class SkywardC680Definition
         AddLamp(v, "C680_FIRE_APU_LIT", "SAFETY_Push_Extinguisher_APU_LIT", "APU Fire Light", "Out", "Lit");
         AddLamp(v, "C680_BAG_FIRE_LIT", "SAFETY_Push_Baggage_Fire_LIT", "Baggage Fire Light", "Out", "Lit");
         AddLamp(v, "C680_BAG_BOTTLE_LIT", "SAFETY_Push_Sec_Bag_Bottle_LIT", "Second Bag Bottle Light", "Out", "Lit");
+        foreach (var k in new[] { "C680_FIRE_L_LIT", "C680_FIRE_R_LIT", "C680_FIRE_APU_LIT", "C680_BAG_FIRE_LIT" })
+            SaidByCas(v, k, "Warning");
         AddSwitch(v, "C680_TEST_ANNUN", "SW_SOV_TEST_ANNUNCIATOR", "Annunciator Test", "Off", "Testing");
 
         // ---- Standby Instrument (GH-3900; the EFB Settings page writes the same L:vars)
@@ -122,9 +130,16 @@ public partial class SkywardC680Definition
         AddSimReadout(v, "C680_SAI_BARO", "KOHLSMAN SETTING MB:3", "Standby Baro", "millibars", "F0");
         AddFlag(v, "C680_SAI_STD", "KOHLSMAN SETTING STD:3", "Standby Standard Pressure", "Off", "STD", simvar: true);
         AddReadout(v, "C680_SAI_MENU_INDEX", "LW_SAI_MOD_MENU_INDEX", "Standby Menu Item", "number", "F0");
+        Settle(v, "C680_SAI_BARO");
+        Settle(v, "C680_SAI_MENU_INDEX");
+        Speak(v, "C680_SAI_STD");
 
-        foreach (var k in new[] { "C680_AP_ALT_SEL", "C680_AP_HDG_BUG", "C680_AP_VS_TGT", "C680_AP_SPD_TGT", "C680_AP_MACH_TGT", "C680_AP_SPD_IS_MACH" })
-            Cache(v, k);
+        // The selected values speak once they settle ([C680-45]): a typed field and the Ctrl+P window say nothing of their
+        // own, so this is their confirmation; Ctrl+A, Ctrl+H, Ctrl+S and Ctrl+V speak theirs and mark it said. Only the
+        // speed target in use speaks (knots or Mach); the units speak as they change.
+        foreach (var k in new[] { "C680_AP_ALT_SEL", "C680_AP_HDG_BUG", "C680_AP_VS_TGT", "C680_AP_SPD_TGT", "C680_AP_MACH_TGT" })
+            Settle(v, k);
+        Speak(v, "C680_AP_SPD_IS_MACH");
 
         // Presses another row's change confirms ([C680-25]); every other button here says "<name> pressed".
         ConfirmedBy(v, "C680_AP_VNAV", "C680_AP_VNAV_STATE");
@@ -134,6 +149,14 @@ public partial class SkywardC680Definition
         ConfirmedBy(v, "C680_AP_DISC", "C680_AP_MASTER");
         ConfirmedBy(v, "C680_MASTER_WARN_ACK", "C680_MASTER_WARN");
         ConfirmedBy(v, "C680_MASTER_CAUT_ACK", "C680_MASTER_CAUT");
+        foreach (var side in new[] { "1", "2" })
+            foreach (var part in new[] { "_DEC", "_INC", "_SYNC" })
+                ConfirmedBy(v, "C680_CRS" + side + part, "C680_CRS" + side);
+        // The standby knob: the baro and STD with the menu closed; the menu item with it open (the push then confirms
+        // the menu choice, which no row shows, so it says "pressed").
+        ConfirmedBy(v, "C680_SAI_KNOB_DEC", "C680_SAI_BARO", "C680_SAI_MENU", "C680_SAI_MENU_INDEX");
+        ConfirmedBy(v, "C680_SAI_KNOB_INC", "C680_SAI_BARO", "C680_SAI_MENU", "C680_SAI_MENU_INDEX");
+        ConfirmedBy(v, "C680_SAI_KNOB_PUSH", "C680_SAI_STD", "C680_SAI_MENU", null);
         return v;
     }
 

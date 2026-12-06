@@ -43,6 +43,9 @@ public sealed class C680GtcForm : Form
     private bool _screenOff;   // the agent reported the screen dark (no avionics power)
     private string _justSpoken = "";   // the last press read-back, so a poll that brings the same text does not repeat it
     private DateTime _justSpokenAt = DateTime.MinValue;
+
+    /// <summary>When this window last read back a press, turn or typed key: the definition's settle leaves that change to it ([C680-45]).</summary>
+    internal DateTime LastReadBackUtc => _justSpokenAt;
     private string _typed = "";   // what the pilot typed into the current entry field, for Backspace
     // Counts typed keys. OnKeyDown is async, so keys typed faster than a read-back run side by side,
     // and each read the finished field back: "210LB" three times for 210 (live, 2026-12-03). Only

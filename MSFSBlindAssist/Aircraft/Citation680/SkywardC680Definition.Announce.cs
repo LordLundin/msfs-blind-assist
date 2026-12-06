@@ -1,0 +1,231 @@
+using MSFSBlindAssist.Accessibility;
+using MSFSBlindAssist.SimConnect;
+
+namespace MSFSBlindAssist.Aircraft.Citation680;
+
+/// <summary>
+/// The readings that speak through the definition's own settle rather than the generic path: values that move
+/// while they are set (radios, squawk, selected values, courses, baros, trims, the reverser doors; [C680-45])
+/// and the gear gauge's one line ([C680-46]). Also the fire lights the CAS already says ([C680-47]).
+/// Each such reading keeps its own Ctrl+M row, which its flush checks itself: it speaks from a timer, outside
+/// MainForm's mute wrap.
+/// </summary>
+public partial class SkywardC680Definition
+{
+    // ==================================================================================
+    // Settled readings ([C680-45])
+    // ==================================================================================
+
+    // Filled as each definition builds its variables (definitions can be built on several threads at once).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> SettledReadouts = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> TouchscreenSetReadouts = new(StringComparer.Ordinal);
+
+    /// <summary>The keys spoken after the settle, for the tests.</summary>
+    public static IReadOnlyCollection<string> SettledReadoutKeys => SettledReadouts.Keys.ToArray();
+
+    /// <summary>
+    /// Marks a reading that SPEAKS once its value has settled ("COM 1 Active: 118.300"): Continuous and announced
+    /// (so it is in the batch for the hotkeys and has its own Ctrl+M row), spoken by <see cref="C680Settle"/>, never
+    /// by the generic path. <paramref name="touchscreen"/>: a touchscreen window reads back its own change of it,
+    /// so a change inside that window's read-back is not said twice.
+    /// </summary>
+    private static void Settle(Dictionary<string, SimVarDefinition> v, string key, bool touchscreen = false)
+    {
+        if (!v.TryGetValue(key, out var def)) throw new ArgumentException($"no variable {key} to settle", nameof(key));
+        def.UpdateFrequency = UpdateFrequency.Continuous;
+        def.IsAnnounced = true;
+        SettledReadouts.TryAdd(key, 0);
+        if (touchscreen) TouchscreenSetReadouts.TryAdd(key, 0);
+    }
+
+    private readonly C680Settle _settle = new();
+    private readonly System.Diagnostics.Stopwatch _settleClock = System.Diagnostics.Stopwatch.StartNew();
+    private System.Windows.Forms.Timer? _settleTimer;
+    private ScreenReaderAnnouncer? _settleAnnouncer;
+
+    /// <summary>How long after BA spoke a value itself (Ctrl+A, Ctrl+B …) its settle stays quiet, and how long a touchscreen read-back covers.</summary>
+    internal const int OwnWriteGraceMs = 3000;
+    private readonly Dictionary<string, DateTime> _spokenByUs = new(StringComparer.Ordinal);
+
+    /// <summary>A dialog just confirmed these values out loud; their settle does not say them again (CORE-7).</summary>
+    internal void MarkSpokenByUs(params string[] keys)
+    {
+        foreach (var k in keys) _spokenByUs[k] = DateTime.UtcNow;
+    }
+
+    private bool SpokenByUs(string key, DateTime now)
+        => _spokenByUs.TryGetValue(key, out var at) && (now - at).TotalMilliseconds < OwnWriteGraceMs;
+
+    /// <summary>A settled reading or a gear leg: staged for the settle, never the generic path. False for any other key.</summary>
+    private bool StageAnnouncement(string key, double value, ScreenReaderAnnouncer announcer)
+    {
+        if (IsGearLeg(key))
+        {
+            _settleAnnouncer = announcer;
+            if (Has(GearLegKeys[0]) && Has(GearLegKeys[1]) && Has(GearLegKeys[2])
+                && C680GearIndication.Feed(_settle, GearMuteKey, Live(GearLegKeys[0]), Live(GearLegKeys[1]), Live(GearLegKeys[2]), _settleClock.ElapsedMilliseconds) is { } now
+                && !IsMuted(GearMuteKey))
+                announcer.Announce(now);
+            RunSettleTimer();
+            return true;
+        }
+        if (!SettledReadouts.ContainsKey(key)) return false;
+        _settleAnnouncer = announcer;
+        _settle.Stage(key, SettledText(key, value), _settleClock.ElapsedMilliseconds);
+        RunSettleTimer();
+        return true;
+    }
+
+    private void RunSettleTimer()
+    {
+        if (!_settle.HasPending) return;
+        if (_settleTimer == null)
+        {
+            _settleTimer = new System.Windows.Forms.Timer { Interval = 200 };
+            _settleTimer.Tick += (_, _) => FlushSettled();
+        }
+        if (!_settleTimer.Enabled) _settleTimer.Start();
+    }
+
+    private void FlushSettled()
+    {
+        var due = _settle.Flush(_settleClock.ElapsedMilliseconds);
+        if (!_settle.HasPending) _settleTimer?.Stop();
+        if (due.Count == 0 || _settleAnnouncer == null) return;
+        var now = DateTime.UtcNow;
+        bool touchscreenSpoke = TouchscreenReadBackWithin(now);
+        string said = ComposeSettled(due, key => SettledSpeaks(key, now, touchscreenSpoke), SettledName);
+        if (said.Length > 0) _settleAnnouncer.Announce(said);
+    }
+
+    /// <summary>
+    /// The settled readings as ONE line, in the order they moved: a swap moves active and standby together, and two
+    /// lines a breath apart lose the first. "Name: value" each; the gear's line is already whole. Pure, for the tests.
+    /// </summary>
+    internal static string ComposeSettled(IEnumerable<(string key, string text)> due, Func<string, bool> speaks, Func<string, string?> name)
+        => string.Join(". ", due.Where(d => speaks(d.key)).Select(d => name(d.key) is { } n ? $"{n}: {d.text}" : d.text));
+
+    private string? SettledName(string key) => key == GearMuteKey ? null : GetVariables().TryGetValue(key, out var def) ? def.DisplayName : key;
+
+    /// <summary>Whether a settled reading is said: not muted in Ctrl+M, not just said by BA itself, not just read back by a touchscreen window, and in use.</summary>
+    private bool SettledSpeaks(string key, DateTime now, bool touchscreenSpoke)
+        => !IsMuted(key) && !SpokenByUs(key, now) && !(touchscreenSpoke && TouchscreenSetReadouts.ContainsKey(key))
+           && SpeedTargetInUse(key, Live("C680_AP_SPD_IS_MACH") >= 0.5);
+
+    /// <summary>The speed target in use: knots while the units are knots, Mach while Mach; the other one follows by conversion and is not news. Pure.</summary>
+    internal static bool SpeedTargetInUse(string key, bool isMach) => key switch
+    {
+        "C680_AP_SPD_TGT" => !isMach,
+        "C680_AP_MACH_TGT" => isMach,
+        _ => true
+    };
+
+    private static bool IsMuted(string key) => Settings.SettingsManager.Current.C680DisabledMonitorVariablesSet.Contains(key);
+
+    /// <summary>An open touchscreen window read back a press or a turn within the grace: what it changed, it said.</summary>
+    private bool TouchscreenReadBackWithin(DateTime now)
+        => _windows.Values.OfType<Forms.Citation680.C680GtcForm>()
+            .Any(f => !f.IsDisposed && (now - f.LastReadBackUtc).TotalMilliseconds < OwnWriteGraceMs);
+
+    /// <summary>A settled reading's words, as its panel row shows it: the display override, else its own format.</summary>
+    internal string SettledText(string key, double value)
+    {
+        if (TryGetDisplayOverride(key, value, out var shown)) return shown;
+        var def = GetVariables()[key];
+        return value.ToString(string.IsNullOrEmpty(def.Format) ? "0.##" : def.Format, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private void StopSettle()
+    {
+        try { _settleTimer?.Stop(); _settleTimer?.Dispose(); } catch { }
+        _settleTimer = null;
+        _settle.Reset();
+        _spokenByUs.Clear();
+    }
+
+    // ==================================================================================
+    // Thrust reversers: the vendor's door position, as the EIS shows it ([C680-48])
+    // ==================================================================================
+
+    /// <summary>
+    /// The plugin's door position (L:SW_SOV_LH/RH_THRUST_REV_ASSY: -1 overstowed, 0 stowed, 100 deployed), which the
+    /// EIS reads for T/R DEPLOY (the full-deploy switch, at 100) and the model animates the doors from.
+    /// </summary>
+    internal static string ReverserWords(double position)
+        => Math.Round(position) >= 100 ? "Deployed" : Math.Round(position) <= 0 ? "Stowed" : "In transit";
+
+    private static bool TryAnnounceDisplay(string varKey, double value, out string displayText)
+    {
+        displayText = varKey is "C680_REV_L_DOOR" or "C680_REV_R_DOOR" ? ReverserWords(value) : string.Empty;
+        return displayText.Length > 0;
+    }
+
+    // ==================================================================================
+    // The gear gauge ([C680-46])
+    // ==================================================================================
+
+    private const string GearMuteKey = "C680_GEAR_IND", GearStateKey = "C680_GEAR_STATE";
+
+    /// <summary>Nose, left, right: GEAR CENTER / LEFT / RIGHT POSITION, the gauge's three boxes.</summary>
+    private static readonly string[] GearLegKeys = { "C680_GEAR_C", "C680_GEAR_L", "C680_GEAR_R" };
+
+    private static bool IsGearLeg(string key) => Array.IndexOf(GearLegKeys, key) >= 0;
+
+    /// <summary>A gear leg speaks the "Gear" row's line and checks that row itself ([VAR-8]), as the 757's legs do.</summary>
+    public override bool IsMuteWrapExempt(string varName) => IsGearLeg(varName) || base.IsMuteWrapExempt(varName);
+
+    private static Dictionary<string, SimVarDefinition> BuildAnnounceVariables()
+    {
+        var v = new Dictionary<string, SimVarDefinition>
+        {
+            // Never fed by the sim (its Name is its own key): it carries the gear line's mute, like the FMA row.
+            [GearMuteKey] = new SimVarDefinition
+            {
+                Name = GearMuteKey, DisplayName = "Gear", Type = SimVarType.LVar, Units = "number",
+                UpdateFrequency = UpdateFrequency.Continuous, IsAnnounced = true, ExcludeFromBatch = true,
+                ValueDescriptions = new Dictionary<double, string> { [0] = "Quiet", [1] = "Changed" }
+            }
+        };
+        AddDerived(v, GearStateKey, "Gear Indication");
+        return v;
+    }
+
+    private static bool IsAnnouncePseudoVariable(string key) => key == GearMuteKey;
+
+    private bool TryGearDisplay(string varKey, out string displayText)
+    {
+        if (varKey != GearStateKey) { displayText = string.Empty; return false; }
+        displayText = GearLegKeys.All(Has)
+            ? C680GearIndication.Compose(Live(GearLegKeys[0]), Live(GearLegKeys[1]), Live(GearLegKeys[2]))
+            : "not yet read";
+        return true;
+    }
+
+    // ==================================================================================
+    // Fire lights the CAS says ([C680-47])
+    // ==================================================================================
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> CasVoicedLamps = new(StringComparer.Ordinal);
+
+    /// <summary>The lights whose message the CAS posts, each with that message's class, for the tests.</summary>
+    public static IReadOnlyDictionary<string, string> CasVoicedLampKeys => new Dictionary<string, string>(CasVoicedLamps);
+
+    /// <summary>
+    /// Marks a light whose message the CAS posts in <paramref name="casClass"/> (ENGINE FIRE L/R, APU FIRE, BAGGAGE FIRE in
+    /// SovereignMfdPlugins.js 1.0.7): the CAS line is the one voice, as the pilot sees it on the PFD, and the light stays
+    /// readable. With the CAS unread, its call-outs off (Ctrl+E) or that class muted in Ctrl+M, the light speaks.
+    /// </summary>
+    private static void SaidByCas(Dictionary<string, SimVarDefinition> v, string lampKey, string casClass)
+    {
+        if (!v.TryGetValue(lampKey, out var def) || !def.IsAnnounced) throw new ArgumentException($"no announced light {lampKey}", nameof(lampKey));
+        CasVoicedLamps[lampKey] = casClass;
+    }
+
+    /// <summary>Whether a CAS-voiced light speaks itself. Pure, for the tests.</summary>
+    internal static bool LampAnnounces(bool casReading, bool casCallOutsOn, bool casClassMuted)
+        => !casReading || !casCallOutsOn || casClassMuted;
+
+    private bool CasSpeaksFor(string key)
+        => CasVoicedLamps.TryGetValue(key, out var cls)
+           && !LampAnnounces(_casMonitor?.IsReading == true, _casMonitor?.Enabled == true, IsCasClassMuted(cls));
+}

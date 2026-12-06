@@ -102,13 +102,15 @@ public static class C680ElectricalSources
         => key is "C680_GEN_L_FS2020" or "C680_GEN_R_FS2020" or "C680_APU_GEN_FS2020";
 
     /// <summary>
-    /// Whether <paramref name="key"/> belongs on the panel in <paramref name="sim"/>: false only for a
-    /// <see cref="Switches"/> key of the other simulator. Its value is then a wrong or meaningless reading there.
+    /// Whether <paramref name="key"/> belongs on the panel and in Ctrl+M in <paramref name="sim"/>: false only for a
+    /// <see cref="Switches"/> key, or a status row's key, that only the other simulator reads (a 2024 generator's
+    /// line, which speaks there, has no Ctrl+M row on 2020). Its value is then a wrong or meaningless reading there.
     /// </summary>
     public static bool IsShownIn(string key, C680Sim sim)
     {
-        foreach (var row in Switches)
+        foreach (var row in Switches.Concat(Electrical).Concat(Apu))
         {
+            if (row.Fs2024 == row.Fs2020) continue;
             if (key == row.Fs2024) return sim == C680Sim.Fs2024;
             if (key == row.Fs2020) return sim == C680Sim.Fs2020;
         }

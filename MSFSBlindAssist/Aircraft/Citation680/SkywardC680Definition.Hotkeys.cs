@@ -121,31 +121,39 @@ public partial class SkywardC680Definition
                 return true;
 
             // ---- input: targets and toggles
+            // Each dialog speaks the value it set, so that value's settle stays quiet ([C680-45], CORE-7).
             case HotkeyAction.FCUSetAltitude:
-                ShowFCUInputDialog("Set Altitude Preselect", "Altitude", "100 to 47000 feet", "AP_ALT_VAR_SET_ENGLISH", sc, ann, parent,
+                if (ShowFCUInputDialog("Set Altitude Preselect", "Altitude", "100 to 47000 feet", "AP_ALT_VAR_SET_ENGLISH", sc, ann, parent,
                     s => Utils.NumberParsing.TryParseTyped(s, out var v) && v >= 100 && v <= 47000 ? (true, "") : (false, "Enter 100 to 47000"),
-                    v => (uint)(Math.Round(v / 100) * 100));
+                    v => (uint)(Math.Round(v / 100) * 100)))
+                    MarkSpokenByUs("C680_AP_ALT_SEL");
                 return true;
             case HotkeyAction.FCUSetHeading:
-                ShowFCUInputDialog("Set Heading Bug", "Heading", "0 to 359 degrees", "HEADING_BUG_SET", sc, ann, parent,
+                if (ShowFCUInputDialog("Set Heading Bug", "Heading", "0 to 359 degrees", "HEADING_BUG_SET", sc, ann, parent,
                     s => Utils.NumberParsing.TryParseTyped(s, out var v) && v >= 0 && v <= 360 ? (true, "") : (false, "Enter 0 to 359"),
-                    v => (uint)(((int)Math.Round(v) % 360 + 360) % 360));
+                    v => (uint)(((int)Math.Round(v) % 360 + 360) % 360)))
+                    MarkSpokenByUs("C680_AP_HDG_BUG");
                 return true;
             case HotkeyAction.FCUSetSpeed:
                 ShowTypedTarget(parent, ann, "Set Speed Target", "Speed", "100 to 305 knots, or 0.30 to 0.80 Mach",
                     s => Utils.NumberParsing.TryParseTyped(s, out var v) && ((v >= 0.3 && v <= 0.8) || (v >= 100 && v <= 305)) ? (true, "") : (false, "Enter 100 to 305 knots or 0.30 to 0.80 Mach"),
-                    v => { RunCommands("C680_AP_SPD_SET", v, sc); return v < 1 ? FormattableString.Invariant($"Mach {v:0.00}") : FormattableString.Invariant($"{v:0} knots"); });
+                    v =>
+                    {
+                        RunCommands("C680_AP_SPD_SET", v, sc);
+                        MarkSpokenByUs("C680_AP_SPD_TGT", "C680_AP_MACH_TGT", "C680_AP_SPD_IS_MACH");
+                        return v < 1 ? FormattableString.Invariant($"Mach {v:0.00}") : FormattableString.Invariant($"{v:0} knots");
+                    });
                 return true;
             case HotkeyAction.FCUSetVS:
                 ShowTypedTarget(parent, ann, "Set Vertical Speed Target", "Vertical speed", "-6000 to 6000 feet per minute",
                     s => Utils.NumberParsing.TryParseTyped(s, out var v) && v >= -6000 && v <= 6000 ? (true, "") : (false, "Enter -6000 to 6000"),
-                    v => { RunCommands("C680_AP_VS_SET", v, sc); double r = Math.Round(v / 100) * 100; return $"{r:0} feet per minute"; });
+                    v => { RunCommands("C680_AP_VS_SET", v, sc); MarkSpokenByUs("C680_AP_VS_TGT"); double r = Math.Round(v / 100) * 100; return FormattableString.Invariant($"{r:0} feet per minute"); });
                 return true;
             case HotkeyAction.FCUSetBaro:
                 ShowTypedTarget(parent, ann, "Set Altimeters", "Altimeter", "hPa or inches, both PFDs; std for standard",
                     s => s.Trim().Equals("std", StringComparison.OrdinalIgnoreCase) || (Utils.NumberParsing.TryParseTyped(s, out var v) && ((v >= BaroMinInHg && v <= BaroMaxInHg) || (v >= BaroMinHpa && v <= BaroMaxHpa))) ? (true, "") : (false, BaroRangeMessage),
-                    v => { RunCommands("C680_BARO_SET", v, sc); double mb = C680Commands.Hectopascals(v); return $"{mb:0} hectopascals"; },
-                    onStd: () => RunCommands("C680_BARO_STD", 1, sc));
+                    v => { RunCommands("C680_BARO_SET", v, sc); MarkSpokenByUs("C680_BARO_1", "C680_BARO_2"); double mb = C680Commands.Hectopascals(v); return FormattableString.Invariant($"{mb:0} hectopascals"); },
+                    onStd: () => { RunCommands("C680_BARO_STD", 1, sc); MarkSpokenByUs("C680_BARO_1", "C680_BARO_2"); });
                 return true;
         }
         // The plain toggle hotkeys (Shift+A, Shift+P, Ctrl+L, Ctrl+J), built in C680Commands as every C680 write ([C680-1]).

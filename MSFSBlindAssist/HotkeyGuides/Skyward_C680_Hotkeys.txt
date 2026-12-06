@@ -105,7 +105,7 @@ Engines:
 Aircraft:
   B          Altimeter setting for your seat's PFD (hPa and inches; "standard" at 1013)
   L          Flap position
-  Shift+G    Gear handle, three gear positions and locks
+  Shift+G    Gear handle and the three gear positions
   F          Fuel left, right, total (pounds)
   Shift+F    Fuel in kilograms
   W          Gross weight (pounds)
@@ -120,6 +120,28 @@ Aircraft:
 
 Standard readouts (altitude, speeds, heading, position, wind, weather, time, navigation
 radios, taxi guidance, GSX) work as on every aircraft; see the general guide.
+
+WHAT BA SAYS BY ITSELF - each has its own row in Ctrl+M
+
+  Values that move while you set them are said once they have held still about a second,
+  whoever changed them (a typed field, the touchscreen, a hardware panel, SayIntentions, the
+  G3000 itself): COM 1 and COM 2 active and standby ("COM 1 Active: 118.300"), NAV 1 and 2
+  active, the squawk, both PFD baros, both PFD courses, the standby baro and its menu item,
+  the altitude preselect, heading bug, vertical speed and speed target (the one in use, knots
+  or Mach), the aileron and rudder trims, the APU's RPM where it comes to rest, oxygen flow,
+  and each thrust reverser ("Left Reverser: Deployed" / "Stowed", the doors as the engine
+  strip's T/R DEPLOY shows them). Changes that land together are one line (a COM swap says
+  both frequencies). A value a touchscreen window just read back, or one Ctrl+A, Ctrl+H, Ctrl+S,
+  Ctrl+V or Ctrl+B just confirmed, is not said again.
+  Gear: one line, as the engine strip's GEAR gauge shows the three legs: "Gear in transit" as
+  they leave, then "Gear down" or "Gear up"; a leg that stops short is said per leg ("Gear:
+  nose down, left in transit, right down"). Ctrl+M row "Gear". The handle is not what is said.
+  Lights and states: the transponder mode, the speed units, the glideslope armed and captured
+  rows (only while the FMA is muted or unreadable), standby STD, the ailerons and elevators
+  connected, the FADEC RESET lights, the emergency lights, and on MSFS 2024 each generator on line.
+  Fire: the CAS says ENGINE FIRE, APU FIRE and BAGGAGE FIRE, so their lights stay quiet; with the
+  CAS call-outs off (Ctrl+E), CAS Warnings muted or the CAS unreadable, the lights speak instead.
+  The bottle lights always speak.
 
 INPUT MODE - Press left bracket to activate
 
@@ -150,9 +172,11 @@ PANEL NOTES - what a control does that its name and positions do not say
     NAV 1 Active, NAV 2 Active     MHz, 108.00 to 117.95
     Squawk                  code, 0000 to 7777
     Both Baros              hectopascals (1013) or inches (29.92); sets both PFDs
-  Buttons        A button with no light of its own says "<name> pressed" (COM swap, the trims,
-                 FADEC RESET, ...). One whose result is heard anyway stays quiet: AT says the
-                 Autothrottle state, a STARTER button "Cranking", the CVR buttons "... done".
+  Buttons        A button with no light of its own says "<name> pressed" (FADEC RESET, IDENT,
+                 Baro STD, ...). One whose result is heard anyway stays quiet: AT says the
+                 Autothrottle state, a STARTER button "Cranking", the CVR buttons "... done",
+                 COM swap and 121.5 the new frequency, a COURSE knob the course, a trim button
+                 the trim, the standby knob the baro, STD or menu item.
   Covers         A guarded control acts only with its cover open: both ENG FIRE buttons, DUMP,
                  Hydraulic Switch 1 and 2, Rudder Bias, Secondary Pitch Trim, APU FIRE,
                  BAGGAGE FIRE and Second Bag Bottle. Open the cover row first.

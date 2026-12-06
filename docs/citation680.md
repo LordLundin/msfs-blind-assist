@@ -206,6 +206,49 @@ right 28; …".
   reconnect never re-reads the list), queued, Ctrl+E toggles it, and Ctrl+M carries one row per
   severity (CAS Warnings / Cautions / Advisories / Status Messages).
 - **Master warning and caution** speak on change from the stock lamps.
+- **Fire, said once** ([C680-47]): the 1.0.7 CAS posts its own fire warnings (`SovereignMfdPlugins.js`
+  registers ENGINE FIRE with L and R suffixes, APU FIRE and BAGGAGE FIRE, Warning priority;
+  checked 2026-12-06; the note of 2026-12-04 that it had none was wrong, which is why the checklist
+  run heard each fire twice). So the ENG FIRE L/R, APU FIRE and BAGGAGE FIRE lights stay readable
+  and quiet while the CAS monitor reads, its call-outs are on and Warnings is not muted; otherwise
+  they speak (as the FMA's mode rows). The bottle lights and the second bag bottle light have no
+  CAS message of their own and always speak (SEC BAG BOTTLE is a caution bound to baggage fire
+  detection, not to that light).
+- **Settled readings** ([C680-45]): values that move while they are set speak once they have held
+  `C680Settle.SettleMs` (1100 ms: they arrive with the 1 Hz batch), as "Name: value" in the panel
+  row's own format, several in one line in the order they moved: COM 1/2 active and standby
+  ("COM 1 Active: 118.300"), NAV 1/2 active, the squawk, both PFD baros, both PFD courses (the
+  switch mirror's course, formerly cached silent because it updates every second; the settle says
+  only where it rests), the standby baro and menu item, the selected altitude, heading bug,
+  vertical speed and the speed target in use (knots or Mach by `AUTOPILOT MANAGED SPEED IN
+  MACH`), the aileron and rudder trims, the APU's RPM, oxygen flow and the reversers. The first
+  reading is a baseline; a value turned back to what was said says nothing; each has its own
+  Ctrl+M row, which the flush checks itself (it speaks from a timer, outside the mute wrap, VAR-8).
+  A value Ctrl+A/H/S/V/B just confirmed (`MarkSpokenByUs`) and, for the radios, squawk and PFD
+  baros, one a touchscreen window read back within 3 s (`C680GtcForm.LastReadBackUtc`) is not
+  said again. A typed field and the Ctrl+P window say nothing of their own, so the settle is their
+  confirmation.
+- **Thrust reversers** ([C680-48]): from the vendor's door position `L:SW_SOV_LH/RH_THRUST_REV_ASSY`
+  (-1 overstowed, 0 stowed, 100 deployed), written by the plugin's hydraulic reverser model on both
+  simulators, which the EIS reads for T/R DEPLOY (its full-deploy switch at 100) and the model
+  animates the doors from: "Left Reverser: Deployed" / "Stowed" ("In transit" only if it rests
+  between), settled. The stock `TURB ENG REVERSE NOZZLE PERCENT` rows are gone. The lever rows
+  stay silent.
+- **Gear** ([C680-46]): the C680 has no gear lights (no gear emissive in the 1.0.7 model); the
+  cockpit's gear indication is the MFD engine strip's GEAR gauge (`SovereignMfdPlugins.js`), one
+  box per leg from `gear_position_0/1/2` at three decimals: DN at exactly 1, UP at exactly 0, an
+  empty transit box between (after 30 s all up it collapses to one "UP"). BA reads the same
+  quantities, GEAR CENTER / LEFT / RIGHT POSITION, and speaks one line under the Ctrl+M row "Gear":
+  "Gear in transit" at once as the legs leave an end, then "Gear down" / "Gear up" once all three
+  have held still for the settle; a leg that stops short is said per leg. Never the lever, never
+  the vendor's `L:SW_SOV_HANDLING_GEAR_LOCKED` (a mechanical lock state the gauge does not read).
+  The Gear and Brakes panel's "Gear Indication" row holds the line.
+- **Lights and states on the generic path**: the transponder mode, the speed units, the
+  glideslope rows (while the FMA is muted or unread), standby STD, ailerons and elevators
+  connected, FADEC RESET L/R (`L:FADEC_EXT_RESET_L/R`, the fault lights; no CAS message), the
+  emergency lights (`L:SW_SOV_SAFETY_LIGHTS_ON`, Oxygen and Emergency panel) and, on MSFS 2024,
+  each generator on line (2020's GEN controls already speak the line). A key only one simulator
+  reads has no Ctrl+M row on the other (`C680ElectricalSources.IsShownIn`, [C680-37]).
 - **FMA (the autopilot's modes)**: each change the PFD's flight mode annunciator shows is spoken in
   its words, only what changed: "LOC armed", then "LOC" when it captures; "ALTS armed", "ALTS",
   "ALT"; "VPATH" (VNAV's V reads with its slot); "GS armed", then "GS"; the autothrottle's modes by
@@ -240,9 +283,12 @@ right 28; …".
 - Every panel switch announces its background changes as on other aircraft; the Ctrl+M monitor
   manager lists them all.
 - **A press is confirmed once** ([C680-25]): a momentary button with no light or state of its own
-  says "<name> pressed" (COM swap, the trims, FADEC RESET, Baro STD, OXY TEST …); one whose result
-  another row speaks stays quiet while that row speaks (AT and the Autothrottle row, a starter and
-  its light, VNAV, TO/GA and the FMA, AP Disconnect and the AP row, EXT PWR and its light), and the
+  says "<name> pressed" (the pitch trim steps, FADEC RESET, Baro STD, OXY TEST, IDENT …); one whose
+  result another row speaks stays quiet while that row speaks (AT and the Autothrottle row, a starter
+  and its light, VNAV, TO/GA and the FMA, AP Disconnect and the AP row, EXT PWR and its light, COM
+  swap and 121.5 and the active frequency, a COURSE knob and the course, the aileron and rudder trim
+  buttons and their trims, the standby knob and the baro or STD, or with its menu open the menu
+  item, its push then saying "pressed"), and the
   CVR buttons say "… done". A typed field says the default "Type a value and press Enter to set",
   as on every aircraft; its units and range, and what a combo or switch does beyond its name, are in
   the hotkey guide's PANEL NOTES (`C680PanelHelpTests` checks every typed field is listed there).
