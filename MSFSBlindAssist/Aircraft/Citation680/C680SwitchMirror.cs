@@ -23,12 +23,14 @@ public static class C680SwitchMirror
     public static IReadOnlyList<string> Targets { get; } = new[] { GenLeft, GenRight, ApuGen, CabinInternet, DumpCover, MasterWarn, MasterCaut, Course1, Course2, AuxHydPump };
 
     /// <summary>
-    /// The string run each cycle in <paramref name="sim"/>: <see cref="Code"/> plus the AUX HYD PUMP's circuit
-    /// switch, which is a different circuit in each simulator (<see cref="C680ElectricalSources.AuxHydPumpCircuit"/>).
+    /// The string run each cycle in <paramref name="sim"/>: <see cref="Code"/>, the two PFD courses (whose source
+    /// L:var differs by simulator, <see cref="NavSourceIndex"/>), then the AUX HYD PUMP's circuit switch, which is a
+    /// different circuit in each simulator (<see cref="C680ElectricalSources.AuxHydPumpCircuit"/>).
     /// The button row shows the switch the pilot sets; whether the pump runs is the "Aux Pump" row.
     /// </summary>
     public static string CodeFor(C680Sim sim)
-        => $"{Code} (A:CIRCUIT SWITCH ON:{C680ElectricalSources.AuxHydPumpCircuit(sim)}, Bool) (>L:{AuxHydPump})";
+        => $"{Code} {CourseOf(sim, 1)} (>L:{Course1}) {CourseOf(sim, 2)} (>L:{Course2}) " +
+           $"(A:CIRCUIT SWITCH ON:{C680ElectricalSources.AuxHydPumpCircuit(sim)}, Bool) (>L:{AuxHydPump})";
 
     public static string Code { get; } =
         $"(B:ELECTRICAL_Alternator_1) (>L:{GenLeft}) " +
@@ -38,18 +40,26 @@ public static class C680SwitchMirror
         $"(B:PRESSURIZATION_Dump_Cover) (>L:{DumpCover}) " +
         // The master lamps light while a warning/caution is active AND not yet acknowledged (the glareshield template).
         $"(A:MASTER WARNING ACTIVE, Bool) (A:MASTER WARNING ACKNOWLEDGED, Bool) ! and (>L:{MasterWarn}) " +
-        $"(A:MASTER CAUTION ACTIVE, Bool) (A:MASTER CAUTION ACKNOWLEDGED, Bool) ! and (>L:{MasterCaut}) " +
-        // The course each PFD shows: the knob template's own GET_COURSE over that PFD's active nav source.
-        $"{CourseOf(1)} (>L:{Course1}) {CourseOf(2)} (>L:{Course2})";
+        $"(A:MASTER CAUTION ACTIVE, Bool) (A:MASTER CAUTION ACKNOWLEDGED, Bool) ! and (>L:{MasterCaut})";
 
     /// <summary>
-    /// The course one PFD's knob sets, by <c>L:WTGarmin_Nav_ActiveNavSource:n</c> (garminsdk.js ActiveNavSource: 0 Nav1,
-    /// 1 Nav2, 2 Gps1, 3 Gps2). The G3000's PfdCourseKnobInputHandler sends <c>K:GPS_OBS_*</c> for either GPS, so both FMS
-    /// sources read the one GPS OBS VALUE. The template's three-value case had no Gps2: the copilot PFD on its FMS read 0
-    /// while its knob moved the shared GPS course (live check 2026-12-06, 9b).
+    /// The course one PFD's knob sets: the knob template's own GET_COURSE over that PFD's active nav source,
+    /// <c>L:WTGarmin_Nav_ActiveNavSource:n</c> (garminsdk.js ActiveNavSource: 0 Nav1, 1 Nav2, 2 Gps1, 3 Gps2). The
+    /// G3000's PfdCourseKnobInputHandler sends <c>K:GPS_OBS_*</c> for either GPS, so both FMS sources read the one GPS
+    /// OBS VALUE. The template's three-value case had no Gps2 (live check 2026-12-06, 9b).
     /// </summary>
-    private static string CourseOf(int pfd)
-        => $"(A:GPS OBS VALUE, degree) (A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 4 (L:WTGarmin_Nav_ActiveNavSource:{pfd}) case";
+    private static string CourseOf(C680Sim sim, int pfd)
+        => $"(A:GPS OBS VALUE, degree) (A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 4 (L:WTGarmin_Nav_ActiveNavSource:{NavSourceIndex(sim, pfd)}) case";
+
+    /// <summary>
+    /// Which <c>ActiveNavSource:n</c> PFD <paramref name="pfd"/> follows. The MSFS 2020 WT G3000 (1.2.3) keeps one
+    /// source for both PFDs: every PFD and GTC builds its active-source indicator on index 1
+    /// (wtg3000common.js <c>new G3000ActiveSourceNavIndicator(this.navSources, this.bus, 1)</c>), and the MFD's
+    /// ActiveNavSourceManager writes only <c>:1</c> ("TODO: Support both active nav sources"), so <c>:2</c> stays 0
+    /// (Nav1) while PFD 2 shows FMS (live check 2026-12-06, check 5). MSFS 2024 keeps <c>:n</c>: its G3000 was not
+    /// available to check.
+    /// </summary>
+    public static int NavSourceIndex(C680Sim sim, int pfd) => sim == C680Sim.Fs2020 ? 1 : pfd;
 
     /// <summary>Once a second: batch numbers are 1-based and every cycle starts at 1.</summary>
     public static bool RunsOn(int batchNum) => batchNum == 1;
