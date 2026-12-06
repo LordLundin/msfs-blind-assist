@@ -165,6 +165,16 @@ public class C680BatchFixTests
         Assert.Empty(C680Commands.For("C680_TEST_ANNUN", 1, C680Sim.Fs2020, k => Vars[k].Name));
     }
 
+    // ---- 11. LIGHT LANDING is the fixtures, lit by LDG, RECOG or PULSE: named for what it reads
+
+    [Fact]
+    public void TheLandingLightRowNamesTheFixtures()
+    {
+        Assert.Equal("Landing Light Fixtures", Vars["C680_LDG_STATE"].DisplayName);
+        Assert.Equal("LIGHT LANDING", Vars["C680_LDG_STATE"].Name);
+        Assert.DoesNotContain(Vars.Values, d => d.DisplayName == "Landing Lights");
+    }
+
     [Fact]
     public void TheInchesEdgesStayInsideTheHectopascalRange()
     {

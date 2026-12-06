@@ -178,7 +178,10 @@ public partial class SkywardC680Definition
         // No cockpit switch: navigation and beacon lights are set on the MFD touchscreen's Exterior Lights page.
         AddFlag(v, "C680_NAV_LT", "LIGHT NAV", "Navigation Lights", "Off", "On", simvar: true);
         AddFlag(v, "C680_BEACON", "LIGHT BEACON", "Beacon", "Off", "On", simvar: true);
-        AddFlag(v, "C680_LDG_STATE", "LIGHT LANDING", "Landing Lights", "Off", "On", simvar: true);
+        // The landing-light FIXTURES, which the C680 lights for three things (SovereignMfdPlugins.js landingFixtureMode):
+        // Landing with either LDG switch on, else Recog with RECOG (both at 25 %), else Pulse with PULSE; so LIGHT LANDING
+        // reads On with RECOG alone (checked 2026-12-06), and the row is named for what it reads, not the LDG switches.
+        AddFlag(v, "C680_LDG_STATE", "LIGHT LANDING", "Landing Light Fixtures", "Off", "On", simvar: true);
         AddFlag(v, "C680_TAXI_STATE", "LIGHT TAXI", "Taxi Light", "Off", "On", simvar: true);
         AddFlag(v, "C680_STROBE_STATE", "LIGHT STROBE", "Anti-Collision Lights", "Off", "On", simvar: true);
 
