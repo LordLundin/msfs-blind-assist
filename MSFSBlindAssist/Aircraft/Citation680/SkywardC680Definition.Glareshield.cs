@@ -166,7 +166,7 @@ public partial class SkywardC680Definition
     private static void SetSpeedTarget(SimConnectManager sc, double value)
     {
         string set = value < 1 ? $"{Rpn(Math.Round(value * 100))} (>K:AP_MACH_VAR_SET)" : $"{Rpn(Math.Round(value))} (>K:AP_SPD_VAR_SET)";
-        sc.ExecuteCalculatorCode($"1 (>L:XMLVAR_SpeedIsManuallySet) {set}");
+        sc.ExecuteCalculatorCodeUnique($"1 (>L:XMLVAR_SpeedIsManuallySet) {set}");
     }
 
     private bool HandleGlareshieldSet(string varKey, double value, SimConnectManager sc)
@@ -181,8 +181,8 @@ public partial class SkywardC680Definition
         {
             case "C680_AP_MASTER": ToggleTo(sc, "AUTOPILOT MASTER", "Bool", on, "AP_MASTER"); return true;
             case "C680_AP_YD": ToggleTo(sc, "AUTOPILOT YAW DAMPER", "Bool", on, "YAW_DAMPER_TOGGLE"); return true;
-            case "C680_AP_FD_L": sc.ExecuteCalculatorCode($"(A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:1, Bool) {(on ? 0 : 1)} == if{{ 1 (>K:TOGGLE_FLIGHT_DIRECTOR) }}"); return true;
-            case "C680_AP_FD_R": sc.ExecuteCalculatorCode($"(A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:2, Bool) {(on ? 0 : 1)} == if{{ 2 (>K:TOGGLE_FLIGHT_DIRECTOR) }}"); return true;
+            case "C680_AP_FD_L": sc.ExecuteCalculatorCodeUnique($"(A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:1, Bool) {(on ? 0 : 1)} == if{{ 1 (>K:TOGGLE_FLIGHT_DIRECTOR) }}"); return true;
+            case "C680_AP_FD_R": sc.ExecuteCalculatorCodeUnique($"(A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:2, Bool) {(on ? 0 : 1)} == if{{ 2 (>K:TOGGLE_FLIGHT_DIRECTOR) }}"); return true;
             case "C680_AP_HDG": ToggleTo(sc, "AUTOPILOT HEADING LOCK", "Bool", on, "AP_PANEL_HEADING_HOLD"); return true;
             // NAV and APR toggle on the Garmin mode flag their rows read (NAV1 LOCK is on for an approach's LOC too,
             // APPROACH HOLD is never written, so a press keyed on either could be dropped or doubled).
@@ -195,9 +195,9 @@ public partial class SkywardC680Definition
             case "C680_AP_VNAV": sc.ExecuteCalculatorCodeUnique("(>H:AS1000_VNAV_TOGGLE)"); return true;
             case "C680_AT_ARM": sc.ExecuteCalculatorCodeUnique("(>K:AUTO_THROTTLE_ARM)"); return true;
             case "C680_AT_DISC": sc.ExecuteCalculatorCodeUnique("(>K:AUTO_THROTTLE_DISCONNECT)"); return true;
-            case "C680_AP_ALT_SET": sc.ExecuteCalculatorCode($"{Rpn(Math.Round(value / 100) * 100)} (>K:AP_ALT_VAR_SET_ENGLISH)"); return true;
-            case "C680_AP_HDG_SET": sc.ExecuteCalculatorCode($"{Rpn(((value % 360) + 360) % 360)} (>K:HEADING_BUG_SET)"); return true;
-            case "C680_AP_VS_SET": sc.ExecuteCalculatorCode($"{Rpn(Math.Round(value / 100) * 100)} (>K:AP_VS_VAR_SET_ENGLISH)"); return true;
+            case "C680_AP_ALT_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(Math.Round(value / 100) * 100)} (>K:AP_ALT_VAR_SET_ENGLISH)"); return true;
+            case "C680_AP_HDG_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(((value % 360) + 360) % 360)} (>K:HEADING_BUG_SET)"); return true;
+            case "C680_AP_VS_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(Math.Round(value / 100) * 100)} (>K:AP_VS_VAR_SET_ENGLISH)"); return true;
             case "C680_AP_SPD_SET": SetSpeedTarget(sc, value); return true;
             case "C680_AP_SPD_MANUAL": sc.SetLVar("XMLVAR_SpeedIsManuallySet", value); return true;
             case "C680_TOGA": sc.ExecuteCalculatorCodeUnique("(>K:AUTO_THROTTLE_TO_GA)"); return true;

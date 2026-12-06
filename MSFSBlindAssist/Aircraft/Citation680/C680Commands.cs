@@ -28,8 +28,12 @@ public static class C680StandbyPower
            : sends >= MaxSends ? C680StandbyStep.GiveUp : C680StandbyStep.Resend;
 }
 
-/// <summary>One calculator write. <paramref name="Unique"/> = send through ExecuteCalculatorCodeUnique (a valueless repeat would be dropped).</summary>
-public readonly record struct C680Command(string Code, bool Unique);
+/// <summary>
+/// One calculator write. The definition sends every one through ExecuteCalculatorCodeUnique ([C680-24]): MobiFlight
+/// drops a write byte-identical to the one before it ([VAR-4]), and any C680 write can repeat so (a valueless
+/// press, a conditional toggle, the same pick after the switch was moved in the cockpit).
+/// </summary>
+public readonly record struct C680Command(string Code);
 
 /// <summary>
 /// The calculator strings a C680 control runs, built from the cockpit's own click code (model
@@ -62,21 +66,21 @@ public static class C680Commands
         switch (key)
         {
             // A repeat of the same pick is byte-identical text, and RUN/STOP can be moved in the cockpit between two picks.
-            case "C680_RUN_L": return One(RunStop(1, value > 0.5), unique: true);
-            case "C680_RUN_R": return One(RunStop(2, value > 0.5), unique: true);
+            case "C680_RUN_L": return One(RunStop(1, value > 0.5));
+            case "C680_RUN_R": return One(RunStop(2, value > 0.5));
             // Valueless: a second press in a row would be dropped without the unique path (VAR-4).
-            case "C680_STARTER_L": return One("(>B:ENGINE_Starter_1_On)", unique: true);
-            case "C680_STARTER_R": return One("(>B:ENGINE_Starter_2_On)", unique: true);
+            case "C680_STARTER_L": return One("(>B:ENGINE_Starter_1_On)");
+            case "C680_STARTER_R": return One("(>B:ENGINE_Starter_2_On)");
             case "C680_REV_L": return One($"{ReverseSet(value)} (>K:THROTTLE1_SET)");
             case "C680_REV_R": return One($"{ReverseSet(value)} (>K:THROTTLE2_SET)");
             case "C680_THR_L_SET": return One($"{LeverSet(value)} (>K:THROTTLE1_SET)");
             case "C680_THR_R_SET": return One($"{LeverSet(value)} (>K:THROTTLE2_SET)");
             // STBY PWR: 0 ON / 1 OFF / 2 TEST (momentary — the definition holds TEST by repeating this write).
-            case "C680_STBY_PWR": return One($"{Position(value)} (>B:ELECTRICAL_Battery_STBY_3_Set)", unique: true);
+            case "C680_STBY_PWR": return One($"{Position(value)} (>B:ELECTRICAL_Battery_STBY_3_Set)");
             // GEN: 0 ON / 1 OFF / 2 RESET. The plugin's ALTERNATOR_SET intercept works but leaves this switch unsynced.
-            case "C680_GEN_L": return One($"(>B:ELECTRICAL_Alternator_1_{GenWord(value)})", unique: true);
-            case "C680_GEN_R": return One($"(>B:ELECTRICAL_Alternator_2_{GenWord(value)})", unique: true);
-            case "C680_APU_GEN": return One($"{Position(value)} (>B:ELECTRICAL_APU_Generator_1_Set)", unique: true);
+            case "C680_GEN_L": return One($"(>B:ELECTRICAL_Alternator_1_{GenWord(value)})");
+            case "C680_GEN_R": return One($"(>B:ELECTRICAL_Alternator_2_{GenWord(value)})");
+            case "C680_APU_GEN": return One($"{Position(value)} (>B:ELECTRICAL_APU_Generator_1_Set)");
             case "C680_CABIN_INTERNET":
                 return One($"(A:CIRCUIT SWITCH ON:'{CabinInternetCircuit}'_n, Bool) {(value > 0.5 ? 0 : 1)} == if{{ '{CabinInternetCircuit}'_n (>K:ELECTRICAL_CIRCUIT_TOGGLE) }}");
             // AUX HYD PUMP: the cockpit click toggles the circuit; gate on its SWITCH, not CIRCUIT ON, which is
@@ -84,7 +88,7 @@ public static class C680Commands
             case "C680_HYD_AUX":
                 int aux = C680ElectricalSources.AuxHydPumpCircuit(sim);
                 // Unique: the switch can be moved in the cockpit between two identical picks.
-                return One($"(A:CIRCUIT SWITCH ON:{aux}, Bool) {(value > 0.5 ? 0 : 1)} == if{{ {aux} (>K:ELECTRICAL_CIRCUIT_TOGGLE) }}", unique: true);
+                return One($"(A:CIRCUIT SWITCH ON:{aux}, Bool) {(value > 0.5 ? 0 : 1)} == if{{ {aux} (>K:ELECTRICAL_CIRCUIT_TOGGLE) }}");
             // The MFD touchscreens' knob drives both of them (the model's LVAR_NAME and LVAR_2_NAME).
             case "C680_KNOB_GTC_MFD":
                 string bl = Math.Clamp(value, 0, 100).ToString("0.###", CultureInfo.InvariantCulture);
@@ -100,34 +104,34 @@ public static class C680Commands
             case "C680_HYD_SW_1": return One($"(L:HYDRAULICS_Switch_1_Cover) 1 == if{{ {OnOff(value)} (>L:SW_SOV_HYDRAULICS_Switch_1) }}");
             case "C680_HYD_SW_2": return One($"(L:HYDRAULICS_Switch_2_Cover) 1 == if{{ {OnOff(value)} (>L:SW_SOV_HYDRAULICS_Switch_2) }}");
             // Course knobs (WT_G3000_Knob_Course_Template): one detent per press, push = sync.
-            case "C680_CRS1_INC": return One("(>H:AS3000_PFD_1_CRS_INC)", unique: true);
-            case "C680_CRS1_DEC": return One("(>H:AS3000_PFD_1_CRS_DEC)", unique: true);
-            case "C680_CRS1_SYNC": return One("(>H:AS3000_PFD_1_CRS_PUSH)", unique: true);
-            case "C680_CRS2_INC": return One("(>H:AS3000_PFD_2_CRS_INC)", unique: true);
-            case "C680_CRS2_DEC": return One("(>H:AS3000_PFD_2_CRS_DEC)", unique: true);
-            case "C680_CRS2_SYNC": return One("(>H:AS3000_PFD_2_CRS_PUSH)", unique: true);
+            case "C680_CRS1_INC": return One("(>H:AS3000_PFD_1_CRS_INC)");
+            case "C680_CRS1_DEC": return One("(>H:AS3000_PFD_1_CRS_DEC)");
+            case "C680_CRS1_SYNC": return One("(>H:AS3000_PFD_1_CRS_PUSH)");
+            case "C680_CRS2_INC": return One("(>H:AS3000_PFD_2_CRS_INC)");
+            case "C680_CRS2_DEC": return One("(>H:AS3000_PFD_2_CRS_DEC)");
+            case "C680_CRS2_SYNC": return One("(>H:AS3000_PFD_2_CRS_PUSH)");
             // Fire buttons: the engine ones latch, the rest are held pushes; every covered one needs its cover open.
             case "C680_FIRE_L": return One(Covered("SAFETY_Push_Extinguisher_1", OnOff(value)));
             case "C680_FIRE_R": return One(Covered("SAFETY_Push_Extinguisher_2", OnOff(value)));
-            case "C680_FIRE_APU": return One(Covered("SAFETY_Push_Extinguisher_APU", 1), unique: true);
-            case "C680_BAG_FIRE": return One(Covered("SAFETY_Push_Baggage_Fire", 1), unique: true);
-            case "C680_BAG_BOTTLE": return One(Covered("SAFETY_Push_Sec_Bag_Bottle", 1), unique: true);
-            case "C680_BOTTLE_L": return One("1 (>L:SAFETY_Push_Extinguisher_Arm_1)", unique: true);
-            case "C680_BOTTLE_R": return One("1 (>L:SAFETY_Push_Extinguisher_Arm_2)", unique: true);
+            case "C680_FIRE_APU": return One(Covered("SAFETY_Push_Extinguisher_APU", 1));
+            case "C680_BAG_FIRE": return One(Covered("SAFETY_Push_Baggage_Fire", 1));
+            case "C680_BAG_BOTTLE": return One(Covered("SAFETY_Push_Sec_Bag_Bottle", 1));
+            case "C680_BOTTLE_L": return One("1 (>L:SAFETY_Push_Extinguisher_Arm_1)");
+            case "C680_BOTTLE_R": return One("1 (>L:SAFETY_Push_Extinguisher_Arm_2)");
             // Standby instrument (GH3900): the baro knob turns the baro, or moves the menu selection while the menu is open.
             case "C680_SAI_BARO_SET":
                 return One($"3 {Math.Round(Math.Clamp(value, 850, 1100) * 16).ToString("0", CultureInfo.InvariantCulture)} (>K:2:KOHLSMAN_SET)");
-            case "C680_SAI_KNOB_INC": return One("(L:LW_SAI_MOD_MENU_OPEN, Bool) 0 == if{ 3 (>K:KOHLSMAN_INC) } els{ 1 (>L:LW_SAI_MOD_SELECTION) }", unique: true);
-            case "C680_SAI_KNOB_DEC": return One("(L:LW_SAI_MOD_MENU_OPEN, Bool) 0 == if{ 3 (>K:KOHLSMAN_DEC) } els{ -1 (>L:LW_SAI_MOD_SELECTION) }", unique: true);
+            case "C680_SAI_KNOB_INC": return One("(L:LW_SAI_MOD_MENU_OPEN, Bool) 0 == if{ 3 (>K:KOHLSMAN_INC) } els{ 1 (>L:LW_SAI_MOD_SELECTION) }");
+            case "C680_SAI_KNOB_DEC": return One("(L:LW_SAI_MOD_MENU_OPEN, Bool) 0 == if{ 3 (>K:KOHLSMAN_DEC) } els{ -1 (>L:LW_SAI_MOD_SELECTION) }");
             case "C680_SAI_KNOB_PUSH":
-                return One("(L:LW_SAI_MOD_MENU_OPEN, Bool) 0 == if{ (A:KOHLSMAN SETTING STD:3, Bool) ! (>A:KOHLSMAN SETTING STD:3, Bool) } els{ (L:LW_SAI_MOD_MENU_INDEX, number) 0 == if{ 1 (>L:LW_SAI_MOD_SELECTION_CONFIRM, Bool) } }", unique: true);
+                return One("(L:LW_SAI_MOD_MENU_OPEN, Bool) 0 == if{ (A:KOHLSMAN SETTING STD:3, Bool) ! (>A:KOHLSMAN SETTING STD:3, Bool) } els{ (L:LW_SAI_MOD_MENU_INDEX, number) 0 == if{ 1 (>L:LW_SAI_MOD_SELECTION_CONFIRM, Bool) } }");
             // Gear handle: the model lifts it only while the anti-retraction solenoid is energised.
             case "C680_GEAR":
                 return One(value > 0.5 ? "1 (>L:SW_SOV_LANDING_GEAR_LEVER, Bool)"
                                         : "(L:SW_SOV_SOLENOID_ENERGIZED, Bool) 1 == if{ 0 (>L:SW_SOV_LANDING_GEAR_LEVER, Bool) }");
             // COM 121.5 pushes: the model's own code (swap to 121.5 and back to the frequency it saved).
-            case "C680_COM1_121": return One(Com121(1, "COM_RADIO_SET_HZ"), unique: true);
-            case "C680_COM2_121": return One(Com121(2, "COM2_RADIO_SET_HZ"), unique: true);
+            case "C680_COM1_121": return One(Com121(1, "COM_RADIO_SET_HZ"));
+            case "C680_COM2_121": return One(Com121(2, "COM2_RADIO_SET_HZ"));
             case "C680_RUDDER_BIAS": return One($"(L:HANDLING_Push_RudderBias_Cover) 1 == if{{ {OnOff(value)} (>L:HANDLING_Push_RudderBias) }}");
             // Pitch trim: the plugin re-issues a NON-ZERO ELEVATOR_TRIM_SET clamped to the trim stops
             // (1.2 nose down to 6.9 nose up = -17.4 % to 100 %); a zero is dropped, so 0 % is sent as 1.
@@ -140,8 +144,8 @@ public static class C680Commands
             case "C680_STARTER_DISENG":
                 return new[]
                 {
-                    new C680Command("(>B:ENGINE_Starter_Disengage_Push)", true),
-                    new C680Command("1 (>L:SW_SOV_STARTER_DISENGAGE, bool)", true)
+                    new C680Command("(>B:ENGINE_Starter_Disengage_Push)"),
+                    new C680Command("1 (>L:SW_SOV_STARTER_DISENGAGE, bool)")
                 };
         }
         return Array.Empty<C680Command>();
@@ -159,28 +163,28 @@ public static class C680Commands
         {
             // Asobo's ASOBO_ELECTRICAL_Switch_Battery_STBY_Template (ID 3): battery 3 follows ON, OFF and TEST
             // through the plugin's passed-through TOGGLE_MASTER_BATTERY, and the position var is what the row reads.
-            case "C680_STBY_PWR": return One(StandbyFs2020(Position(value)), unique: true);
+            case "C680_STBY_PWR": return One(StandbyFs2020(Position(value)));
             // The generator switches' own SET_STATE (0 ON / 1 OFF / 2 RESET). RESET sends OFF's code, as the
             // cockpit does; the plugin models no reset. SET, never the cockpit's OFF TOGGLE: a toggle sent while
             // already off would turn it on.
-            case "C680_GEN_L": return One(AlternatorFs2020(1, Position(value) == 0), unique: true);
-            case "C680_GEN_R": return One(AlternatorFs2020(2, Position(value) == 0), unique: true);
-            case "C680_APU_GEN": return One(ApuGeneratorFs2020(Position(value) == 0), unique: true);
+            case "C680_GEN_L": return One(AlternatorFs2020(1, Position(value) == 0));
+            case "C680_GEN_R": return One(AlternatorFs2020(2, Position(value) == 0));
+            case "C680_APU_GEN": return One(ApuGeneratorFs2020(Position(value) == 0));
             // The 2020-only controls show the line (1 on line): a pick switches the generator on or off.
-            case "C680_GEN_L_FS2020": return One(AlternatorFs2020(1, value > 0.5), unique: true);
-            case "C680_GEN_R_FS2020": return One(AlternatorFs2020(2, value > 0.5), unique: true);
-            case "C680_APU_GEN_FS2020": return One(ApuGeneratorFs2020(value > 0.5), unique: true);
+            case "C680_GEN_L_FS2020": return One(AlternatorFs2020(1, value > 0.5));
+            case "C680_GEN_R_FS2020": return One(AlternatorFs2020(2, value > 0.5));
+            case "C680_APU_GEN_FS2020": return One(ApuGeneratorFs2020(value > 0.5));
             // ENGINE_Starter_n's ON_STATE_CHANGED: toggle only while the starter is off.
-            case "C680_STARTER_L": return One(StarterOnFs2020(1), unique: true);
-            case "C680_STARTER_R": return One(StarterOnFs2020(2), unique: true);
+            case "C680_STARTER_L": return One(StarterOnFs2020(1));
+            case "C680_STARTER_R": return One(StarterOnFs2020(2));
             // The IGNITION_SET template's SET_STATE_ON/OFF; the plugin turns the ignition set into its run input.
             // SET-style events are absolute, so nothing gates them; Run keeps the mixture part (a Stop leaves it at 0).
-            case "C680_RUN_L": case "C680_RUN_L_FS2020": return One(RunStopFs2020(1, value > 0.5), unique: true);
-            case "C680_RUN_R": case "C680_RUN_R_FS2020": return One(RunStopFs2020(2, value > 0.5), unique: true);
+            case "C680_RUN_L": case "C680_RUN_L_FS2020": return One(RunStopFs2020(1, value > 0.5));
+            case "C680_RUN_R": case "C680_RUN_R_FS2020": return One(RunStopFs2020(2, value > 0.5));
             // The TWO_ENGINES DISENGAGE_STARTER code, then the click's own L:var.
             case "C680_STARTER_DISENG":
                 return One("(A:GENERAL ENG STARTER:1, Bool) if{ (>K:TOGGLE_STARTER1) } (A:GENERAL ENG STARTER:2, Bool) if{ (>K:TOGGLE_STARTER2) } " +
-                           "1 (>L:SW_SOV_STARTER_DISENGAGE, bool)", unique: true);
+                           "1 (>L:SW_SOV_STARTER_DISENGAGE, bool)");
         }
         return null;
     }
@@ -265,5 +269,5 @@ public static class C680Commands
     private static string LeverSet(double percent)
         => Math.Round(Math.Clamp(percent, 0, 100) * 163.84).ToString("0", CultureInfo.InvariantCulture);
 
-    private static IReadOnlyList<C680Command> One(string code, bool unique = false) => new[] { new C680Command(code, unique) };
+    private static IReadOnlyList<C680Command> One(string code) => new[] { new C680Command(code) };
 }

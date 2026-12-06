@@ -210,11 +210,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     {
         var commands = C680Commands.For(varKey, value, Sim);
         if (commands.Count == 0) return false;
-        foreach (var c in commands)
-        {
-            if (c.Unique) sc.ExecuteCalculatorCodeUnique(c.Code);
-            else sc.ExecuteCalculatorCode(c.Code);
-        }
+        foreach (var c in commands) sc.ExecuteCalculatorCodeUnique(c.Code);   // every C680 write is unique ([C680-24])
         return true;
     }
 

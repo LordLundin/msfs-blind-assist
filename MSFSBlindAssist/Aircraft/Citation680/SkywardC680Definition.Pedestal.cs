@@ -181,7 +181,7 @@ public partial class SkywardC680Definition
         }
         switch (varKey)
         {
-            case "C680_THR_SET": sc.ExecuteCalculatorCode($"{Rpn(Math.Clamp(value, 0, 100) * 163.84)} (>K:THROTTLE_SET)"); return true;
+            case "C680_THR_SET": sc.ExecuteCalculatorCodeUnique($"{Rpn(Math.Clamp(value, 0, 100) * 163.84)} (>K:THROTTLE_SET)"); return true;
             case "C680_FLAPS":
                 sc.ExecuteCalculatorCodeUnique((int)Math.Round(value) switch { 0 => "(>K:FLAPS_UP)", 1 => "(>K:FLAPS_1)", 2 => "(>K:FLAPS_2)", _ => "(>K:FLAPS_DOWN)" });
                 return true;

@@ -113,11 +113,7 @@ public class C680AuditFixTests
     [InlineData("C680_CRS2_INC", "(>H:AS3000_PFD_2_CRS_INC)")]
     [InlineData("C680_CRS2_SYNC", "(>H:AS3000_PFD_2_CRS_PUSH)")]
     public void CourseKnobsAreTheG3000CourseEvents(string key, string code)
-    {
-        var c = C680Commands.For(key, 1, C680Sim.Fs2024).Single();
-        Assert.Equal(code, c.Code);
-        Assert.True(c.Unique);
-    }
+        => Assert.Equal(code, C680Commands.For(key, 1, C680Sim.Fs2024).Single().Code);
 
     [Theory]
     [InlineData("C680_FIRE_L", "(L:SAFETY_Push_Extinguisher_1_Cover) 1 == if{ 1 (>L:SAFETY_Push_Extinguisher_1) }")]

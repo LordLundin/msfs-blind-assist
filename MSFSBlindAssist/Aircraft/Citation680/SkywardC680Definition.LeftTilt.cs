@@ -307,7 +307,7 @@ public partial class SkywardC680Definition
         if (LeftTiltPlainLVars.Contains(varKey))
         {
             string lvar = GetVariables()[varKey].Name;
-            if (lvar.Contains(':')) sc.ExecuteCalculatorCode($"{Rpn(value)} (>L:{lvar})");
+            if (lvar.Contains(':')) sc.ExecuteCalculatorCodeUnique($"{Rpn(value)} (>L:{lvar})");
             else sc.SetLVar(lvar, value);
             return true;
         }
