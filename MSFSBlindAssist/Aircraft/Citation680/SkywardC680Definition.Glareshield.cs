@@ -131,6 +131,15 @@ public partial class SkywardC680Definition
 
         foreach (var k in new[] { "C680_AP_ALT_SEL", "C680_AP_HDG_BUG", "C680_AP_VS_TGT", "C680_AP_SPD_TGT", "C680_AP_MACH_TGT", "C680_AP_SPD_IS_MACH" })
             Cache(v, k);
+
+        // Presses another row's change confirms ([C680-25]); every other button here says "<name> pressed".
+        ConfirmedBy(v, "C680_AP_VNAV", "C680_AP_VNAV_STATE");
+        ConfirmedBy(v, "C680_AT_ARM", "C680_AT_STATUS");
+        ConfirmedBy(v, "C680_AT_DISC", "C680_AT_STATUS");
+        ConfirmedBy(v, "C680_TOGA", FmaMuteKey);   // the FMA line says the TO/GA modes
+        ConfirmedBy(v, "C680_AP_DISC", "C680_AP_MASTER");
+        ConfirmedBy(v, "C680_MASTER_WARN_ACK", "C680_MASTER_WARN");
+        ConfirmedBy(v, "C680_MASTER_CAUT_ACK", "C680_MASTER_CAUT");
         return v;
     }
 

@@ -72,6 +72,47 @@ public partial class SkywardC680Definition
             RenderAsButton = true, IsMomentary = true, SuppressRestingButtonState = true, HelpText = help
         };
 
+    /// <summary>
+    /// Marks a momentary button whose press another row's spoken change already confirms (the autothrottle state
+    /// after AT, the starter light after STARTER): the press then says nothing of its own while that row speaks
+    /// ([C680-25], CORE-7). The row may be in another panel's dictionary; the tests check it exists and speaks.
+    /// </summary>
+    private static void ConfirmedBy(Dictionary<string, SimVarDefinition> v, string buttonKey, string readBackKey)
+    {
+        if (!v.TryGetValue(buttonKey, out var def) || !def.IsMomentary)
+            throw new ArgumentException($"no momentary button {buttonKey} to mark", nameof(buttonKey));
+        PressReadBackMarks[buttonKey] = readBackKey;
+    }
+
+    /// <summary>Marks a momentary button whose handler speaks its own result (the CVR's "… done").</summary>
+    private static void SpeaksOwnResult(Dictionary<string, SimVarDefinition> v, string buttonKey) => ConfirmedBy(v, buttonKey, buttonKey);
+
+    // Filled as each definition builds its variables (definitions can be built on several threads at once).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> PressReadBackMarks = new(StringComparer.Ordinal);
+
+    /// <summary>The row whose change confirms a button's press (the button itself: its handler speaks), or null. For the tests.</summary>
+    internal static string? PressReadBackOf(string buttonKey) => PressReadBackMarks.TryGetValue(buttonKey, out var row) ? row : null;
+
+    /// <summary>
+    /// "&lt;name&gt; pressed" for a press of a momentary button with no readable state ([C680-25], CORE-7), as
+    /// MainForm's fallback and the 757 say it; null when the press is confirmed otherwise: the button reads its own
+    /// state (<see cref="SimVarDefinition.StateVariable"/>), its handler speaks, or the row marked by
+    /// <see cref="ConfirmedBy"/> will speak the change (<paramref name="readBackSpeaks"/>: not muted, the FMA read).
+    /// The set is the definition's own momentary rows, never a list of names.
+    /// </summary>
+    internal string? PressConfirmation(string varKey, double value, Func<string, bool> readBackSpeaks)
+    {
+        if (value < 0.5 || !GetVariables().TryGetValue(varKey, out var def) || !def.IsMomentary || !def.RenderAsButton) return null;
+        if (!string.IsNullOrEmpty(def.StateVariable)) return null;
+        if (PressReadBackMarks.TryGetValue(varKey, out var row) && (row == varKey || readBackSpeaks(row))) return null;
+        return $"{def.DisplayName} pressed";
+    }
+
+    /// <summary>Whether a read-back row speaks now: the FMA while it reads and is on, any other row while not muted in Ctrl+M.</summary>
+    private bool ReadBackSpeaks(string row)
+        => row == FmaMuteKey ? _fmaMonitor?.IsReading == true && !IsFmaMuted
+                             : !Settings.SettingsManager.Current.C680DisabledMonitorVariablesSet.Contains(row);
+
     /// <summary>Typed value entry. The key MUST contain "_SET" (that renders the text box + Set button).</summary>
     private static void AddTyped(Dictionary<string, SimVarDefinition> v, string key, string display, string units,
         string? help = null, string? currentKey = null)

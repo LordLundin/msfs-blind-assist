@@ -197,6 +197,12 @@ public partial class SkywardC680Definition
         // Its own subscription fails alone and shifts nothing.
         v["C680_EXT_PWR_ON"].ExcludeFromBatch = true;
 
+        // Presses another row's change confirms ([C680-25]); BUS TIE reads its own light (StateVariable).
+        ConfirmedBy(v, "C680_EXT_PWR", "C680_EXT_PWR_LIGHT");
+        ConfirmedBy(v, "C680_STARTER_L", "C680_STARTER_L_ON");
+        ConfirmedBy(v, "C680_STARTER_R", "C680_STARTER_R_ON");
+        ConfirmedBy(v, "C680_STARTER_DISENG", "C680_STARTER_L_ON");   // a running starter's light goes out
+
         AddFs2020ElectricalVariables(v);
         return v;
     }

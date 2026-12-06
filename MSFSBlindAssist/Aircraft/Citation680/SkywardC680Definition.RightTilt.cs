@@ -90,6 +90,8 @@ public partial class SkywardC680Definition
         AddButton(v, "C680_CVR_ERASE", CvrErase + HeldButtonSuffix);
         // Lit once the test button has been held more than 3 s (the vendor's CVR logic); it speaks as it changes.
         AddLamp(v, "C680_CVR_IND", "CVR_indicator", CvrTest + " Light", "Out", "Lit");
+        SpeaksOwnResult(v, "C680_CVR_TEST");    // "CVR Test done" (Hold)
+        SpeaksOwnResult(v, "C680_CVR_ERASE");
         AddSimSwitch(v, "C680_ELT", "ELT ACTIVATED", "ELT Switch", "Armed", "On",
             "The stock emergency locator transmitter switch. On transmits; the model reports only whether it is transmitting.");
 

@@ -167,6 +167,16 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     public override bool HandleUIVariableSet(string varKey, double value, SimVarDefinition varDef,
         SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
     {
+        bool handled = RouteUIVariableSet(varKey, value, varDef, simConnect, announcer);
+        // The definition handles every press, so MainForm's "<name> pressed" fallback never runs: a momentary
+        // button with no readable state says it here, once ([C680-25], CORE-7).
+        if (handled && PressConfirmation(varKey, value, ReadBackSpeaks) is { } pressed) announcer.Announce(pressed);
+        return handled;
+    }
+
+    private bool RouteUIVariableSet(string varKey, double value, SimVarDefinition varDef,
+        SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
+    {
         // A mode set from the panel's combo or the Ctrl+P button: the screen reader has read the pick or the
         // button's new name, so the FMA leaves out the part that only repeats that mode (CORE-7).
         if (FmaModeRows.Contains(varKey)) NoteFmaPress(FmaEchoLabel(varDef));

@@ -47,7 +47,7 @@ public class C680WritePathTests
     {
         var buttons = Vars.Where(kv => kv.Value.IsMomentary).Select(kv => kv.Key).ToList();
         Assert.NotEmpty(buttons);
-        Assert.Empty(buttons.Where(SkywardC680Definition.IsPlainLVarWrite));
+        Assert.DoesNotContain(buttons, SkywardC680Definition.IsPlainLVarWrite);
     }
 
     [Fact]
