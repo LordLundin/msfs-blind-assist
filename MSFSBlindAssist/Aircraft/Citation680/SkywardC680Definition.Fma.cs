@@ -46,8 +46,10 @@ public partial class SkywardC680Definition
 
     /// <summary>
     /// The mode rows the FMA speaks for (CORE-7: a mode change is said once). While the FMA is read and
-    /// "FMA Changes" is on, these rows stay readable (panel, Ctrl+P) but do not announce: the FMA line that
-    /// follows a press ("HDG") is its confirmation, and a mode that changes by itself is the FMA's too. With
+    /// "FMA Changes" is on, these rows stay readable (panel, Ctrl+P) but do not announce. A press or pick is
+    /// confirmed by the screen reader's read-back of the button or combo, and <see cref="NoteFmaPress"/> makes
+    /// the FMA line leave out the part that repeats that mode, saying only the rest ("ROL" when HDG goes off);
+    /// a mode that changes by itself is the FMA's to say. With
     /// the FMA muted or unreadable they announce as before, so modes are never silent. AP, YD, FD and the
     /// autothrottle's status are not here: the FMA line never carries them. Each row is marked where it is
     /// defined (<see cref="FmaModeRow"/>), the way <see cref="Cache"/> marks the silent readouts, and the set
