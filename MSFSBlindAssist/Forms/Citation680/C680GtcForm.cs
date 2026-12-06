@@ -46,6 +46,9 @@ public sealed class C680GtcForm : Form
 
     /// <summary>When this window last read back a press, turn or typed key: the definition's settle leaves that change to it ([C680-45]).</summary>
     internal DateTime LastReadBackUtc => _justSpokenAt;
+
+    /// <summary>What that read-back said: the settle stays quiet only when it said the settled value itself ([C680-45]).</summary>
+    internal string LastReadBackText => _justSpoken;
     private string _typed = "";   // what the pilot typed into the current entry field, for Backspace
     // Counts typed keys. OnKeyDown is async, so keys typed faster than a read-back run side by side,
     // and each read the finished field back: "210LB" three times for 210 (live, 2026-12-03). Only

@@ -93,8 +93,8 @@ public partial class SkywardC680Definition
         if (!_settle.HasPending) _settleTimer?.Stop();
         if (due.Count == 0 || _settleAnnouncer == null) return;
         var now = DateTime.UtcNow;
-        bool touchscreenSpoke = TouchscreenReadBackWithin(now);
-        string said = ComposeSettled(due, key => SettledSpeaks(key, now, touchscreenSpoke), SettledName);
+        var readBacks = TouchscreenReadBacksWithin(now);
+        string said = ComposeSettled(due.Where(d => SettledSpeaks(d.key, d.text, now, readBacks)), _ => true, SettledName);
         if (said.Length > 0) _settleAnnouncer.Announce(said);
     }
 
@@ -108,9 +108,32 @@ public partial class SkywardC680Definition
     private string? SettledName(string key) => key == GearMuteKey ? null : GetVariables().TryGetValue(key, out var def) ? def.DisplayName : key;
 
     /// <summary>Whether a settled reading is said: not muted in Ctrl+M, not just said by BA itself, not just read back by a touchscreen window, and in use.</summary>
-    private bool SettledSpeaks(string key, DateTime now, bool touchscreenSpoke)
-        => !IsMuted(key) && !SpokenByUs(key, now) && !(touchscreenSpoke && TouchscreenSetReadouts.ContainsKey(key))
+    private bool SettledSpeaks(string key, string text, DateTime now, IReadOnlyList<string> readBacks)
+        => !IsMuted(key) && !SpokenByUs(key, now)
+           && !(TouchscreenSetReadouts.ContainsKey(key) && readBacks.Any(r => ReadBackSaid(r, text)))
            && SpeedTargetInUse(key, Live("C680_AP_SPD_IS_MACH") >= 0.5);
+
+    /// <summary>
+    /// Whether a touchscreen read-back said this settled value itself: the value's words stand in it as a whole number
+    /// (no digit or decimal point either side), so "STBY 118.305" covers "118.305" but not "118.30", and a knob's name
+    /// ("COM1 Freq, push 1–2, hold swap"), a page title ("PFD Home") or a field typed before the Enter covers nothing.
+    /// Only the window's LAST read-back counts: the digits of a squawk heard while typing are not the set. Pure.
+    /// </summary>
+    internal static bool ReadBackSaid(string readBack, string settledText)
+    {
+        if (string.IsNullOrEmpty(readBack) || string.IsNullOrEmpty(settledText)) return false;
+        for (int at = readBack.IndexOf(settledText, StringComparison.OrdinalIgnoreCase); at >= 0;
+             at = readBack.IndexOf(settledText, at + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            int end = at + settledText.Length;
+            bool openLeft = at == 0 || !IsNumberChar(readBack[at - 1]);
+            bool openRight = end == readBack.Length || !IsNumberChar(readBack[end]) || (readBack[end] == '.' && (end + 1 == readBack.Length || !char.IsDigit(readBack[end + 1])));
+            if (openLeft && openRight) return true;
+        }
+        return false;
+    }
+
+    private static bool IsNumberChar(char c) => char.IsDigit(c) || c == '.';
 
     /// <summary>The speed target in use: knots while the units are knots, Mach while Mach; the other one follows by conversion and is not news. Pure.</summary>
     internal static bool SpeedTargetInUse(string key, bool isMach) => key switch
@@ -122,10 +145,11 @@ public partial class SkywardC680Definition
 
     private static bool IsMuted(string key) => Settings.SettingsManager.Current.C680DisabledMonitorVariablesSet.Contains(key);
 
-    /// <summary>An open touchscreen window read back a press or a turn within the grace: what it changed, it said.</summary>
-    private bool TouchscreenReadBackWithin(DateTime now)
+    /// <summary>Each open touchscreen window's last read-back, when it came within the grace: the settle checks whether it said the value.</summary>
+    private IReadOnlyList<string> TouchscreenReadBacksWithin(DateTime now)
         => _windows.Values.OfType<Forms.Citation680.C680GtcForm>()
-            .Any(f => !f.IsDisposed && (now - f.LastReadBackUtc).TotalMilliseconds < OwnWriteGraceMs);
+            .Where(f => !f.IsDisposed && (now - f.LastReadBackUtc).TotalMilliseconds < OwnWriteGraceMs)
+            .Select(f => f.LastReadBackText).ToList();
 
     /// <summary>A settled reading's words, as its panel row shows it: the display override, else its own format.</summary>
     internal string SettledText(string key, double value)
