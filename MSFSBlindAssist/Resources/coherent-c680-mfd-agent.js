@@ -7,8 +7,8 @@
 // .arc-gauge (title .gauge-title, values .arc-gauge-digital-readout), the secondary rows
 // .sec-eng-data-row (.sec-eng-data-title, .sec-eng-data-value), and each system group is a
 // *-section carrying an .eis-title-text (TRIM, FUEL QTY, FLAPS, GEAR, APU, HYDRAULICS,
-// ELECTRICAL). A group's row is its visible leaf texts read left to right, line by line, so
-// the left engine's value comes before the label and the right engine's after it, as on the screen.
+// ELECTRICAL). TRIM, FUEL QTY, FLAPS, APU, HYDRAULICS and ELECTRICAL are read by class (eisGroup);
+// any other group's row is its visible leaf texts read left to right, line by line.
 // ES5 ONLY (Chromium 49). Returns "MSFSBA_DISP_INSTALLED".
 (function () {
   "use strict";
@@ -41,7 +41,67 @@
   // HYDRAULICS' values are spans with a child, which a leaf walk skipped ("PRESSURE VOLUME, PSI CU IN"
   // with no numbers); ELECTRICAL puts each .electrical-label BETWEEN its left and right value, which a
   // position sort jumbled ("28 28 GEN V"). Null means "read the group generically".
+  //
+  // Three more read by class (measured 2026-12-05, MSFS 2020, Skyward 1.0.7, APU running):
+  // FLAPS has no number at all: an SVG scale of <text> labels (UP, 1, 2, FULL) and a white .flaps-needle and a
+  // cyan .flaps-cyan-carrot (the selected position), each placed only by its style.transform rotation
+  // (.flaps-up "UP" replaces the scale airborne after 30 s flaps up). See flapsPosition.
+  // APU's EGT value is a bare TEXT NODE of its .apu-row beside the .apu-label, which a leaf walk skips.
+  // ELECTRICAL's .electrical-apu-row (shown while the APU generator is on) nests its own .electrical-label
+  // spans ("APU", "A", "V"), which are not rows: only labels that are children of the .electrical-row are.
   function one(root, sel) { var e = root.querySelector(sel); return e && visible(e) ? txt(e) : ""; }
+  // An element's text nodes in order, trimmed, without those inside `skip` (an element or null).
+  function textPieces(el, skip) {
+    var pieces = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false), n;
+    while ((n = w.nextNode())) {
+      if (skip && skip.contains(n)) continue;
+      var pt = String(n.nodeValue || "").replace(/\s+/g, " ").trim(); if (pt) pieces.push(pt);
+    }
+    return pieces;
+  }
+  // The rotation in degrees an element's own style.transform gives it ("rotate3d(0, 0, 1, 25.33deg)"), or NaN.
+  function rotationOf(e) {
+    var m = e ? /(-?[\d.]+)deg\s*\)\s*$/.exec(String(e.style.transform || "")) : null;
+    return m ? parseFloat(m[1]) : NaN;
+  }
+  // The flap position as the scale's own labels name it. The needle and the carrot turn about the same point
+  // (the needle's transform-origin), clockwise from pointing right, as each label sits from that point; so each
+  // label's angle is measured from the page (its centre seen from the needle's pivot) and the needle is named by
+  // the nearest. Needle and carrot both at one detent (within 2.5 deg: the vendor parks them a degree apart)
+  // means the flaps are at the selected position; otherwise the needle is read on its own ("between 1 and 2"
+  // while it travels) and the carrot is added as ", selected <label>".
+  function flapsPosition(group) {
+    var box = group.querySelector(".flaps-indicator-container"), needle = group.querySelector(".flaps-needle");
+    if (!box || !needle) return null;
+    var p = needle.offsetParent || needle.parentElement, pr = p.getBoundingClientRect(), o = [0, 0];
+    try { var om = /(-?[\d.]+)px\s+(-?[\d.]+)px/.exec(window.getComputedStyle(needle).transformOrigin || ""); if (om) o = [parseFloat(om[1]), parseFloat(om[2])]; } catch (x) { }
+    var px = pr.left + (needle.offsetLeft || 0) + o[0], py = pr.top + (needle.offsetTop || 0) + o[1];
+    var svg = box.querySelector("svg"), sr = svg ? svg.getBoundingClientRect() : { left: 0, top: 0 };
+    var texts = box.querySelectorAll("text"), labels = [];
+    for (var i = 0; i < texts.length; i++) {
+      var name = txt(texts[i]); if (!name) continue;
+      var r = texts[i].getBoundingClientRect(), cx, cy;
+      if (r.width > 0 && r.height > 0) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
+      else { cx = sr.left + parseFloat(texts[i].getAttribute("x") || 0); cy = sr.top + parseFloat(texts[i].getAttribute("y") || 0); }
+      labels.push({ name: name, a: Math.atan2(cy - py, cx - px) * 180 / Math.PI });
+    }
+    var n = rotationOf(needle), c = rotationOf(group.querySelector(".flaps-cyan-carrot"));
+    if (!labels.length || isNaN(n)) return null;
+    labels.sort(function (a, b) { return a.a - b.a; });
+    function nearest(a) {
+      var best = 0;
+      for (var k = 1; k < labels.length; k++) if (Math.abs(labels[k].a - a) < Math.abs(labels[best].a - a)) best = k;
+      return best;
+    }
+    function describe(a) {
+      var k = nearest(a), d = a - labels[k].a, j = d < 0 ? k - 1 : k + 1;
+      if (j < 0 || j >= labels.length || Math.abs(d) <= Math.abs(labels[j].a - labels[k].a) / 4) return labels[k].name;
+      return "between " + labels[Math.min(j, k)].name + " and " + labels[Math.max(j, k)].name;
+    }
+    if (isNaN(c)) return describe(n);
+    if (Math.abs(n - c) <= 2.5) return labels[nearest(c)].name;
+    return describe(n) + ", selected " + labels[nearest(c)].name;
+  }
   function eisGroup(group) {
     var c = " " + group.className + " ";
     if (c.indexOf(" trim-section ") >= 0) {
@@ -59,20 +119,41 @@
         if (!visible(vals[i])) continue;
         var unit = vals[i].nextElementSibling && / hydraulics-label /.test(" " + vals[i].nextElementSibling.className + " ") ? txt(vals[i].nextElementSibling) : "";
         // The unit can be a child of the value span ("3000<span>PSI</span>"): join the pieces with a space.
-        var pieces = [], w = document.createTreeWalker(vals[i], NodeFilter.SHOW_TEXT, null, false), n;
-        while ((n = w.nextNode())) { var pt = String(n.nodeValue || "").replace(/\s+/g, " ").trim(); if (pt) pieces.push(pt); }
-        parts.push(pieces.join(" ") + (unit ? " " + unit : ""));
+        parts.push(textPieces(vals[i], null).join(" ") + (unit ? " " + unit : ""));
       }
       return parts.length ? "pressure " + (parts[0] || "") + (parts[1] ? ", volume " + parts[1] : "") : null;
     }
     if (c.indexOf(" electrical-section ") >= 0) {
       var labels = group.querySelectorAll(".electrical-label"), rows = [];
       for (var k = 0; k < labels.length; k++) {
-        if (!visible(labels[k])) continue;
+        var lp = labels[k].parentElement;
+        if (!lp || !/ electrical-row /.test(" " + lp.className + " ") || !visible(labels[k])) continue;
         var l = labels[k].previousElementSibling, r = labels[k].nextElementSibling;
         rows.push(txt(labels[k]) + " left " + (l ? txt(l) : "") + ", right " + (r ? txt(r) : ""));
       }
+      var apu = group.querySelector(".electrical-apu-row");
+      if (apu && visible(apu)) {
+        var av = apu.querySelectorAll(".electrical-apu-value-label"), ap = [];
+        for (var m = 0; m < av.length; m++) if (visible(av[m])) ap.push(textPieces(av[m], null).join(" "));
+        if (ap.length) rows.push("APU " + ap.join(", "));
+      }
       return rows.length ? rows.join("; ") : null;
+    }
+    if (c.indexOf(" apu-section ") >= 0) {
+      if (one(group, ".apu-off")) return one(group, ".apu-off");
+      var arows = group.querySelectorAll(".apu-row"), out = [];
+      for (var q = 0; q < arows.length; q++) {
+        if (!visible(arows[q])) continue;
+        var al = arows[q].querySelector(".apu-label");
+        out.push(((al ? txt(al) + " " : "") + textPieces(arows[q], al).join(" ")).trim());
+      }
+      return out.length ? out.join(", ") : null;
+    }
+    if (c.indexOf(" flaps-section ") >= 0) {
+      // The vendor toggles a "hidden" class on .flaps-up and on the scale's container.
+      var up = group.querySelector(".flaps-up:not(.hidden)");
+      if (up && visible(up)) return txt(up);
+      return flapsPosition(group);
     }
     return null;
   }
