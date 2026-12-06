@@ -230,6 +230,8 @@ public partial class SkywardC680Definition
         _settle.Reset();
         _pressAwait.Reset();
         _casLamps.Reset();
+        try { _casLampTimer?.Stop(); _casLampTimer?.Dispose(); } catch { }
+        _casLampTimer = null;
         _spokenByUs.Clear();
     }
 
@@ -295,45 +297,69 @@ public partial class SkywardC680Definition
     // Fire lights the CAS says ([C680-47])
     // ==================================================================================
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> CasVoicedLamps = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string message, string? suffix)> CasVoicedLamps = new(StringComparer.Ordinal);
 
-    /// <summary>The lights whose message the CAS posts, each with that message's class, for the tests.</summary>
-    public static IReadOnlyDictionary<string, string> CasVoicedLampKeys => new Dictionary<string, string>(CasVoicedLamps);
+    /// <summary>The lights whose message the CAS posts, each with that message and its suffix, for the tests.</summary>
+    public static IReadOnlyDictionary<string, (string message, string? suffix)> CasVoicedLampKeys
+        => new Dictionary<string, (string message, string? suffix)>(CasVoicedLamps);
 
     /// <summary>
-    /// Marks a light whose message the CAS posts in <paramref name="casClass"/> (ENGINE FIRE L/R, APU FIRE, BAGGAGE FIRE in
-    /// SovereignMfdPlugins.js 1.0.7): the CAS line is the one voice, as the pilot sees it on the PFD, and the light stays
-    /// readable. With the CAS unread, its call-outs off (Ctrl+E) or that class muted in Ctrl+M, the light speaks.
+    /// Marks a light whose condition the CAS posts as <paramref name="message"/> (with <paramref name="suffix"/>, its side,
+    /// as SovereignMfdPlugins.js registers it): the CAS line is the one voice, as the pilot sees it on the PFD, and the
+    /// light stays readable. The light speaks when the CAS cannot (unread, Ctrl+E off, that line's class muted), or does
+    /// not post the message within <see cref="C680CasLampVoice.WaitMs"/> (a self-test that lights it with no message).
     /// </summary>
-    private static void SaidByCas(Dictionary<string, SimVarDefinition> v, string lampKey, string casClass)
+    private static void SaidByCas(Dictionary<string, SimVarDefinition> v, string lampKey, string message, string? suffix = null)
     {
         if (!v.TryGetValue(lampKey, out var def) || !def.IsAnnounced) throw new ArgumentException($"no announced light {lampKey}", nameof(lampKey));
-        CasVoicedLamps[lampKey] = casClass;
+        CasVoicedLamps[lampKey] = (message, suffix);
     }
 
-    /// <summary>Whether a CAS-voiced light speaks itself. Pure, for the tests.</summary>
-    internal static bool LampAnnounces(bool casReading, bool casCallOutsOn, bool casClassMuted)
-        => !casReading || !casCallOutsOn || casClassMuted;
-
     private readonly C680CasLampVoice _casLamps = new();
+    private System.Windows.Forms.Timer? _casLampTimer;
 
-    /// <summary>What the CAS does about a light's message now.</summary>
+    /// <summary>What the CAS does about a light's message now: cannot say it, shows it (in an unmuted class), or does not show it.</summary>
     private C680CasView CasViewFor(string key)
-        => CasVoicedLamps.TryGetValue(key, out var cls)
-           && !LampAnnounces(_casMonitor?.IsReading == true, _casMonitor?.Enabled == true, IsCasClassMuted(cls))
-            ? C680CasView.Shows : C680CasView.CannotSpeak;
+    {
+        if (!CasVoicedLamps.TryGetValue(key, out var pair) || _casMonitor is not { IsReading: true, Enabled: true } cas) return C680CasView.CannotSpeak;
+        return CasViewOf(cas.Current, pair.message, pair.suffix, IsCasClassMuted);
+    }
+
+    /// <summary>The view from the CAS list as read. Pure.</summary>
+    internal static C680CasView CasViewOf(IEnumerable<(string cls, string text)> casLines, string message, string? suffix, Func<string, bool> classMuted)
+    {
+        foreach (var (cls, text) in casLines)
+            if (C680CasLampVoice.Matches(text, message, suffix))
+                return classMuted(cls) ? C680CasView.CannotSpeak : C680CasView.Shows;
+        return C680CasView.DoesNotShow;
+    }
 
     /// <summary>
     /// A light the CAS has a message for: spoken here, against its own last state, never on the generic path (its
     /// baseline missed the changes consumed while the CAS spoke, so a Lit after them was lost, live check 21b).
-    /// False for any other key. MainForm's mute wrap covers what is said here.
+    /// False for any other key. MainForm's mute wrap covers what is said here; a Lit said after its wait checks the
+    /// row's mute itself.
     /// </summary>
     private bool AnnounceCasVoicedLamp(string key, double value, ScreenReaderAnnouncer announcer)
     {
         if (!CasVoicedLamps.ContainsKey(key)) return false;
-        foreach (var lit in _casLamps.Deliver(key, value >= 0.5, CasViewFor(key)))
+        _settleAnnouncer = announcer;
+        foreach (var lit in _casLamps.Deliver(key, value >= 0.5, CasViewFor(key), _settleClock.ElapsedMilliseconds))
             announcer.Announce(LampLine(key, lit));
+        if (_casLamps.HasWaiting && _casLampTimer == null)
+        {
+            _casLampTimer = new System.Windows.Forms.Timer { Interval = 250 };
+            _casLampTimer.Tick += (_, _) => TickCasLamps();
+        }
+        if (_casLamps.HasWaiting) _casLampTimer?.Start();
         return true;
+    }
+
+    private void TickCasLamps()
+    {
+        foreach (var key in _casLamps.Tick(_settleClock.ElapsedMilliseconds, CasViewFor))
+            if (!IsMuted(key)) _settleAnnouncer?.Announce(LampLine(key, true));
+        if (!_casLamps.HasWaiting) _casLampTimer?.Stop();
     }
 
     /// <summary>"Left ENG FIRE Light: Lit", in the row's own words.</summary>

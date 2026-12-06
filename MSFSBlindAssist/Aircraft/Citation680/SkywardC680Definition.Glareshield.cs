@@ -117,8 +117,11 @@ public partial class SkywardC680Definition
         AddLamp(v, "C680_FIRE_APU_LIT", "SAFETY_Push_Extinguisher_APU_LIT", "APU Fire Light", "Out", "Lit");
         AddLamp(v, "C680_BAG_FIRE_LIT", "SAFETY_Push_Baggage_Fire_LIT", "Baggage Fire Light", "Out", "Lit");
         AddLamp(v, "C680_BAG_BOTTLE_LIT", "SAFETY_Push_Sec_Bag_Bottle_LIT", "Second Bag Bottle Light", "Out", "Lit");
-        foreach (var k in new[] { "C680_FIRE_L_LIT", "C680_FIRE_R_LIT", "C680_FIRE_APU_LIT", "C680_BAG_FIRE_LIT" })
-            SaidByCas(v, k, "Warning");
+        // Each with its message as SovereignMfdPlugins.js registers it (tools/c680-gen/enumerate-cas.js lists them).
+        SaidByCas(v, "C680_FIRE_L_LIT", "ENGINE FIRE", "L");
+        SaidByCas(v, "C680_FIRE_R_LIT", "ENGINE FIRE", "R");
+        SaidByCas(v, "C680_FIRE_APU_LIT", "APU FIRE");
+        SaidByCas(v, "C680_BAG_FIRE_LIT", "BAGGAGE FIRE");
         AddSwitch(v, "C680_TEST_ANNUN", "SW_SOV_TEST_ANNUNCIATOR", "Annunciator Test", "Off", "Testing");
 
         // ---- Standby Instrument (GH-3900; the EFB Settings page writes the same L:vars)

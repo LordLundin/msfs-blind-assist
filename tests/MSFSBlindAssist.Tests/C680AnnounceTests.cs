@@ -267,24 +267,22 @@ public class C680AnnounceTests
     public void TheEngineApuAndBaggageFireLightsLeaveTheirFireToTheCas()
     {
         var lamps = SkywardC680Definition.CasVoicedLampKeys;
-        Assert.Equal(new[] { "C680_BAG_FIRE_LIT", "C680_FIRE_APU_LIT", "C680_FIRE_L_LIT", "C680_FIRE_R_LIT" }, lamps.Keys.OrderBy(k => k, StringComparer.Ordinal));
-        foreach (var (key, cls) in lamps)
-        {
-            Assert.Equal("Warning", cls);
+        Assert.Equal(("ENGINE FIRE", "L"), lamps["C680_FIRE_L_LIT"]);
+        Assert.Equal(("ENGINE FIRE", "R"), lamps["C680_FIRE_R_LIT"]);
+        Assert.Equal(("APU FIRE", (string?)null), lamps["C680_FIRE_APU_LIT"]);
+        Assert.Equal(("BAGGAGE FIRE", (string?)null), lamps["C680_BAG_FIRE_LIT"]);
+        foreach (var key in lamps.Keys)
             Assert.True(Vars[key].IsAnnounced, $"{key} must keep its Ctrl+M row and speak when the CAS cannot");
-            Assert.True(Vars.ContainsKey("C680_CAS_" + cls.ToUpperInvariant()), $"{key}: no Ctrl+M row for its CAS class");
-        }
         // The bottle lights have no CAS message: they always speak.
         Assert.DoesNotContain("C680_BOTTLE_L_LIT", lamps.Keys);
     }
 
     [Theory]
-    [InlineData(true, true, false, false)]   // the CAS reads and speaks: the CAS line is the one voice
-    [InlineData(false, true, false, true)]   // the CAS unread (PFD dark, socket down)
-    [InlineData(true, false, false, true)]   // CAS call-outs off (Ctrl+E)
-    [InlineData(true, true, true, true)]     // CAS Warnings muted in Ctrl+M
-    public void AFireLightSpeaksOnlyWhenTheCasCannot(bool reading, bool callOuts, bool classMuted, bool lampSpeaks)
-        => Assert.Equal(lampSpeaks, SkywardC680Definition.LampAnnounces(reading, callOuts, classMuted));
+    [InlineData("warning", "ENGINE FIRE L-R", false, C680CasView.Shows)]          // the CAS reads and speaks: the CAS line is the one voice
+    [InlineData("warning", "ENGINE FIRE L-R", true, C680CasView.CannotSpeak)]     // CAS Warnings muted in Ctrl+M
+    [InlineData("caution", "FIRE DETECT FAIL L-R", false, C680CasView.DoesNotShow)]
+    public void AFireLightReadsTheCasLineForItsMessage(string cls, string text, bool muted, C680CasView view)
+        => Assert.Equal(view, SkywardC680Definition.CasViewOf(new[] { (cls, text) }, "ENGINE FIRE", "L", _ => muted));
 
     // ---- presses the new readings confirm ([C680-25])
 
