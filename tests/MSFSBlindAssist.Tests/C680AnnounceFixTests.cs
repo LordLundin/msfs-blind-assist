@@ -210,6 +210,31 @@ public class C680AnnounceFixTests
         }
     }
 
+    // ---- 9: the APU knob's Start springs back to On by BA's own delayed write; the row is re-read after it
+
+    [Theory]
+    [InlineData(C680Sim.Fs2020)]
+    [InlineData(C680Sim.Fs2024)]
+    public void TheApuKnobStartIsReReadAfterItsReturnToOn(C680Sim sim)
+    {
+        string lvar = Vars["C680_APU_KNOB"].Name;
+        var start = C680Commands.For("C680_APU_KNOB", 2, sim, k => Vars.TryGetValue(k, out var d) && d.Type == SimVarType.LVar ? d.Name : null);
+        Assert.Equal(C680Commands.ApuStartReturnMs, C680CommandTiming.SpringBackMs(start, lvar));
+        // On and Off stay where they are put: nothing to re-read.
+        Assert.Null(C680CommandTiming.SpringBackMs(C680Commands.For("C680_APU_KNOB", 1, sim), lvar));
+        Assert.Null(C680CommandTiming.SpringBackMs(C680Commands.For("C680_APU_KNOB", 0, sim), lvar));
+        Assert.Null(C680CommandTiming.SpringBackMs(start, null));
+    }
+
+    [Fact]
+    public void ASpringBackIsReadFromTheLastDelayedWriteToTheRowsOwnVariable()
+    {
+        var commands = new[] { new C680Command("2 (>L:X)"), new C680Command("(>K:Y)"), new C680Command("1 (>L:X)", 1000), new C680Command("0 (>L:Z)", 3000) };
+        Assert.Equal(1000, C680CommandTiming.SpringBackMs(commands, "X"));
+        Assert.Equal(3000, C680CommandTiming.SpringBackMs(commands, "Z"));
+        Assert.Null(C680CommandTiming.SpringBackMs(commands, "Y"));
+    }
+
     [Fact]
     public void OneCourseAloneKeepsItsSide()
         => Assert.Equal(("C680_CRS2", "045"), Assert.Single(SkywardC680Definition.MergeSharedCourse(new[] { ("C680_CRS2", "045") })));

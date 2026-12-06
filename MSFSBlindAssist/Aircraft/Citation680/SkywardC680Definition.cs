@@ -220,8 +220,15 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     {
         var commands = C680Commands.For(varKey, value, Sim, LVarOf);
         Send(commands, sc);
+        // A selector the commands spring back themselves (the APU knob's Start returning to On): re-read the row once
+        // the return has gone out, so its combo and MainForm's copy leave the picked position for the real one.
+        if (C680CommandTiming.SpringBackMs(commands, LVarOf(varKey)) is { } back)
+            After(back + SpringBackReadMs, () => sc.RequestVariable(varKey, forceUpdate: true));
         return commands;
     }
+
+    /// <summary>After a spring-back write, how long until the row is re-read: past the write's own arrival.</summary>
+    private const int SpringBackReadMs = 500;
 
     /// <summary>A row's own L:var name, for <see cref="C680Commands.For"/>'s plain switches; null for a SimVar row or an unknown key.</summary>
     private string? LVarOf(string key)
