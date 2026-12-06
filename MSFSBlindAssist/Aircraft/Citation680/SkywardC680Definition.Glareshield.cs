@@ -122,6 +122,9 @@ public partial class SkywardC680Definition
         SaidByCas(v, "C680_FIRE_R_LIT", "ENGINE FIRE", "R");
         SaidByCas(v, "C680_FIRE_APU_LIT", "APU FIRE");
         SaidByCas(v, "C680_BAG_FIRE_LIT", "BAGGAGE FIRE");
+        // The plugin binds SEC BAG BOTTLE to baggage fire detection, and the light came and went with it (live check
+        // 2026-12-06, 21c: said twice): the same rule, the CAS line the one voice.
+        SaidByCas(v, "C680_BAG_BOTTLE_LIT", "SEC BAG BOTTLE");
         AddSwitch(v, "C680_TEST_ANNUN", "SW_SOV_TEST_ANNUNCIATOR", "Annunciator Test", "Off", "Testing");
 
         // ---- Standby Instrument (GH-3900; the EFB Settings page writes the same L:vars)

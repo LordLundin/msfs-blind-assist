@@ -209,11 +209,14 @@ right 28; …".
 - **Fire, said once** ([C680-47]): the 1.0.7 CAS posts its own fire warnings (`SovereignMfdPlugins.js`
   registers ENGINE FIRE with L and R suffixes, APU FIRE and BAGGAGE FIRE, Warning priority;
   checked 2026-12-06; the note of 2026-12-04 that it had none was wrong, which is why the checklist
-  run heard each fire twice). So the ENG FIRE L/R, APU FIRE and BAGGAGE FIRE lights stay readable
-  and quiet while the CAS monitor reads, its call-outs are on and Warnings is not muted; otherwise
-  they speak (as the FMA's mode rows). The bottle lights and the second bag bottle light have no
-  CAS message of their own and always speak (SEC BAG BOTTLE is a caution bound to baggage fire
-  detection, not to that light).
+  run heard each fire twice). So the ENG FIRE L/R, APU FIRE and BAGGAGE FIRE lights, the Second
+  Bag Bottle light (SEC BAG BOTTLE) and the BUS TIE light (BUS TIE CLOSED) stay readable and quiet
+  while the CAS shows their message in an unmuted class; they speak when the CAS cannot (unread,
+  Ctrl+E off, that class muted) or posts nothing within 3.5 s (the APU fire-detect self-test at APU
+  knob On). The definition speaks them itself (`C680CasLampVoice`). The pairs are generated:
+  `tools/c680-gen/enumerate-cas.js` lists the plugin's CAS messages and `C680AnnounceCasPairsTests`
+  matches them against the announced lights. The bottle armed lights have no CAS message of their
+  own and always speak.
 - **Settled readings** ([C680-45]): values that move while they are set speak once they have held
   `C680Settle.SettleMs` (1100 ms: they arrive with the 1 Hz batch), as "Name: value" in the panel
   row's own format, several in one line in the order they moved: COM 1/2 active and standby

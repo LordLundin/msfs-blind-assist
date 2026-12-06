@@ -142,9 +142,12 @@ WHAT BA SAYS BY ITSELF - each has its own row in Ctrl+M
   Lights and states: the transponder mode, the speed units, the glideslope armed and captured
   rows (only while the FMA is muted or unreadable), standby STD, the ailerons and elevators
   connected, the FADEC RESET lights, the emergency lights, and on MSFS 2024 each generator on line.
-  Fire: the CAS says ENGINE FIRE, APU FIRE and BAGGAGE FIRE, so their lights stay quiet; with the
-  CAS call-outs off (Ctrl+E), CAS Warnings muted or the CAS unreadable, the lights speak instead.
-  The bottle lights always speak.
+  Lights the CAS also says: the ENG FIRE, APU FIRE, BAGGAGE FIRE, Second Bag Bottle and BUS TIE
+  lights stay quiet while the CAS shows their message (ENGINE FIRE, APU FIRE, BAGGAGE FIRE,
+  SEC BAG BOTTLE, BUS TIE CLOSED). With the CAS call-outs off (Ctrl+E), that CAS class muted or
+  the CAS unreadable, the lights speak instead; a light the CAS posts nothing for within a few
+  seconds (the APU fire test when the APU knob goes On) speaks too. The bottle armed lights
+  always speak.
 
 INPUT MODE - Press left bracket to activate
 

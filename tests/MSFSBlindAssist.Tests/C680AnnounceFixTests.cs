@@ -205,7 +205,8 @@ public class C680AnnounceFixTests
             var speech = new SpeechCapture();
             Assert.True(def.ProcessSimVarUpdate(key, 1, speech), $"{key} fell through to the generic path");
             Assert.True(def.ProcessSimVarUpdate(key, 0, speech));
-            Assert.Equal(new[] { $"{Vars[key].DisplayName}: Lit", $"{Vars[key].DisplayName}: Out" }, speech.All);
+            var words = Vars[key].ValueDescriptions;
+            Assert.Equal(new[] { $"{Vars[key].DisplayName}: {words[1]}", $"{Vars[key].DisplayName}: {words[0]}" }, speech.All);
         }
     }
 
