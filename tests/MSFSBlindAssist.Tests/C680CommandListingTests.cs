@@ -111,6 +111,16 @@ public class C680CommandListingTests
         Assert.Equal(File.ReadAllText(ListingPath()).Replace("\r\n", "\n"), actual);
     }
 
+    /// <summary>
+    /// No Windows culture changes a string (CI runs under en-US only): de-DE's decimal comma, and sv-SE's U+2212
+    /// minus, which the RPN parser does not take (the reverser writes sent "−1638" under sv-SE until 2026-12-06).
+    /// </summary>
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("sv-SE")]
+    public void NoCultureChangesAString(string culture)
+        => Assert.Equal(Listing(), TestCulture.Run(culture, Listing));
+
     /// <summary>Every panel control writes, on both simulators, except the listed settings: nothing falls through to a handler.</summary>
     [Fact]
     public void EveryControlWritesThroughC680Commands()

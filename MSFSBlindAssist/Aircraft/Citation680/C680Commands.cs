@@ -143,8 +143,9 @@ public static class C680Commands
             // Valueless: a second press in a row would be dropped without the unique path (VAR-4).
             case "C680_STARTER_L": return One("(>B:ENGINE_Starter_1_On)");
             case "C680_STARTER_R": return One("(>B:ENGINE_Starter_2_On)");
-            case "C680_REV_L": return One($"{ReverseSet(value)} (>K:THROTTLE1_SET)");
-            case "C680_REV_R": return One($"{ReverseSet(value)} (>K:THROTTLE2_SET)");
+            // Invariant: a negative int under sv-SE formats with U+2212, which the RPN parser does not take.
+            case "C680_REV_L": return One($"{ReverseSet(value).ToString(CultureInfo.InvariantCulture)} (>K:THROTTLE1_SET)");
+            case "C680_REV_R": return One($"{ReverseSet(value).ToString(CultureInfo.InvariantCulture)} (>K:THROTTLE2_SET)");
             case "C680_THR_L_SET": return One($"{LeverSet(value)} (>K:THROTTLE1_SET)");
             case "C680_THR_R_SET": return One($"{LeverSet(value)} (>K:THROTTLE2_SET)");
             // STBY PWR: 0 ON / 1 OFF / 2 TEST (momentary — the definition holds TEST by repeating this write).
