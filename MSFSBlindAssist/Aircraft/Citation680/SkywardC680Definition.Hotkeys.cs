@@ -143,7 +143,7 @@ public partial class SkywardC680Definition
                 return true;
             case HotkeyAction.FCUSetBaro:
                 ShowTypedTarget(parent, ann, "Set Altimeters", "Altimeter", "hPa or inches, both PFDs; std for standard",
-                    s => s.Trim().Equals("std", StringComparison.OrdinalIgnoreCase) || (Utils.NumberParsing.TryParseTyped(s, out var v) && ((v >= 25 && v <= 32) || (v >= 850 && v <= 1090))) ? (true, "") : (false, "Enter 950 to 1090 hPa, 28.00 to 31.50 inches, or std"),
+                    s => s.Trim().Equals("std", StringComparison.OrdinalIgnoreCase) || (Utils.NumberParsing.TryParseTyped(s, out var v) && ((v >= BaroMinInHg && v <= BaroMaxInHg) || (v >= BaroMinHpa && v <= BaroMaxHpa))) ? (true, "") : (false, BaroRangeMessage),
                     v => { double mb = v < 100 ? v * 33.8639 : v; string v16 = Rpn(Math.Round(mb * 16)); sc.ExecuteCalculatorCode($"1 {v16} (>K:2:KOHLSMAN_SET) 2 {v16} (>K:2:KOHLSMAN_SET)"); return $"{mb:0} hectopascals"; },
                     onStd: () => sc.ExecuteCalculatorCode("1 (>K:BAROMETRIC_STD_PRESSURE) 2 (>K:BAROMETRIC_STD_PRESSURE)"));
                 return true;
@@ -154,6 +154,12 @@ public partial class SkywardC680Definition
         }
         return false;
     }
+
+    // Ctrl+B's accepted altimeter range: the validator and the message it speaks both read these,
+    // so the range the pilot hears is the range the dialog takes.
+    private const double BaroMinHpa = 850, BaroMaxHpa = 1090, BaroMinInHg = 25, BaroMaxInHg = 32;
+    internal static readonly string BaroRangeMessage = FormattableString.Invariant(
+        $"Enter {BaroMinHpa:0} to {BaroMaxHpa:0} hPa, {BaroMinInHg:0.00} to {BaroMaxInHg:0.00} inches, or std");
 
     /// <summary>Output D: the MFD agent's FMS distance, spoken on the UI thread the hotkey came from.</summary>
     private async Task SpeakDestinationAsync(SimConnectManager sc, ScreenReaderAnnouncer ann)
