@@ -164,8 +164,10 @@ public partial class SkywardC680Definition
     }
 
     // Ctrl+B's accepted altimeter range: the validator and the message it speaks both read these,
-    // so the range the pilot hears is the range the dialog takes.
-    private const double BaroMinHpa = 850, BaroMaxHpa = 1090, BaroMinInHg = 25, BaroMaxInHg = 32;
+    // so the range the pilot hears is the range the dialog takes. They are the simulator's own measured
+    // altimeter clamp (C680Commands.AltimeterMinHpa: 948 to 1084 hPa, 28.00 to 32.01 inHg; the G3000 has none).
+    private const double BaroMinHpa = C680Commands.AltimeterMinHpa, BaroMaxHpa = C680Commands.AltimeterMaxHpa,
+        BaroMinInHg = C680Commands.AltimeterMinInHg, BaroMaxInHg = C680Commands.AltimeterMaxInHg;
     internal static readonly string BaroRangeMessage = FormattableString.Invariant(
         $"Enter {BaroMinHpa:0} to {BaroMaxHpa:0} hPa, {BaroMinInHg:0.00} to {BaroMaxInHg:0.00} inches, or std");
 

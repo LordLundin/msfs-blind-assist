@@ -74,4 +74,23 @@ public class C680BatchFixTests
                 return 0;
             });
     }
+
+    // ---- 4. The altimeter range is the one the simulator holds (948 to 1084 hPa, measured)
+
+    [Theory]
+    [InlineData(900, "3 15168 (>K:2:KOHLSMAN_SET)")]    // 948 x 16: the sim's floor
+    [InlineData(1100, "3 17344 (>K:2:KOHLSMAN_SET)")]   // 1084 x 16: the sim's ceiling
+    [InlineData(1013, "3 16208 (>K:2:KOHLSMAN_SET)")]
+    public void TheStandbyBaroFieldKeepsToTheSimsAltimeterRange(double typed, string code)
+    {
+        foreach (var sim in new[] { C680Sim.Fs2020, C680Sim.Fs2024 })
+            Assert.Equal(code, TestCulture.Run("sv-SE", () => C680Commands.For("C680_SAI_BARO_SET", typed, sim).Single().Code));
+    }
+
+    [Fact]
+    public void TheInchesEdgesStayInsideTheHectopascalRange()
+    {
+        Assert.InRange(C680Commands.Hectopascals(C680Commands.AltimeterMinInHg), C680Commands.AltimeterMinHpa, C680Commands.AltimeterMaxHpa);
+        Assert.InRange(C680Commands.Hectopascals(C680Commands.AltimeterMaxInHg), C680Commands.AltimeterMinHpa, C680Commands.AltimeterMaxHpa);
+    }
 }

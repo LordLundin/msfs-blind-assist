@@ -219,7 +219,7 @@ public static class C680Commands
             case "C680_BOTTLE_R": return HeldPush("1 (>L:SAFETY_Push_Extinguisher_Arm_2)", "SAFETY_Push_Extinguisher_Arm_2");
             // Standby instrument (GH3900): the baro knob turns the baro, or moves the menu selection while the menu is open.
             case "C680_SAI_BARO_SET":
-                return One($"3 {Math.Round(Math.Clamp(value, 850, 1100) * 16).ToString("0", CultureInfo.InvariantCulture)} (>K:2:KOHLSMAN_SET)");
+                return One($"3 {Math.Round(Math.Clamp(value, AltimeterMinHpa, AltimeterMaxHpa) * 16).ToString("0", CultureInfo.InvariantCulture)} (>K:2:KOHLSMAN_SET)");
             case "C680_SAI_KNOB_INC": return One("(L:LW_SAI_MOD_MENU_OPEN, Bool) 0 == if{ 3 (>K:KOHLSMAN_INC) } els{ 1 (>L:LW_SAI_MOD_SELECTION) }");
             case "C680_SAI_KNOB_DEC": return One("(L:LW_SAI_MOD_MENU_OPEN, Bool) 0 == if{ 3 (>K:KOHLSMAN_DEC) } els{ -1 (>L:LW_SAI_MOD_SELECTION) }");
             case "C680_SAI_KNOB_PUSH":
@@ -346,6 +346,17 @@ public static class C680Commands
         }
         return null;
     }
+
+    /// <summary>
+    /// The altimeter range the simulator holds, the limits of Ctrl+B and the standby baro field. Neither the WT G3000
+    /// (its PFD baro knob fires the stock KOHLSMAN_INC/DEC/BAROMETRIC_STD_PRESSURE with no limit of its own,
+    /// PFD.js handleBaroKnobInput) nor the Skyward plugin (its baro sync passes KOHLSMAN_SET through) clamps: the
+    /// sim's own altimeter does. Measured on MSFS 2020, 2026-12-06 (C680-FINDINGS batch-typed-hotkeys.md), Ctrl+B's own
+    /// <c>KOHLSMAN_SET</c> on both PFDs: 1090 held 1084, 1083 held 1083, 947 / 940 / 900 held 948.0625 (28.00 inHg in
+    /// the sim's 1/16 hPa steps). The standby (index 3) takes the same stock event, not measured; MSFS 2024 is unmeasured.
+    /// These limits cannot be read from the sim at runtime.
+    /// </summary>
+    public const double AltimeterMinHpa = 948, AltimeterMaxHpa = 1084, AltimeterMinInHg = 28.00, AltimeterMaxInHg = 32.01;
 
     /// <summary>A typed altimeter in hectopascals: an entry under 100 is inches (29.92 style).</summary>
     public static double Hectopascals(double typed) => typed < 100 ? typed * 33.8639 : typed;

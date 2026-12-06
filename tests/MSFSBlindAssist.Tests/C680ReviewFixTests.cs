@@ -14,7 +14,7 @@ public class C680ReviewFixTests
         try
         {
             CultureInfo.CurrentCulture = new CultureInfo("de-DE");
-            Assert.Equal("Enter 850 to 1090 hPa, 25.00 to 32.00 inches, or std", SkywardC680Definition.BaroRangeMessage);
+            Assert.Equal("Enter 948 to 1084 hPa, 28.00 to 32.01 inches, or std", SkywardC680Definition.BaroRangeMessage);
         }
         finally { CultureInfo.CurrentCulture = saved; }
     }
