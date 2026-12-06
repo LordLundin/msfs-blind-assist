@@ -79,6 +79,12 @@ public static class C680Commands
             case "C680_APU_GEN": return One($"{Position(value)} (>B:ELECTRICAL_APU_Generator_1_Set)", unique: true);
             case "C680_CABIN_INTERNET":
                 return One($"(A:CIRCUIT SWITCH ON:'{CabinInternetCircuit}'_n, Bool) {(value > 0.5 ? 0 : 1)} == if{{ '{CabinInternetCircuit}'_n (>K:ELECTRICAL_CIRCUIT_TOGGLE) }}");
+            // AUX HYD PUMP: the cockpit click toggles the circuit; gate on its SWITCH, not CIRCUIT ON, which is
+            // also 0 with the switch on and the bus dead (then a pick of On would switch it off).
+            case "C680_HYD_AUX":
+                int aux = C680ElectricalSources.AuxHydPumpCircuit(sim);
+                // Unique: the switch can be moved in the cockpit between two identical picks.
+                return One($"(A:CIRCUIT SWITCH ON:{aux}, Bool) {(value > 0.5 ? 0 : 1)} == if{{ {aux} (>K:ELECTRICAL_CIRCUIT_TOGGLE) }}", unique: true);
             // The MFD touchscreens' knob drives both of them (the model's LVAR_NAME and LVAR_2_NAME).
             case "C680_KNOB_GTC_MFD":
                 string bl = Math.Clamp(value, 0, 100).ToString("0.###", CultureInfo.InvariantCulture);
