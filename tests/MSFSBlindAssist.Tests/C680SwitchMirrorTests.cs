@@ -20,8 +20,10 @@ public class C680SwitchMirrorTests
             "(B:PRESSURIZATION_Dump_Cover) (>L:MSFSBA_C680_DUMP_COVER) " +
             "(A:MASTER WARNING ACTIVE, Bool) (A:MASTER WARNING ACKNOWLEDGED, Bool) ! and (>L:MSFSBA_C680_MASTER_WARN) " +
             "(A:MASTER CAUTION ACTIVE, Bool) (A:MASTER CAUTION ACKNOWLEDGED, Bool) ! and (>L:MSFSBA_C680_MASTER_CAUT) " +
-            "(A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 3 (L:WTGarmin_Nav_ActiveNavSource:1) case (>L:MSFSBA_C680_CRS_1) " +
-            "(A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 3 (L:WTGarmin_Nav_ActiveNavSource:2) case (>L:MSFSBA_C680_CRS_2)",
+            // garminsdk.js ActiveNavSource 0 Nav1, 1 Nav2, 2 Gps1, 3 Gps2: both GPS sources read the one GPS OBS
+            // (the copilot's FMS is Gps2; the three-value case read it as 0, live check 2026-12-06, 9b).
+            "(A:GPS OBS VALUE, degree) (A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 4 (L:WTGarmin_Nav_ActiveNavSource:1) case (>L:MSFSBA_C680_CRS_1) " +
+            "(A:GPS OBS VALUE, degree) (A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 4 (L:WTGarmin_Nav_ActiveNavSource:2) case (>L:MSFSBA_C680_CRS_2)",
             C680SwitchMirror.Code);
 
     [Fact]

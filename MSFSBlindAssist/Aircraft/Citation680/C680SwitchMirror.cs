@@ -42,8 +42,14 @@ public static class C680SwitchMirror
         // The course each PFD shows: the knob template's own GET_COURSE over that PFD's active nav source.
         $"{CourseOf(1)} (>L:{Course1}) {CourseOf(2)} (>L:{Course2})";
 
+    /// <summary>
+    /// The course one PFD's knob sets, by <c>L:WTGarmin_Nav_ActiveNavSource:n</c> (garminsdk.js ActiveNavSource: 0 Nav1,
+    /// 1 Nav2, 2 Gps1, 3 Gps2). The G3000's PfdCourseKnobInputHandler sends <c>K:GPS_OBS_*</c> for either GPS, so both FMS
+    /// sources read the one GPS OBS VALUE. The template's three-value case had no Gps2: the copilot PFD on its FMS read 0
+    /// while its knob moved the shared GPS course (live check 2026-12-06, 9b).
+    /// </summary>
     private static string CourseOf(int pfd)
-        => $"(A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 3 (L:WTGarmin_Nav_ActiveNavSource:{pfd}) case";
+        => $"(A:GPS OBS VALUE, degree) (A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 4 (L:WTGarmin_Nav_ActiveNavSource:{pfd}) case";
 
     /// <summary>Once a second: batch numbers are 1-based and every cycle starts at 1.</summary>
     public static bool RunsOn(int batchNum) => batchNum == 1;

@@ -117,22 +117,34 @@ public partial class SkywardC680Definition
         AddLamp(v, "C680_FIRE_APU_LIT", "SAFETY_Push_Extinguisher_APU_LIT", "APU Fire Light", "Out", "Lit");
         AddLamp(v, "C680_BAG_FIRE_LIT", "SAFETY_Push_Baggage_Fire_LIT", "Baggage Fire Light", "Out", "Lit");
         AddLamp(v, "C680_BAG_BOTTLE_LIT", "SAFETY_Push_Sec_Bag_Bottle_LIT", "Second Bag Bottle Light", "Out", "Lit");
-        foreach (var k in new[] { "C680_FIRE_L_LIT", "C680_FIRE_R_LIT", "C680_FIRE_APU_LIT", "C680_BAG_FIRE_LIT" })
-            SaidByCas(v, k, "Warning");
+        // Each with its message as SovereignMfdPlugins.js registers it (tools/c680-gen/enumerate-cas.js lists them).
+        SaidByCas(v, "C680_FIRE_L_LIT", "ENGINE FIRE", "L");
+        SaidByCas(v, "C680_FIRE_R_LIT", "ENGINE FIRE", "R");
+        SaidByCas(v, "C680_FIRE_APU_LIT", "APU FIRE");
+        SaidByCas(v, "C680_BAG_FIRE_LIT", "BAGGAGE FIRE");
+        // The plugin binds SEC BAG BOTTLE to baggage fire detection, and the light came and went with it (live check
+        // 2026-12-06, 21c: said twice): the same rule, the CAS line the one voice.
+        SaidByCas(v, "C680_BAG_BOTTLE_LIT", "SEC BAG BOTTLE");
         AddSwitch(v, "C680_TEST_ANNUN", "SW_SOV_TEST_ANNUNCIATOR", "Annunciator Test", "Off", "Testing");
 
         // ---- Standby Instrument (GH-3900; the EFB Settings page writes the same L:vars)
         AddSwitch(v, "C680_SAI_MENU", "LW_SAI_MOD_MENU_OPEN", "Standby MENU Button", "Menu closed", "Menu open");
-        AddButton(v, "C680_SAI_KNOB_DEC", "Standby Knob, one step left");
-        AddButton(v, "C680_SAI_KNOB_INC", "Standby Knob, one step right");
+        // The knob sends what the cockpit knob sends (SOV_Logic.xml SW_SOV_LW_SAI, its SET_STATE_EXTERNAL). With the menu
+        // open, C680_SAI.js moves its menu cursor in its own script variable and publishes it nowhere (it only resets
+        // L:LW_SAI_MOD_SELECTION), so BA cannot say which item is selected: the turn and push say "pressed", and the
+        // help text says so. L:LW_SAI_MOD_MENU_INDEX is read by the push code but written by nothing (always 0).
+        AddButton(v, "C680_SAI_KNOB_DEC", "Standby Knob, one step left", "Moves the standby baro with the menu closed. With the menu open it moves the menu cursor, which BA cannot read.");
+        AddButton(v, "C680_SAI_KNOB_INC", "Standby Knob, one step right", "Moves the standby baro with the menu closed. With the menu open it moves the menu cursor, which BA cannot read.");
         AddButton(v, "C680_SAI_KNOB_PUSH", "Standby Knob Push", "Toggles standard pressure, or confirms the menu selection while the menu is open.");
         AddTyped(v, "C680_SAI_BARO_SET", "Standby Baro", "hectopascals", currentKey: "C680_SAI_BARO");
         AddSimReadout(v, "C680_SAI_BARO", "KOHLSMAN SETTING MB:3", "Standby Baro", "millibars", "F0");
         AddFlag(v, "C680_SAI_STD", "KOHLSMAN SETTING STD:3", "Standby Standard Pressure", "Off", "STD", simvar: true);
-        AddReadout(v, "C680_SAI_MENU_INDEX", "LW_SAI_MOD_MENU_INDEX", "Standby Menu Item", "number", "F0");
+        // The unit the standby shows its baro in (C680_SAI.js updateBaroPressure: 0 whole hPa, 1 inHg to hundredths),
+        // set in the standby's own menu or the EFB; the Standby Baro row speaks in it ([C680-45]).
+        AddFlag(v, StandbyBaroUnitsKey, "SW_SOV_GH3900_QNH", "Standby Baro Units", "hPa", "inHg");
         Settle(v, "C680_SAI_BARO");
-        Settle(v, "C680_SAI_MENU_INDEX");
         Speak(v, "C680_SAI_STD");
+        Speak(v, StandbyBaroUnitsKey);
 
         // The selected values speak once they settle ([C680-45]): a typed field and the Ctrl+P window say nothing of their
         // own, so this is their confirmation; Ctrl+A, Ctrl+H, Ctrl+S and Ctrl+V speak theirs and mark it said. Only the
@@ -152,10 +164,11 @@ public partial class SkywardC680Definition
         foreach (var side in new[] { "1", "2" })
             foreach (var part in new[] { "_DEC", "_INC", "_SYNC" })
                 ConfirmedBy(v, "C680_CRS" + side + part, "C680_CRS" + side);
-        // The standby knob: the baro and STD with the menu closed; the menu item with it open (the push then confirms
-        // the menu choice, which no row shows, so it says "pressed").
-        ConfirmedBy(v, "C680_SAI_KNOB_DEC", "C680_SAI_BARO", "C680_SAI_MENU", "C680_SAI_MENU_INDEX");
-        ConfirmedBy(v, "C680_SAI_KNOB_INC", "C680_SAI_BARO", "C680_SAI_MENU", "C680_SAI_MENU_INDEX");
+        // The standby knob: the baro and STD with the menu closed. With it open no row shows the menu cursor, so the
+        // turn and the push say "pressed". A turn whose baro step the standby's display does not show says "pressed"
+        // too (AwaitPressConfirmation: about two clicks in three at whole hPa).
+        ConfirmedBy(v, "C680_SAI_KNOB_DEC", "C680_SAI_BARO", "C680_SAI_MENU", null);
+        ConfirmedBy(v, "C680_SAI_KNOB_INC", "C680_SAI_BARO", "C680_SAI_MENU", null);
         ConfirmedBy(v, "C680_SAI_KNOB_PUSH", "C680_SAI_STD", "C680_SAI_MENU", null);
         return v;
     }
@@ -172,7 +185,7 @@ public partial class SkywardC680Definition
     private static readonly List<string> WarningControls = new() { "C680_MASTER_WARN_ACK", "C680_MASTER_CAUT_ACK", "C680_FIRE_L_COVER", "C680_FIRE_L", "C680_BOTTLE_L", "C680_FIRE_R_COVER", "C680_FIRE_R", "C680_BOTTLE_R", "C680_FIRE_APU_COVER", "C680_FIRE_APU", "C680_BAG_FIRE_COVER", "C680_BAG_FIRE", "C680_BAG_BOTTLE_COVER", "C680_BAG_BOTTLE", "C680_TEST_ANNUN" };
     private static readonly List<string> WarningDisplay = new() { "C680_MASTER_WARN", "C680_MASTER_CAUT", "C680_FIRE_L_LIT", "C680_BOTTLE_L_LIT", "C680_FIRE_R_LIT", "C680_BOTTLE_R_LIT", "C680_FIRE_APU_LIT", "C680_BAG_FIRE_LIT", "C680_BAG_BOTTLE_LIT" };
     private static readonly List<string> StandbyControls = new() { "C680_SAI_MENU", "C680_SAI_KNOB_DEC", "C680_SAI_KNOB_INC", "C680_SAI_KNOB_PUSH", "C680_SAI_BARO_SET" };
-    private static readonly List<string> StandbyDisplay = new() { "C680_SAI_BARO", "C680_SAI_STD", "C680_SAI_MENU_INDEX" };
+    private static readonly List<string> StandbyDisplay = new() { "C680_SAI_BARO", "C680_SAI_STD", StandbyBaroUnitsKey };
 
     // The panel's writes (the GMC 7200's conditional toggles, the typed targets, the speed target's switch to
     // Manual, AP DISC's pulse) are built in C680Commands ([C680-1]).

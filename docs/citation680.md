@@ -209,17 +209,20 @@ right 28; …".
 - **Fire, said once** ([C680-47]): the 1.0.7 CAS posts its own fire warnings (`SovereignMfdPlugins.js`
   registers ENGINE FIRE with L and R suffixes, APU FIRE and BAGGAGE FIRE, Warning priority;
   checked 2026-12-06; the note of 2026-12-04 that it had none was wrong, which is why the checklist
-  run heard each fire twice). So the ENG FIRE L/R, APU FIRE and BAGGAGE FIRE lights stay readable
-  and quiet while the CAS monitor reads, its call-outs are on and Warnings is not muted; otherwise
-  they speak (as the FMA's mode rows). The bottle lights and the second bag bottle light have no
-  CAS message of their own and always speak (SEC BAG BOTTLE is a caution bound to baggage fire
-  detection, not to that light).
+  run heard each fire twice). So the ENG FIRE L/R, APU FIRE and BAGGAGE FIRE lights, the Second
+  Bag Bottle light (SEC BAG BOTTLE) and the BUS TIE light (BUS TIE CLOSED) stay readable and quiet
+  while the CAS shows their message in an unmuted class; they speak when the CAS cannot (unread,
+  Ctrl+E off, that class muted) or posts nothing within 3.5 s (the APU fire-detect self-test at APU
+  knob On). The definition speaks them itself (`C680CasLampVoice`). The pairs are generated:
+  `tools/c680-gen/enumerate-cas.js` lists the plugin's CAS messages and `C680AnnounceCasPairsTests`
+  matches them against the announced lights. The bottle armed lights have no CAS message of their
+  own and always speak.
 - **Settled readings** ([C680-45]): values that move while they are set speak once they have held
   `C680Settle.SettleMs` (1100 ms: they arrive with the 1 Hz batch), as "Name: value" in the panel
   row's own format, several in one line in the order they moved: COM 1/2 active and standby
   ("COM 1 Active: 118.300"), NAV 1/2 active, the squawk, both PFD baros, both PFD courses (the
   switch mirror's course, formerly cached silent because it updates every second; the settle says
-  only where it rests), the standby baro and menu item, the selected altitude, heading bug,
+  only where it rests), the standby baro, the selected altitude, heading bug,
   vertical speed and the speed target in use (knots or Mach by `AUTOPILOT MANAGED SPEED IN
   MACH`), the aileron and rudder trims, the APU's RPM, oxygen flow and the reversers. The first
   reading is a baseline; a value turned back to what was said says nothing; each has its own
@@ -227,7 +230,9 @@ right 28; …".
   A value Ctrl+A/H/S/V/B just confirmed (`MarkSpokenByUs`) and, for the radios, squawk and PFD
   baros, one a touchscreen window read back within 3 s (`C680GtcForm.LastReadBackUtc`) is not
   said again. A typed field and the Ctrl+P window say nothing of their own, so the settle is their
-  confirmation.
+  confirmation. The standby baro speaks in the standby's own unit and resolution ("1014 hPa" or
+  "29.96 inHg", by `L:SW_SOV_GH3900_QNH`); a knob click the display does not show says "pressed"
+  (`C680PressAwait`).
 - **Thrust reversers** ([C680-48]): from the vendor's door position `L:SW_SOV_LH/RH_THRUST_REV_ASSY`
   (-1 overstowed, 0 stowed, 100 deployed), written by the plugin's hydraulic reverser model on both
   simulators, which the EIS reads for T/R DEPLOY (its full-deploy switch at 100) and the model
@@ -287,8 +292,8 @@ right 28; …".
   result another row speaks stays quiet while that row speaks (AT and the Autothrottle row, a starter
   and its light, VNAV, TO/GA and the FMA, AP Disconnect and the AP row, EXT PWR and its light, COM
   swap and 121.5 and the active frequency, a COURSE knob and the course, the aileron and rudder trim
-  buttons and their trims, the standby knob and the baro or STD, or with its menu open the menu
-  item, its push then saying "pressed"), and the
+  buttons and their trims, the standby knob and the baro or STD; with the standby's menu open the
+  knob says "pressed", as the standby publishes its menu cursor nowhere), and the
   CVR buttons say "… done". A typed field says the default "Type a value and press Enter to set",
   as on every aircraft; its units and range, and what a combo or switch does beyond its name, are in
   the hotkey guide's PANEL NOTES (`C680PanelHelpTests` checks every typed field is listed there).

@@ -58,6 +58,10 @@ public partial class SkywardC680Definition
         v["C680_BUS_TIE"].StateVariable = "C680_BUS_TIE_LIGHT";
         v["C680_BUS_TIE"].StateLitText = v["C680_BUS_TIE_LIGHT"].ValueDescriptions[1];
         v["C680_BUS_TIE"].StateDarkText = v["C680_BUS_TIE_LIGHT"].ValueDescriptions[0];
+        // The CAS posts BUS TIE CLOSED from the same connection (a caution with both sides powered, an advisory on the
+        // ground, after a 2 s debounce): while it shows that line, it is the one voice; when it posts nothing (the
+        // connection flapping faster than its debounce), the light speaks ([C680-47]).
+        SaidByCas(v, "C680_BUS_TIE_LIGHT", "BUS TIE CLOSED");
         AddSelector(v, "C680_EMER_LTS", "SW_SOV_SAFETY_LIGHTS_POSITION", "EMER LTS Switch", new[] { "Arm", "On", "Off" });
         // Whether the cabin emergency lights are on: SOV_Logic.xml's EMER_LIGHTS sets it from the switch, and while
         // armed from the ELEC and EMER buses losing power, PAX SAFETY or a 5 g load. Not paired with the switch: the

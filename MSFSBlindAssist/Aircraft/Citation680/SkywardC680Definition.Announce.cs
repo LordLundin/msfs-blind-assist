@@ -72,8 +72,54 @@ public partial class SkywardC680Definition
         if (!SettledReadouts.ContainsKey(key)) return false;
         _settleAnnouncer = announcer;
         _settle.Stage(key, SettledText(key, value), _settleClock.ElapsedMilliseconds);
+        // A press this row confirms: its change will speak, or (the words the display shows did not move) "pressed" now.
+        if (_pressAwait.Delivered(key, willSpeak: _settle.IsPending(key)) is { } pressed) announcer.Announce(pressed);
         RunSettleTimer();
         return true;
+    }
+
+    // ==================================================================================
+    // A press a settled row confirms ([C680-25], [C680-45])
+    // ==================================================================================
+
+    private readonly C680PressAwait _pressAwait = new();
+
+    /// <summary>
+    /// A press whose confirmation is a settled row's change (a standby knob click, a course knob, a trim button): if
+    /// the row's words do not move (a 0.3125 hPa click the whole-hPa display does not show, a sync onto the same
+    /// course, a knob at its stop), "&lt;name&gt; pressed" is said instead, so every press gives feedback.
+    /// </summary>
+    private void AwaitPressConfirmation(string buttonKey, ScreenReaderAnnouncer announcer)
+    {
+        if (PressReadBackNow(buttonKey) is not { } row || !SettledReadouts.ContainsKey(row)) return;
+        if (!GetVariables().TryGetValue(buttonKey, out var def)) return;
+        _settleAnnouncer = announcer;
+        long token = _pressAwait.Await(row, $"{def.DisplayName} pressed");
+        After(C680PressAwait.NoDeliveryMs, () =>
+        {
+            if (_pressAwait.Expire(row, token) is { } pressed) announcer.Announce(pressed);
+        });
+    }
+
+    // ==================================================================================
+    // The standby baro in the unit the standby shows ([C680-45])
+    // ==================================================================================
+
+    internal const string StandbyBaroUnitsKey = "C680_SAI_UNITS";
+
+    /// <summary>
+    /// The standby baro as C680_SAI.js draws it (updateBaroPressure): whole hPa ("1014 hPa", JavaScript's toFixed(0)
+    /// rounds half up) or, with L:SW_SOV_GH3900_QNH at 1, inHg to hundredths ("29.96 inHg"). Invariant culture. Pure.
+    /// </summary>
+    internal static string StandbyBaroWords(double millibars, bool inHg)
+        => inHg
+            ? FormattableString.Invariant($"{Math.Round(millibars / AltimeterPhrase.HpaPerInHg, 2, MidpointRounding.AwayFromZero):0.00} inHg")
+            : FormattableString.Invariant($"{Math.Round(millibars, MidpointRounding.AwayFromZero):0} hPa");
+
+    private bool TryStandbyBaroDisplay(string varKey, double value, out string displayText)
+    {
+        displayText = varKey == "C680_SAI_BARO" ? StandbyBaroWords(value, Live(StandbyBaroUnitsKey) >= 0.5) : string.Empty;
+        return displayText.Length > 0;
     }
 
     private void RunSettleTimer()
@@ -93,9 +139,26 @@ public partial class SkywardC680Definition
         if (!_settle.HasPending) _settleTimer?.Stop();
         if (due.Count == 0 || _settleAnnouncer == null) return;
         var now = DateTime.UtcNow;
-        bool touchscreenSpoke = TouchscreenReadBackWithin(now);
-        string said = ComposeSettled(due, key => SettledSpeaks(key, now, touchscreenSpoke), SettledName);
+        var readBacks = TouchscreenReadBacksWithin(now);
+        string said = ComposeSettled(MergeSharedCourse(due.Where(d => SettledSpeaks(d.key, d.text, now, readBacks))), _ => true, SettledName);
         if (said.Length > 0) _settleAnnouncer.Announce(said);
+    }
+
+    private const string CourseLeftKey = "C680_CRS1", CourseRightKey = "C680_CRS2", CourseBothKey = "C680_CRS_BOTH";
+
+    /// <summary>
+    /// Both PFDs on their FMS show the one GPS OBS course (C680SwitchMirror.CourseOf), so either knob moves both rows
+    /// together: said once as "Both PFD Courses: 009", never as the side the pilot did not turn (live check 2026-12-06,
+    /// 9b). Two courses that moved to different values (each on its own NAV) stay apart. Pure.
+    /// </summary>
+    internal static IReadOnlyList<(string key, string text)> MergeSharedCourse(IEnumerable<(string key, string text)> due)
+    {
+        var list = due.ToList();
+        int l = list.FindIndex(d => d.key == CourseLeftKey), r = list.FindIndex(d => d.key == CourseRightKey);
+        if (l < 0 || r < 0 || list[l].text != list[r].text) return list;
+        list[Math.Min(l, r)] = (CourseBothKey, list[l].text);
+        list.RemoveAt(Math.Max(l, r));
+        return list;
     }
 
     /// <summary>
@@ -105,12 +168,36 @@ public partial class SkywardC680Definition
     internal static string ComposeSettled(IEnumerable<(string key, string text)> due, Func<string, bool> speaks, Func<string, string?> name)
         => string.Join(". ", due.Where(d => speaks(d.key)).Select(d => name(d.key) is { } n ? $"{n}: {d.text}" : d.text));
 
-    private string? SettledName(string key) => key == GearMuteKey ? null : GetVariables().TryGetValue(key, out var def) ? def.DisplayName : key;
+    private string? SettledName(string key) => key == GearMuteKey ? null : key == CourseBothKey ? "Both PFD Courses"
+        : GetVariables().TryGetValue(key, out var def) ? def.DisplayName : key;
 
     /// <summary>Whether a settled reading is said: not muted in Ctrl+M, not just said by BA itself, not just read back by a touchscreen window, and in use.</summary>
-    private bool SettledSpeaks(string key, DateTime now, bool touchscreenSpoke)
-        => !IsMuted(key) && !SpokenByUs(key, now) && !(touchscreenSpoke && TouchscreenSetReadouts.ContainsKey(key))
+    private bool SettledSpeaks(string key, string text, DateTime now, IReadOnlyList<string> readBacks)
+        => !IsMuted(key) && !SpokenByUs(key, now)
+           && !(TouchscreenSetReadouts.ContainsKey(key) && readBacks.Any(r => ReadBackSaid(r, text)))
            && SpeedTargetInUse(key, Live("C680_AP_SPD_IS_MACH") >= 0.5);
+
+    /// <summary>
+    /// Whether a touchscreen read-back said this settled value itself: the value's words stand in it as a whole number
+    /// (no digit or decimal point either side), so "STBY 118.305" covers "118.305" but not "118.30", and a knob's name
+    /// ("COM1 Freq, push 1–2, hold swap"), a page title ("PFD Home") or a field typed before the Enter covers nothing.
+    /// Only the window's LAST read-back counts: the digits of a squawk heard while typing are not the set. Pure.
+    /// </summary>
+    internal static bool ReadBackSaid(string readBack, string settledText)
+    {
+        if (string.IsNullOrEmpty(readBack) || string.IsNullOrEmpty(settledText)) return false;
+        for (int at = readBack.IndexOf(settledText, StringComparison.OrdinalIgnoreCase); at >= 0;
+             at = readBack.IndexOf(settledText, at + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            int end = at + settledText.Length;
+            bool openLeft = at == 0 || !IsNumberChar(readBack[at - 1]);
+            bool openRight = end == readBack.Length || !IsNumberChar(readBack[end]) || (readBack[end] == '.' && (end + 1 == readBack.Length || !char.IsDigit(readBack[end + 1])));
+            if (openLeft && openRight) return true;
+        }
+        return false;
+    }
+
+    private static bool IsNumberChar(char c) => char.IsDigit(c) || c == '.';
 
     /// <summary>The speed target in use: knots while the units are knots, Mach while Mach; the other one follows by conversion and is not news. Pure.</summary>
     internal static bool SpeedTargetInUse(string key, bool isMach) => key switch
@@ -122,10 +209,11 @@ public partial class SkywardC680Definition
 
     private static bool IsMuted(string key) => Settings.SettingsManager.Current.C680DisabledMonitorVariablesSet.Contains(key);
 
-    /// <summary>An open touchscreen window read back a press or a turn within the grace: what it changed, it said.</summary>
-    private bool TouchscreenReadBackWithin(DateTime now)
+    /// <summary>Each open touchscreen window's last read-back, when it came within the grace: the settle checks whether it said the value.</summary>
+    private IReadOnlyList<string> TouchscreenReadBacksWithin(DateTime now)
         => _windows.Values.OfType<Forms.Citation680.C680GtcForm>()
-            .Any(f => !f.IsDisposed && (now - f.LastReadBackUtc).TotalMilliseconds < OwnWriteGraceMs);
+            .Where(f => !f.IsDisposed && (now - f.LastReadBackUtc).TotalMilliseconds < OwnWriteGraceMs)
+            .Select(f => f.LastReadBackText).ToList();
 
     /// <summary>A settled reading's words, as its panel row shows it: the display override, else its own format.</summary>
     internal string SettledText(string key, double value)
@@ -140,6 +228,10 @@ public partial class SkywardC680Definition
         try { _settleTimer?.Stop(); _settleTimer?.Dispose(); } catch { }
         _settleTimer = null;
         _settle.Reset();
+        _pressAwait.Reset();
+        _casLamps.Reset();
+        try { _casLampTimer?.Stop(); _casLampTimer?.Dispose(); } catch { }
+        _casLampTimer = null;
         _spokenByUs.Clear();
     }
 
@@ -205,27 +297,75 @@ public partial class SkywardC680Definition
     // Fire lights the CAS says ([C680-47])
     // ==================================================================================
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> CasVoicedLamps = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string message, string? suffix)> CasVoicedLamps = new(StringComparer.Ordinal);
 
-    /// <summary>The lights whose message the CAS posts, each with that message's class, for the tests.</summary>
-    public static IReadOnlyDictionary<string, string> CasVoicedLampKeys => new Dictionary<string, string>(CasVoicedLamps);
+    /// <summary>The lights whose message the CAS posts, each with that message and its suffix, for the tests.</summary>
+    public static IReadOnlyDictionary<string, (string message, string? suffix)> CasVoicedLampKeys
+        => new Dictionary<string, (string message, string? suffix)>(CasVoicedLamps);
 
     /// <summary>
-    /// Marks a light whose message the CAS posts in <paramref name="casClass"/> (ENGINE FIRE L/R, APU FIRE, BAGGAGE FIRE in
-    /// SovereignMfdPlugins.js 1.0.7): the CAS line is the one voice, as the pilot sees it on the PFD, and the light stays
-    /// readable. With the CAS unread, its call-outs off (Ctrl+E) or that class muted in Ctrl+M, the light speaks.
+    /// Marks a light whose condition the CAS posts as <paramref name="message"/> (with <paramref name="suffix"/>, its side,
+    /// as SovereignMfdPlugins.js registers it): the CAS line is the one voice, as the pilot sees it on the PFD, and the
+    /// light stays readable. The light speaks when the CAS cannot (unread, Ctrl+E off, that line's class muted), or does
+    /// not post the message within <see cref="C680CasLampVoice.WaitMs"/> (a self-test that lights it with no message).
     /// </summary>
-    private static void SaidByCas(Dictionary<string, SimVarDefinition> v, string lampKey, string casClass)
+    private static void SaidByCas(Dictionary<string, SimVarDefinition> v, string lampKey, string message, string? suffix = null)
     {
         if (!v.TryGetValue(lampKey, out var def) || !def.IsAnnounced) throw new ArgumentException($"no announced light {lampKey}", nameof(lampKey));
-        CasVoicedLamps[lampKey] = casClass;
+        CasVoicedLamps[lampKey] = (message, suffix);
     }
 
-    /// <summary>Whether a CAS-voiced light speaks itself. Pure, for the tests.</summary>
-    internal static bool LampAnnounces(bool casReading, bool casCallOutsOn, bool casClassMuted)
-        => !casReading || !casCallOutsOn || casClassMuted;
+    private readonly C680CasLampVoice _casLamps = new();
+    private System.Windows.Forms.Timer? _casLampTimer;
 
-    private bool CasSpeaksFor(string key)
-        => CasVoicedLamps.TryGetValue(key, out var cls)
-           && !LampAnnounces(_casMonitor?.IsReading == true, _casMonitor?.Enabled == true, IsCasClassMuted(cls));
+    /// <summary>What the CAS does about a light's message now: cannot say it, shows it (in an unmuted class), or does not show it.</summary>
+    private C680CasView CasViewFor(string key)
+    {
+        if (!CasVoicedLamps.TryGetValue(key, out var pair) || _casMonitor is not { IsReading: true, Enabled: true } cas) return C680CasView.CannotSpeak;
+        return CasViewOf(cas.Current, pair.message, pair.suffix, IsCasClassMuted);
+    }
+
+    /// <summary>The view from the CAS list as read. Pure.</summary>
+    internal static C680CasView CasViewOf(IEnumerable<(string cls, string text)> casLines, string message, string? suffix, Func<string, bool> classMuted)
+    {
+        foreach (var (cls, text) in casLines)
+            if (C680CasLampVoice.Matches(text, message, suffix))
+                return classMuted(cls) ? C680CasView.CannotSpeak : C680CasView.Shows;
+        return C680CasView.DoesNotShow;
+    }
+
+    /// <summary>
+    /// A light the CAS has a message for: spoken here, against its own last state, never on the generic path (its
+    /// baseline missed the changes consumed while the CAS spoke, so a Lit after them was lost, live check 21b).
+    /// False for any other key. MainForm's mute wrap covers what is said here; a Lit said after its wait checks the
+    /// row's mute itself.
+    /// </summary>
+    private bool AnnounceCasVoicedLamp(string key, double value, ScreenReaderAnnouncer announcer)
+    {
+        if (!CasVoicedLamps.ContainsKey(key)) return false;
+        _settleAnnouncer = announcer;
+        foreach (var lit in _casLamps.Deliver(key, value >= 0.5, CasViewFor(key), _settleClock.ElapsedMilliseconds))
+            announcer.Announce(LampLine(key, lit));
+        if (_casLamps.HasWaiting && _casLampTimer == null)
+        {
+            _casLampTimer = new System.Windows.Forms.Timer { Interval = 250 };
+            _casLampTimer.Tick += (_, _) => TickCasLamps();
+        }
+        if (_casLamps.HasWaiting) _casLampTimer?.Start();
+        return true;
+    }
+
+    private void TickCasLamps()
+    {
+        foreach (var key in _casLamps.Tick(_settleClock.ElapsedMilliseconds, CasViewFor))
+            if (!IsMuted(key)) _settleAnnouncer?.Announce(LampLine(key, true));
+        if (!_casLamps.HasWaiting) _casLampTimer?.Stop();
+    }
+
+    /// <summary>"Left ENG FIRE Light: Lit", in the row's own words.</summary>
+    private string LampLine(string key, bool lit)
+    {
+        var def = GetVariables()[key];
+        return def.ValueDescriptions.TryGetValue(lit ? 1 : 0, out var word) ? $"{def.DisplayName}: {word}" : def.DisplayName;
+    }
 }

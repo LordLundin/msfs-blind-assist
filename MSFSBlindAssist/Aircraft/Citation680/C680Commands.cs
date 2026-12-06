@@ -37,6 +37,26 @@ public static class C680StandbyPower
 /// </summary>
 public readonly record struct C680Command(string Code, int AfterMs = 0);
 
+/// <summary>Reads of the commands <see cref="C680Commands"/> builds. Pure.</summary>
+public static class C680CommandTiming
+{
+    /// <summary>
+    /// When the last delayed write to <paramref name="lvar"/> goes out (a momentary knob's return: the APU knob's Start
+    /// back to On), or null when none is delayed. The row then holds the position BA picked while the aircraft is back
+    /// at its rest: the 1 Hz batch delivers only changes and rarely samples a 1 s Start, so nothing corrects it (live
+    /// check 2026-12-06, the APU Knob row stale after a start), and the row is re-read after this.
+    /// </summary>
+    public static int? SpringBackMs(IEnumerable<C680Command> commands, string? lvar)
+    {
+        if (string.IsNullOrEmpty(lvar)) return null;
+        int? last = null;
+        foreach (var c in commands)
+            if (c.AfterMs > 0 && c.Code.Contains($"(>L:{lvar})", StringComparison.Ordinal))
+                last = Math.Max(last ?? 0, c.AfterMs);
+        return last;
+    }
+}
+
 /// <summary>
 /// The calculator strings a C680 control runs, built from the cockpit's own click code (model
 /// XML) and verified live on the Sovereign+ (2026-09-27). Pure, so every write is pinned by a test

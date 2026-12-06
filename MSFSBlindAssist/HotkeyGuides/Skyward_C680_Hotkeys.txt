@@ -126,22 +126,28 @@ WHAT BA SAYS BY ITSELF - each has its own row in Ctrl+M
   Values that move while you set them are said once they have held still about a second,
   whoever changed them (a typed field, the touchscreen, a hardware panel, SayIntentions, the
   G3000 itself): COM 1 and COM 2 active and standby ("COM 1 Active: 118.300"), NAV 1 and 2
-  active, the squawk, both PFD baros, both PFD courses, the standby baro and its menu item,
+  active, the squawk, both PFD baros, both PFD courses, the standby baro,
   the altitude preselect, heading bug, vertical speed and speed target (the one in use, knots
   or Mach), the aileron and rudder trims, the APU's RPM where it comes to rest, oxygen flow,
   and each thrust reverser ("Left Reverser: Deployed" / "Stowed", the doors as the engine
   strip's T/R DEPLOY shows them). Changes that land together are one line (a COM swap says
   both frequencies). A value a touchscreen window just read back, or one Ctrl+A, Ctrl+H, Ctrl+S,
-  Ctrl+V or Ctrl+B just confirmed, is not said again.
+  Ctrl+V or Ctrl+B just confirmed, is not said again. The standby baro is said as the standby
+  shows it, whole hectopascals or inches to hundredths ("1014 hPa", "29.96 inHg"), and its
+  unit is said when it changes. A standby knob click too small for the display to show says
+  "pressed".
   Gear: one line, as the engine strip's GEAR gauge shows the three legs: "Gear in transit" as
   they leave, then "Gear down" or "Gear up"; a leg that stops short is said per leg ("Gear:
   nose down, left in transit, right down"). Ctrl+M row "Gear". The handle is not what is said.
   Lights and states: the transponder mode, the speed units, the glideslope armed and captured
   rows (only while the FMA is muted or unreadable), standby STD, the ailerons and elevators
   connected, the FADEC RESET lights, the emergency lights, and on MSFS 2024 each generator on line.
-  Fire: the CAS says ENGINE FIRE, APU FIRE and BAGGAGE FIRE, so their lights stay quiet; with the
-  CAS call-outs off (Ctrl+E), CAS Warnings muted or the CAS unreadable, the lights speak instead.
-  The bottle lights always speak.
+  Lights the CAS also says: the ENG FIRE, APU FIRE, BAGGAGE FIRE, Second Bag Bottle and BUS TIE
+  lights stay quiet while the CAS shows their message (ENGINE FIRE, APU FIRE, BAGGAGE FIRE,
+  SEC BAG BOTTLE, BUS TIE CLOSED). With the CAS call-outs off (Ctrl+E), that CAS class muted or
+  the CAS unreadable, the lights speak instead; a light the CAS posts nothing for within a few
+  seconds (the APU fire test when the APU knob goes On) speaks too. The bottle armed lights
+  always speak.
 
 INPUT MODE - Press left bracket to activate
 
@@ -176,7 +182,8 @@ PANEL NOTES - what a control does that its name and positions do not say
                  Baro STD, ...). One whose result is heard anyway stays quiet: AT says the
                  Autothrottle state, a STARTER button "Cranking", the CVR buttons "... done",
                  COM swap and 121.5 the new frequency, a COURSE knob the course, a trim button
-                 the trim, the standby knob the baro, STD or menu item.
+                 the trim, the standby knob the baro or STD. With the standby's menu open
+                 the knob says "pressed": the standby shows its menu cursor nowhere BA can read.
   Covers         A guarded control acts only with its cover open: both ENG FIRE buttons, DUMP,
                  Hydraulic Switch 1 and 2, Rudder Bias, Secondary Pitch Trim, APU FIRE,
                  BAGGAGE FIRE and Second Bag Bottle. Open the cover row first.
