@@ -50,6 +50,7 @@ public class C680SwitchMirrorTests
             $"(L:WTGarmin_Nav_ActiveNavSource:{right}) case (>L:MSFSBA_C680_CRS_2) ",
             C680SwitchMirror.CodeFor(sim));
 
+    // A control or a speaking row streams; a read-only status row (the anti-skid circuit) is read when its panel shows.
     [Fact]
     public void EveryMirrorLVarIsAContinuousVariable()
     {
@@ -58,8 +59,24 @@ public class C680SwitchMirrorTests
         {
             var def = Assert.Single(vars.Values, d => d.Name == lvar);
             Assert.Equal(SimVarType.LVar, def.Type);
-            Assert.Equal(UpdateFrequency.Continuous, def.UpdateFrequency);
+            Assert.True(def.UpdateFrequency == UpdateFrequency.Continuous
+                        || (def.RenderAsReadOnlyStatus && def.UpdateFrequency == UpdateFrequency.OnRequest), lvar);
         }
+    }
+
+    // The anti-skid is circuit 40 (Anti_skid, bus 12 L_EMER) in the 2020 systems.cfg, where 126 is the weather radar's
+    // Weather_off. 126 stays on 2024 as recorded, suspected wrong (sweep2020-circuits.md, row 5).
+    [Theory]
+    [InlineData(C680Sim.Fs2020, 40)]
+    [InlineData(C680Sim.Fs2024, 126)]
+    public void TheAntiSkidRowReadsTheRunningSimulatorsCircuit(C680Sim sim, int circuit)
+    {
+        Assert.Equal(circuit, C680ElectricalSources.AntiSkidCircuit(sim));
+        Assert.Contains($" (A:CIRCUIT ON:{circuit}, Bool) (>L:MSFSBA_C680_ANTISKID)", C680SwitchMirror.CodeFor(sim));
+        var row = new SkywardC680Definition().GetVariables()["C680_ANTISKID"];
+        Assert.Equal(C680SwitchMirror.AntiSkid, row.Name);
+        Assert.Equal(SimVarType.LVar, row.Type);
+        Assert.True(C680ElectricalSources.IsShownIn("C680_ANTISKID", sim));
     }
 
     [Theory]

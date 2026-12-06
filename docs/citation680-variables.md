@@ -115,7 +115,7 @@ going off line, external power connecting, and battery amps while charging.
 | BOOST PUMP L | `L:SW_SOV_FUEL_PUMP_1_ON_SWITCH` | 1 → `FUELSYSTEM PUMP ACTIVE:1` 1 → 0 restored. |
 | CROSSFEED knob | `L:SW_SOV_FUEL_TRANSFER` | 1 = Off (valve 1 closed). 0 = Left Tank, 2 = Right Tank: the crossfeed valve (`FUELSYSTEM VALVE OPEN:1`) opens to 100 percent and the named side's boost pump runs (position 2: pump 2 active, 35 gph through lines 2 and 9). |
 | PASS OXY knob | `L:Mask_Selector_Position` | 1 at load; 0 written and read back. |
-| ELT | `ELT ACTIVATED` ← `N (>B:SAFETY_ELT_1_Set)` | `(>B:SAFETY_ELT_1_Toggle)` took it 0 → 1 (transmitting); `0 (>B:SAFETY_ELT_1_Set)` back to 0. No L:var carries the switch position (`L:XMLVAR_ELT_STATE` does not exist). |
+| ELT | `ELT ACTIVATED` ← `N (>B:SAFETY_ELT_1_Set)` | `(>B:SAFETY_ELT_1_Toggle)` took it 0 → 1 (transmitting); `0 (>B:SAFETY_ELT_1_Set)` back to 0. No L:var carries the switch position (`L:XMLVAR_ELT_STATE` does not exist). MSFS 2020 (package 1.0.7, read from source, not yet measured): the Asobo ELT template does keep `L:XMLVAR_ELT_STATE` (0 OFF, 1 ARMED, 2 ON, 3 TEST); BA sends its position code and then its `K:ELT_ON` / `K:ELT_OFF` send there ([C680-21]); the row reads `ELT ACTIVATED` on both. |
 | Temperatures | `L:SW_SOV_CKPT_TMP_CUR`, `_CABIN_TMP_CUR` | 21.0 each; `_TMP_SEL` 0; fans 178 / 293. Oxygen gauges 12,726,220 (raw); two bottles fitted. |
 
 ### ⚠️ Reading trap — MobiFlight's per-client registration cap
@@ -159,7 +159,7 @@ debugger (`tools/coherent-eval.ps1 -Title WTG3000_MFD -ExprFile …` with
 | Flaps | stock `FLAPS HANDLE INDEX` 0..3 (`FLAPS NUM HANDLE POSITIONS` 3) ← `FLAPS_UP/1/2/DOWN` | the stock `ASOBO_HANDLING_Lever_Flaps_Template`; not exercised. |
 | Control disconnect handle | `L:SW_SOV_CSF_Disconnect` 0..3 | `ASOBO_GT_Switch_4States`; the axis flags are `Skyward_Ailerons_Disconnected`, `Skyward_Elevator_L/R_Disconnected`. |
 | Control lock | `L:SW_SOV_CONTROL_LOCK` 1 at the gate (CAS "CONTROL LOCK ON"). | |
-| Anti-skid | `CIRCUIT ON:126` 1. | |
+| Anti-skid | `CIRCUIT ON:126` 1 (MSFS 2024, as recorded; no source was given for 126). | MSFS 2020: circuit 40 (`Anti_skid`, bus 12 L_EMER, systems.cfg line 143); its 126 is `Weather_off`. On 2024, 126 is suspected wrong: the vendor's 2024 circuit table (in the 2020 package's G3000 plugins) names 126 `ENG_AI_TEMP_SENSOR_TD001` and the anti-skid controller 275. Open check, see citation680.md "MSFS 2020 package gaps". `C680ElectricalSources.AntiSkidCircuit`, copied by the switch mirror. |
 | Passenger briefing | `L:Takeoff_English` … `Landing_Spanish` (ten trigger L:vars) | not a selector; not exposed. |
 
 ### Avionics and circuit breakers (2026-09-10)

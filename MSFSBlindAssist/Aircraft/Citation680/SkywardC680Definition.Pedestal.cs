@@ -96,7 +96,8 @@ public partial class SkywardC680Definition
         AddFlag(v, "C680_GEAR_POWER", "SW_SOV_HANDLING_GEAR_POWER_ON", "Gear Power", "Off", "On");
         // The sim's own state of whether the brakes hold: the plugin sets it when the handle latched with pressure (or chocks), never from the handle alone ([C680-23]).
         AddFlag(v, "C680_PARK_BRAKE_STATE", "BRAKE PARKING POSITION", "Parking Brake Holding", "Released", "Held", simvar: true);
-        AddFlag(v, "C680_ANTISKID", "CIRCUIT ON:126", "Anti-Skid Circuit", "Off", "On", simvar: true);
+        // A different circuit in each simulator (C680ElectricalSources.AntiSkidCircuit); C680SwitchMirror copies the running sim's into the L:var.
+        AddFlag(v, "C680_ANTISKID", C680SwitchMirror.AntiSkid, "Anti-Skid Circuit", "Off", "On");
         // The ground row is the base class's SIM_ON_GROUND ("Ground State"), never a second batched SIM ON GROUND (VAR-7, [C680-22]).
 
         // ---- Flight Controls

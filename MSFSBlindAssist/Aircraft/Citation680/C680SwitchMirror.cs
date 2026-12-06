@@ -19,19 +19,22 @@ public static class C680SwitchMirror
     public const string Course2 = "MSFSBA_C680_CRS_2";
 
     public const string AuxHydPump = "MSFSBA_C680_HYD_AUX";
+    public const string AntiSkid = "MSFSBA_C680_ANTISKID";
 
-    public static IReadOnlyList<string> Targets { get; } = new[] { GenLeft, GenRight, ApuGen, CabinInternet, DumpCover, MasterWarn, MasterCaut, Course1, Course2, AuxHydPump };
+    public static IReadOnlyList<string> Targets { get; } = new[] { GenLeft, GenRight, ApuGen, CabinInternet, DumpCover, MasterWarn, MasterCaut, Course1, Course2, AuxHydPump, AntiSkid };
 
     /// <summary>
     /// The string run each cycle in <paramref name="sim"/>: <see cref="Code"/>, the two PFD courses (whose source
-    /// L:var differs by simulator, <see cref="NavSourceIndex"/>), then the AUX HYD PUMP's circuit switch, which is a
-    /// different circuit in each simulator (<see cref="C680ElectricalSources.AuxHydPumpCircuit"/>), then on MSFS 2024
-    /// only <see cref="Fs2024Only"/>. The button row shows the switch the pilot sets; whether the pump runs is the
-    /// "Aux Pump" row.
+    /// L:var differs by simulator, <see cref="NavSourceIndex"/>), then the AUX HYD PUMP's circuit switch and the
+    /// anti-skid's circuit, each a different circuit in each simulator (<see cref="C680ElectricalSources.AuxHydPumpCircuit"/>,
+    /// <see cref="C680ElectricalSources.AntiSkidCircuit"/>), then on MSFS 2024 only <see cref="Fs2024Only"/>. The AUX
+    /// button row shows the switch the pilot sets; whether the pump runs is the "Aux Pump" row. The anti-skid row says
+    /// whether its circuit is powered.
     /// </summary>
     public static string CodeFor(C680Sim sim)
         => $"{Code} {CourseOf(sim, 1)} (>L:{Course1}) {CourseOf(sim, 2)} (>L:{Course2}) " +
-           $"(A:CIRCUIT SWITCH ON:{C680ElectricalSources.AuxHydPumpCircuit(sim)}, Bool) (>L:{AuxHydPump})" +
+           $"(A:CIRCUIT SWITCH ON:{C680ElectricalSources.AuxHydPumpCircuit(sim)}, Bool) (>L:{AuxHydPump}) " +
+           $"(A:CIRCUIT ON:{C680ElectricalSources.AntiSkidCircuit(sim)}, Bool) (>L:{AntiSkid})" +
            (sim == C680Sim.Fs2024 ? " " + Fs2024Only : "");
 
     public static string Code { get; } =
