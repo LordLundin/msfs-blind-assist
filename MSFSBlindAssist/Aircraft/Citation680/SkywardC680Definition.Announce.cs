@@ -72,8 +72,9 @@ public partial class SkywardC680Definition
         if (!SettledReadouts.ContainsKey(key)) return false;
         _settleAnnouncer = announcer;
         _settle.Stage(key, SettledText(key, value), _settleClock.ElapsedMilliseconds);
-        // A press this row confirms: its change will speak, or (the words the display shows did not move) "pressed" now.
-        if (_pressAwait.Delivered(key, willSpeak: _settle.IsPending(key)) is { } pressed) announcer.Announce(pressed);
+        // A press this row confirms: once its words move, the settle's line is the confirmation. Unchanged words decide
+        // nothing (the delivery can predate the press: the courses come through the 1 Hz mirror); the deadline does.
+        _pressAwait.Delivered(key, willSpeak: _settle.IsPending(key));
         RunSettleTimer();
         return true;
     }
@@ -86,8 +87,9 @@ public partial class SkywardC680Definition
 
     /// <summary>
     /// A press whose confirmation is a settled row's change (a standby knob click, a course knob, a trim button): if
-    /// the row's words do not move (a 0.3125 hPa click the whole-hPa display does not show, a sync onto the same
-    /// course, a knob at its stop), "&lt;name&gt; pressed" is said instead, so every press gives feedback.
+    /// no delivery moves the row's words within <see cref="C680PressAwait.NoDeliveryMs"/> (a 0.3125 hPa click the
+    /// whole-hPa display does not show, a sync onto the same course, a knob at its stop), "&lt;name&gt; pressed" is
+    /// said instead, so every press gives feedback, once.
     /// </summary>
     private void AwaitPressConfirmation(string buttonKey, ScreenReaderAnnouncer announcer)
     {

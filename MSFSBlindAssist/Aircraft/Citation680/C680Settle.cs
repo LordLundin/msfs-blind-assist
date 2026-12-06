@@ -88,16 +88,22 @@ public sealed class C680Settle
 }
 
 /// <summary>
-/// Presses whose confirmation is a settled row's change ([C680-25], [C680-45]). A press waits on its row; the row's
-/// next delivery either moves the spoken words (the settle will say them: nothing more) or does not (a standby baro
-/// click of 0.3125 hPa under a whole-hPa display, a course sync onto the same course): then "&lt;name&gt; pressed"
-/// is said at once. No delivery at all within <see cref="NoDeliveryMs"/> (the value did not move: a knob at its stop)
-/// says it too. A burst of presses on one row waits as one. Pure and clocked by the caller.
+/// Presses whose confirmation is a settled row's change ([C680-25], [C680-45]). A press waits on its row until a
+/// delivery moves the row's spoken words (the settle will say them: nothing more), or until <see cref="NoDeliveryMs"/>
+/// passes without one: then "&lt;name&gt; pressed" (a standby baro click of 0.3125 hPa under a whole-hPa display, a
+/// course sync onto the same course, a knob at its stop). A delivery with unchanged words decides nothing: it may be
+/// older than the press. The courses come from the 1 Hz switch mirror, read by the 1 Hz batch, so the first delivery
+/// after a press can still carry the old course; deciding on it said "pressed" and then the new course, every press
+/// twice (live, 2026-12-06 18:12, feature/c680 b89b9d9). A burst of presses on one row waits as one. Pure and clocked
+/// by the caller.
 /// </summary>
 public sealed class C680PressAwait
 {
-    /// <summary>Two batch deliveries (1 Hz) and a margin: a value that moved has been delivered by then.</summary>
-    public const int NoDeliveryMs = 2500;
+    /// <summary>
+    /// The mirror's run (1 Hz), the batch's read of it (1 Hz) and a margin: a value the press moved has been delivered
+    /// by then, even through the mirror (measured live: the course line staged within about 1.1 s to 2.2 s of the press).
+    /// </summary>
+    public const int NoDeliveryMs = 3000;
 
     private readonly Dictionary<string, (string said, long token)> _waiting = new(StringComparer.Ordinal);
     private long _next;
@@ -110,14 +116,16 @@ public sealed class C680PressAwait
         return token;
     }
 
-    /// <summary>The row was delivered: null when nothing waits or the settle will speak (<paramref name="willSpeak"/>); else the "pressed" line to say now.</summary>
-    public string? Delivered(string row, bool willSpeak)
+    /// <summary>
+    /// The row was delivered: when its words moved (<paramref name="willSpeak"/>: the settle will say them) the press is
+    /// confirmed and waits no more. Unchanged words leave it waiting for its deadline.
+    /// </summary>
+    public void Delivered(string row, bool willSpeak)
     {
-        if (!_waiting.Remove(row, out var w)) return null;
-        return willSpeak ? null : w.said;
+        if (willSpeak) _waiting.Remove(row);
     }
 
-    /// <summary>The no-delivery deadline of the press <paramref name="token"/>: its "pressed" line if it still waits (no later press replaced it), else null.</summary>
+    /// <summary>The deadline of the press <paramref name="token"/>: its "pressed" line if no delivery moved the row's words (and no later press replaced it), else null.</summary>
     public string? Expire(string row, long token)
     {
         if (!_waiting.TryGetValue(row, out var w) || w.token != token) return null;
