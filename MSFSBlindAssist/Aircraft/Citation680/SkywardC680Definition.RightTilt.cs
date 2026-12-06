@@ -19,12 +19,10 @@ public partial class SkywardC680Definition
         AddSelector(v, "C680_BLEED_L", "SW_SOV_L_BLEED_AIR", "Left BLEED AIR Knob", new[] { "OFF", "LP", "NORM", "HP" });
         AddSelector(v, "C680_BLEED_R", "SW_SOV_R_BLEED_AIR", "Right BLEED AIR Knob", new[] { "OFF", "LP", "NORM", "HP" });
         AddSwitch(v, "C680_PRESS_MODE", "SW_SOV_PRESS_MODE", "PRESS MODE Button", "Auto", "Manual");
-        AddSelector(v, "C680_CABIN_ALT_SW", "SW_SOV_CABIN_ALT_SWITCH_POS", "CABIN ALT Switch", new[] { "Center" },
-            "Spring-loaded in the cockpit: Up or Down drives the cabin (manual mode) for as long as it is held here. Select Center to let go.");
+        AddSelector(v, "C680_CABIN_ALT_SW", "SW_SOV_CABIN_ALT_SWITCH_POS", "CABIN ALT Switch", new[] { "Center" });
         v["C680_CABIN_ALT_SW"].ValueDescriptions = new Dictionary<double, string> { [-1] = "Down", [0] = "Center", [1] = "Up" }; // the model stores -1/0/1
         AddSwitch(v, "C680_PRESS_DUMP_COVER", C680SwitchMirror.DumpCover, "DUMP Button Cover", "Closed", "Open");
-        AddSimSwitch(v, "C680_PRESS_DUMP", "PRESSURIZATION DUMP SWITCH", "DUMP Button", "Normal", "Dump",
-            "Acts only with its cover open, as in the cockpit.");
+        AddSimSwitch(v, "C680_PRESS_DUMP", "PRESSURIZATION DUMP SWITCH", "DUMP Button", "Normal", "Dump");
         AddKnob(v, "C680_PRESS_RATE", "SW_SOV_PRESSURIZATION_RATE", "Pressurization Rate Knob");
         AddReadout(v, "C680_CABIN_ALT", "SW_SOV_CABIN_ALT", "Cabin Altitude", "number", "F0");
         AddSimReadout(v, "C680_CABIN_RATE", "PRESSURIZATION CABIN ALTITUDE RATE", "Cabin Rate", "feet per minute", "F0");
@@ -50,9 +48,9 @@ public partial class SkywardC680Definition
         // C680ElectricalSources.AuxHydPumpCircuit; C680SwitchMirror copies the running sim's into the L:var)
         AddSwitch(v, "C680_HYD_AUX", C680SwitchMirror.AuxHydPump, "AUX HYD PUMP Button");
         AddSwitch(v, "C680_HYD_SW_1_COVER", "HYDRAULICS_Switch_1_Cover", "Hydraulic Switch 1 Cover", "Closed", "Open");
-        AddSwitch(v, "C680_HYD_SW_1", "SW_SOV_HYDRAULICS_Switch_1", "Hydraulic Switch 1", help: "Acts only with its cover open.");
+        AddSwitch(v, "C680_HYD_SW_1", "SW_SOV_HYDRAULICS_Switch_1", "Hydraulic Switch 1");
         AddSwitch(v, "C680_HYD_SW_2_COVER", "HYDRAULICS_Switch_2_Cover", "Hydraulic Switch 2 Cover", "Closed", "Open");
-        AddSwitch(v, "C680_HYD_SW_2", "SW_SOV_HYDRAULICS_Switch_2", "Hydraulic Switch 2", help: "Acts only with its cover open.");
+        AddSwitch(v, "C680_HYD_SW_2", "SW_SOV_HYDRAULICS_Switch_2", "Hydraulic Switch 2");
         AddReadout(v, "C680_HYD_PSI", "SW_SOV_HYD_PRESSURE", "Hydraulic Pressure", "number", "F0");
         AddReadout(v, "C680_HYD_QTY", "SW_SOV_HYD_RESERVOIR", "Hydraulic Reservoir", "number", "F0");
         AddFlag(v, "C680_HYD_PUMP_L", "SW_SOV_HYD_ENG1_PUMP", "Left Engine Pump", "Off", "On");
@@ -62,8 +60,7 @@ public partial class SkywardC680Definition
         // ---- Fuel (checklist: BOOST PUMP, CROSSFEED)
         AddSwitch(v, "C680_BOOST_L", "SW_SOV_FUEL_PUMP_1_ON_SWITCH", "Left BOOST PUMP Button");
         AddSwitch(v, "C680_BOOST_R", "SW_SOV_FUEL_PUMP_2_ON_SWITCH", "Right BOOST PUMP Button");
-        AddSelector(v, "C680_CROSSFEED", "SW_SOV_FUEL_TRANSFER", "CROSSFEED Knob", new[] { "Left Tank", "Off", "Right Tank" },
-            "Feeds both engines from the named tank: its boost pump runs and the crossfeed valve opens.");
+        AddSelector(v, "C680_CROSSFEED", "SW_SOV_FUEL_TRANSFER", "CROSSFEED Knob", new[] { "Left Tank", "Off", "Right Tank" });
         AddSimReadout(v, "C680_FUEL_L_LB", "FUELSYSTEM TANK WEIGHT:1", "Left Tank", "pounds", "F0");
         AddSimReadout(v, "C680_FUEL_R_LB", "FUELSYSTEM TANK WEIGHT:2", "Right Tank", "pounds", "F0");
         AddSimReadout(v, "C680_FUEL_TOTAL_LB", "FUEL TOTAL QUANTITY WEIGHT", "Total Fuel", "pounds", "F0");
@@ -92,8 +89,7 @@ public partial class SkywardC680Definition
         AddLamp(v, "C680_CVR_IND", "CVR_indicator", CvrTest + " Light", "Out", "Lit");
         SpeaksOwnResult(v, "C680_CVR_TEST");    // "CVR Test done" (Hold)
         SpeaksOwnResult(v, "C680_CVR_ERASE");
-        AddSimSwitch(v, "C680_ELT", "ELT ACTIVATED", "ELT Switch", "Armed", "On",
-            "The stock emergency locator transmitter switch. On transmits; the model reports only whether it is transmitting.");
+        AddSimSwitch(v, "C680_ELT", "ELT ACTIVATED", "ELT Switch", "Armed", "On");
 
         foreach (var k in new[] { "C680_FUEL_L_LB", "C680_FUEL_R_LB", "C680_FUEL_TOTAL_LB", "C680_CABIN_ALT", "C680_CABIN_RATE", "C680_CABIN_DIFF", "C680_HYD_PSI", "C680_OXY_L_PSI" })
             Cache(v, k);

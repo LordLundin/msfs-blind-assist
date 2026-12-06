@@ -10,56 +10,58 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// </summary>
 public partial class SkywardC680Definition
 {
+    // A combo, switch, slider or status row takes no help text: MainForm reads HelpText on buttons only ([DA40S-6]).
+    // What such a row needs said is in its name, or in the hotkey guide's PANEL NOTES (Skyward_C680_Hotkeys.txt).
+
     /// <summary>Vendor push button / switch: L:&lt;lvar&gt; 0/1, written directly. Continuous + announced.</summary>
     private static void AddSwitch(Dictionary<string, SimVarDefinition> v, string key, string lvar,
-        string display, string off = "Off", string on = "On", string? help = null)
+        string display, string off = "Off", string on = "On")
         => v[key] = new SimVarDefinition
         {
             Name = lvar, DisplayName = display, Type = SimVarType.LVar, Units = "number",
             UpdateFrequency = UpdateFrequency.Continuous, IsAnnounced = true,
-            ValueDescriptions = new Dictionary<double, string> { [0] = off, [1] = on }, HelpText = help
+            ValueDescriptions = new Dictionary<double, string> { [0] = off, [1] = on }
         };
 
     /// <summary>Multi-position selector over an L:var 0..N-1, in the vendor's position words.</summary>
     private static void AddSelector(Dictionary<string, SimVarDefinition> v, string key, string lvar,
-        string display, string[] positions, string? help = null)
+        string display, string[] positions)
     {
         var desc = new Dictionary<double, string>();
         for (int i = 0; i < positions.Length; i++) desc[i] = positions[i];
         v[key] = new SimVarDefinition
         {
             Name = lvar, DisplayName = display, Type = SimVarType.LVar, Units = "number",
-            UpdateFrequency = UpdateFrequency.Continuous, IsAnnounced = true, ValueDescriptions = desc, HelpText = help
+            UpdateFrequency = UpdateFrequency.Continuous, IsAnnounced = true, ValueDescriptions = desc
         };
     }
 
     /// <summary>0-100 knob over an L:var. Silent — a knob moves continuously.</summary>
-    private static void AddKnob(Dictionary<string, SimVarDefinition> v, string key, string lvar, string display,
-        string? help = null, double max = 100)
+    private static void AddKnob(Dictionary<string, SimVarDefinition> v, string key, string lvar, string display, double max = 100)
         => v[key] = new SimVarDefinition
         {
             Name = lvar, DisplayName = display, Type = SimVarType.LVar, Units = "number",
             UpdateFrequency = UpdateFrequency.OnRequest, IsAnnounced = false,
-            RenderAsSlider = true, SliderMin = 0, SliderMax = max, HelpText = help
+            RenderAsSlider = true, SliderMin = 0, SliderMax = max
         };
 
     /// <summary>Stock SimVar-backed switch, written by the router with a conditional toggle.</summary>
     private static void AddSimSwitch(Dictionary<string, SimVarDefinition> v, string key, string simvar,
-        string display, string off = "Off", string on = "On", string? help = null, string units = "bool")
+        string display, string off = "Off", string on = "On", string units = "bool")
         => v[key] = new SimVarDefinition
         {
             Name = simvar, DisplayName = display, Type = SimVarType.SimVar, Units = units,
             UpdateFrequency = UpdateFrequency.Continuous, IsAnnounced = true,
-            ValueDescriptions = new Dictionary<double, string> { [0] = off, [1] = on }, HelpText = help
+            ValueDescriptions = new Dictionary<double, string> { [0] = off, [1] = on }
         };
 
     /// <summary>Stock SimVar-backed selector with described positions, written by the router.</summary>
     private static void AddSimState(Dictionary<string, SimVarDefinition> v, string key, string simvar,
-        string display, Dictionary<double, string> descriptions, string units = "number", string? help = null)
+        string display, Dictionary<double, string> descriptions, string units = "number")
         => v[key] = new SimVarDefinition
         {
             Name = simvar, DisplayName = display, Type = SimVarType.SimVar, Units = units,
-            UpdateFrequency = UpdateFrequency.Continuous, IsAnnounced = true, ValueDescriptions = descriptions, HelpText = help
+            UpdateFrequency = UpdateFrequency.Continuous, IsAnnounced = true, ValueDescriptions = descriptions
         };
 
     /// <summary>Momentary push button; MainForm routes the press to HandleUIVariableSet(key, 1).</summary>
@@ -113,18 +115,25 @@ public partial class SkywardC680Definition
         => row == FmaMuteKey ? _fmaMonitor?.IsReading == true && !IsFmaMuted
                              : !Settings.SettingsManager.Current.C680DisabledMonitorVariablesSet.Contains(row);
 
-    /// <summary>Typed value entry. The key MUST contain "_SET" (that renders the text box + Set button).</summary>
+    /// <summary>
+    /// Typed value entry. The key MUST contain "_SET" (that renders the text box, applied by Enter). Its units and
+    /// accepted range reach the pilot as the field's <see cref="SimVarDefinition.EntryHelpText"/>, which the reader
+    /// says on focus; HelpText never reaches a typed field ([DA40S-6]).
+    /// </summary>
     private static void AddTyped(Dictionary<string, SimVarDefinition> v, string key, string display, string units,
-        string? help = null, string? currentKey = null)
+        string range, string? currentKey = null)
     {
         if (!key.Contains("_SET")) throw new ArgumentException("typed entry keys must contain _SET", nameof(key));
         v[key] = new SimVarDefinition
         {
             Name = key, DisplayName = "Set " + display, Type = SimVarType.LVar, Units = units,
             UpdateFrequency = UpdateFrequency.Never, IsAnnounced = false,
-            CurrentValueSourceKey = currentKey ?? string.Empty, HelpText = help
+            CurrentValueSourceKey = currentKey ?? string.Empty, EntryHelpText = TypedEntryHelp(units, range)
         };
     }
+
+    /// <summary>What the reader says about a typed field: its units, the range it takes, and that Enter sets it.</summary>
+    internal static string TypedEntryHelp(string units, string range) => $"Units: {units}. Range: {range}. Press Enter to set.";
 
     /// <summary>Read-only numeric row from an L:var.</summary>
     private static void AddReadout(Dictionary<string, SimVarDefinition> v, string key, string lvar, string display,

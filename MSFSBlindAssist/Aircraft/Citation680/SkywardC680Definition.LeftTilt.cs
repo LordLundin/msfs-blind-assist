@@ -26,8 +26,7 @@ public partial class SkywardC680Definition
         // ---- Electrical
         AddSwitch(v, "C680_BATT_L", "SW_SOV_ELEC_BATT_1", "Left BATT Button");
         AddSwitch(v, "C680_BATT_R", "SW_SOV_ELEC_BATT_2", "Right BATT Button");
-        AddSelector(v, "C680_STBY_PWR", "XMLVAR_BatterySTBY_SwitchState", "STBY PWR Switch", new[] { "On", "Off", "Test" },
-            "Test is momentary: it is held for three seconds (the green light shows a good test), then the switch springs back to Off.");
+        AddSelector(v, "C680_STBY_PWR", "XMLVAR_BatterySTBY_SwitchState", "STBY PWR Switch", new[] { "On", "Off", "Test" });
         AddSwitch(v, "C680_AVN_L", "SW_SOV_ELEC_AVN_1", "Left AVN Button");
         AddSwitch(v, "C680_AVN_R", "SW_SOV_ELEC_AVN_2", "Right AVN Button");
         AddSwitch(v, "C680_ELEC_L", "SW_SOV_ELEC_ELEC_L", ElecLeft + ButtonSuffix, "Emer", "Norm");
@@ -35,11 +34,10 @@ public partial class SkywardC680Definition
         AddSwitch(v, "C680_TRU_L", "SW_SOV_ELEC_TRU_1", "Left TRU Button");
         AddSwitch(v, "C680_TRU_R", "SW_SOV_ELEC_TRU_2", "Right TRU Button");
         // The switch positions live in B: input events the app cannot read; C680SwitchMirror copies them into these L:vars.
-        AddSelector(v, "C680_GEN_L", C680SwitchMirror.GenLeft, "Left GEN Switch", new[] { "On", "Off", "Reset" }, "On, Off and Reset. Reset is momentary and springs back to Off. The Generator rows below say whether it is on line.");
-        AddSelector(v, "C680_GEN_R", C680SwitchMirror.GenRight, "Right GEN Switch", new[] { "On", "Off", "Reset" }, "On, Off and Reset. Reset is momentary and springs back to Off. The Generator rows below say whether it is on line.");
+        AddSelector(v, "C680_GEN_L", C680SwitchMirror.GenLeft, "Left GEN Switch", new[] { "On", "Off", "Reset" });
+        AddSelector(v, "C680_GEN_R", C680SwitchMirror.GenRight, "Right GEN Switch", new[] { "On", "Off", "Reset" });
         AddButton(v, "C680_EXT_PWR", ExtPwr + ButtonSuffix, "Connects or disconnects external power. Needs the GPU cart placed (Ground Equipment) and its door open.");
-        AddSelector(v, "C680_APU_GEN", C680SwitchMirror.ApuGen, "APU GEN Switch", new[] { "On", "Off", "Reset" },
-            "Reset is momentary and springs back to Off. The aircraft puts the APU generator on line only with the APU at 100 percent, the left generator off line and no engine start in progress.");
+        AddSelector(v, "C680_APU_GEN", C680SwitchMirror.ApuGen, "APU GEN Switch", new[] { "On", "Off", "Reset" });
         AddButton(v, "C680_BUS_TIE", BusTie + ButtonSuffix, "The aircraft only answers this button airborne; on the ground the bus tie is automatic.");
         AddSwitch(v, "C680_INTERIOR", "SW_SOV_ELEC_CABIN_PWR", Interior + ButtonSuffix);
         // The push-button lights, as the vendor's MFD plugin sets them (SovereignMfdPlugins.js, both
@@ -84,8 +82,7 @@ public partial class SkywardC680Definition
         AddSimReadout(v, "C680_APU_A", "ELECTRICAL GENERATOR AMPS:3", "APU Generator Amps", "amperes", "F0");
 
         // ---- APU
-        AddSelector(v, "C680_APU_KNOB", "XMLVAR_APU_StarterKnob_Pos", "APU Knob", new[] { "Off", "On", "Start" },
-            "Start is momentary: the knob returns to On by itself after a second. Monitor RPM to 100 percent, then APU GEN on.");
+        AddSelector(v, "C680_APU_KNOB", "XMLVAR_APU_StarterKnob_Pos", "APU Knob", new[] { "Off", "On", "Start" });
         AddSwitch(v, "C680_APU_BLEED", "SW_SOV_APU_BLEED", "APU BLEED AIR Button");
         AddSwitch(v, "C680_MAX_COOL", "SW_SOV_MAX_COOL", "MAX COOL Button");
         AddSimReadout(v, "C680_APU_RPM", "APU PCT RPM", "APU RPM Percent", "percent", "F0");

@@ -135,6 +135,46 @@ INPUT MODE - Press left bracket to activate
   Ctrl+J     Autothrottle arm / disconnect
   Ctrl+L     NAV mode
 
+PANEL NOTES - what a control does that its name and positions do not say
+
+  Typed fields   Each says its units and range when you reach it; type and press Enter.
+  Buttons        A button with no light of its own says "<name> pressed" (COM swap, the trims,
+                 FADEC RESET, ...). One whose result is heard anyway stays quiet: AT says the
+                 Autothrottle state, a STARTER button "Cranking", the CVR buttons "... done".
+  Covers         A guarded control acts only with its cover open: both ENG FIRE buttons, DUMP,
+                 Hydraulic Switch 1 and 2, Rudder Bias, Secondary Pitch Trim, APU FIRE,
+                 BAGGAGE FIRE and Second Bag Bottle. Open the cover row first.
+  Autopilot and Flight Director
+    AP Button        The G3000 refuses to engage on the ground.
+    NAV, APR         On while that mode is armed or active; the FMA says which.
+    ALT Button       "Holding or capturing": on for ALT and for the ALTS / ALTV capture.
+    XFR Button       Which side's flight guidance the autopilot and flight directors couple to.
+    Speed Source     FMS lets the G3000 compute the FLC speed and REFUSES every typed target;
+                     Manual takes it. Setting a target switches to Manual.
+  Warning and Fire   ENG FIRE (cover open) arms the bottles and closes the fuel and hydraulic
+                     shutoffs.
+  Standby Instrument With the MENU open, the knob moves the selection and its push confirms;
+                     closed, the knob turns the baro and its push toggles standard.
+  Electrical     STBY PWR Test is held three seconds (the green light shows a good test), then
+                 the switch springs back to Off. GEN and APU GEN Reset spring back to Off; the
+                 Generator rows say whether each is on line. The aircraft puts the APU generator
+                 on line only with the APU at 100 percent, the left generator off line and no
+                 engine start in progress.
+  APU            Start is momentary: the knob returns to On after a second. Watch RPM to 100
+                 percent, then APU GEN On.
+  Thrust         A reverser lever at Stowed puts its thrust lever back to idle.
+  Flaps Speedbrakes and Trim   SPEEDBRAKE Lever: 0 is stowed, 100 fully extended.
+  Gear and Brakes   The aircraft keeps the gear handle down on the ground; BA says so.
+  Flight Controls   Control Disconnect Handle has four detents; the Ailerons and Elevators rows
+                    say which axis has let go.
+  Pressurization    CABIN ALT Switch is spring-loaded: Up or Down drives the cabin (manual mode)
+                    for as long as it is selected. Select Center to let go.
+  Fuel              CROSSFEED feeds both engines from the named tank: its boost pump runs and
+                    the crossfeed valve opens.
+  Oxygen and Emergency   ELT: On transmits; the aircraft reports only whether it transmits.
+  Crew Seat (Simulation)   Which touchscreens the windows open on and which altimeter the
+                    readouts use. Saved between sessions.
+
 COLD AND DARK TO APU, IN THE CHECKLIST'S ORDER (Left Tilt Panel section)
   Electrical: STBY PWR Test (held three seconds; the green light shows a good test, then the
   switch springs to Off), STBY PWR On, Left and Right BATT on, Left and Right AVN on.

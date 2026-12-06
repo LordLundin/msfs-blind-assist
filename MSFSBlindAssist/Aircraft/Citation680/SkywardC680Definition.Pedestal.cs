@@ -29,10 +29,8 @@ public partial class SkywardC680Definition
         AddTyped(v, "C680_THR_R_SET", "Right Thrust Lever", "percent", "0 to 100", currentKey: "C680_THR_R");
         // The reverse levers are the thrust levers below idle (-10 % idle reverse, -30 % the stop).
         var reverse = new Dictionary<double, string> { [0] = "Stowed", [1] = "Idle reverse", [2] = "Maximum reverse" };
-        AddSimState(v, "C680_REV_L", "GENERAL ENG THROTTLE LEVER POSITION:1", "Left Thrust Reverser Lever", new(reverse), "percent",
-            "Stowed puts the thrust lever back to idle.");
-        AddSimState(v, "C680_REV_R", "GENERAL ENG THROTTLE LEVER POSITION:2", "Right Thrust Reverser Lever", new(reverse), "percent",
-            "Stowed puts the thrust lever back to idle.");
+        AddSimState(v, "C680_REV_L", "GENERAL ENG THROTTLE LEVER POSITION:1", "Left Thrust Reverser Lever", new(reverse), "percent");
+        AddSimState(v, "C680_REV_R", "GENERAL ENG THROTTLE LEVER POSITION:2", "Right Thrust Reverser Lever", new(reverse), "percent");
         foreach (var k in new[] { "C680_REV_L", "C680_REV_R" })
         {
             v[k].ValueToDescriptionKey = C680Commands.ReverserKey;
@@ -49,7 +47,7 @@ public partial class SkywardC680Definition
         // ---- Flaps, Speedbrakes and Trim (stock flap lever, 0 Up / 1 / 2 / 3 Full; the speedbrake lever is the vendor's percent L:var)
         AddSimState(v, "C680_FLAPS", "FLAPS HANDLE INDEX", "Flap Selector",
             new Dictionary<double, string> { [0] = "Up", [1] = "1", [2] = "2", [3] = "Full" });
-        AddKnob(v, "C680_SPEEDBRAKE", "SW_SOV_HANDLING_SPOILER_LEVER", "SPEEDBRAKE Lever", "0 is stowed, 100 is fully extended.");
+        AddKnob(v, "C680_SPEEDBRAKE", "SW_SOV_HANDLING_SPOILER_LEVER", "SPEEDBRAKE Lever");
         AddButton(v, "C680_FLAPS_RESET", "Flaps Reset Button (hold)");
         AddButton(v, "C680_TRIM_NU", "Pitch Trim Nose Up");
         AddButton(v, "C680_TRIM_ND", "Pitch Trim Nose Down");
@@ -61,7 +59,7 @@ public partial class SkywardC680Definition
         AddTyped(v, "C680_TRIM_AIL_SET", "Aileron Trim", "percent", "-100 (left) to 100 (right)", currentKey: "C680_TRIM_AIL");
         AddTyped(v, "C680_TRIM_RUD_SET", "Rudder Trim", "percent", "-100 (left) to 100 (right)", currentKey: "C680_TRIM_RUD");
         AddSwitch(v, "C680_SEC_TRIM_COVER", "HANDLING_Push_ElevatorTrim_Secondary_Cover", "Secondary Trim Cover", "Closed", "Open");
-        AddSwitch(v, "C680_SEC_TRIM", "SW_SOV_HANDLING_Push_ElevatorTrim_Secondary", "Secondary Pitch Trim", "Off", "On", "Needs the cover open.");
+        AddSwitch(v, "C680_SEC_TRIM", "SW_SOV_HANDLING_Push_ElevatorTrim_Secondary", "Secondary Pitch Trim");
         AddSimReadout(v, "C680_FLAP_DEG", "TRAILING EDGE FLAPS LEFT ANGLE", "Flap Angle", "degrees", "F0");
         AddSimReadout(v, "C680_SPOILER", "SPOILERS HANDLE POSITION", "Speedbrake Position", "percent", "F0");
         AddSimReadout(v, "C680_TRIM_PITCH", "ELEVATOR TRIM PCT", "Pitch Trim", "percent", "F1");
@@ -69,8 +67,7 @@ public partial class SkywardC680Definition
         AddSimReadout(v, "C680_TRIM_RUD", "RUDDER TRIM PCT", "Rudder Trim", "percent", "F1");
 
         // ---- Gear and Brakes (the vendor's lever L:var; the plugin moves the gear)
-        AddSelector(v, "C680_GEAR", "SW_SOV_LANDING_GEAR_LEVER", "Landing Gear Handle", new[] { "Up", "Down" },
-            "Refused on the ground: the gear stays down until airborne.");
+        AddSelector(v, "C680_GEAR", "SW_SOV_LANDING_GEAR_LEVER", "Landing Gear Handle", new[] { "Up", "Down" });
         // The handle only, as the cockpit click; never brake input ([C680-23]).
         AddSwitch(v, "C680_PARK_BRAKE", "SW_SOV_PARKING_BRAKE", "PARK BRAKE", "Released", "Set");
         AddButton(v, "C680_EMER_BRAKE", "EMER BRAKE Handle (pull)");
@@ -92,9 +89,8 @@ public partial class SkywardC680Definition
         // ---- Flight Controls
         AddSwitch(v, "C680_CONTROL_LOCK", "SW_SOV_CONTROL_LOCK", "Control Lock", "Off", "On");
         AddSwitch(v, "C680_RUDDER_BIAS_COVER", "HANDLING_Push_RudderBias_Cover", "Rudder Bias Cover", "Closed", "Open");
-        AddSwitch(v, "C680_RUDDER_BIAS", "HANDLING_Push_RudderBias", "Rudder Bias", "Off", "On", "Needs the cover open.");
-        AddSelector(v, "C680_CSF_DISC", "SW_SOV_CSF_Disconnect", "Control Disconnect Handle", new[] { "Connected", "Pulled 1", "Pulled 2", "Pulled 3" },
-            "The model's four-detent handle; the aileron and elevator rows below say which axis has let go.");
+        AddSwitch(v, "C680_RUDDER_BIAS", "HANDLING_Push_RudderBias", "Rudder Bias");
+        AddSelector(v, "C680_CSF_DISC", "SW_SOV_CSF_Disconnect", "Control Disconnect Handle", new[] { "Connected", "Pulled 1", "Pulled 2", "Pulled 3" });
         AddSwitch(v, "C680_TILLER", "SW_SOV_USE_TILLER_AXIS", "Separate Tiller Axis");
         AddFlag(v, "C680_RB_POWERED", "SW_SOV_RUDDER_BIAS_IS_POWERED", "Rudder Bias Power", "Off", "On");
         AddFlag(v, "C680_AIL_DISC", "Skyward_Ailerons_Disconnected", "Ailerons", "Connected", "Disconnected");
