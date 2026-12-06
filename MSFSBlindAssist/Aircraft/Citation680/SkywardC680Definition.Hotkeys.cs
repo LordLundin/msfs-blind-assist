@@ -141,6 +141,8 @@ public partial class SkywardC680Definition
                     {
                         RunCommands("C680_AP_SPD_SET", v, sc);
                         MarkSpokenByUs("C680_AP_SPD_TGT", "C680_AP_MACH_TGT", "C680_AP_SPD_IS_MACH");
+                        // The set itself goes out after the Manual flag: its settle is quiet from then on too.
+                        After(C680Commands.SpeedSetAfterManualMs, () => MarkSpokenByUs("C680_AP_SPD_TGT", "C680_AP_MACH_TGT", "C680_AP_SPD_IS_MACH"));
                         return v < 1 ? FormattableString.Invariant($"Mach {v:0.00}") : FormattableString.Invariant($"{v:0} knots");
                     });
                 return true;

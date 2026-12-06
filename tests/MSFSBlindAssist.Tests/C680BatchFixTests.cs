@@ -87,6 +87,25 @@ public class C680BatchFixTests
             Assert.Equal(code, TestCulture.Run("sv-SE", () => C680Commands.For("C680_SAI_BARO_SET", typed, sim).Single().Code));
     }
 
+    // ---- 5. A typed speed target: the Manual flag first, the set after the G3000 has seen it
+
+    [Theory]
+    [InlineData(250, "250 (>K:AP_SPD_VAR_SET)")]
+    [InlineData(0.78, "78 (>K:AP_MACH_VAR_SET)")]
+    public void ASpeedTargetSetsTheManualFlagThenTheSpeedApart(double typed, string set)
+    {
+        foreach (var sim in new[] { C680Sim.Fs2020, C680Sim.Fs2024 })
+        {
+            var commands = TestCulture.Run("de-DE", () => C680Commands.For("C680_AP_SPD_SET", typed, sim));
+            Assert.Equal(new[]
+            {
+                new C680Command("1 (>L:XMLVAR_SpeedIsManuallySet)"),
+                new C680Command(set, C680Commands.SpeedSetAfterManualMs)
+            }, commands);
+        }
+        Assert.InRange(C680Commands.SpeedSetAfterManualMs, 300, 1000);   // past the 300 ms measured, well inside the settle grace
+    }
+
     [Fact]
     public void TheInchesEdgesStayInsideTheHectopascalRange()
     {

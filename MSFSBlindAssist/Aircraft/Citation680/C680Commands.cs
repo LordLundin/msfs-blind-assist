@@ -298,9 +298,13 @@ public static class C680Commands
             // FMS speed mode every absolute set is silently swallowed (measured airborne 2026-09-10: 250 (>K:AP_SPD_VAR_SET)
             // left 80; with the flag set the same set landed 200). So a typed target switches to manual first, as pressing
             // the speed knob does on the real GTC ([C680-5]). Mach goes as hundredths.
+            // Two writes, the set SpeedSetAfterManualMs after the flag: the manager reads the flag from a bus topic the
+            // SimVar publisher polls on the instrument's update, so a set in the same string as the flag is judged before
+            // the 1 arrives and swallowed (measured 2026-12-06 from FMS: one string kept the FMS speed in 2 of 7; the two
+            // writes 300 ms apart took 6 of 6).
             case "C680_AP_SPD_SET":
                 string speed = value < 1 ? $"{Num(Math.Round(value * 100))} (>K:AP_MACH_VAR_SET)" : $"{Num(Math.Round(value))} (>K:AP_SPD_VAR_SET)";
-                return One($"1 (>L:XMLVAR_SpeedIsManuallySet) {speed}");
+                return new[] { new C680Command("1 (>L:XMLVAR_SpeedIsManuallySet)"), new C680Command(speed, SpeedSetAfterManualMs) };
             case "C680_TOGA": return One("(>K:AUTO_THROTTLE_TO_GA)");
             // [C680-27]: the vendor plugin owns the yoke disconnect through its _Pressed L:var; the stock AUTOPILOT_OFF too.
             case "C680_AP_DISC":
@@ -366,6 +370,11 @@ public static class C680Commands
     public const int ApuStartReturnMs = 1000;
     /// <summary>How long the CVR buttons are held (the test light lights after 3 s held, the vendor's CVR logic).</summary>
     public const int CvrTestHoldMs = 5500, CvrEraseHoldMs = 2500;
+    /// <summary>
+    /// How long after the Manual speed flag a typed speed target is sent: past the G3000 publisher's poll of the flag
+    /// (300 ms measured enough, 6 of 6; this keeps a margin), so its FmsSpeedManager passes the set through ([C680-5]).
+    /// </summary>
+    public const int SpeedSetAfterManualMs = 500;
     /// <summary>When a held fire push (ASOBO_GT_Push_Button_Held) is released after its press.</summary>
     public const int HeldPushReleaseMs = 500;
 

@@ -290,42 +290,60 @@
   1 (>L:XMLVAR_SpeedIsManuallySet)
 ## C680_AP_SPD_SET on Fs2020
 -1500:
-  1 (>L:XMLVAR_SpeedIsManuallySet) -150000 (>K:AP_MACH_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms -150000 (>K:AP_MACH_VAR_SET)
 -10:
-  1 (>L:XMLVAR_SpeedIsManuallySet) -1000 (>K:AP_MACH_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms -1000 (>K:AP_MACH_VAR_SET)
 0:
-  1 (>L:XMLVAR_SpeedIsManuallySet) 0 (>K:AP_MACH_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms 0 (>K:AP_MACH_VAR_SET)
 0.78:
-  1 (>L:XMLVAR_SpeedIsManuallySet) 78 (>K:AP_MACH_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms 78 (>K:AP_MACH_VAR_SET)
 29.92:
-  1 (>L:XMLVAR_SpeedIsManuallySet) 30 (>K:AP_SPD_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms 30 (>K:AP_SPD_VAR_SET)
 118.275:
-  1 (>L:XMLVAR_SpeedIsManuallySet) 118 (>K:AP_SPD_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms 118 (>K:AP_SPD_VAR_SET)
 250:
-  1 (>L:XMLVAR_SpeedIsManuallySet) 250 (>K:AP_SPD_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms 250 (>K:AP_SPD_VAR_SET)
 1013.25:
-  1 (>L:XMLVAR_SpeedIsManuallySet) 1013 (>K:AP_SPD_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms 1013 (>K:AP_SPD_VAR_SET)
 35049:
-  1 (>L:XMLVAR_SpeedIsManuallySet) 35049 (>K:AP_SPD_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms 35049 (>K:AP_SPD_VAR_SET)
 ## C680_AP_SPD_SET on Fs2024
 -1500:
-  1 (>L:XMLVAR_SpeedIsManuallySet) -150000 (>K:AP_MACH_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms -150000 (>K:AP_MACH_VAR_SET)
 -10:
-  1 (>L:XMLVAR_SpeedIsManuallySet) -1000 (>K:AP_MACH_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms -1000 (>K:AP_MACH_VAR_SET)
 0:
-  1 (>L:XMLVAR_SpeedIsManuallySet) 0 (>K:AP_MACH_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms 0 (>K:AP_MACH_VAR_SET)
 0.78:
-  1 (>L:XMLVAR_SpeedIsManuallySet) 78 (>K:AP_MACH_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms 78 (>K:AP_MACH_VAR_SET)
 29.92:
-  1 (>L:XMLVAR_SpeedIsManuallySet) 30 (>K:AP_SPD_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms 30 (>K:AP_SPD_VAR_SET)
 118.275:
-  1 (>L:XMLVAR_SpeedIsManuallySet) 118 (>K:AP_SPD_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms 118 (>K:AP_SPD_VAR_SET)
 250:
-  1 (>L:XMLVAR_SpeedIsManuallySet) 250 (>K:AP_SPD_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms 250 (>K:AP_SPD_VAR_SET)
 1013.25:
-  1 (>L:XMLVAR_SpeedIsManuallySet) 1013 (>K:AP_SPD_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms 1013 (>K:AP_SPD_VAR_SET)
 35049:
-  1 (>L:XMLVAR_SpeedIsManuallySet) 35049 (>K:AP_SPD_VAR_SET)
+  1 (>L:XMLVAR_SpeedIsManuallySet)
+  +500 ms 35049 (>K:AP_SPD_VAR_SET)
 ## C680_AP_VNAV on Fs2020
 1:
   (>H:AS1000_VNAV_TOGGLE)
