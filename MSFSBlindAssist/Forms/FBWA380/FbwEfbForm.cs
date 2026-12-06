@@ -950,6 +950,7 @@ public class FbwEfbForm : Form
             // r.AgentIdx: the stamped agent idx click/set look up, read LIVE (UpdateControlsInPlace keeps it current).
             string controlType = el.ControlType!;
             string fieldName = el.Text;
+            bool masked = el.Masked;   // a masked field's value (a SimBrief ID, an ACARS key) is never spoken
             tb.KeyDown += (s, e) =>
             {
                 if (e.KeyCode == Keys.Return)
@@ -966,7 +967,7 @@ public class FbwEfbForm : Form
                         ["value"] = tb.Text,
                         ["controlType"] = controlType
                     });
-                    _announcer.Announce("Set " + (string.IsNullOrEmpty(fieldName) ? "field" : fieldName) + " to " + tb.Text);
+                    _announcer.Announce("Set " + (string.IsNullOrEmpty(fieldName) ? "field" : fieldName) + (masked ? "" : " to " + tb.Text));
                     e.Handled = true; e.SuppressKeyPress = true;
                 }
             };
