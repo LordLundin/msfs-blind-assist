@@ -18,4 +18,17 @@ public class C680ReviewFixTests
         }
         finally { CultureInfo.CurrentCulture = saved; }
     }
+
+    // The spoken Mmo was made culture-proof in this range; nothing ran it under a comma-decimal culture.
+    [Fact]
+    public void SpeedLimitsSpeakAPointUnderGermanCulture()
+    {
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+            Assert.Equal($"Vmo {C680Speeds.Vmo} knots, Mmo 0.80", C680Speeds.ComposeLimits());
+        }
+        finally { CultureInfo.CurrentCulture = saved; }
+    }
 }
