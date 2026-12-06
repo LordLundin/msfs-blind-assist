@@ -152,7 +152,7 @@ debugger (`tools/coherent-eval.ps1 -Title WTG3000_MFD -ExprFile …` with
 | Control | Variable | Measured / source |
 |---|---|---|
 | SEAT BELTS, PAX SAFETY | `L:SW_SOV_PASSENGER_SEAT_BELT` (1 at load), `L:SW_SOV_PASSENGER_SAFETY_PUSH` | 1 → 0 → 1 and 0 → 1 → 0 written and read back. The stock `CABIN SEATBELTS ALERT SWITCH` stays 0 throughout: not mirrored. |
-| Cabin overhead lights | `L:SW_SOV_LIGHT_OVERHEAD`, `_BRT` 0.8 | 0 → 1 lit `LIGHT CABIN` 1; restored. `PAX_MUSIC_VOL` 80. |
+| Cabin overhead lights | `L:SW_SOV_LIGHT_OVERHEAD`, `_BRT` 0.8 | 0 → 1 lit `LIGHT CABIN` 1; restored. `PAX_MUSIC_VOL` 80. Cabin Music Volume writes and reads the selector `L:PAX_MUSIC_VOL_SEL` (0-1), as the touchscreen's Audio & Radios CABIN slider and the PAX display do; `SOV_Animations.xml:401` copies it ×100 into `PAX_MUSIC_VOL` (which the sound reads) every frame, so a write to `PAX_MUSIC_VOL` snapped back to 80 (measured 2026-12-06: 0.5 to `_SEL` held 50). |
 | Speedbrake lever | `L:SW_SOV_HANDLING_SPOILER_LEVER` percent | the model's click code steps this L:var in 2 percent steps and the plugin drives the spoilers from it (0.75 factor); `SPOILERS HANDLE POSITION` is the downstream read. 0 at rest. |
 | Park brake | `L:SW_SOV_PARKING_BRAKE` (1) → `BRAKE PARKING POSITION` (1) | the click code toggles the L:var. `BRAKE PARKING POSITION` is the plugin's "brakes applied" (handle latched with pressure, or chocks), never the handle; MSFS 2020 package 1.0.7 read 2026-12-05, see [C680-23]. |
 | Gear lever | `L:SW_SOV_LANDING_GEAR_LEVER` 1 = down | the click code toggles it under the model's own conditions; MSFSBA refuses Up while `SIM ON GROUND`. `SW_SOV_HANDLING_GEAR_LOCKED:1..3` 1, `GEAR_POWER_ON` 1. |
