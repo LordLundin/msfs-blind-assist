@@ -208,7 +208,10 @@ public class ScreenReaderAnnouncer : IDisposable
         // While a guidance owner holds the flare/rollout window, no other line plays over a guidance cue or delays
         // it (GuidanceCuePriority). The one place every line passes, so no source needs its own gate.
 
-        private readonly GuidanceCuePriority cuePriority = new(SpokenLength.Seconds, SpokenLength.Margin);
+        private readonly GuidanceCuePriority cuePriority = new(SpokenLength.Seconds, SpokenLength.Margin)
+        {
+            Dropped = line => DevSpeechTap.Report(SpeechKind.Dropped, line),
+        };
         private readonly object cueSpeakLock = new();
         private System.Threading.Timer? cueReleaseTimer;
         private const int CueReleaseIntervalMs = 100;
@@ -217,6 +220,22 @@ public class ScreenReaderAnnouncer : IDisposable
         // is about to speak is a guidance cue, with this measured hold (0 for none). Thread-static, so another
         // source speaking on another thread at that moment is never taken for the cue.
         [ThreadStatic] private static double? cueHoldSeconds;
+
+        // Set by Announce(string, HeldLine) for the length of its own call, on its own thread (CUE-2).
+        [ThreadStatic] private static HeldLine? heldLine;
+
+        /// <summary>
+        /// <see cref="Announce(string)"/>, with what becomes of the line if the flare/rollout window holds it
+        /// (CUE-2): replaced by a newer line with the same key, dropped as a passing reading, or dropped once its
+        /// check says it no longer holds. Outside a hold it is spoken as <see cref="Announce(string)"/> would.
+        /// </summary>
+        public void Announce(string message, HeldLine held)
+        {
+            HeldLine? outer = heldLine;
+            heldLine = held;
+            try { Announce(message); }
+            finally { heldLine = outer; }
+        }
 
         /// <summary>
         /// Speaks a guidance cue (visual guidance, the landing assist's flare and rollout, taxi and exit guidance):
@@ -251,6 +270,7 @@ public class ScreenReaderAnnouncer : IDisposable
         private void Speak(string message, bool interrupt)
         {
             double? cue = cueHoldSeconds;
+            HeldLine? held = heldLine;
             lock (cueSpeakLock)
             {
                 var now = DateTime.UtcNow;
@@ -262,7 +282,7 @@ public class ScreenReaderAnnouncer : IDisposable
                 else
                 {
                     ReleaseDue(now);
-                    if (cuePriority.Other(message, interrupt, now))
+                    if (cuePriority.Other(message, interrupt, now, held))
                         Deliver(message, interrupt);
                     else
                         DevSpeechTap.Report(SpeechKind.Held, message);

@@ -17,7 +17,9 @@ namespace MSFSBlindAssist.Accessibility;
 /// <item>Waiting lines are spoken one at a time, politely, each once no cue and no other line is speaking.</item>
 /// </list>
 /// When the window closes the waiting lines are all spoken, in order. With it closed and nothing waiting, every
-/// line passes as it came.
+/// line passes as it came. Before any waiting line is spoken, those its source marked out of date are dropped
+/// (<see cref="HeldLine"/>, CUE-2): a state line replaced by a newer one, a passing reading, a message no longer
+/// shown.
 ///
 /// <para>"Speaking" is the reader timeline this class keeps of every line handed over: a polite line starts where
 /// the one before it ends, an interrupting one cuts everything before it, and each lasts its spoken length: a cue's
@@ -35,7 +37,10 @@ internal sealed class GuidanceCuePriority
         public required bool Cue;
         public double? Seconds;   // measured lazily: only a cue needs it
         public bool InWindow;     // handed over while the window was open
+        public HeldLine? Held;    // its source's word on what becomes of it when held (CUE-2)
     }
+
+    private sealed record Waiting(string Text, HeldLine? Held, bool Requeued);
 
     // A line is kept on the timeline this long after it was handed over; no line speaks that long.
     internal static readonly TimeSpan TimelineKeep = TimeSpan.FromSeconds(60);
@@ -45,8 +50,13 @@ internal sealed class GuidanceCuePriority
     private readonly double cueMargin;
     private readonly List<Func<bool>> holders = new();
     private readonly List<Entry> timeline = new();
-    private readonly List<string> waiting = new();
+    private readonly List<Waiting> waiting = new();
+    // The last line handed over under each supersede key (CUE-2): a held line saying the same again is dropped.
+    private readonly Dictionary<string, string> lastSaid = new(StringComparer.Ordinal);
     private readonly object sync = new();
+
+    /// <summary>Told each held line dropped unspoken (CUE-2), under the gate's lock: report it, nothing more.</summary>
+    public Action<string>? Dropped { get; set; }
 
     /// <param name="spokenSeconds">A line's voiced length, as measured (no margin).</param>
     /// <param name="cueMargin">Added to a cue's measured length when its owner gives no hold, as the owners' own
@@ -80,7 +90,8 @@ internal sealed class GuidanceCuePriority
     /// <summary>
     /// A cue is being handed over (<paramref name="interrupt"/> as its owner asked; <paramref name="measuredSeconds"/>
     /// its measured hold, 0 for none). Returns whether to hand it over interrupting: true as asked, and also when the
-    /// window is open and another line is still speaking or queued, which then goes back to wait.
+    /// window is open and another line is still speaking or queued, which then goes back to wait. With the window
+    /// closed, false while a line released in it still speaks, so that line is never cut and said twice.
     /// </summary>
     public bool Cue(string text, bool interrupt, double measuredSeconds, DateTime now)
     {
@@ -98,15 +109,28 @@ internal sealed class GuidanceCuePriority
                 return interrupt;
             }
             var projection = Project();
-            var othersInFlight = projection.Where(p => !p.Entry.Cue && p.End > now && (open || p.Entry.InWindow))
-                .Select(p => p.Entry.Text).ToList();
+            if (!open)
+            {
+                // The cue that closes the window goes politely behind a line released in it that is still speaking:
+                // cut, that line would be said twice (CUE-2). The window is closed, so the cue is owed no clear air.
+                if (projection.Any(p => !p.Entry.Cue && p.Entry.InWindow && p.End > now)) deliverInterrupting = false;
+                Record(text, now, deliverInterrupting, cue: true, measuredSeconds > 0 ? measuredSeconds : null, inWindow: false);
+                return deliverInterrupting;
+            }
+            var othersInFlight = projection.Where(p => !p.Entry.Cue && p.End > now).Select(p => p.Entry).ToList();
             bool cueInFlight = projection.Any(p => p.Entry.Cue && p.End > now);
             // Cutting a cue still being read would trade one cue for another: only a polite cue queued behind another
             // cue stays polite (a line from before the window opened can then precede it).
             if (othersInFlight.Count > 0 && (interrupt || !cueInFlight))
             {
                 deliverInterrupting = true;
-                waiting.InsertRange(0, othersInFlight);
+                var again = new List<Waiting>();
+                foreach (var e in othersInFlight)
+                {
+                    if (e.Held?.DropWhenHeld == true) Dropped?.Invoke(e.Text);
+                    else again.Add(new Waiting(e.Text, e.Held, Requeued: true));
+                }
+                waiting.InsertRange(0, again);
             }
             Record(text, now, deliverInterrupting, cue: true, measuredSeconds > 0 ? measuredSeconds : null, open);
             return deliverInterrupting;
@@ -118,17 +142,20 @@ internal sealed class GuidanceCuePriority
     /// speaking in an open window, or lines are already waiting). Call <see cref="Due"/> first, so lines that are
     /// due go before it.
     /// </summary>
-    public bool Other(string text, bool interrupt, DateTime now)
+    public bool Other(string text, bool interrupt, DateTime now, HeldLine? held = null)
     {
         lock (sync)
         {
             bool open = OpenLocked();
-            if (waiting.Count > 0 || (open && CueSpeakingUntil(Project()) > now))
+            // Open: any line still speaking or queued holds it, not only a cue, so the reader holds at most one other
+            // line at a time: a cue cuts at most that one, and the cue that closes the window waits at most for it.
+            if (waiting.Count > 0 || (open && Project().Any(p => p.End > now)))
             {
-                waiting.Add(text);
+                if (held?.DropWhenHeld == true) Dropped?.Invoke(text);
+                else waiting.Add(new Waiting(text, held, Requeued: false));
                 return false;
             }
-            Record(text, now, interrupt, cue: false, null, open);
+            Record(text, now, interrupt, cue: false, null, open, held);
             return true;
         }
     }
@@ -144,23 +171,56 @@ internal sealed class GuidanceCuePriority
         lock (sync)
         {
             if (waiting.Count == 0) return Array.Empty<string>();
-            var released = new List<string>();
+            var released = new List<Waiting>();
             bool open = OpenLocked();
+            if (open && Project().Any(p => p.End > now)) return Array.Empty<string>();
+            Prune();
             if (!open)
             {
                 released.AddRange(waiting);
                 waiting.Clear();
             }
-            else
+            else if (waiting.Count > 0)
             {
-                var projection = Project();
-                if (projection.Any(p => p.End > now)) return Array.Empty<string>();
                 released.Add(waiting[0]);
                 waiting.RemoveAt(0);
             }
-            foreach (var line in released) Record(line, now, interrupt: false, cue: false, null, open);
-            return released;
+            foreach (var line in released) Record(line.Text, now, interrupt: false, cue: false, null, open, line.Held);
+            return released.Select(w => w.Text).ToList();
         }
+    }
+
+    /// <summary>
+    /// Drops the waiting lines their sources say are out of date (CUE-2): one a later waiting line with the same
+    /// supersede key replaces; one saying what was last said under its key (unless a cue cut it, so it was never
+    /// heard in full); one whose check says it no longer holds. Lines with no <see cref="HeldLine"/> all stay.
+    /// </summary>
+    private void Prune()
+    {
+        var newer = new HashSet<string>(StringComparer.Ordinal);
+        var drop = new bool[waiting.Count];
+        for (int i = waiting.Count - 1; i >= 0; i--)
+        {
+            var w = waiting[i];
+            if (w.Held?.Supersedes is { } key)
+                drop[i] = !newer.Add(key)
+                    || (!w.Requeued && lastSaid.TryGetValue(key, out var said) && said == w.Text);
+            if (!drop[i] && w.Held?.StillTrue is { } stillTrue) drop[i] = !SafeStillTrue(stillTrue);
+        }
+        var kept = new List<Waiting>(waiting.Count);
+        for (int i = 0; i < waiting.Count; i++)
+        {
+            if (drop[i]) Dropped?.Invoke(waiting[i].Text);
+            else kept.Add(waiting[i]);
+        }
+        waiting.Clear();
+        waiting.AddRange(kept);
+    }
+
+    private static bool SafeStillTrue(Func<bool> stillTrue)
+    {
+        try { return stillTrue(); }
+        catch { return true; }
     }
 
     /// <summary>When the last cue on the timeline finishes speaking.</summary>
@@ -187,9 +247,11 @@ internal sealed class GuidanceCuePriority
         return false;
     }
 
-    private void Record(string text, DateTime now, bool interrupt, bool cue, double? seconds, bool inWindow)
+    private void Record(string text, DateTime now, bool interrupt, bool cue, double? seconds, bool inWindow,
+        HeldLine? held = null)
     {
-        timeline.Add(new Entry { Text = text, At = now, Interrupt = interrupt, Cue = cue, Seconds = seconds, InWindow = inWindow });
+        if (held?.Supersedes is { } key) lastSaid[key] = text;
+        timeline.Add(new Entry { Text = text, At = now, Interrupt = interrupt, Cue = cue, Seconds = seconds, InWindow = inWindow, Held = held });
         while (timeline.Count > TimelineMax || (timeline.Count > 0 && now - timeline[0].At > TimelineKeep))
             timeline.RemoveAt(0);
     }
