@@ -192,8 +192,10 @@ INPUT MODE - Press left bracket to activate
              is set first, so a level change is Ctrl+A, the altitude, Alt+L: "Altitude set to
              15000 feet", then the flight mode annunciator says "FLC". Each button shows its
              state ("FLC: On"); the annunciator (or, muted, the button's row) says the result.
-  Ctrl+B     Set both PFD altimeters (948 to 1084 hPa or 28.00 to 32.01 inches, the range the
-             simulator holds; "std" for standard)
+  Ctrl+B     Set all three altimeters, both PFDs and the standby (948 to 1084 hPa or 28.00 to
+             32.01 inches, the range the simulator holds): "Altimeters set to 1013 hectopascals".
+             Standard button Alt+S (or type "std"): all three to standard, "Altimeters set to
+             standard"; a typed value takes them off standard. Stays open until Escape.
   Ctrl+N     NAV radios dialog
   Shift+A    AP on / off
   Shift+P    APR mode

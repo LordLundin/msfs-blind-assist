@@ -355,9 +355,46 @@ public static class C680Commands
                 string v16 = Num(Math.Round(Hectopascals(value) * 16));
                 return One($"1 {v16} (>K:2:KOHLSMAN_SET) 2 {v16} (>K:2:KOHLSMAN_SET)");
             case "C680_BARO_STD": return One("1 (>K:BAROMETRIC_STD_PRESSURE) 2 (>K:BAROMETRIC_STD_PRESSURE)");
+            // Ctrl+B: every altimeter, the two PFDs and the standby (GH3900), from one entry or the Standard button.
+            case AltimetersSetKey: return One(AltimetersSet(value));
+            case AltimetersStdKey: return One(AltimetersStd());
         }
         return null;
     }
+
+    /// <summary>Ctrl+B's writes: a typed setting, and standard, on all three altimeters (not panel rows).</summary>
+    public const string AltimetersSetKey = "C680_ALTIMETERS_SET", AltimetersStdKey = "C680_ALTIMETERS_STD";
+
+    /// <summary>The stock altimeter indices: the two PFDs (the G3000's baro knobs) and the standby's own.</summary>
+    public static readonly IReadOnlyList<int> PfdAltimeters = new[] { 1, 2 };
+    public const int StandbyAltimeter = 3;
+
+    /// <summary>A typed altimeter in hectopascals, held to the simulator's range (<see cref="AltimeterMinHpa"/>).</summary>
+    public static double ClampedHectopascals(double typed) => Math.Clamp(Hectopascals(typed), AltimeterMinHpa, AltimeterMaxHpa);
+
+    /// <summary>
+    /// Standard on or off at one PFD: the G3000's baro push sends <c>BAROMETRIC_STD_PRESSURE</c>, a toggle of
+    /// <c>KOHLSMAN SETTING STD:n</c>, so it is sent only when that flag differs from the pick (a repeat changes nothing).
+    /// </summary>
+    private static string PfdStdTo(int index, bool std)
+        => $"(A:KOHLSMAN SETTING STD:{index}, Bool) {(std ? 0 : 1)} == if{{ {index} (>K:BAROMETRIC_STD_PRESSURE) }}";
+
+    /// <summary>Standard on or off at the standby: the flag its knob push toggles, written to the pick (exact, idempotent).</summary>
+    private static string StandbyStdTo(bool std) => $"{(std ? 1 : 0)} (>A:KOHLSMAN SETTING STD:{StandbyAltimeter}, Bool)";
+
+    private static IEnumerable<int> AllAltimeters => PfdAltimeters.Append(StandbyAltimeter);
+
+    /// <summary>Standard off everywhere, then the setting (hPa × 16) on each altimeter, so the typed value is what all three show.</summary>
+    private static string AltimetersSet(double typed)
+    {
+        string v16 = Num(Math.Round(ClampedHectopascals(typed) * 16));
+        return string.Join(" ", PfdAltimeters.Select(i => PfdStdTo(i, false))
+            .Append(StandbyStdTo(false))
+            .Concat(AllAltimeters.Select(i => $"{i} {v16} (>K:2:KOHLSMAN_SET)")));
+    }
+
+    private static string AltimetersStd()
+        => string.Join(" ", PfdAltimeters.Select(i => PfdStdTo(i, true)).Append(StandbyStdTo(true)));
 
     /// <summary>
     /// The altimeter range the simulator holds, the limits of Ctrl+B and the standby baro field. Neither the WT G3000
