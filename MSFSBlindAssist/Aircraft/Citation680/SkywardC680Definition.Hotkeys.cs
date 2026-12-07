@@ -145,12 +145,7 @@ public partial class SkywardC680Definition
                     s => Utils.NumberParsing.TryParseTyped(s, out var v) && v >= -6000 && v <= 6000 ? (true, "") : (false, "Enter -6000 to 6000"),
                     v => ApplyVerticalSpeedTarget(v, sc), sc, ann, parent, hk);
                 return true;
-            case HotkeyAction.FCUSetBaro:
-                ShowTypedTarget(parent, ann, "Set Altimeters", "Altimeter", "hPa or inches, both PFDs; std for standard",
-                    s => s.Trim().Equals("std", StringComparison.OrdinalIgnoreCase) || (Utils.NumberParsing.TryParseTyped(s, out var v) && ((v >= BaroMinInHg && v <= BaroMaxInHg) || (v >= BaroMinHpa && v <= BaroMaxHpa))) ? (true, "") : (false, BaroRangeMessage),
-                    v => { RunCommands("C680_BARO_SET", v, sc); MarkSpokenByUs("C680_BARO_1", "C680_BARO_2"); double mb = C680Commands.Hectopascals(v); return FormattableString.Invariant($"{mb:0} hectopascals"); },
-                    onStd: () => { RunCommands("C680_BARO_STD", 1, sc); MarkSpokenByUs("C680_BARO_1", "C680_BARO_2"); });
-                return true;
+            case HotkeyAction.FCUSetBaro: ShowAltimeterWindow(sc, ann, parent, hk); return true;
         }
         // The plain toggle hotkeys (Shift+A, Shift+P, Ctrl+L, Ctrl+J), built in C680Commands as every C680 write ([C680-1]).
         var toggle = C680Commands.ForHotkey(action);
@@ -254,16 +249,69 @@ public partial class SkywardC680Definition
         return t.TotalHours >= 1 ? $"{(int)t.TotalHours} hours {t.Minutes} minutes" : $"{t.Minutes} minutes";
     }
 
-    /// <summary>A typed-value dialog whose write is a calculator string (negative and fractional values, or two indices), with an optional "std" word.</summary>
-    private static void ShowTypedTarget(Form parent, ScreenReaderAnnouncer ann, string title, string what, string range,
-        Func<string, (bool isValid, string message)> validator, Func<double, string> apply, Action? onStd = null)
+    // ---- Ctrl+B: all three altimeters (both PFDs and the standby) from one entry, or standard from its button.
+
+    internal const string AltimetersWhat = "Altimeters", StandardWords = "standard", StandardButtonText = "&Standard";
+    internal static readonly string AltimeterRangeText = FormattableString.Invariant(
+        $"{BaroMinHpa:0} to {BaroMaxHpa:0} hPa or {BaroMinInHg:0.00} to {BaroMaxInHg:0.00} inches, both PFDs and the standby");
+
+    /// <summary>"1013 hectopascals": a typed setting as the set takes it (inches converted, held to the range). Invariant. Pure.</summary>
+    internal static string AltimeterWords(double typed)
+        => FormattableString.Invariant($"{Math.Round(C680Commands.ClampedHectopascals(typed)):0} hectopascals");
+
+    /// <summary>Ctrl+B's validator: a setting in the simulator's range, in hPa or inches, or "std". Pure.</summary>
+    internal static (bool isValid, string message) ValidateAltimeter(string s)
+        => IsStdWord(s) || (Utils.NumberParsing.TryParseTyped(s, out var v) && ((v >= BaroMinInHg && v <= BaroMaxInHg) || (v >= BaroMinHpa && v <= BaroMaxHpa)))
+            ? (true, "") : (false, BaroRangeMessage);
+
+    private static bool IsStdWord(string s) => s.Trim().Equals("std", StringComparison.OrdinalIgnoreCase);
+
+    // The rows that read an altimeter (the stock KOHLSMAN SETTING values and STD flags): Ctrl+B says the result, so
+    // their settle or change stays quiet (CORE-7).
+    private string[]? _altimeterRows;
+    private string[] AltimeterRows => _altimeterRows ??= GetVariables()
+        .Where(kv => kv.Value.Type == SimVarType.SimVar && kv.Value.Name.StartsWith("KOHLSMAN SETTING", StringComparison.Ordinal))
+        .Select(kv => kv.Key).ToArray();
+
+    /// <summary>
+    /// Ctrl+B: Enter sets a typed value on both PFDs and the standby; the Standard button (Alt+S, or "std" typed) sets
+    /// all three to standard. One line each, "Altimeters set to …" (CORE-7). The window stays open; Escape closes.
+    /// </summary>
+    private void ShowAltimeterWindow(SimConnectManager sc, ScreenReaderAnnouncer ann, Form parent, HotkeyManager hk)
     {
-        var dialog = new Forms.ValueInputForm(title, what, range, ann, validator);
-        if (dialog.ShowDialog(parent) != DialogResult.OK || !dialog.IsValidInput) return;
-        string text = dialog.InputValue.Trim();
-        if (onStd != null && text.Equals("std", StringComparison.OrdinalIgnoreCase)) { onStd(); ann.AnnounceImmediate($"{what} set to standard"); return; }
-        if (!Utils.NumberParsing.TryParseTyped(text, out double value)) return;
-        ann.AnnounceImmediate(TargetSetLine(what, apply(value)));
+        if (!sc.IsConnected) { ann.AnnounceImmediate("Not connected to simulator."); return; }
+        hk.ExitInputHotkeyMode();   // the mode's own Alt keys would take the window's letter
+        const string id = "target:altimeters";
+        if (_windows.TryGetValue(id, out var open) && !open.IsDisposed) open.Close();   // a fresh box each time
+        void Standard() => ann.AnnounceImmediate(TargetSetLine(AltimetersWhat, ApplyAltimetersStandard(sc)));
+        ShowWindow(id, () => new Forms.ValueInputForm("Set Altimeters", AltimetersWhat, AltimeterRangeText, ann, ValidateAltimeter,
+            new List<Forms.ToggleButtonDef>
+            {
+                // No state of its own to show: the one confirmation is the line Standard() speaks.
+                new(StandardButtonText, () => "", Standard) { SuppressStateAnnounce = () => true }
+            },
+            input =>
+            {
+                if (IsStdWord(input)) Standard();
+                else if (Utils.NumberParsing.TryParseTyped(input, out double v)) ann.AnnounceImmediate(TargetSetLine(AltimetersWhat, ApplyAltimeters(v, sc)));
+            })
+        { ShowCancelButton = false });
+    }
+
+    /// <summary>Sets all three altimeters to a typed value and marks their rows said. Returns the words.</summary>
+    private string ApplyAltimeters(double typed, SimConnectManager sc)
+    {
+        RunCommands(C680Commands.AltimetersSetKey, typed, sc);
+        MarkSpokenByUs(AltimeterRows);
+        return AltimeterWords(typed);
+    }
+
+    /// <summary>Sets all three altimeters to standard and marks their rows said. Returns the words.</summary>
+    private string ApplyAltimetersStandard(SimConnectManager sc)
+    {
+        RunCommands(C680Commands.AltimetersStdKey, 1, sc);
+        MarkSpokenByUs(AltimeterRows);
+        return StandardWords;
     }
 
     private void ShowGtc(bool isMfd, C680Seat.Side seat, ScreenReaderAnnouncer ann, string? openPage = null)
