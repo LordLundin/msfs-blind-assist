@@ -1,0 +1,242 @@
+using MSFSBlindAssist.Aircraft.Citation680;
+using MSFSBlindAssist.FirstOfficer.Generic;
+using MSFSBlindAssist.SimConnect;
+
+namespace MSFSBlindAssist.FirstOfficer.C680;
+
+/// <summary>
+/// The Citation Sovereign+ First Officer's reading of the aircraft. Every field is one of the definition's own
+/// variable keys, read from the SimConnect cache; a control only one simulator has is read by the running
+/// simulator's key (<see cref="SkywardC680Definition.SimKey"/>, [C680-18]). The definition keeps most readouts
+/// OnRequest, so the ones a flow waits on are polled each second by the First Officer window
+/// (<see cref="OnRequestPollFields"/>, taken from the definition's own update frequencies, never a list).
+/// NaN until read, never 0.
+///
+/// The synthetic <c>FO_*</c> fields are the checks no single variable answers, each NaN while any input is
+/// unread. Constructed parameterless (the sweeps build every evaluator by reflection); the profile attaches
+/// the definition.
+/// </summary>
+public sealed class C680FoStateEvaluator : LVarStateEvaluator
+{
+    private SkywardC680Definition? _def;
+
+    /// <summary>The live definition: the running simulator's keys and each variable's update frequency.</summary>
+    public void Attach(SkywardC680Definition def) => _def = def;
+
+    // ---- synthetic fields ----
+    public const string BattsOnField = "FO_BATTS_ON";
+    public const string BattsOffField = "FO_BATTS_OFF";
+    public const string AvionicsOnField = "FO_AVN_ON";
+    public const string AvionicsOffField = "FO_AVN_OFF";
+    public const string ElecNormField = "FO_ELEC_NORM";
+    /// <summary>A source beside the batteries is on line: the APU generator, external power or an engine generator.</summary>
+    public const string PowerSourceField = "FO_POWER_SOURCE";
+    public const string ApuRunningField = "FO_APU_RUNNING";
+    public const string ApuStoppedField = "FO_APU_STOPPED";
+    public const string ApuGenOnLineField = "FO_APU_GEN_ON_LINE";
+    public const string LeftRunField = "FO_RUN_L";
+    public const string RightRunField = "FO_RUN_R";
+    public const string RunBothStopField = "FO_RUN_BOTH_STOP";
+    public const string LeftRunningField = "FO_ENG_L_RUNNING";
+    public const string RightRunningField = "FO_ENG_R_RUNNING";
+    public const string EnginesRunningField = "FO_ENGINES_RUNNING";
+    public const string EnginesStoppedField = "FO_ENGINES_STOPPED";
+    public const string LeftN2Field = "FO_N2_L";
+    public const string RightN2Field = "FO_N2_R";
+    public const string GensOnLineField = "FO_GENS_ON_LINE";
+    public const string LandingLightsOnField = "FO_LDG_LIGHTS_ON";
+    public const string LandingLightsOffField = "FO_LDG_LIGHTS_OFF";
+    public const string RecogTaxiOnField = "FO_RECOG_TAXI_ON";
+    public const string RecogTaxiOffField = "FO_RECOG_TAXI_OFF";
+    public const string ExteriorLightsOffField = "FO_EXT_LIGHTS_OFF";
+    public const string PitotOnField = "FO_PITOT_ON";
+    public const string PitotOffField = "FO_PITOT_OFF";
+    public const string WingAntiIceOffField = "FO_WING_AI_OFF";
+    public const string AntiIceOffField = "FO_ANTI_ICE_OFF";
+    public const string SignsOnField = "FO_SIGNS_ON";
+    public const string SignsOffField = "FO_SIGNS_OFF";
+    public const string BleedNormField = "FO_BLEED_NORM";
+    public const string GearDownLockedField = "FO_GEAR_DOWN_LOCKED";
+    public const string GearUpField = "FO_GEAR_UP";
+    public const string SpeedbrakeRetractedField = "FO_SPEEDBRAKE_RET";
+    public const string ThrottlesIdleField = "FO_THROTTLES_IDLE";
+    public const string YawDamperOffField = "FO_YD_OFF";
+    public const string AutopilotOffField = "FO_AP_OFF";
+    public const string TakeoffFlapsField = "FO_FLAPS_TAKEOFF";
+    /// <summary>Parked: on the ground with both engines stopped (FO-25).</summary>
+    public const string ParkedField = "FO_PARKED";
+    /// <summary>The stock ground state, from the shared base variables ([C680-22]).</summary>
+    public const string OnGroundField = "SIM_ON_GROUND";
+
+    /// <summary>The APU's RPM from which it is running: "APU RPM: 100%", allowing for the gauge's rounding.</summary>
+    public const double ApuRunningRpm = 95;
+    /// <summary>An engine or APU turning slower than this is stopped.</summary>
+    public const double StoppedPercent = 5;
+    /// <summary>A lever at or below this percentage is at its stop.</summary>
+    public const double LeverStopPercent = 2;
+    /// <summary>A gear leg at or below this percentage is up.</summary>
+    public const double GearUpPercent = 1;
+
+    private static readonly string[] Batts = { "C680_BATT_L", "C680_BATT_R" };
+    private static readonly string[] Avionics = { "C680_AVN_L", "C680_AVN_R" };
+    private static readonly string[] Elec = { "C680_ELEC_L", "C680_ELEC_R" };
+    private static readonly string[] LandingLights = { "C680_LDG_L", "C680_LDG_R" };
+    private static readonly string[] RecogTaxi = { "C680_RECOG", "C680_TAXI" };
+    private static readonly string[] ExteriorLights = { "C680_LDG_L", "C680_LDG_R", "C680_TAXI", "C680_RECOG", "C680_PULSE", "C680_ANTI_COLL", "C680_WING_LT", "C680_TAIL_FLOOD" };
+    private static readonly string[] Pitot = { "C680_PITOT_L", "C680_PITOT_R" };
+    private static readonly string[] WingAntiIce = { "C680_AI_WING_L", "C680_AI_WING_R" };
+    private static readonly string[] AntiIce = { "C680_PITOT_L", "C680_PITOT_R", "C680_AI_WING_L", "C680_AI_WING_R", "C680_AI_ENG_L", "C680_AI_ENG_R" };
+    private static readonly string[] Signs = { "C680_SEAT_BELTS", "C680_PAX_SAFETY" };
+    private static readonly string[] Bleeds = { "C680_BLEED_L", "C680_BLEED_R", "C680_PRESS_SRC" };
+    private static readonly string[] GearLocks = { "C680_GEAR_LOCK_C", "C680_GEAR_LOCK_L", "C680_GEAR_LOCK_R" };
+    private static readonly string[] GearLegs = { "C680_GEAR_C", "C680_GEAR_L", "C680_GEAR_R" };
+    private static readonly string[] Throttles = { "C680_THR_L", "C680_THR_R" };
+
+    /// <summary>The definition keys the synthetic fields read (the 2024 names; <see cref="Key"/> gives the running simulator's).</summary>
+    private static readonly string[] ReadKeys = Batts.Concat(Avionics).Concat(Elec).Concat(ExteriorLights)
+        .Concat(AntiIce).Concat(Signs).Concat(Bleeds).Concat(GearLocks).Concat(GearLegs).Concat(Throttles).Concat(new[]
+        {
+            "C680_APU_RPM", "C680_APU_GEN_ON", "C680_EXT_PWR_ON", "C680_GEN_L_ON", "C680_GEN_R_ON",
+            "C680_RUN_L", "C680_RUN_R", "C680_COMB_L", "C680_COMB_R", "C680_N2_L", "C680_N2_R",
+            "C680_STARTER_L_ON", "C680_STARTER_R_ON", "C680_GEAR", "C680_SPEEDBRAKE", "C680_AP_YD", "C680_AP_MASTER",
+            "C680_FLAPS", "C680_APU_KNOB", "C680_STBY_PWR", "C680_EMER_LTS", "C680_INTERIOR", "C680_CROSSFEED",
+            "C680_PARK_BRAKE", "C680_CONTROL_LOCK", "C680_MAX_COOL", "C680_APU_BLEED", "C680_APU_GEN", "C680_STBY_LED_G",
+            "C680_BATT_L_V", "C680_BATT_R_V", "C680_NAV_LT", OnGroundField,
+        }).Distinct().ToArray();
+
+    /// <summary>Both batteries at or above the checklist's "MINIMUM 24 VOLTS".</summary>
+    public const string BatteryVoltsField = "FO_BATT_VOLTS_OK";
+    public const double MinimumBatteryVolts = 24;
+    /// <summary>External power off line.</summary>
+    public const string ExternalPowerOffField = "FO_EXT_PWR_OFF";
+    /// <summary>Airborne: the stock ground state reads off.</summary>
+    public const string AirborneField = "FO_AIRBORNE";
+
+    /// <summary>The running simulator's key of a definition key.</summary>
+    public string Key(string fs2024Key) => _def?.SimKey(fs2024Key) ?? fs2024Key;
+
+    /// <summary>
+    /// The read keys the definition does not stream (its OnRequest readouts), in the running simulator's names.
+    /// Empty until the definition is attached.
+    /// </summary>
+    public override IReadOnlyList<string> OnRequestPollFields
+    {
+        get
+        {
+            if (_def == null) return Array.Empty<string>();
+            var vars = _def.GetVariables();
+            return ReadKeys.Select(Key)
+                .Where(k => vars.TryGetValue(k, out var d) && d.UpdateFrequency == UpdateFrequency.OnRequest)
+                .Distinct().ToArray();
+        }
+    }
+
+    private double Read(string fs2024Key) => Sc?.GetCachedVariableValue(Key(fs2024Key)) ?? double.NaN;
+
+    protected override bool TryGetSyntheticValue(string field, out double value)
+    {
+        switch (field)
+        {
+            case BattsOnField: value = AllOf(Batts, v => v > 0.5); return true;
+            case BattsOffField: value = AllOf(Batts, v => v < 0.5); return true;
+            case AvionicsOnField: value = AllOf(Avionics, v => v > 0.5); return true;
+            case AvionicsOffField: value = AllOf(Avionics, v => v < 0.5); return true;
+            case ElecNormField: value = AllOf(Elec, v => v > 0.5); return true;
+            case BatteryVoltsField: value = AllOf(new[] { "C680_BATT_L_V", "C680_BATT_R_V" }, v => v >= MinimumBatteryVolts); return true;
+            case ExternalPowerOffField: value = One(Read("C680_EXT_PWR_ON"), v => v < 0.5); return true;
+            case AirborneField: value = One(Read(OnGroundField), v => v < 0.5); return true;
+            case PowerSourceField:
+                value = AnyOf(new[] { "C680_APU_GEN_ON", "C680_EXT_PWR_ON", "C680_GEN_L_ON", "C680_GEN_R_ON" });
+                return true;
+            case ApuRunningField: value = One(Read("C680_APU_RPM"), rpm => rpm >= ApuRunningRpm); return true;
+            case ApuStoppedField: value = One(Read("C680_APU_RPM"), rpm => rpm < StoppedPercent); return true;
+            case ApuGenOnLineField: value = One(Read("C680_APU_GEN_ON"), v => v > 0.5); return true;
+            case LeftRunField: value = One(Read("C680_RUN_L"), v => v > 0.5); return true;
+            case RightRunField: value = One(Read("C680_RUN_R"), v => v > 0.5); return true;
+            case RunBothStopField: value = AllOf(new[] { "C680_RUN_L", "C680_RUN_R" }, v => v < 0.5); return true;
+            case LeftRunningField: value = Running("C680_COMB_L", "C680_STARTER_L_ON"); return true;
+            case RightRunningField: value = Running("C680_COMB_R", "C680_STARTER_R_ON"); return true;
+            case EnginesRunningField:
+                value = Both(Running("C680_COMB_L", "C680_STARTER_L_ON"), Running("C680_COMB_R", "C680_STARTER_R_ON"),
+                    (l, r) => l > 0.5 && r > 0.5);
+                return true;
+            case EnginesStoppedField:
+                value = AllOf(new[] { "C680_N2_L", "C680_N2_R" }, n2 => n2 < StoppedPercent);
+                return true;
+            case LeftN2Field: value = Read("C680_N2_L"); return true;
+            case RightN2Field: value = Read("C680_N2_R"); return true;
+            case GensOnLineField: value = AllOf(new[] { "C680_GEN_L_ON", "C680_GEN_R_ON" }, v => v > 0.5); return true;
+            case LandingLightsOnField: value = AllOf(LandingLights, v => v > 0.5); return true;
+            case LandingLightsOffField: value = AllOf(LandingLights, v => v < 0.5); return true;
+            case RecogTaxiOnField: value = AllOf(RecogTaxi, v => v > 0.5); return true;
+            case RecogTaxiOffField: value = AllOf(RecogTaxi, v => v < 0.5); return true;
+            case ExteriorLightsOffField: value = AllOf(ExteriorLights, v => v < 0.5); return true;
+            case PitotOnField: value = AllOf(Pitot, v => v > 0.5); return true;
+            case PitotOffField: value = AllOf(Pitot, v => v < 0.5); return true;
+            case WingAntiIceOffField: value = AllOf(WingAntiIce, v => v < 0.5); return true;
+            case AntiIceOffField: value = AllOf(AntiIce, v => v < 0.5); return true;
+            case SignsOnField: value = AllOf(Signs, v => v > 0.5); return true;
+            case SignsOffField: value = AllOf(Signs, v => v < 0.5); return true;
+            // NORM is position 2 of both bleed knobs and of the pressurization source knob.
+            case BleedNormField: value = AllOf(Bleeds, v => Math.Abs(v - 2) < 0.5); return true;
+            case GearDownLockedField:
+                value = Both(One(Read("C680_GEAR"), v => v > 0.5), AllOf(GearLocks, v => v > 0.5), (h, l) => h > 0.5 && l > 0.5);
+                return true;
+            case GearUpField:
+                value = Both(One(Read("C680_GEAR"), v => v < 0.5), AllOf(GearLegs, v => v <= GearUpPercent), (h, l) => h > 0.5 && l > 0.5);
+                return true;
+            case SpeedbrakeRetractedField: value = One(Read("C680_SPEEDBRAKE"), v => v <= LeverStopPercent); return true;
+            case ThrottlesIdleField: value = AllOf(Throttles, v => v <= LeverStopPercent); return true;
+            case YawDamperOffField: value = One(Read("C680_AP_YD"), v => v < 0.5); return true;
+            case AutopilotOffField: value = One(Read("C680_AP_MASTER"), v => v < 0.5); return true;
+            // Flaps 1 or 2: the two takeoff settings ("FLAP Selector: Set for Takeoff").
+            case TakeoffFlapsField: value = One(Read("C680_FLAPS"), v => v > 0.5 && v < 2.5); return true;
+            case ParkedField:
+                value = Both(Read(OnGroundField), AllOf(new[] { "C680_N2_L", "C680_N2_R" }, n2 => n2 < StoppedPercent),
+                    (ground, stopped) => ground > 0.5 && stopped > 0.5);
+                return true;
+        }
+
+        // A definition key: the running simulator's own row.
+        if (field.StartsWith("C680_", StringComparison.Ordinal))
+        {
+            value = Read(field);
+            return true;
+        }
+
+        value = double.NaN;
+        return false;
+    }
+
+    // Burning with the starter dropped out: the list's "ENGINE STARTER Button: Light Extinguished".
+    private double Running(string combustionKey, string starterKey)
+        => Both(Read(combustionKey), Read(starterKey), (burning, starter) => burning > 0.5 && starter < 0.5);
+
+    private static double One(double v, Func<double, bool> test) => double.IsNaN(v) ? double.NaN : test(v) ? 1 : 0;
+
+    // Every key read and true: NaN while any is unread (an unread input is not a pass).
+    private double AllOf(IReadOnlyList<string> keys, Func<double, bool> test)
+    {
+        bool all = true;
+        foreach (string key in keys)
+        {
+            double v = Read(key);
+            if (double.IsNaN(v)) return double.NaN;
+            all &= test(v);
+        }
+        return all ? 1 : 0;
+    }
+
+    // Any key on: 1 as soon as one reads on, 0 when all read off, NaN otherwise.
+    private double AnyOf(IReadOnlyList<string> keys)
+    {
+        bool unread = false;
+        foreach (string key in keys)
+        {
+            double v = Read(key);
+            if (double.IsNaN(v)) unread = true;
+            else if (v > 0.5) return 1;
+        }
+        return unread ? double.NaN : 0;
+    }
+}

@@ -24,6 +24,7 @@ public class FirstOfficerWindowsTests
         ["BBS_757"] = "BlueBird 757 First Officer",
         ["COWS_DA40NG"] = "DA40-NG First Officer",
         ["COWS_DA40XLS"] = "DA40-XLS First Officer",
+        ["SKYWARD_C680"] = "Citation Sovereign+ First Officer",
     };
 
     [Theory]

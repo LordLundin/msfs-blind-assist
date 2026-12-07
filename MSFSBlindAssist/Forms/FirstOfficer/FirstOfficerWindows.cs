@@ -54,6 +54,8 @@ public static class FirstOfficerWindows
             (da40, sc, a, s) => Window(new Fo.DA40.DA40FoProfile(da40, a), sc, a, s)),
         ["COWS_DA40XLS"] = Of<Aircraft.DA40.CowsDA40Definition>("DA40-XLS First Officer",
             (da40, sc, a, s) => Window(new Fo.DA40.DA40FoProfile(da40, a), sc, a, s)),
+        ["SKYWARD_C680"] = Of<Aircraft.Citation680.SkywardC680Definition>("Citation Sovereign+ First Officer",
+            (c680, sc, a, s) => Window(new Fo.C680.C680FoProfile(c680, a), sc, a, s)),
     };
 
     private static Row? RowFor(IAircraftDefinition? aircraft) =>

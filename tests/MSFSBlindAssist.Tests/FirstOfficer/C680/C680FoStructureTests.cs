@@ -1,0 +1,186 @@
+using System.Collections.Generic;
+using System.Linq;
+using MSFSBlindAssist.Aircraft.Citation680;
+using MSFSBlindAssist.FirstOfficer.C680;
+using MSFSBlindAssist.FirstOfficer.Models;
+using Xunit;
+
+namespace MSFSBlindAssist.Tests.FirstOfficer.C680;
+
+/// <summary>
+/// The Citation Sovereign+ First Officer's structure: every flow and its action group are one build, every
+/// control a step writes is one the definition has, the cuts are guarded (FO-25), the gear lines end on their
+/// read-only wait (FO-13), and the read-back is the aircraft's own checklist with the flow's lines linked.
+/// </summary>
+public class C680FoStructureTests
+{
+    private static readonly SkywardC680Definition Def = new();
+
+    [Fact]
+    public void There_is_one_flow_per_phase_and_its_action_group_holds_exactly_its_action_lines()
+    {
+        var phases = C680FoTestData.Phases();
+        Assert.Equal(15, phases.Count);
+        Assert.Equal(phases.Count, phases.Select(p => p.Id).Distinct().Count());
+        foreach (var phase in phases)
+        {
+            var lineIds = phase.Items.Select(i => i.Id).ToList();
+            Assert.Equal(lineIds.Count, lineIds.Distinct().Count());
+            // FO-7: no action line without the step that delivers it.
+            foreach (string id in lineIds)
+                Assert.Contains(phase.Steps, s => s.CompletesChecklistItemId == id);
+        }
+    }
+
+    [Fact]
+    public void Step_and_line_ids_are_unique_across_the_whole_profile()
+    {
+        var stepIds = C680FoTestData.Phases().SelectMany(p => p.Steps).Select(s => s.Id).ToList();
+        Assert.Equal(stepIds.Count, stepIds.Distinct().Count());
+        var itemIds = C680FoTestData.StandInGroups().SelectMany(g => g.Items).Select(i => i.Id).ToList();
+        Assert.Equal(itemIds.Count, itemIds.Distinct().Count());
+    }
+
+    [Fact]
+    public void Every_control_a_step_writes_is_a_definition_variable_or_a_composite()
+    {
+        var vars = Def.GetVariables();
+        foreach (var step in C680FoTestData.Phases().SelectMany(p => p.Steps))
+        {
+            var keys = step.ActionType switch
+            {
+                FlowStepActionType.SetSwitch => new[] { step.EventName! },
+                FlowStepActionType.SetSwitchMultiple => step.MultiActions.Select(m => m.EventName).ToArray(),
+                _ => System.Array.Empty<string>(),
+            };
+            foreach (string key in keys)
+                Assert.True(vars.ContainsKey(key) || C680FoActionExecutor.PseudoKeys.Contains(key), $"{step.Id} writes {key}, which the definition does not have");
+        }
+    }
+
+    [Fact]
+    public void Every_field_a_step_or_line_reads_is_answered_by_the_evaluator()
+    {
+        var vars = Def.GetVariables();
+        var synthetic = typeof(C680FoStateEvaluator).GetFields()
+            .Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => (string)f.GetRawConstantValue()!).ToHashSet();
+        var fields = C680FoTestData.Phases().SelectMany(p => p.Steps).Select(s => s.ConditionFieldName)
+            .Concat(C680FoTestData.StandInGroups().SelectMany(g => g.Items).Select(i => i.StateFieldName))
+            .OfType<string>().Distinct();
+        foreach (string field in fields)
+            Assert.True(vars.ContainsKey(field) || synthetic.Contains(field), $"{field} is neither a definition variable nor a synthetic field");
+    }
+
+    [Fact]
+    public void An_unread_aircraft_answers_unknown_never_a_pass()
+    {
+        var state = new C680FoStateEvaluator();
+        state.Attach(Def);
+        foreach (var f in typeof(C680FoStateEvaluator).GetFields().Where(f => f.IsLiteral && f.FieldType == typeof(string)))
+            Assert.True(double.IsNaN(state.GetValue((string)f.GetRawConstantValue()!)), f.Name + " must be NaN before anything is read");
+    }
+
+    [Theory]
+    [InlineData(C680FoProcedures.AfterLanding)]
+    [InlineData(C680FoProcedures.Parking)]
+    [InlineData(C680FoProcedures.Shutdown)]
+    public void A_flow_that_cuts_power_or_engines_first_checks_the_ground_read_only_and_stops(string phaseId)
+    {
+        var first = C680FoTestData.Phases().Single(p => p.Id == phaseId).Steps[0];
+        Assert.Equal(FlowStepActionType.WaitForCondition, first.ActionType);
+        Assert.Equal(C680FoStateEvaluator.OnGroundField, first.ConditionFieldName);
+        Assert.Equal(FlowStepFailurePolicy.Stop, first.FailurePolicy);
+    }
+
+    [Fact]
+    public void Shutdown_waits_for_stopped_engines_before_it_writes_and_the_battery_tick_needs_the_aircraft_parked()
+    {
+        var shutdown = C680FoTestData.Phases().Single(p => p.Id == C680FoProcedures.Shutdown);
+        int stopped = shutdown.Steps.FindIndex(s => s.ConditionFieldName == C680FoStateEvaluator.EnginesStoppedField);
+        int firstWrite = shutdown.Steps.FindIndex(s => s.ActionType is FlowStepActionType.SetSwitch or FlowStepActionType.SetSwitchMultiple);
+        Assert.True(stopped >= 0 && stopped < firstWrite);
+        Assert.Equal(FlowStepFailurePolicy.Stop, shutdown.Steps[stopped].FailurePolicy);
+        Assert.NotNull(shutdown.Items.Single(i => i.Id == "SD_BATT").LeaveAloneWhen);
+    }
+
+    [Fact]
+    public void The_engine_cut_is_left_alone_off_the_ground_and_a_start_needs_the_batteries()
+    {
+        var phases = C680FoTestData.Phases();
+        var runStop = phases.Single(p => p.Id == C680FoProcedures.Parking).Items.Single(i => i.Id == "PK_RUN_STOP");
+        Assert.NotNull(runStop.LeaveAloneWhen);
+        foreach (string id in new[] { C680FoProcedures.ApuStart, C680FoProcedures.BeforeEngineStart })
+        {
+            var first = phases.Single(p => p.Id == id).Steps[0];
+            Assert.Equal(C680FoStateEvaluator.BattsOnField, first.ConditionFieldName);
+            Assert.Equal(FlowStepFailurePolicy.Stop, first.FailurePolicy);
+        }
+    }
+
+    [Theory]
+    [InlineData(C680FoProcedures.AfterTakeoff, C680FoStateEvaluator.GearUpField)]
+    [InlineData(C680FoProcedures.BeforeLanding, C680FoStateEvaluator.GearDownLockedField)]
+    public void A_gear_line_is_backed_by_a_read_only_wait_as_the_flows_last_step(string phaseId, string field)
+    {
+        var last = C680FoTestData.Phases().Single(p => p.Id == phaseId).Steps[^1];
+        Assert.Equal(FlowStepActionType.WaitForCondition, last.ActionType);
+        Assert.Equal(field, last.ConditionFieldName);
+        Assert.Equal(FlowStepFailurePolicy.Skip, last.FailurePolicy);
+    }
+
+    [Fact]
+    public void The_apu_after_start_is_the_captains_and_the_yaw_damper_steps_follow_the_setting()
+    {
+        var afterStart = C680FoTestData.Phases().Single(p => p.Id == C680FoProcedures.AfterStart);
+        Assert.Equal(FlowStepActionType.CaptainReminder, afterStart.Steps.Single(s => s.Id == "AS_APU").ActionType);
+        Assert.DoesNotContain(afterStart.Steps, s => s.EventName == "C680_APU_KNOB");
+
+        var state = new C680FoStateEvaluator();
+        foreach (bool manage in new[] { true, false })
+        {
+            var yd = C680FoTestData.Phases(manage).SelectMany(p => p.Steps).Where(s => s.EventName == "C680_AP_YD").ToList();
+            Assert.Equal(5, yd.Count);   // After Start, Taxi, Line Up, Before Takeoff, After Landing
+            // Unread, the autopilot is not known off, so the step is left alone either way; the setting off always leaves it.
+            Assert.All(yd, s => Assert.True(s.LeaveAloneWhen!(state)));
+        }
+    }
+
+    [Fact]
+    public void The_readback_is_the_files_own_checklists_and_follows_each_phase()
+    {
+        var groups = C680FoTestData.StandInGroups();
+        var phases = C680FoTestData.Phases();
+        Assert.Equal(phases.Count * 2, groups.Count);
+        for (int i = 0; i < phases.Count; i++)
+        {
+            Assert.Equal(phases[i].Id, groups[2 * i].Id);
+            Assert.Equal(phases[i].Id + "_CL", groups[2 * i + 1].Id);
+            // FO-3: a read-back line carries no action.
+            Assert.All(groups[2 * i + 1].Items, item => Assert.Null(item.CheckAction));
+        }
+    }
+
+    [Fact]
+    public void With_no_package_the_action_groups_stand_alone()
+    {
+        var groups = C680FoChecklistDefinitions.Build(() => true, null);
+        Assert.Equal(C680FoTestData.Phases().Select(p => p.Id), groups.Select(g => g.Id));
+    }
+
+    [Fact]
+    public void Every_link_names_a_line_of_the_installed_aircrafts_checklists_when_the_package_is_here()
+    {
+        var pages = C680ChecklistFile.LoadShortNormal();
+        if (pages == null) return;   // no package on this machine (CI): nothing to compare against
+
+        var lines = C680FoReadback.Build(pages, new Dictionary<string, (string, System.Func<double, bool>)>())
+            .SelectMany(g => g.Items).Select(i => i.Id).ToHashSet();
+        var missing = C680FoTestData.Phases().SelectMany(p => p.Steps.SelectMany(s => s.AlsoCompletesChecklistItemIds.Select(id => $"{s.Id} -> {id}")))
+            .Where(link => !lines.Contains(link.Split(" -> ")[1])).ToList();
+        Assert.True(missing.Count == 0, "links to lines the aircraft's file does not have:\n" + string.Join("\n", missing));
+
+        // And every phase has its checklist in the file.
+        var titles = pages.Select(p => C680FoReadback.GroupId(p.Title)).ToHashSet();
+        Assert.All(C680FoTestData.Phases(), p => Assert.Contains(p.Id, titles));
+    }
+}
