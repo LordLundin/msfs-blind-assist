@@ -1,4 +1,5 @@
 using System.Globalization;
+using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Aircraft.Citation680;
 using MSFSBlindAssist.SimConnect;
 using Xunit;
@@ -408,6 +409,91 @@ public class C680FmaTests
         Assert.Equal("FMA not available", feed.StateLine);
         Assert.Null(feed.Sample(true, 100, false));   // reconnected: a silent baseline again
         Assert.Null(feed.Sample(true, 900, false));
+    }
+
+    // ---- held in the flare or rollout (CUE-2): the held lines become one line at release
+
+    private static string[] Approach(string at = "SPD", string vert = "GS", string altArmed = "NONE")
+        => GroundRows.Select(r => r.StartsWith("lateralActive=", StringComparison.Ordinal) ? "lateralActive=LOC"
+            : r.StartsWith("verticalActive=", StringComparison.Ordinal) ? "verticalActive=" + vert
+            : r.StartsWith("verticalAltitudeArmed=", StringComparison.Ordinal) ? "verticalAltitudeArmed=" + altArmed
+            : r.StartsWith("altitudeCaptureArmed=", StringComparison.Ordinal) ? "altitudeCaptureArmed=" + (altArmed == "NONE" ? "0" : "1")
+            : r.StartsWith("atActive=", StringComparison.Ordinal) ? "atActive=" + at : r).ToArray();
+
+    // Drives a feed and a gate held open behind a long cue, as the monitor and the announcer do.
+    private sealed class HeldFma
+    {
+        public readonly C680FmaFeed Feed = new(_ => { });
+        public readonly GuidanceCuePriority Gate = new(_ => 1.0);
+        public readonly List<string> Dropped = new();
+        public bool Open = true;
+        public bool Muted;
+        private long ms;
+        private static readonly DateTime T0 = new(2026, 12, 7, 18, 25, 0, DateTimeKind.Utc);
+
+        public HeldFma(string[] start)
+        {
+            Gate.AddHolder(() => Open);
+            Gate.Dropped = Dropped.Add;
+            Feed.Rows(start);
+            Assert.Null(Feed.Next(true, ms, false));   // the silent baseline
+            Gate.Cue("Flare", false, 60, T0);
+        }
+
+        /// <summary>The rows change and settle; returns the line spoken, which the gate then holds.</summary>
+        public string? Change(string[] rows)
+        {
+            Feed.Rows(rows);
+            Feed.Next(true, ms += 100, Muted);
+            var line = Feed.Next(true, ms += C680FmaAnnouncer.SettleMs, Muted);
+            if (line is { } l) Assert.False(Gate.Other(l.Text, false, T0.AddMilliseconds(ms), l.Held));
+            return line?.Text;
+        }
+
+        public IReadOnlyList<string> Release()
+        {
+            Open = false;
+            return Gate.Due(T0.AddMilliseconds(ms += 100));
+        }
+    }
+
+    [Fact]
+    public void HeldFmaLinesFromDifferentSlotsBecomeOneLineNamingBoth()
+    {
+        var h = new HeldFma(Approach());
+        Assert.Equal("RETARD", h.Change(Approach(at: "RETARD")));
+        Assert.Equal("PIT, ALTS armed", h.Change(Approach(at: "RETARD", vert: "PITCH", altArmed: "ALTS")));
+        Assert.Equal(new[] { "RETARD, PIT, ALTS armed" }, h.Release());
+    }
+
+    [Fact]
+    public void AHeldSlotThatChangedBackSaysNothingAndTheOthersStillSpeak()
+    {
+        var h = new HeldFma(Approach());
+        h.Change(Approach(at: "RETARD"));
+        h.Change(Approach(at: "", vert: "PITCH"));       // "RETARD off, PIT"
+        h.Change(Approach(at: "SPD", vert: "PITCH"));    // the autothrottle back to what was heard
+        Assert.Equal(new[] { "PIT" }, h.Release());
+    }
+
+    [Fact]
+    public void HeldFmaLinesWhoseFmaCameBackSayNothing()
+    {
+        var h = new HeldFma(Approach());
+        h.Change(Approach(at: "RETARD", vert: "PITCH"));
+        h.Change(Approach());
+        Assert.Empty(h.Release());
+        Assert.Equal(2, h.Dropped.Count);
+    }
+
+    [Fact]
+    public void HeldFmaLinesMutedBeforeTheReleaseSayNothing()
+    {
+        var h = new HeldFma(Approach());
+        h.Change(Approach(at: "RETARD"));
+        h.Muted = true;
+        h.Change(Approach(at: "RETARD", vert: "PITCH"));   // taken in silently
+        Assert.Empty(h.Release());
     }
 
     [Fact]
