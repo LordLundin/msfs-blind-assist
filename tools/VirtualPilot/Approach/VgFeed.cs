@@ -22,6 +22,8 @@ static class VgFeed
         vg.UpdatePitch(VisualGuidanceManager.PitchDegreesFromSimConnect(f.PitchRad));
         vg.UpdateBank(VisualGuidanceManager.BankDegreesFromSimConnect(f.BankRad));
         vg.UpdateAoA(VisualGuidanceManager.AoaDegreesFromSimConnect(f.AlphaRad));
+        // VISUAL_GUIDANCE_ON_GROUND is never fed: a run ends at wheel contact, so every frame fed is airborne,
+        // the manager's default.
         vg.UpdateAGL(f.AglFt);
         vg.ProcessUpdate();
     }

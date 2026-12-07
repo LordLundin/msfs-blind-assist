@@ -98,6 +98,7 @@ public class VisualGuidanceManager : IDisposable
     private double? cachedBank;
     private double? cachedHeading;
     private double? cachedGroundTrack;  // GPS ground track for drift detection
+    private bool cachedOnGround;        // SIM ON GROUND, every frame: the touchdown
 
     // Performance data for dynamic pitch calculation
     private double currentGroundSpeedKnots = 0.0;
@@ -211,9 +212,6 @@ public class VisualGuidanceManager : IDisposable
     // line is spoken after the one before it, so its hold starts where that one's ends. An interrupting
     // line clears the queue, so its own end replaces this.
     private DateTime queuedSpeechEndsUtc = DateTime.MinValue;
-
-    // Guidance constants
-    private const double TOUCHDOWN_ALTITUDE_FT = 5.0;    // Consider touchdown below 5 ft AGL
 
     // The glide path angle — usually 3°, but published per runway (LCY 5.5°, Aspen 6.59°,
     // Innsbruck 3.8°). Populated in Initialize() by VisualGuidanceVertical.PathAngleDeg: the ILS
@@ -409,7 +407,7 @@ public class VisualGuidanceManager : IDisposable
         Vectoring,          // BA chose the route onto final, straight in or by the simple pattern ("Vectoring to final")
         Final,              // established on final (or pressed there)
         Flare,              // the main gear under the profile's flare height
-        Touchdown           // the main gear under 5 ft
+        Touchdown           // the wheels on the runway (SIM ON GROUND)
     }
 
     public VisualGuidanceManager(ScreenReaderAnnouncer screenReaderAnnouncer)
@@ -537,6 +535,7 @@ public class VisualGuidanceManager : IDisposable
         cachedHeading = null;
         cachedGroundTrack = null;
         cachedAoaDeg = null;
+        cachedOnGround = false;
 
         // Reset the frame clock: the first update after activation has no frame time and no
         // previous command, so it is not rate-limited (VG-20).
@@ -812,6 +811,8 @@ public class VisualGuidanceManager : IDisposable
     public void UpdateLatitude(double latitude) => cachedLatitude = latitude;
     public void UpdateLongitude(double longitude) => cachedLongitude = longitude;
     public void UpdateAGL(double agl) => cachedAGL = agl;
+    /// <summary>SIM ON GROUND from visual guidance's own frame: "Touchdown" is the wheels on the runway, never a height.</summary>
+    public void UpdateOnGround(bool onGround) => cachedOnGround = onGround;
     public void UpdateAltitudeMSL(double altMSL) => cachedAltMSL = altMSL;
 
     /// <summary>
@@ -1109,11 +1110,9 @@ public class VisualGuidanceManager : IDisposable
         double calculatedAGL = altMSL - thresholdElevationMSL;
 
         // calculatedAGL is the SimConnect reference-datum height; the main gear sits
-        // flareAltitudeBiasFt below it in the flare attitude. The touchdown (5 ft) and
-        // flare (30 ft) thresholds are true main-gear heights, so test them against the
-        // corrected wheel height — otherwise the flare cue fires ~one bias too late and,
-        // on a widebody, the datum never gets within 5 ft of the runway so the touchdown
-        // phase would never trigger via altitude at all.
+        // flareAltitudeBiasFt below it in the flare attitude. The flare's heights are true
+        // main-gear heights, so test them against the corrected wheel height, otherwise the
+        // flare cue fires ~one bias too late.
         double wheelHeightAGL = calculatedAGL - flareAltitudeBiasFt;
 
         // Diagnostic logging to help identify sensor issues
@@ -1123,8 +1122,11 @@ public class VisualGuidanceManager : IDisposable
 
         GuidancePhase previousPhase = currentPhase;
 
-        // Check for touchdown first
-        if (wheelHeightAGL <= TOUCHDOWN_ALTITUDE_FT)
+        // Touchdown is the wheels on the runway (SIM ON GROUND, every frame), never a height: a wheel
+        // height of 5 ft said "Touchdown" in the air on the C680's first flight (2026-12-07), and the pitch
+        // cue then dropped to the ground's 0° through the balloon that followed. The threshold's elevation
+        // is also not the runway's under the wheels (2.4 ft off at that touchdown point).
+        if (cachedOnGround)
         {
             currentPhase = GuidancePhase.Touchdown;
             if (previousPhase != currentPhase)

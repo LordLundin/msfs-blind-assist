@@ -836,6 +836,14 @@ public partial class SimConnectManager
                     Description = ""
                 });
 
+                // Ground contact, before AGL so this frame's ProcessUpdate sees it.
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_ON_GROUND",
+                    Value = vgData.OnGround,
+                    Description = ""
+                });
+
                 // AGL last — its handler triggers ProcessUpdate() with all the above already
                 // applied to this frame's caches.
                 SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs

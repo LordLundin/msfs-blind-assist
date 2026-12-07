@@ -22,6 +22,9 @@ static class ApproachReplay
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     private static readonly DateTime ClockStart = new(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
 
+    // By reflection, so the replay still builds against an app from before the touchdown came from SIM ON GROUND.
+    private static readonly System.Reflection.MethodInfo? OnGroundHook = typeof(VisualGuidanceManager).GetMethod("UpdateOnGround");
+
     private sealed record Approach(Dictionary<string, string> Start, List<Dictionary<string, string>> Frames,
         List<(double T, string Text)> Said, string StartStamp);
 
@@ -73,6 +76,9 @@ static class ApproachReplay
                 // The record's bank is right positive (StandardBank); the manager caches SimConnect's left-positive one.
                 vg.UpdateBank(-D(f, "bank"));
                 if (f.ContainsKey("aoa")) vg.UpdateAoA(D(f, "aoa"));
+                // The recording has no SIM ON GROUND: on the ground when the recorded height above the ground
+                // under the aircraft is within the profile's datum-to-wheels distance.
+                OnGroundHook?.Invoke(vg, new object[] { D(f, "agl") - profile.FlareAltitudeBiasFt <= 0 });
                 vg.UpdateAGL(D(f, "agl"));
                 vg.ProcessUpdate();
                 if (!vg.IsActive) { Console.WriteLine($"{N(t, "0.000")} visual guidance switched itself off"); break; }

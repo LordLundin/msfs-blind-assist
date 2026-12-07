@@ -972,6 +972,13 @@ public partial class MainForm
             return true;
         }
 
+        // Ground contact every frame (SIM ON GROUND in visual guidance's own frame): its touchdown.
+        if (e.VarName == "VISUAL_GUIDANCE_ON_GROUND" && visualGuidanceManager.IsActive)
+        {
+            visualGuidanceManager.UpdateOnGround(e.Value >= 0.5);
+            return true;
+        }
+
         // Handle visual guidance AGL updates (requested separately)
         if (e.VarName == "VISUAL_GUIDANCE_AGL" && visualGuidanceManager.IsActive)
         {

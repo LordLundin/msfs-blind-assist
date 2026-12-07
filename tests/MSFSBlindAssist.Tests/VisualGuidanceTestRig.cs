@@ -107,6 +107,9 @@ internal sealed class VisualGuidanceTestRig
     /// <summary>Switches visual guidance off, as Ctrl+V or a landing does.</summary>
     public void Stop() => _vg.Stop();
 
+    /// <summary>SIM ON GROUND, as visual guidance's own frame carries it (false until set).</summary>
+    public void OnGround(bool onGround) => _vg.UpdateOnGround(onGround);
+
     /// <summary>Sets the clock to <paramref name="seconds"/> after the start and runs one update.</summary>
     public void UpdateAt(double seconds)
     {

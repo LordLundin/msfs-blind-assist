@@ -157,6 +157,24 @@ public class VisualGuidanceFlareManagerTests
         Assert.True(lowest >= gentle - 0.1, $"the cue went down to {lowest:0.00}°, below the gentle {gentle:0.00}°");
     }
 
+    // The C680's first flight (2026-12-07): "Touchdown" at a wheel height of 5 ft, still airborne, and the cue
+    // dropped to the ground's 0° through the balloon that followed. Touchdown is the wheels on the runway:
+    // 2 ft up is still the flare, its cue nose up and nothing said; on the ground it is Touchdown, said once.
+    [Fact]
+    public void Touchdown_is_the_wheels_on_the_runway_never_a_height()
+    {
+        var rig = OnFinal();
+        Step(rig, 53);
+        rig.FlyFor(1, 30, _ => AtWheel(rig, 2, -300));
+        Assert.Equal("Flare", rig.Phase);
+        Assert.True(rig.Pitch > 2, $"pitch cue {rig.Pitch:0.00}°");
+        Assert.DoesNotContain("Touchdown", rig.Speech.All);
+        rig.OnGround(true);
+        rig.FlyFor(0.5, 30, _ => AtWheel(rig, 0, -150));
+        Assert.Equal("Touchdown", rig.Phase);
+        Assert.Single(rig.Speech.All, s => s == "Touchdown");
+    }
+
     // Ctrl+V pressed at 40 ft coming down at 742 fpm (3.2 s out): the flare from the first update, from the
     // aircraft's own descent, a finite cue.
     [Fact]
