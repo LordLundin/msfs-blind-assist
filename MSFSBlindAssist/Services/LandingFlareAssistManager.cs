@@ -532,7 +532,7 @@ public class LandingFlareAssistManager : IDisposable
                     // Climbing away. The tones MUST NOT just fall silent — silence means
                     // "on profile" in flare mode — so speak the state change.
                     StopEngagement(raiseEvents: true);
-                    announcer.AnnounceImmediate("Go around detected. Flare assist rearmed.");
+                    announcer.AnnounceCue("Go around detected. Flare assist rearmed.", interrupt: true);
                 }
                 else
                 {
@@ -713,8 +713,8 @@ public class LandingFlareAssistManager : IDisposable
         {
             StartVerticalToneIfNeeded();
             StartLateralToneIfNeeded();
-            announcer.AnnounceImmediate(LandingAssistRunwaySwitch.FlareGuidancePhrase(
-                runwayLabel, armedRunway?.RunwayID ?? runwayLabel, speakCorrection));
+            announcer.AnnounceCue(LandingAssistRunwaySwitch.FlareGuidancePhrase(
+                runwayLabel, armedRunway?.RunwayID ?? runwayLabel, speakCorrection), interrupt: true);
             engagePhraseAtSec = clock.Elapsed.TotalSeconds;
             engagePhraseSec = speakCorrection ? ENGAGE_CORRECTION_PHRASE_SEC : ENGAGE_PHRASE_SEC;
             if (speakCorrection) runwayCorrectionSpoken = true;
@@ -763,8 +763,8 @@ public class LandingFlareAssistManager : IDisposable
             vsSmoothed, clock.Elapsed.TotalSeconds - engagePhraseAtSec, engagePhraseSec);
         if (call == FlareCall.Wait) return;
         flareCalloutSpoken = true;
-        if (call == FlareCall.Now) announcer.AnnounceImmediate("Flare");
-        else if (call == FlareCall.AfterEngagePhrase) announcer.Announce("Flare");
+        if (call == FlareCall.Now) announcer.AnnounceCue("Flare", interrupt: true);
+        else if (call == FlareCall.AfterEngagePhrase) announcer.AnnounceCue("Flare", interrupt: false);
         Log.Debug("LandingFlareAssist", $"Flare callout {call} at {gearAgl:F1} ft gear height, VS {vsSmoothed:F0} fpm");
     }
 
@@ -908,7 +908,7 @@ public class LandingFlareAssistManager : IDisposable
                 runwayLabel, armedRunway?.RunwayID ?? runwayLabel, speakCorrection);
             if (speech == RolloutGuidanceSpeech.Immediate)
             {
-                announcer.AnnounceImmediate(phrase);
+                announcer.AnnounceCue(phrase, interrupt: true);
                 if (speakCorrection) runwayCorrectionSpoken = true;
             }
             else
@@ -1017,7 +1017,7 @@ public class LandingFlareAssistManager : IDisposable
 
         if (outcome == DeferredSpeech.Speak)
         {
-            announcer.Announce(deferredRolloutGuidance);
+            announcer.AnnounceCue(deferredRolloutGuidance, interrupt: false);
             if (deferredRolloutGuidanceHasCorrection) runwayCorrectionSpoken = true;
         }
         TraceRolloutEvent(outcome == DeferredSpeech.Speak
@@ -1091,9 +1091,9 @@ public class LandingFlareAssistManager : IDisposable
         deferredRolloutGuidance = null;   // never "Rollout guidance" after the rollout has ended
         StopEngagement(raiseEvents: true);
         if (end == RolloutEnd.Interrupting)
-            announcer.AnnounceImmediate("Rollout guidance complete");
+            announcer.AnnounceCue("Rollout guidance complete", interrupt: true);
         else if (end == RolloutEnd.Queued)
-            announcer.Announce("Rollout guidance complete");
+            announcer.AnnounceCue("Rollout guidance complete", interrupt: false);
         else
             Log.Debug("LandingFlareAssist", $"Rollout ended silently: {reason}");
         // Stay ARMED: circuits / touch-and-go get flare guidance again on the next
@@ -1448,7 +1448,7 @@ public class LandingFlareAssistManager : IDisposable
             verticalCueLostAnnounced = true;
             Log.Debug("LandingFlareAssist",
                 "Vertical tone still has no device after its restart attempt — speaking the loss");
-            announcer.AnnounceImmediate("Flare sink rate cue unavailable");
+            announcer.AnnounceCue("Flare sink rate cue unavailable", interrupt: true);
         }
     }
 

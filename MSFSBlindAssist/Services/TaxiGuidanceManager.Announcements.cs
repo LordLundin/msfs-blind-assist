@@ -530,16 +530,18 @@ public partial class TaxiGuidanceManager
     {
         if (string.IsNullOrEmpty(text)) return;
         if (_frameSpeech != null) _frameSpeech.Add(text);
-        else _announcer.AnnounceImmediate(text);
+        else _announcer.AnnounceCue(text, interrupt: true);
     }
 
+    // Taxi guidance's lines are guidance cues (AnnounceCue): in a landing rollout no other source's line plays
+    // over them or delays them (CUE-1).
     private void FlushFrameSpeech(List<string> parts, List<string> queued)
     {
         string? joined = ComposeFrameUtterance(parts);
-        if (joined != null) _announcer.AnnounceImmediate(joined);
+        if (joined != null) _announcer.AnnounceCue(joined, interrupt: true);
         // Queued lines go AFTER the frame's one interrupting utterance: queued earlier in the
         // frame, that utterance would have discarded them unheard.
-        foreach (var q in queued) _announcer.Announce(q);
+        foreach (var q in queued) _announcer.AnnounceCue(q, interrupt: false);
     }
 
     /// <summary>
@@ -550,7 +552,7 @@ public partial class TaxiGuidanceManager
     {
         if (string.IsNullOrEmpty(text)) return;
         if (_frameQueuedSpeech != null) _frameQueuedSpeech.Add(text);
-        else _announcer.Announce(text);
+        else _announcer.AnnounceCue(text, interrupt: false);
     }
 
     /// <summary>

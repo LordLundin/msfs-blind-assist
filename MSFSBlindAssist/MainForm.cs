@@ -965,6 +965,13 @@ public partial class MainForm : Form
         flareAssistManager.EngagedChanged += OnFlareAssistEngagedChanged;
         simConnectManager.FlareAssistDataReceived += (s, d) => flareAssistManager.ProcessFrame(d);
 
+        // The flare/rollout window (CUE-1): while any of these holds it, no other line plays over a guidance cue or
+        // delays it. Visual guidance from its first flare call to switching off, the landing assist while engaged
+        // (its flare and its rollout), exit guidance on the runway. Read on every line spoken, from any thread.
+        announcer.AddGuidanceCueHolder(() => visualGuidanceManager.HoldsFlareCuePriority);
+        announcer.AddGuidanceCueHolder(() => flareAssistManager.IsEngaged);
+        announcer.AddGuidanceCueHolder(() => taxiGuidanceManager.State == MSFSBlindAssist.Services.TaxiGuidanceState.LandingRollout);
+
         // Ground traffic monitor — proximity, route-aware and runway-watch callouts for on-ground
         // AI/multiplayer traffic. Ticks every second; sweeps its own small-radius traffic request every
         // second while something can change an answer, every three seconds otherwise; gates on

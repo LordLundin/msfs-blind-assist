@@ -64,6 +64,9 @@ internal sealed class VisualGuidanceTestRig
     /// <summary>The guidance phase's name (Deciding, Joining, Vectoring, Final, Flare, Touchdown).</summary>
     public string Phase => _vg.PhaseForHarness;
 
+    /// <summary>Whether visual guidance holds the flare window for its cues (CUE-1).</summary>
+    public bool HoldsFlareCuePriority => _vg.HoldsFlareCuePriority;
+
     /// <summary>The decision visual guidance made (OnFinal, Joining, Vectoring, Pattern), "None" before it.</summary>
     public string Decision => _vg.DecisionForHarness;
 

@@ -11,6 +11,11 @@ public enum SpeechKind
     Queued,
     /// <summary>Dropped by <see cref="ScreenReaderAnnouncer.Suppressed"/> before it was spoken or queued.</summary>
     Suppressed,
+    /// <summary>Reported as <see cref="Polite"/> or <see cref="Interrupt"/>, then held back while a guidance cue
+    /// speaks in the flare or the rollout (CUE-1); a <see cref="Released"/> line follows when it is spoken.</summary>
+    Held,
+    /// <summary>A held line now spoken, politely (CUE-1).</summary>
+    Released,
 }
 
 /// <summary>

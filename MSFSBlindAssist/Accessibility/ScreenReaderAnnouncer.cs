@@ -201,7 +201,108 @@ public class ScreenReaderAnnouncer : IDisposable
             // Log.Debug("Accessibility", $"[ScreenReaderAnnouncer] Announce called - Mode: {currentMode}, Message: {message}");
 
             // Queued: the reader speaks it when idle.
-            Deliver(message, interrupt: false);
+            Speak(message, interrupt: false);
+        }
+
+        // ---- Guidance cue priority (CUE-1) ----------------------------------------------------------------------
+        // While a guidance owner holds the flare/rollout window, no other line plays over a guidance cue or delays
+        // it (GuidanceCuePriority). The one place every line passes, so no source needs its own gate.
+
+        private readonly GuidanceCuePriority cuePriority = new(SpokenLength.Seconds, SpokenLength.Margin);
+        private readonly object cueSpeakLock = new();
+        private System.Threading.Timer? cueReleaseTimer;
+        private const int CueReleaseIntervalMs = 100;
+
+        // Set by AnnounceCue for the length of its own call, on its own thread: the line Announce or AnnounceImmediate
+        // is about to speak is a guidance cue, with this measured hold (0 for none). Thread-static, so another
+        // source speaking on another thread at that moment is never taken for the cue.
+        [ThreadStatic] private static double? cueHoldSeconds;
+
+        /// <summary>
+        /// Speaks a guidance cue (visual guidance, the landing assist's flare and rollout, taxi and exit guidance):
+        /// <see cref="AnnounceImmediate"/> when <paramref name="interrupt"/>, else <see cref="Announce"/>, so the
+        /// test doubles that capture those still hear it. While the flare/rollout window is open
+        /// (<see cref="AddGuidanceCueHolder"/>) no other source's line plays over it or delays it (CUE-1);
+        /// <paramref name="measuredSeconds"/> is the line's measured hold when its owner has one, else it is measured
+        /// here (<see cref="SpokenLength"/>).
+        /// </summary>
+        public void AnnounceCue(string message, bool interrupt, double measuredSeconds = 0)
+        {
+            double? outer = cueHoldSeconds;
+            cueHoldSeconds = Math.Max(0, measuredSeconds);
+            try
+            {
+                if (interrupt) AnnounceImmediate(message);
+                else Announce(message);
+            }
+            finally { cueHoldSeconds = outer; }
+        }
+
+        /// <summary>Adds a guidance owner of the flare/rollout window: open while any holder returns true (CUE-1).
+        /// Read on every line spoken, from any thread, so a holder only reads a field or two.</summary>
+        public void AddGuidanceCueHolder(Func<bool> holds)
+        {
+            cuePriority.AddHolder(holds);
+            SpokenLength.WarmUp();
+        }
+
+        // Every line Announce and AnnounceImmediate let through comes here: a cue first, then the lines due behind
+        // it (an interrupting cue would cut them); another line after the lines due, held, or as it came.
+        private void Speak(string message, bool interrupt)
+        {
+            double? cue = cueHoldSeconds;
+            lock (cueSpeakLock)
+            {
+                var now = DateTime.UtcNow;
+                if (cue.HasValue)
+                {
+                    Deliver(message, cuePriority.Cue(message, interrupt, cue.Value, now));
+                    ReleaseDue(now);
+                }
+                else
+                {
+                    ReleaseDue(now);
+                    if (cuePriority.Other(message, interrupt, now))
+                        Deliver(message, interrupt);
+                    else
+                        DevSpeechTap.Report(SpeechKind.Held, message);
+                }
+                if (cuePriority.WaitingCount > 0) StartCueReleaseTimer();
+            }
+        }
+
+        private void ReleaseDue(DateTime now)
+        {
+            foreach (var line in cuePriority.Due(now))
+            {
+                DevSpeechTap.Report(SpeechKind.Released, line);
+                Deliver(line, interrupt: false);
+            }
+        }
+
+        private void StartCueReleaseTimer()
+        {
+            if (disposed) return;
+            cueReleaseTimer ??= new System.Threading.Timer(_ => CueReleaseTick(), null, Timeout.Infinite, Timeout.Infinite);
+            cueReleaseTimer.Change(CueReleaseIntervalMs, CueReleaseIntervalMs);
+        }
+
+        private void CueReleaseTick()
+        {
+            try
+            {
+                lock (cueSpeakLock)
+                {
+                    if (disposed) return;
+                    ReleaseDue(DateTime.UtcNow);
+                    if (cuePriority.WaitingCount == 0)
+                        cueReleaseTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Debug("Accessibility", $"Releasing held speech failed: {ex.Message}");
+            }
         }
 
         // One announcement to this announcer's reader and Windows voice (Route). Never throws. Braille follows the
@@ -289,8 +390,9 @@ public class ScreenReaderAnnouncer : IDisposable
 
             // Log.Debug("Accessibility", $"[ScreenReaderAnnouncer] AnnounceImmediate called - Mode: {currentMode}, Message: {message}");
 
-            // Cutting off what is being said, on the reader and on Windows speech alike.
-            Deliver(message, interrupt: true);
+            // Cutting off what is being said, on the reader and on Windows speech alike (unless the flare/rollout
+            // window holds it while a guidance cue speaks, CUE-1).
+            Speak(message, interrupt: true);
         }
 
         public virtual void AnnounceQueued(string message)
@@ -388,6 +490,13 @@ public class ScreenReaderAnnouncer : IDisposable
                     }
                     catch { }
                     queueTimer = null!;
+                }
+
+                lock (cueSpeakLock)
+                {
+                    try { cueReleaseTimer?.Dispose(); } catch { }
+                    cueReleaseTimer = null;
+                    disposed = true;   // set here too, so a release tick already waiting on the lock speaks nothing
                 }
 
                 // Clear any pending announcements
