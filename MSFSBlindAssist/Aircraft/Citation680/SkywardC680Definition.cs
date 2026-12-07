@@ -162,11 +162,24 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     public override FCUControlType GetSpeedControlType() => FCUControlType.SetValue;
     public override FCUControlType GetVerticalSpeedControlType() => FCUControlType.SetValue;
 
-    /// <summary>Super-mid bizjet: Vref 110 from the vendor's landing V-speed group, Vapp 117.</summary>
+    /// <summary>
+    /// Super-mid bizjet: Vref 110 from the vendor's landing V-speed group, Vapp 117. The two heights are the
+    /// airframe's, not an airliner's (2026-12-07, C680-FINDINGS/takeoff-trim-and-vg-profile.md):
+    /// <list type="bullet">
+    /// <item>FlareAltitudeBiasFt 4.5: the datum sits 3.0 ft above the ground parked (PLANE ALT ABOVE GROUND 3.01, live
+    /// on 2020; flight_model.cfg static_cg_height 3); the main gear's contact points are 4 ft below it uncompressed and
+    /// 5.58 ft aft, so in a ~5 degree flare the wheels are about 4 + 5.58 sin 5.5 = 4.5 ft below the datum. The 20 it
+    /// had put the wheels 15 ft lower than they are: the flare cue and touchdown came early.</item>
+    /// <item>GlideslopeAltitudeBiasFt 50: the ICAO 50 ft threshold crossing height; the datum-to-nose-antenna offset of
+    /// a bizjet is a few feet and unmeasured (the 40 it had was below the TCH alone), as the DA40.</item>
+    /// </list>
+    /// The flare law and trigger stay the jet defaults: at Vapp 117 kt a 3 degree path sinks ~620 fpm, what the 6 s law
+    /// was sized for. To judge in the first flight.
+    /// </summary>
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
         TypicalApproachAoaDeg = 4.0, ReferenceVrefKnots = 110.0, MaxPitchRateDegPerSec = 2.5, MaxBankRateDegPerSec = 4.0,
-        GlideslopeAltitudeBiasFt = 40.0, FlareAltitudeBiasFt = 20.0, FlareTriggerWheelHeightFt = 30.0,
+        GlideslopeAltitudeBiasFt = 50.0, FlareAltitudeBiasFt = 4.5, FlareTriggerWheelHeightFt = 30.0,
         TonePitchRangeDeg = 10.0
     };
 
