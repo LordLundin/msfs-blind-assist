@@ -10,7 +10,7 @@ It exists **only in a Debug build**, where it starts with the app. A Release bui
 2. Start that exe however you like: the server starts with it. Set the environment variable `MSFSBA_DEV=0` to keep it off for one run.
 3. On start the server writes `devserver.port` (default 8790, `MSFSBA_DEV_PORT` to change) and a fresh random `devserver.token` into that folder, and logs `Developer server on http://127.0.0.1:8790` to `debug.log`. The token is deleted when the app closes.
 
-`MSFSBA_DEV_QUIET=1` starts it quiet: everything the app says is recorded but not spoken, so a driver that launched the app does not talk over the person at the keyboard. `/quiet?on=0` turns speech back on. Quiet mutes only the app's own announcements; the screen reader still reads focused windows as normal.
+`MSFSBA_DEV_QUIET=1` starts it quiet: everything the app says is recorded but not spoken, so a driver that launched the app does not talk over the person at the keyboard. `/quiet?on=0` turns speech back on, and so does the app's Developer menu (shown only while the server runs): its Speech item is the same switch, checked while speech is spoken. Quiet mutes only the app's own announcements; the screen reader still reads focused windows as normal.
 
 The easy way is `tools/devserver.sh` (Git Bash): `launch [--loud]`, `get <route>`, `post <route> [body]`, `eval '<C#>'`, `speech [wait_ms]` (keeps its own cursor), `stop`.
 
