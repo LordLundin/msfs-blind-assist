@@ -242,9 +242,9 @@ public class C680AuditFixTests
 
     [Theory]
     // A raw unit away first, then the target: the plugin's trim subject passes on only a change (C680-FINDINGS batch-typed-hotkeys 4).
-    [InlineData(30, "4914 (>K:ELEVATOR_TRIM_SET) 4915 (>K:ELEVATOR_TRIM_SET)")]
+    [InlineData(2.07, "4914 (>K:ELEVATOR_TRIM_SET) 4915 (>K:ELEVATOR_TRIM_SET)")]   // degrees nose up ([C680-49])
     [InlineData(0, "2 (>K:ELEVATOR_TRIM_SET) 1 (>K:ELEVATOR_TRIM_SET)")]          // the plugin drops a zero ELEVATOR_TRIM_SET
-    [InlineData(-50, "-2850 (>K:ELEVATOR_TRIM_SET) -2851 (>K:ELEVATOR_TRIM_SET)")]    // nose-down stop 1.2 of 6.9 degrees
+    [InlineData(-50, "-2848 (>K:ELEVATOR_TRIM_SET) -2849 (>K:ELEVATOR_TRIM_SET)")]    // held at the nose-down stop, 1.2 of 6.9 degrees
     public void TypedPitchTrimIsTheSetThePluginPassesThrough(double percent, string code)
         => Assert.Equal(code, C680Commands.For("C680_TRIM_PITCH_SET", percent, C680Sim.Fs2024).Single().Code);
 

@@ -243,8 +243,8 @@ right 28; …; APU 120 A, 28 V" (the last part only while the APU generator is o
   (`C680PressAwait`). The panel's status list shows each settled row in the words its settle
   speaks (`OwnFormat`, one helper for both, through `TryGetDisplayOverride`): "Aileron Trim: -0.1",
   "COM 1 Active: 118.300", "Heading Bug: 095", never the list's whole-number default ("-0"), and
-  never "-0.0" for a trim back at zero (-4.7e-9 reads "0.0"). The Pitch Trim row shows its tenths
-  the same way (`ShowOwnFormat`). Rows whose unit MainForm's list formats itself (the PFD baros in
+  never "-0.0" for a trim back at zero (-4.7e-9 reads "0.0"). The trim rows read as the EIS TRIM
+  gauge ([C680-49], below). Rows whose unit MainForm's list formats itself (the PFD baros in
   hPa) keep its form; MainForm's shared default is unchanged (any aircraft's `Format` is ignored
   there: its own item).
 - **Thrust reversers** ([C680-48]): from the vendor's door position `L:SW_SOV_LH/RH_THRUST_REV_ASSY`
@@ -315,13 +315,19 @@ right 28; …; APU 120 A, 28 V" (the last part only while the APU generator is o
   variables ([C680-22]): "Airborne" / "On ground" (Ctrl+M "Ground State"; the Gear and Brakes
   panel's ground row is the same variable), the 1,000-foot and ground-speed call-outs, the landing
   rate and peak g read-outs, "Glideslope alive" / "lost" (NAV 1, which the G3000 tunes; Ctrl+M
-  "Glideslope"), hand fly and visual guidance. Pitch trim speaks in tenths of a degree, "Trim up
-  0.3": the number the EIS STAB readout shows (Alt+E "TRIM: stabilizer -0.3"; the EIS shows nose
-  up as minus, the call-out says up or down instead). Output Shift+T and Ctrl+M "Elevator Trim"
-  turn it off. A typed pitch trim (percent, the Flaps Speedbrakes and Trim panel) is confirmed
-  once, "Pitch trim set to 5 percent, trim up 0.3", and the stabiliser's travel there is not
-  spoken again. The autopilot's own trimming is spoken like a pilot's, as on the other aircraft
-  (DA40 excepted).
+  "Glideslope"), hand fly and visual guidance. The autopilot's own trimming is spoken like a
+  pilot's, as on the other aircraft (DA40 excepted).
+- **Trims, as the EIS TRIM gauge** ([C680-49], `C680Trim`): the stabilizer in tenths of a degree
+  with the gauge's NU / ND side, "Trim 3.4 nose up", "Trim 0.0" (the gauge writes nose up as minus,
+  Alt+E "TRIM: stabilizer -3.4"); the aileron and rudder in percent (their gauges have no number).
+  On the ground each adds ", takeoff band" while inside the band the gauge paints green: the
+  vendor's own checks (`SovereignMfdPlugins.js`, 1.0.7: `horizontalTrimTakeoff` 2 to 5.1 degrees
+  nose up, `aileronTrimOk` |pct| <= 29.8, `rudderTrimOk` |pct| < 33), which also feed NO TAKEOFF.
+  The Pitch Trim row is the base call-out's `MON_ElevatorTrim` (ELEVATOR TRIM POSITION; VAR-7),
+  named "Pitch Trim". Output Shift+T and Ctrl+M "Elevator Trim" turn the call-out off. A typed pitch
+  trim takes degrees nose up (minus for nose down, held to the 1.2 / 6.9 stops) and is confirmed
+  once, "Pitch trim set to 3.4 nose up, takeoff band"; the stabiliser's travel there is not spoken
+  again ([C680-44]). Measured 2026-12-07 on 2020: 50 % of travel = 3.45 degrees, EIS "-3.4".
 
 ## Hotkeys
 
@@ -380,6 +386,10 @@ and its tests:
 - **Open (MSFS 2024): the Anti-Skid row's circuit 126.** Kept as recorded, suspected wrong: the vendor's 2024 circuit
   table, shipped in `panel\Instruments\G3000\Plugins\SovereignMfdPlugins.js`, names 126 `ENG_AI_TEMP_SENSOR_TD001`
   and the anti-skid controller 275 `ANTI_SKID_CONTROLLER_UT002`. Check against the 2024 `systems.cfg`, or live, then switch.
+- **Trim takeoff bands and stops (both sims; `C680Trim`, [C680-49]).** The vendor's checks in `SovereignMfdPlugins.js`:
+  `horizontalTrimTakeoff` (`elevator_trim_angle` 2 to 5.1), `aileronTrimOk` (|AILERON_TRIM_POS| <= 29.8),
+  `rudderTrimOk` (|RUDDER_TRIM_POS| < 33); the stops `elevator_trim_up_limit` 6.9 and `elevator_trim_down_limit` 1.2 in
+  `flight_model.cfg`. Check: the same numbers in both files (search the names above), on each sim's package.
 - **Earlier 2020 differences** (each kept in its own place, check them the same way): the `B:` input events that do
   nothing from MobiFlight and the K:/L: code sent instead ("What the aircraft is", [C680-21]); the controls that read
   another variable, and the Electrical and APU rows (`C680ElectricalSources.Switches`, `.Electrical`, `.Apu`, [C680-18]);
