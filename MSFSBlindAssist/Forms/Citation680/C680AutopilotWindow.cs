@@ -22,7 +22,7 @@ public class C680AutopilotWindow : Form
     private readonly SimConnectManager _sc;
     private readonly ScreenReaderAnnouncer _announcer;
     private readonly IntPtr _previousWindow;
-    private readonly List<(Button button, string label, string key, bool toggle, string? stateKey)> _buttons = new();
+    private readonly List<(Button button, C680ModeButton spec)> _buttons = new();
     private readonly TextBox _fma;
     private readonly System.Windows.Forms.Timer _refresh = new() { Interval = 500 };
 
@@ -38,20 +38,9 @@ public class C680AutopilotWindow : Form
         MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = true; KeyPreview = true;
         StartPosition = FormStartPosition.CenterScreen;
 
-        // label, the key a press goes to, whether it toggles that key, and the key its state is read
-        // from when the press key has none of its own (VNAV, AT).
-        var rows = new (string label, string key, bool toggle, string? stateKey)[]
-        {
-            ("AP", "C680_AP_MASTER", true, null), ("YD", "C680_AP_YD", true, null),
-            ("FD Left", "C680_AP_FD_L", true, null), ("FD Right", "C680_AP_FD_R", true, null),
-            ("HDG", "C680_AP_HDG", true, null), ("NAV", "C680_AP_NAV", true, null),
-            ("APR", "C680_AP_APR", true, null), ("BC", "C680_AP_BC", true, null),
-            ("ALT", "C680_AP_ALT", true, null), ("VS", "C680_AP_VS", true, null),
-            ("FLC", "C680_AP_FLC", true, null), ("VNAV", "C680_AP_VNAV", false, "C680_AP_VNAV_STATE"),
-            ("TO/GA", "C680_TOGA", false, null), ("AT", "C680_AT_ARM", false, "C680_AT_STATUS"),
-            ("AT Disconnect", "C680_AT_DISC", false, null), ("AP Disconnect", "C680_AP_DISC", false, null),
-            ("Speed Source", "C680_AP_SPD_MANUAL", true, null),
-        };
+        // Each button: the key a press goes to, whether it toggles that key, the key its state is read from when the
+        // press key has none of its own (VNAV, AT), and its Alt letter (C680ModeButtons).
+        var rows = C680ModeButtons.AutopilotWindow;
         const int col1 = 15, col2 = 215, w = 190, h = 38, rowH = 48;
         int y = 15, tab = 0;
         // VAT-13: status text is a read-only TextBox, in the tab order, never a Label.
@@ -62,17 +51,18 @@ public class C680AutopilotWindow : Form
         };
         Controls.Add(_fma);
         y += 3 * h + 10;
-        for (int i = 0; i < rows.Length; i++)
+        for (int i = 0; i < rows.Count; i++)
         {
-            var (label, key, toggle, stateKey) = rows[i];
-            var b = new Button { Text = label, AccessibleName = label, Location = new Point(i % 2 == 0 ? col1 : col2, y), Size = new Size(w, h), TabIndex = tab++ };
-            b.Click += (_, _) => Press(key, toggle, stateKey);
-            _buttons.Add((b, label, key, toggle, stateKey));
+            var spec = rows[i];
+            var b = new Button { Text = spec.Text, AccessibleName = spec.Label, Location = new Point(i % 2 == 0 ? col1 : col2, y), Size = new Size(w, h), TabIndex = tab++ };
+            b.Click += (_, _) => Press(spec, b.Focused);
+            _buttons.Add((b, spec));
             Controls.Add(b);
             if (i % 2 == 1) y += rowH;
         }
-        if (rows.Length % 2 == 1) y += rowH;
-        var close = new Button { Text = "Close", AccessibleName = "Close", Location = new Point(col1, y), Size = new Size(col2 + w - col1, h), TabIndex = tab };
+        if (rows.Count % 2 == 1) y += rowH;
+        string closeText = new C680ModeButton("Close", "", false, null, C680ModeButtons.AutopilotWindowCloseLetter).Text;
+        var close = new Button { Text = closeText, AccessibleName = "Close", Location = new Point(col1, y), Size = new Size(col2 + w - col1, h), TabIndex = tab };
         close.Click += (_, _) => Close();
         Controls.Add(close);
         CancelButton = close;
@@ -85,37 +75,22 @@ public class C680AutopilotWindow : Form
     }
 
     /// <summary>
-    /// A press is confirmed once (CORE-7): the screen reader reads the focused button's new name ("AP: Engaged",
-    /// "HDG: On"), so the row it pressed is marked in MainForm's echo window with the value it should land on
-    /// (as the PMDG and MD-11 Ctrl+P windows do); for a mode button the definition's set tells the FMA, which then
-    /// leaves out the part that only repeats that mode. Side effects on other rows (YD with AP) and what the
-    /// button cannot say ("ROL" when HDG goes off) still speak.
+    /// A press is confirmed once (CORE-7). Pressed with focus on it, the screen reader reads the button's new name
+    /// ("AP: Engaged", "HDG: On"), so the row it pressed is marked in MainForm's echo window with the value it should
+    /// land on (as the PMDG and MD-11 Ctrl+P windows do) and a mode button tells the FMA, which then leaves out the part
+    /// that only repeats that mode. Pressed by its Alt letter from another control, nothing reads it, so the FMA line
+    /// (or the row) says it (<see cref="SkywardC680Definition.PressAutopilotButton"/>). Side effects on other rows (YD
+    /// with AP) and what the button cannot say ("ROL" when HDG goes off) still speak.
     /// </summary>
-    private void Press(string key, bool toggle, string? stateKey)
+    private void Press(C680ModeButton spec, bool focused)
     {
-        double value = 1;
-        if (toggle) value = (_sc.GetCachedVariableValue(key) ?? 0) > 0.5 ? 0 : 1;
-        if (toggle) _markUiEcho?.Invoke(key, value);
-        else if (stateKey == "C680_AT_STATUS")   // the AT button arms from Off or Disconnected, else disconnects
-            _markUiEcho?.Invoke(stateKey, (_sc.GetCachedVariableValue(stateKey) ?? 0) >= 2 ? 1 : 2);
-        var vars = _def.GetVariables();
-        if (vars.TryGetValue(key, out var def)) _def.HandleUIVariableSet(key, value, def, _sc, _announcer);
+        _def.PressAutopilotButton(spec, focused, _sc, _announcer, _markUiEcho);
         Task.Delay(400).ContinueWith(_ =>
         {
             try { if (!IsDisposed && IsHandleCreated) BeginInvoke(RefreshStates); }
             catch (ObjectDisposedException) { }
             catch (InvalidOperationException) { }
         });
-    }
-
-    /// <summary>A key's cached value in its own row's words (ValueDescriptions), "--" before it is read.</summary>
-    private string StateOf(string key)
-    {
-        var v = _sc.GetCachedVariableValue(key);
-        if (v == null) return "--";
-        if (_def.GetVariables().TryGetValue(key, out var d) && d.ValueDescriptions is { } words
-            && words.TryGetValue(Math.Round(v.Value), out var word)) return word;
-        return v.Value > 0.5 ? "On" : "Off";
     }
 
     /// <summary>One line per FMA slot, as the 757's window lists its FMA columns.</summary>
@@ -135,12 +110,12 @@ public class C680AutopilotWindow : Form
                 _fma.SelectionLength = 0;
             }
         }
-        foreach (var (button, label, key, toggle, stateKey) in _buttons)
+        foreach (var (button, spec) in _buttons)
         {
-            string text = label;
-            if (stateKey != null) text = $"{label}: {StateOf(stateKey)}";
-            else if (toggle) text = $"{label}: {StateOf(key)}";
-            if (button.Text != text) { button.Text = text; button.AccessibleName = text; }
+            // Text keeps the mnemonic ("F&LC: On"); the accessible name is the same words without it.
+            string state = _def.AutopilotButtonState(_sc, spec);
+            string text = state.Length > 0 ? $"{spec.Text}: {state}" : spec.Text;
+            if (button.Text != text) { button.Text = text; button.AccessibleName = text.Replace("&", "", StringComparison.Ordinal); }
         }
     }
 }

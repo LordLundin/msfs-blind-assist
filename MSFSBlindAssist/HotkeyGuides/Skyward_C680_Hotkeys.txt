@@ -82,6 +82,14 @@ Inside the CAS window and the synoptic reader:
   Page combo      (synoptic reader) select a synoptic or the checklist
   F5 / Escape     Re-read / close
 
+Inside the Autopilot window (Ctrl+P): the flight mode annunciator, then every GMC button with
+its state and an Alt letter that presses it from anywhere in the window:
+  AP Alt+A, YD Alt+Y, FD Left Alt+F, FD Right Alt+R, HDG Alt+H, NAV Alt+N, APR Alt+P,
+  BC Alt+B, ALT Alt+E, VS Alt+V, FLC Alt+L, VNAV Alt+G, TO/GA Alt+T, AT Alt+U,
+  AT Disconnect Alt+I, AP Disconnect Alt+D, Speed Source Alt+M, Close Alt+C (or Escape)
+  A button pressed with Space reads its new state; one pressed by its Alt letter is said by
+  the flight mode annunciator, or by the button's row (AP, YD, FD, AT, Speed Source).
+
 Inside the PFD readout (Output Alt+P), your seat's PFD:
   Rows            The flight mode annunciator ("Autothrottle: SPD", "Lateral: HDG, LOC armed",
                   "Vertical: ALT, GS armed"), then "Autopilot: AP, YD, FD", then the course
@@ -165,10 +173,19 @@ WHAT BA SAYS BY ITSELF - each has its own row in Ctrl+M
 INPUT MODE - Press left bracket to activate
 
   Ctrl+A     Set altitude preselect (100 to 47000, rounded to 100)
+             Mode buttons: ALT Alt+H, FLC Alt+L, VS Alt+V, VNAV Alt+N
   Ctrl+H     Set heading bug
+             Mode buttons: HDG Alt+H, NAV Alt+N, APR Alt+P, BC Alt+B
   Ctrl+S     Set speed target (knots, or 0.xx for Mach). Switches the G3000's speed source
              from FMS to Manual first - in FMS mode the aircraft ignores typed targets
+             Mode buttons: FLC Alt+L, Speed Source Alt+M
   Ctrl+V     Set vertical speed target (negative for down)
+             Mode buttons: VS Alt+V, ALT Alt+H
+             These four windows stay open until Escape. Type a value and press Enter to set
+             it. An Alt letter presses that GMC button; a value you typed and have not set yet
+             is set first, so a level change is Ctrl+A, the altitude, Alt+L: "Altitude set to
+             15000 feet", then the flight mode annunciator says "FLC". Each button shows its
+             state ("FLC: On"); the annunciator (or, muted, the button's row) says the result.
   Ctrl+B     Set both PFD altimeters (948 to 1084 hPa or 28.00 to 32.01 inches, the range the
              simulator holds; "std" for standard)
   Ctrl+N     NAV radios dialog

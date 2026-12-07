@@ -123,28 +123,27 @@ public partial class SkywardC680Definition
                 return true;
 
             // ---- input: targets and toggles
-            // Each dialog speaks the value it set, so that value's settle stays quiet ([C680-45], CORE-7).
+            // Each window speaks the value it set, so that value's settle stays quiet ([C680-45], CORE-7), and carries
+            // the GMC mode buttons that go with its target, each with an Alt letter (C680ModeButtons).
             case HotkeyAction.FCUSetAltitude:
-                if (ShowFCUInputDialog("Set Altitude Preselect", "Altitude", "100 to 47000 feet", "AP_ALT_VAR_SET_ENGLISH", sc, ann, parent,
+                ShowTargetWindow(action, "Set Altitude Preselect", AltitudeWhat, "100 to 47000 feet",
                     s => Utils.NumberParsing.TryParseTyped(s, out var v) && v >= 100 && v <= 47000 ? (true, "") : (false, "Enter 100 to 47000"),
-                    v => (uint)(Math.Round(v / 100) * 100)))
-                    MarkSpokenByUs("C680_AP_ALT_SEL");
+                    v => ApplyAltitudeTarget(v, sc), sc, ann, parent, hk);
                 return true;
             case HotkeyAction.FCUSetHeading:
-                if (ShowFCUInputDialog("Set Heading Bug", "Heading", "0 to 359 degrees", "HEADING_BUG_SET", sc, ann, parent,
+                ShowTargetWindow(action, "Set Heading Bug", HeadingWhat, "0 to 359 degrees",
                     s => Utils.NumberParsing.TryParseTyped(s, out var v) && v >= 0 && v <= 360 ? (true, "") : (false, "Enter 0 to 359"),
-                    v => (uint)(((int)Math.Round(v) % 360 + 360) % 360)))
-                    MarkSpokenByUs("C680_AP_HDG_BUG");
+                    v => ApplyHeadingTarget(v, sc), sc, ann, parent, hk);
                 return true;
             case HotkeyAction.FCUSetSpeed:
-                ShowTypedTarget(parent, ann, "Set Speed Target", SpeedWhat, "100 to 305 knots, or 0.30 to 0.80 Mach",
+                ShowTargetWindow(action, "Set Speed Target", SpeedWhat, "100 to 305 knots, or 0.30 to 0.80 Mach",
                     s => Utils.NumberParsing.TryParseTyped(s, out var v) && ((v >= 0.3 && v <= 0.8) || (v >= 100 && v <= 305)) ? (true, "") : (false, "Enter 100 to 305 knots or 0.30 to 0.80 Mach"),
-                    v => ApplySpeedTarget(v, sc));
+                    v => ApplySpeedTarget(v, sc), sc, ann, parent, hk);
                 return true;
             case HotkeyAction.FCUSetVS:
-                ShowTypedTarget(parent, ann, "Set Vertical Speed Target", VerticalSpeedWhat, "-6000 to 6000 feet per minute",
+                ShowTargetWindow(action, "Set Vertical Speed Target", VerticalSpeedWhat, "-6000 to 6000 feet per minute",
                     s => Utils.NumberParsing.TryParseTyped(s, out var v) && v >= -6000 && v <= 6000 ? (true, "") : (false, "Enter -6000 to 6000"),
-                    v => ApplyVerticalSpeedTarget(v, sc));
+                    v => ApplyVerticalSpeedTarget(v, sc), sc, ann, parent, hk);
                 return true;
             case HotkeyAction.FCUSetBaro:
                 ShowTypedTarget(parent, ann, "Set Altimeters", "Altimeter", "hPa or inches, both PFDs; std for standard",
