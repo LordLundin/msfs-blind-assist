@@ -65,7 +65,13 @@ public partial class SkywardC680Definition
         AddSwitch(v, "C680_SEC_TRIM_COVER", "HANDLING_Push_ElevatorTrim_Secondary_Cover", "Secondary Trim Cover", "Closed", "Open");
         AddSwitch(v, "C680_SEC_TRIM", "SW_SOV_HANDLING_Push_ElevatorTrim_Secondary", "Secondary Pitch Trim");
         AddSimReadout(v, "C680_FLAP_DEG", "TRAILING EDGE FLAPS LEFT ANGLE", "Flap Angle", "degrees", "F0");
-        AddSimReadout(v, "C680_SPOILER", "SPOILERS HANDLE POSITION", "Speedbrake Position", "percent", "F0");
+        // The speedbrakes as they deploy: the plugin drives the stock handle from its hydraulic model (no travel without
+        // pressure), and every source moves it (the panel lever, a joystick's SPOILERS events, the cockpit lever); the lever
+        // L:var is no reading of it (K:SPOILERS_ON took this row to 100 and the L:var to 1, measured 2026-12-07). Spoken once
+        // settled, as the flaps are said:
+        // "Speedbrakes: 50 percent" / "Retracted" (SpeedbrakeWords, [C680-45]).
+        AddSimReadout(v, "C680_SPOILER", "SPOILERS HANDLE POSITION", "Speedbrakes", "percent", "F0");
+        Settle(v, "C680_SPOILER");
         // The Pitch Trim row is the base class's ElevatorTrimKey (ELEVATOR TRIM POSITION, degrees; VAR-7), shown as the
         // EIS TRIM gauge reads it, "3.4 nose up" (TryTrimDisplay, [C680-49]).
         AddSimReadout(v, "C680_TRIM_AIL", "AILERON TRIM PCT", "Aileron Trim", "percent", "F1");
@@ -139,7 +145,7 @@ public partial class SkywardC680Definition
         // copies it, times 100, into L:PAX_MUSIC_VOL every frame, so a write to that one snapped back (measured 2026-12-06).
         AddKnob(v, "C680_MUSIC_VOL", "PAX_MUSIC_VOL_SEL", "Cabin Music Volume", max: 1);
 
-        foreach (var k in new[] { "C680_THR_L", "C680_THR_R", "C680_FLAP_DEG", "C680_SPOILER", "C680_GEAR_C", "C680_GEAR_L", "C680_GEAR_R",
+        foreach (var k in new[] { "C680_THR_L", "C680_THR_R", "C680_FLAP_DEG", "C680_GEAR_C", "C680_GEAR_L", "C680_GEAR_R",
             "C680_PARK_BRAKE_STATE" })
             Cache(v, k);
         // The three legs stay silent one by one: they speak as ONE gear line, as the EIS gear gauge shows them, under
