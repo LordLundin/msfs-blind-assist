@@ -115,7 +115,8 @@ Aircraft:
   Ctrl+W     Next waypoint: name, distance, bearing, time
   Shift+D    Top of descent (on the MFD touchscreen's VNAV page)
   Ctrl+E     CAS call-outs on / off
-  Shift+T    Pitch trim call-outs on / off ("Trim up 0.3", degrees as the EIS STAB readout)
+  Shift+T    Pitch trim call-outs on / off ("Trim 3.4 nose up", degrees as the EIS TRIM gauge;
+             on the ground ", takeoff band" inside the gauge's green band)
   Ctrl+M     Monitor manager (mute individual announcements, including the CAS severities)
 
 Standard readouts (altitude, speeds, heading, position, wind, weather, time, navigation
@@ -175,8 +176,13 @@ PANEL NOTES - what a control does that its name and positions do not say
                             says "Speed set to ...", as Ctrl+S does
     Standby Baro            hectopascals, 948 to 1084 (the range the simulator holds)
     Both Thrust Levers, Left Thrust Lever, Right Thrust Lever   percent, 0 to 100
-    Pitch Trim              percent, -17 (nose-down stop) to 100 (nose-up stop)
-    Aileron Trim, Rudder Trim   percent, -100 (left) to 100 (right)
+    Pitch Trim              degrees nose up, as the EIS TRIM gauge (which writes nose up as minus):
+                            -1.2 (nose-down stop) to 6.9 (nose-up stop); takeoff band 2.0 to 5.1
+    Aileron Trim, Rudder Trim   percent, -100 (left) to 100 (right); takeoff band within 29.8
+                            (aileron) and 33 (rudder) either side
+  Trims          On the ground the Pitch, Aileron and Rudder Trim rows and their call-outs add
+                 "takeoff band" while the trim is inside the band the EIS TRIM gauge paints green
+                 (the aircraft's NO TAKEOFF check)
     COM 1 Standby, COM 2 Standby   MHz, 118.000 to 136.990
     NAV 1 Active, NAV 2 Active     MHz, 108.00 to 117.95
     Squawk                  code, 0000 to 7777

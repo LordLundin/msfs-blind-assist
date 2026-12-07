@@ -27,8 +27,8 @@ public class C680BatchFixTests
     [InlineData("C680_TRIM_AIL", -0.1000000047, "-0.1")]
     [InlineData("C680_TRIM_AIL", -4.7e-9, "0.0")]
     [InlineData("C680_TRIM_RUD", 2.04, "2.0")]
-    [InlineData("C680_TRIM_PITCH", -0.04, "0.0")]
-    [InlineData("C680_TRIM_PITCH", 5.26, "5.3")]
+    [InlineData("MON_ElevatorTrim", -0.04, "0.0")]
+    [InlineData("MON_ElevatorTrim", 5.26, "5.3 nose up")]   // airborne (no ground state yet): no band
     [InlineData("C680_COM1_ACT", 118.3, "118.300")]
     [InlineData("C680_AP_HDG_BUG", 95.2, "095")]
     [InlineData("C680_AP_MACH_TGT", 0.72, "0.72")]
@@ -144,10 +144,11 @@ public class C680BatchFixTests
 
     [Theory]
     [InlineData(0, 2, 1)]
-    [InlineData(-0.006, -2, -1)]
-    [InlineData(5, 818, 819)]
-    [InlineData(-50, -2850, -2851)]
-    [InlineData(100, 16383, 16384)]
+    [InlineData(-0.0004, -2, -1)]
+    [InlineData(1, 2373, 2374)]       // degrees nose up: 16384 / 6.9 a degree ([C680-49])
+    [InlineData(-5, -2848, -2849)]    // held at the 1.2 nose-down stop
+    [InlineData(6.9, 16383, 16384)]
+    [InlineData(10, 16383, 16384)]
     public void ATypedPitchTrimSendsANeighbourThenTheTarget(double percent, int neighbour, int target)
     {
         foreach (var culture in new[] { "sv-SE", "de-DE" })

@@ -234,13 +234,14 @@ public static class C680Commands
             case "C680_COM2_121": return One(Com121(2, "COM2_RADIO_SET_HZ"));
             case "C680_RUDDER_BIAS": return One($"(L:HANDLING_Push_RudderBias_Cover) 1 == if{{ {OnOff(value)} (>L:HANDLING_Push_RudderBias) }}");
             // Pitch trim: the plugin re-issues a NON-ZERO ELEVATOR_TRIM_SET clamped to the trim stops
-            // (1.2 nose down to 6.9 nose up = -17.4 % to 100 %); a zero is dropped, so 0 % is sent as 1.
+            // (1.2 nose down to 6.9 nose up); a zero is dropped, so 0 is sent as 1. The pilot types degrees, nose up
+            // positive, as the EIS gauge reads them ([C680-49]).
             // The plugin keeps the set in a Subject (trimInput) that notifies only when its value CHANGES, and the trim
             // buttons and the autopilot move the trim without touching it: a set equal to the last one any source sent is
             // dropped (a second typed 0 never took, measured 2026-12-06). So a value one raw unit away (0.006 %, never
             // visible) goes first, then the target, in one string: stateless, and 3 of 3 took (C680-FINDINGS batch-typed-hotkeys 4).
             case "C680_TRIM_PITCH_SET":
-                double units = Math.Round(Math.Clamp(value, MinPitchTrimPercent, 100) * 163.84);
+                double units = Math.Round(ClampPitchTrimDegrees(value) * C680Trim.SetUnitsPerDegree);
                 double target = units == 0 ? 1 : units;
                 double neighbour = Math.Abs(target) == 1 ? 2 * target : target - Math.Sign(target);
                 return One($"{neighbour.ToString("0", CultureInfo.InvariantCulture)} (>K:ELEVATOR_TRIM_SET) {target.ToString("0", CultureInfo.InvariantCulture)} (>K:ELEVATOR_TRIM_SET)");
@@ -486,7 +487,8 @@ public static class C680Commands
 
     private static string Covered(string lvar, int value) => $"(L:{lvar}_Cover) 1 == if{{ {value} (>L:{lvar}) }}";
 
-    public const double MinPitchTrimPercent = -17.4;
+    /// <summary>A typed pitch trim (degrees, nose up positive) held to the trim stops.</summary>
+    public static double ClampPitchTrimDegrees(double degrees) => Math.Clamp(degrees, -C680Trim.NoseDownStopDeg, C680Trim.NoseUpStopDeg);
 
     /// <summary>
     /// What the pilot hears when the gear handle stays down: the model refuses the lift without the

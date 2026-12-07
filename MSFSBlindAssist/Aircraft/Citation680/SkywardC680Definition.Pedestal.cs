@@ -12,8 +12,8 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// gear write is refused, out loud, while SIM ON GROUND is true.
 /// Live 2026-09-10: the signs and cabin overhead light L:vars stuck and LIGHT CABIN followed;
 /// the stock CABIN SEATBELTS ALERT SWITCH is NOT mirrored (stays 0 with the sign on).
-/// Not exposed: the passenger briefing (five per-language trigger L:vars, not a selector) and
-/// a takeoff-trim band (the EIS arc has not been measured).
+/// Not exposed: the passenger briefing (five per-language trigger L:vars, not a selector). The trims read as the EIS
+/// TRIM gauge does, with its takeoff band (<see cref="C680Trim"/>, [C680-49]).
 /// </summary>
 public partial class SkywardC680Definition
 {
@@ -60,21 +60,19 @@ public partial class SkywardC680Definition
         AddButton(v, "C680_TRIM_AIL_R", "Aileron Trim Right");
         AddButton(v, "C680_TRIM_RUD_L", "Rudder Trim Left");
         AddButton(v, "C680_TRIM_RUD_R", "Rudder Trim Right");
-        AddTyped(v, "C680_TRIM_PITCH_SET", "Pitch Trim", "percent", currentKey: "C680_TRIM_PITCH");
-        AddTyped(v, "C680_TRIM_AIL_SET", "Aileron Trim", "percent", currentKey: "C680_TRIM_AIL");
+        AddTyped(v, "C680_TRIM_PITCH_SET", "Pitch Trim", "degrees", currentKey: ElevatorTrimKey);        AddTyped(v, "C680_TRIM_AIL_SET", "Aileron Trim", "percent", currentKey: "C680_TRIM_AIL");
         AddTyped(v, "C680_TRIM_RUD_SET", "Rudder Trim", "percent", currentKey: "C680_TRIM_RUD");
         AddSwitch(v, "C680_SEC_TRIM_COVER", "HANDLING_Push_ElevatorTrim_Secondary_Cover", "Secondary Trim Cover", "Closed", "Open");
         AddSwitch(v, "C680_SEC_TRIM", "SW_SOV_HANDLING_Push_ElevatorTrim_Secondary", "Secondary Pitch Trim");
         AddSimReadout(v, "C680_FLAP_DEG", "TRAILING EDGE FLAPS LEFT ANGLE", "Flap Angle", "degrees", "F0");
         AddSimReadout(v, "C680_SPOILER", "SPOILERS HANDLE POSITION", "Speedbrake Position", "percent", "F0");
-        AddSimReadout(v, "C680_TRIM_PITCH", "ELEVATOR TRIM PCT", "Pitch Trim", "percent", "F1");
+        // The Pitch Trim row is the base class's ElevatorTrimKey (ELEVATOR TRIM POSITION, degrees; VAR-7), shown as the
+        // EIS TRIM gauge reads it, "3.4 nose up" (TryTrimDisplay, [C680-49]).
         AddSimReadout(v, "C680_TRIM_AIL", "AILERON TRIM PCT", "Aileron Trim", "percent", "F1");
         AddSimReadout(v, "C680_TRIM_RUD", "RUDDER TRIM PCT", "Rudder Trim", "percent", "F1");
         // The aileron and rudder trims speak where they come to rest, so the trim buttons read back ([C680-45]).
         Settle(v, "C680_TRIM_AIL");
         Settle(v, "C680_TRIM_RUD");
-        // The pitch trim row (spoken by the shared trim call-out, not a settle) shows its own tenths too, never "-0".
-        ShowOwnFormat(v, "C680_TRIM_PITCH");
         foreach (var side in new[] { "_L", "_R" })
         {
             ConfirmedBy(v, "C680_TRIM_AIL" + side, "C680_TRIM_AIL");
@@ -142,7 +140,7 @@ public partial class SkywardC680Definition
         AddKnob(v, "C680_MUSIC_VOL", "PAX_MUSIC_VOL_SEL", "Cabin Music Volume", max: 1);
 
         foreach (var k in new[] { "C680_THR_L", "C680_THR_R", "C680_FLAP_DEG", "C680_SPOILER", "C680_GEAR_C", "C680_GEAR_L", "C680_GEAR_R",
-            "C680_PARK_BRAKE_STATE", "C680_TRIM_PITCH" })
+            "C680_PARK_BRAKE_STATE" })
             Cache(v, k);
         // The three legs stay silent one by one: they speak as ONE gear line, as the EIS gear gauge shows them, under
         // the one Ctrl+M row "Gear" ([C680-46]); the lever and the lock L:vars are never what is announced.
@@ -152,7 +150,7 @@ public partial class SkywardC680Definition
     private static readonly List<string> ThrustControls = new() { "C680_THR_SET", "C680_THR_L_SET", "C680_THR_R_SET", "C680_REV_L", "C680_REV_R", "C680_AT_LOCK" };
     private static readonly List<string> ThrustDisplay = new() { "C680_THR_L", "C680_THR_R", "C680_REV_L_DOOR", "C680_REV_R_DOOR", "C680_N1_TGT_L", "C680_N1_TGT_R", "C680_AT_STATUS" };
     private static readonly List<string> FlapsControls = new() { "C680_FLAPS", "C680_SPEEDBRAKE", "C680_FLAPS_RESET", "C680_TRIM_NU", "C680_TRIM_ND", "C680_TRIM_AIL_L", "C680_TRIM_AIL_R", "C680_TRIM_RUD_L", "C680_TRIM_RUD_R", "C680_TRIM_PITCH_SET", "C680_TRIM_AIL_SET", "C680_TRIM_RUD_SET", "C680_SEC_TRIM_COVER", "C680_SEC_TRIM" };
-    private static readonly List<string> FlapsDisplay = new() { "C680_FLAP_DEG", "C680_SPOILER", "C680_TRIM_PITCH", "C680_TRIM_AIL", "C680_TRIM_RUD" };
+    private static readonly List<string> FlapsDisplay = new() { "C680_FLAP_DEG", "C680_SPOILER", ElevatorTrimKey, "C680_TRIM_AIL", "C680_TRIM_RUD" };
     private static readonly List<string> GearControls = new() { "C680_GEAR", "C680_PARK_BRAKE", "C680_EMER_BRAKE", "C680_GRAV_GEAR_MAIN", "C680_GRAV_GEAR_NOSE", "C680_GEAR_BLOWDOWN" };
     private static readonly List<string> GearDisplay = new() { GearStateKey, "C680_GEAR_C", "C680_GEAR_LOCK_C", "C680_GEAR_L", "C680_GEAR_LOCK_L", "C680_GEAR_R", "C680_GEAR_LOCK_R", "C680_GEAR_POWER", "C680_PARK_BRAKE_STATE", "C680_GEAR_SOLENOID", "C680_ANTISKID", "SIM_ON_GROUND" };
     private static readonly List<string> FlightControlsControls = new() { "C680_CONTROL_LOCK", "C680_RUDDER_BIAS_COVER", "C680_RUDDER_BIAS", "C680_CSF_DISC", "C680_TILLER" };
@@ -164,26 +162,36 @@ public partial class SkywardC680Definition
     // The panel's writes are built in C680Commands ([C680-1]); the plain switches' are C680Commands.PlainLVarKeys.
 
     /// <summary>
-    /// Stabiliser degrees per percent of <c>ELEVATOR TRIM PCT</c>: 100 % is the nose-up stop, flight_model.cfg's
-    /// <c>elevator_trim_up_limit</c> 6.9 degrees (the nose-down stop, 1.2 degrees, is
-    /// <see cref="C680Commands.MinPitchTrimPercent"/>). Checked 2026-12-05: 5 % read "-0.3" on the EIS STAB
-    /// readout, which shows <c>ELEVATOR TRIM POSITION</c> with nose up as minus.
+    /// A typed pitch trim (degrees nose up, as the panel row and the EIS gauge read it), confirmed once (CORE-7), also
+    /// with trim announcements off, in the call-out's words: "Pitch trim set to 3.4 nose up, takeoff band". The call-out
+    /// is told, so the stabiliser arriving there, and the way there, is not spoken again
+    /// (<see cref="BaseAircraftDefinition.NoteElevatorTrimAnnounced"/>).
     /// </summary>
-    internal const double PitchTrimDegreesPerPercent = 6.9 / 100;
-
-    /// <summary>
-    /// A typed pitch trim (percent, as the panel row shows it), confirmed once (CORE-7), also with trim
-    /// announcements off: the percent sent, then the shared call-out's words for where the stabiliser goes
-    /// ("Pitch trim set to 5 percent, trim up 0.3"). The call-out is told, so the stabiliser arriving there,
-    /// and the way there, is not spoken again (<see cref="BaseAircraftDefinition.NoteElevatorTrimAnnounced"/>).
-    /// </summary>
-    internal string NoteTypedPitchTrim(double percent)
+    internal string NoteTypedPitchTrim(double degrees)
     {
-        double sent = Math.Clamp(percent, C680Commands.MinPitchTrimPercent, 100);
-        double degrees = sent * PitchTrimDegreesPerPercent;
-        NoteElevatorTrimAnnounced(degrees);
-        string phrase = DescribeElevatorTrim(degrees).Phrase;
-        return string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"Pitch trim set to {sent:0.#} percent, {char.ToLowerInvariant(phrase[0])}{phrase[1..]}");
+        double sent = C680Commands.ClampPitchTrimDegrees(degrees);
+        NoteElevatorTrimAnnounced(sent);
+        return "Pitch trim set to " + C680Trim.StabilizerWords(sent, OnGround);
+    }
+
+    /// <summary>The shared stabiliser call-out in the gauge's words ([C680-49]): "Trim 3.4 nose up", "Trim 0.0".</summary>
+    protected override (double Key, string Phrase) DescribeElevatorTrim(double degrees)
+        => (C680Trim.StabilizerTenths(degrees), "Trim " + C680Trim.StabilizerWords(degrees, OnGround));
+
+    /// <summary>On the ground, from the base class's batched SIM_ON_GROUND; unknown counts as airborne (no band said).</summary>
+    private bool OnGround => Live("SIM_ON_GROUND") >= 0.5;
+
+    /// <summary>The three trim rows in the gauge's words, "takeoff band" added on the ground inside it ([C680-49]).
+    /// The aileron and rudder settles speak the same text (<see cref="SettledText"/>).</summary>
+    private bool TryTrimDisplay(string key, double value, out string displayText)
+    {
+        displayText = key switch
+        {
+            ElevatorTrimKey => C680Trim.StabilizerWords(value, OnGround),
+            "C680_TRIM_AIL" => C680Trim.WithBand(OwnFormat(GetVariables()[key], value), OnGround && C680Trim.AileronInBand(value)),
+            "C680_TRIM_RUD" => C680Trim.WithBand(OwnFormat(GetVariables()[key], value), OnGround && C680Trim.RudderInBand(value)),
+            _ => string.Empty
+        };
+        return displayText.Length > 0;
     }
 }
