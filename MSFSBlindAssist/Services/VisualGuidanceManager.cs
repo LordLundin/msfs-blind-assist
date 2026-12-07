@@ -1491,8 +1491,9 @@ public class VisualGuidanceManager : IDisposable
     /// Whether the turn onto final has come: the capture law, clamped to the intercept (joining: the one
     /// being flown, while the track crosses final; vectoring: the chosen angle), first asks
     /// <see cref="VisualGuidanceJoin.TurnCueBankDeg"/> of bank toward final
-    /// (<see cref="VisualGuidanceJoin.TurnCueCrossNm"/>); or the aircraft is within
-    /// <see cref="ARC_MODE_EXIT_NM"/> of the line. Once due it stays due, and joining freezes the
+    /// (<see cref="VisualGuidanceJoin.TurnCueCrossNm"/>); or, joining on an intercept too shallow ever to
+    /// give that cue, the aircraft is lined up beside final (<see cref="VisualGuidanceJoin.LinedUpBesideFinal"/>);
+    /// or the aircraft is within <see cref="ARC_MODE_EXIT_NM"/> of the line. Once due it stays due, and joining freezes the
     /// intercept it was flying, which the capture law then keeps as its limit (at least 30°).
     /// </summary>
     private bool TurnOntoFinalIsDue(double lat, double lon, double cross, double relativeTrack, double speedFactor)
@@ -1502,16 +1503,23 @@ public class VisualGuidanceManager : IDisposable
         bool joining = joinPlan.State == VisualGuidanceJoinState.Joining;
         double liveIntercept = VisualGuidanceJoin.InterceptDeg(cross, relativeTrack);
         double clamp = joinPlan.ClampDeg;
+        double bankPerDeg = LATERAL_HEADING_GAIN * speedFactor;
+        bool linedUpBeside = false;
         if (joining)
         {
             // The intercept being flown, as long as the track still meets final ahead of the threshold,
             // even inside the minimum final (that only decides "Heading does not cross final"); parallel
-            // or diverging, no cue until the aircraft reaches the line.
+            // or diverging, no cue from it.
             var position = new VisualGuidanceApproachPoint(VisualGuidanceJoin.Locate(lat, lon, threshold).AlongNm, cross);
             clamp = VisualGuidanceJoin.MeetsFinalAhead(position, relativeTrack) ? liveIntercept : 0.0;
+            // Lined up beside final on an intercept too shallow ever to give the cue: the turn comes where the
+            // law at the post-turn limit would ask it, not only at the line.
+            linedUpBeside = position.AlongNm > 0 && VisualGuidanceJoin.LinedUpBesideFinal(cross, Math.Min(clamp, liveIntercept),
+                currentGroundSpeedKnots, CaptureGain, bankPerDeg);
         }
         bool due = (clamp > 0 && Math.Abs(cross) <= VisualGuidanceJoin.TurnCueCrossNm(clamp, currentGroundSpeedKnots,
-                       CaptureGain, LATERAL_HEADING_GAIN * speedFactor))
+                       CaptureGain, bankPerDeg))
+                   || linedUpBeside
                    || Math.Abs(cross) <= ARC_MODE_EXIT_NM;
         if (!due) return false;
         turnOntoFinalDue = true;

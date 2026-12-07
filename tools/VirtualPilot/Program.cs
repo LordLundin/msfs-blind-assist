@@ -17,7 +17,8 @@ using MSFSBlindAssist.Settings;
 //   dotnet run --project tools/VirtualPilot -p:Platform=x64 -c Release -- <mode> [options]
 //     mode: landings | taxi | all | wrongturn | missturn | departures | traffic | turnpicks | legends | crossthenhold | fetchosm | approach
 //     approach mode (visual guidance): --selftest, --scenario NAME, --trace NAME,
-//           --capture-gain K, --vertical name=value[,name=value...]
+//           --capture-gain K, --vertical name=value[,name=value...],
+//           --replay RECORDING [--approach N] [--aircraft TYPE] [--record FILE]
 //     --airports N          busiest N airports by taxi-path count (default 100)
 //     --clear-first-crossing  taxi, turnpicks: every flight is flown again with the first runway its route
 //                           crosses cleared (LoadRoute's clearedCrossings), and checked: no stop there, the
@@ -3647,6 +3648,7 @@ sealed class Options
     public string? Scenario; public bool SelfTest; public string? Record;   // approach mode
     public double? CaptureGain;                                             // approach mode, stage 4 apps
     public string? Vertical;                                                // approach mode, stage 5 apps: name=value[,name=value...]
+    public string? Replay; public int ReplayApproach; public string? Aircraft; // approach mode: replay a flight recording
     public string? Sim, Db;
 #if !OLDAPP
     /// <summary>--clear-first-crossing (taxi, turnpicks): each flight is flown a second time with the first runway its route crosses cleared.</summary>
@@ -3673,6 +3675,9 @@ sealed class Options
                 case "--record": o.Record = a[++i]; break;
                 case "--capture-gain": o.CaptureGain = double.Parse(a[++i], System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--vertical": o.Vertical = a[++i]; break;
+                case "--replay": o.Replay = a[++i]; break;
+                case "--approach": o.ReplayApproach = int.Parse(a[++i], System.Globalization.CultureInfo.InvariantCulture); break;
+                case "--aircraft": o.Aircraft = a[++i]; break;
                 case "--sim": o.Sim = a[++i]; break;
                 case "--db": o.Db = a[++i]; break;
 #if !OLDAPP

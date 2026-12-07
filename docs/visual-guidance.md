@@ -219,7 +219,9 @@ from the position, the ground track and the ground speed. Ctrl+V off and on deci
   profile's `MinimumFinalNm` from the threshold. The desired bank is 0, holding the heading flown
   (VG-23), until the capture law, clamped to the intercept being flown, first asks 5° of bank toward
   final (`TurnCueCrossNm`): "Turn onto final", with a countdown at 30 and 15 s before it
-  (`SecondsToTurn`).
+  (`SecondsToTurn`). On an intercept too shallow for that ever to happen (parallel included), the turn
+  comes once the aircraft is lined up beside final, within the distance where the law at the post-turn
+  30° limit asks 5° (`LinedUpBesideFinal`, 0.341 nm at 140 kt), not only at the line.
 - **Vectoring** ("Vectoring to final"): on the approach side, the shallowest whole-degree cut from 30°
   that lines the aircraft up at least the minimum final out, counting the turn onto the cut at the
   profile's bank rate and largest approach bank (`TurnOntoCut`, `JoinAlongNm`); close to the line on

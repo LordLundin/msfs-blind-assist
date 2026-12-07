@@ -321,8 +321,9 @@ static class ApproachSelfTest
         var all = ApproachScenarios.All();
         int unique = all.Select(s => s.Name).Distinct(StringComparer.Ordinal).Count();
         // 223 through stage 5's Task 7, then the four VECWIDE starts (the stage-5 final review), then the
-        // eight FARFAST starts (the first sim flight, 2026-11-06), then the thirty-two SLOW starts.
-        return all.Count == 287 && unique == 287 ? null : $"{all.Count} scenarios, {unique} unique names; expected 287";
+        // eight FARFAST starts (the first sim flight, 2026-11-06), then the thirty-two SLOW starts, then the
+        // four BESIDE starts (the C680's first flight, 2026-12-07).
+        return all.Count == 291 && unique == 291 ? null : $"{all.Count} scenarios, {unique} unique names; expected 291";
     }
 
     // A gust rolls the aircraft; the pilot, holding wings level against a level command, only learns
