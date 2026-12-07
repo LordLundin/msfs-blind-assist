@@ -295,8 +295,30 @@ public partial class SkywardC680Definition
 
     private static bool TryAnnounceDisplay(string varKey, double value, out string displayText)
     {
-        displayText = varKey is "C680_REV_L_DOOR" or "C680_REV_R_DOOR" ? ReverserWords(value) : string.Empty;
+        displayText = varKey switch
+        {
+            "C680_REV_L_DOOR" or "C680_REV_R_DOOR" => ReverserWords(value),
+            SpeedbrakeKey => SpeedbrakeWords(value),
+            _ => string.Empty
+        };
         return displayText.Length > 0;
+    }
+
+    // ==================================================================================
+    // Speedbrakes: where they settle, whoever moved them ([C680-45])
+    // ==================================================================================
+
+    /// <summary>SPOILERS HANDLE POSITION, which the plugin drives from its hydraulic model: the speedbrakes as they are.</summary>
+    internal const string SpeedbrakeKey = "C680_SPOILER";
+
+    /// <summary>
+    /// The speedbrakes in the words the panel row shows and the settle speaks: "Retracted" at 0 (whole percent, as the
+    /// row's F0), else "50 percent". Invariant culture (CORE-21). Pure.
+    /// </summary>
+    internal static string SpeedbrakeWords(double percent)
+    {
+        double whole = Math.Round(percent, MidpointRounding.AwayFromZero);
+        return whole <= 0 ? "Retracted" : FormattableString.Invariant($"{whole:0} percent");
     }
 
     // ==================================================================================

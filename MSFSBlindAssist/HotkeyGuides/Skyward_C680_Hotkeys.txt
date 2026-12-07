@@ -130,9 +130,11 @@ WHAT BA SAYS BY ITSELF - each has its own row in Ctrl+M
   active, the squawk, both PFD baros, both PFD courses, the standby baro,
   the altitude preselect, heading bug, vertical speed and speed target (the one in use, knots
   or Mach), the aileron and rudder trims, the APU's RPM where it comes to rest, oxygen flow,
-  and each thrust reverser ("Left Reverser: Deployed" / "Stowed", the doors as the engine
-  strip's T/R DEPLOY shows them). Changes that land together are one line (a COM swap says
-  both frequencies). A value a touchscreen window just read back, or one Ctrl+A, Ctrl+H, Ctrl+S,
+  each thrust reverser ("Left Reverser: Deployed" / "Stowed", the doors as the engine
+  strip's T/R DEPLOY shows them) and the speedbrakes, moved from the panel lever, a joystick
+  or the cockpit lever ("Speedbrakes: 50 percent", "Speedbrakes: Retracted"; with no
+  hydraulic pressure they do not move, so nothing is said). Changes that land together are
+  one line (a COM swap says both frequencies). A value a touchscreen window just read back, or one Ctrl+A, Ctrl+H, Ctrl+S,
   Ctrl+V or Ctrl+B just confirmed, is not said again. The standby baro is said as the standby
   shows it, whole hectopascals or inches to hundredths ("1014 hPa", "29.96 inHg"), and its
   unit is said when it changes. A standby knob click too small for the display to show says
@@ -218,7 +220,8 @@ PANEL NOTES - what a control does that its name and positions do not say
   APU            Start is momentary: the knob returns to On after a second. Watch RPM to 100
                  percent, then APU GEN On.
   Thrust         A reverser lever at Stowed puts its thrust lever back to idle.
-  Flaps Speedbrakes and Trim   SPEEDBRAKE Lever: 0 is stowed, 100 fully extended.
+  Flaps Speedbrakes and Trim   SPEEDBRAKE Lever: 0 is stowed, 100 fully extended. The
+                 Speedbrakes row is where they are, said once they settle.
   Gear and Brakes   The aircraft keeps the gear handle down on the ground; BA says so.
   Flight Controls   Control Disconnect Handle has four detents; the Ailerons and Elevators rows
                     say which axis has let go.

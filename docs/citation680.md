@@ -228,7 +228,12 @@ right 28; …; APU 120 A, 28 V" (the last part only while the APU generator is o
   switch mirror's course, formerly cached silent because it updates every second; the settle says
   only where it rests), the standby baro, the selected altitude, heading bug,
   vertical speed and the speed target in use (knots or Mach by `AUTOPILOT MANAGED SPEED IN
-  MACH`), the aileron and rudder trims, the APU's RPM, oxygen flow and the reversers. The first
+  MACH`), the aileron and rudder trims, the APU's RPM, oxygen flow, the reversers and the
+  speedbrakes ("Speedbrakes: 50 percent" / "Retracted", from `SPOILERS HANDLE POSITION`, which the
+  plugin drives from its hydraulic model and every source moves: the panel lever, a joystick's
+  SPOILERS events, the cockpit lever; the lever L:var is no reading of it, `K:SPOILERS_ON` left it
+  at 1; formerly cached silent, C680-BUGS 2026-12-07; the panel lever's slider says nothing of its
+  own, so the settled position is its one confirmation). The first
   reading is a baseline; a value turned back to what was said says nothing; each has its own
   Ctrl+M row, which the flush checks itself (it speaks from a timer, outside the mute wrap, VAR-8).
   A value Ctrl+A/H/S/V/B just confirmed (`MarkSpokenByUs`) and, for the radios, squawk and PFD
