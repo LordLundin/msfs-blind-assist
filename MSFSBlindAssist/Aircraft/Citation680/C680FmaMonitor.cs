@@ -58,11 +58,8 @@ public sealed class C680FmaMonitor : IDisposable
     private void Tick()
     {
         if (_disposed) return;
-        if (_feed.Sample(_client.IsConnected, _clock.ElapsedMilliseconds, _isMuted()) is { } text) _announcer.Announce(text, HeldFma);
+        if (_feed.Next(_client.IsConnected, _clock.ElapsedMilliseconds, _isMuted()) is { } line) _announcer.Announce(line.Text, line.Held);
     }
-
-    // Held in the flare or rollout, only the newest FMA line is said (CUE-2).
-    private static readonly HeldLine HeldFma = HeldLine.Replaces(typeof(C680FmaMonitor).FullName!);
 
     public void Dispose()
     {
@@ -118,7 +115,34 @@ internal sealed class C680FmaFeed
 
     /// <summary>The text to speak now, or null; an unconnected client reads as no FMA.</summary>
     public string? Sample(bool connected, long nowMs, bool muted)
-        => _fma.Sample(connected ? _latest : null, _session, nowMs, muted);
+    {
+        _muted = muted;
+        return _fma.Sample(connected ? _latest : null, _session, nowMs, muted);
+    }
+
+    /// <summary><see cref="Sample"/>, with the line's <see cref="HeldLine"/> for the flare/rollout hold.</summary>
+    public (string Text, HeldLine Held)? Next(bool connected, long nowMs, bool muted)
+    {
+        var heard = _fma.Current;
+        return Sample(connected, nowMs, muted) is { } text && heard is not null ? (text, HeldSince(heard)) : null;
+    }
+
+    /// <summary>The key every FMA line is held under (CUE-2).</summary>
+    internal static readonly string HeldKey = typeof(C680FmaMonitor).FullName!;
+
+    private volatile bool _muted;
+
+    /// <summary>
+    /// A line spoken as a change from <paramref name="heard"/>, as held in the flare or rollout (CUE-2): a line says
+    /// only the slots that changed, so held FMA lines never replace each other; they become one line at release,
+    /// every slot whose spoken text now differs from <paramref name="heard"/> (what the pilot heard before the first
+    /// of them), with its current mode, through the same <see cref="C680FmaSpeech.Change(C680FmaReading, C680FmaReading)"/>
+    /// as every FMA line; nothing when none differs, the FMA is unreadable, or muted. It compares the settled reading
+    /// (<see cref="C680FmaAnnouncer.Current"/>), so the 300 ms settle holds (C680-42). Asked on the gate's thread:
+    /// reads one reference and one flag.
+    /// </summary>
+    internal HeldLine HeldSince(C680FmaReading heard)
+        => HeldLine.Recomposed(HeldKey, () => _muted || _fma.Current is not { } now ? null : C680FmaSpeech.Change(heard, now));
 
     private static bool Unnamed(string name) => name.StartsWith('#');
 

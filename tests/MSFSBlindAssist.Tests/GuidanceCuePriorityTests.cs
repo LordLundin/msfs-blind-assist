@@ -1,4 +1,5 @@
 using MSFSBlindAssist.Accessibility;
+using MSFSBlindAssist.Aircraft.Citation680;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -215,6 +216,87 @@ public class GuidanceCuePriorityTests
         Assert.Equal(new[] { "PIT, ALTS armed" }, g.Due(At(1.71)));
     }
 
+    // ---- Recomposed lines (CUE-2): lines that each say part of a state become one line at release
+
+    // A source whose lines each say only the parts of its state that changed, as the C680 FMA does.
+    private sealed class PartSource
+    {
+        public Dictionary<string, string> State = new();
+        public HeldLine Line(Dictionary<string, string> heard) => HeldLine.Recomposed("parts", () =>
+        {
+            var parts = State.Where(kv => !heard.TryGetValue(kv.Key, out var v) || v != kv.Value).Select(kv => kv.Value).ToList();
+            return parts.Count == 0 ? null : string.Join(", ", parts);
+        });
+    }
+
+    [Fact]
+    public void Held_lines_that_each_say_part_of_a_state_become_the_one_line_the_oldest_recomposes()
+    {
+        var open = true;
+        var dropped = new List<string>();
+        var g = Gate(() => open);
+        g.Dropped = dropped.Add;
+        var src = new PartSource { State = new() { ["at"] = "SPD", ["vert"] = "GS" } };
+        var heard = new Dictionary<string, string>(src.State);
+        g.Cue("Flare", false, 5, At(0));
+        src.State["at"] = "RETARD";
+        Assert.False(g.Other("RETARD", false, At(0.1), src.Line(new(heard))));
+        var afterRetard = new Dictionary<string, string>(src.State);
+        src.State["vert"] = "PIT";
+        Assert.False(g.Other("PIT", false, At(0.2), src.Line(afterRetard)));
+        Assert.Empty(g.Due(At(1)));
+        open = false;
+        Assert.Equal(new[] { "RETARD, PIT" }, g.Due(At(1.1)));   // the later line never drops the other slot's
+        Assert.Equal(new[] { "RETARD" }, dropped);                 // merged into the one line
+    }
+
+    [Fact]
+    public void Recomposed_held_lines_whose_state_came_back_say_nothing()
+    {
+        var open = true;
+        var dropped = new List<string>();
+        var g = Gate(() => open);
+        g.Dropped = dropped.Add;
+        var src = new PartSource { State = new() { ["at"] = "SPD" } };
+        g.Cue("Flare", false, 5, At(0));
+        src.State["at"] = "RETARD";
+        g.Other("RETARD", false, At(0.1), src.Line(new() { ["at"] = "SPD" }));
+        src.State["at"] = "SPD";
+        g.Other("SPD", false, At(0.2), src.Line(new() { ["at"] = "RETARD" }));
+        open = false;
+        Assert.Empty(g.Due(At(1)));
+        Assert.Equal(new[] { "RETARD", "SPD" }, dropped);
+    }
+
+    [Fact]
+    public void A_recomposed_line_a_cue_cut_is_said_again_as_it_was_and_the_next_says_what_changed_after_it()
+    {
+        var open = true;
+        var g = Gate(() => open);
+        var src = new PartSource { State = new() { ["at"] = "SPD", ["vert"] = "GS" } };
+        src.State["at"] = "RETARD";
+        Assert.True(g.Other("RETARD", false, At(0), src.Line(new() { ["at"] = "SPD", ["vert"] = "GS" })));
+        Assert.True(g.Cue("1 right", interrupt: true, 0, At(0.5)));   // cuts RETARD: it waits to be said again
+        var afterRetard = new Dictionary<string, string>(src.State);
+        src.State["vert"] = "PIT";
+        Assert.False(g.Other("PIT", false, At(0.6), src.Line(afterRetard)));
+        open = false;
+        Assert.Equal(new[] { "RETARD", "PIT" }, g.Due(At(2)));
+    }
+
+    [Fact]
+    public void A_recompose_that_throws_says_the_newest_line_as_it_came_and_other_keys_are_untouched()
+    {
+        var open = true;
+        var g = Gate(() => open);
+        g.Cue("Flare", false, 5, At(0));
+        g.Other("RETARD", false, At(0.1), HeldLine.Recomposed("fma", () => throw new InvalidOperationException()));
+        g.Other("On ground", false, At(0.2), HeldLine.ForVariable("SIM_ON_GROUND"));
+        g.Other("PIT", false, At(0.3), HeldLine.Recomposed("fma", () => "never asked"));
+        open = false;
+        Assert.Equal(new[] { "On ground", "PIT" }, g.Due(At(1)));
+    }
+
     [Fact]
     public void Announce_with_a_HeldLine_reaches_the_test_doubles_as_Announce()
     {
@@ -376,9 +458,9 @@ public class GuidanceCuePriorityTests
     // Seconds after 18:25:00, from the dev server's /speech 3136-3204 (C680-BUGS.md, "Speech flood through the flare
     // and rollout", live check EGLL 27R). Each line carries the HeldLine its source now gives it (null where the
     // source gives none: the AP and yaw damper rows, the hotkey readout); visual guidance's holds as at ESIB.
-    private static CueTimeline.Line[] LandingEgll20261207(bool held, Func<string, bool>? casShows = null)
+    private static CueTimeline.Line[] LandingEgll20261207(bool held, Func<string, bool>? casShows = null, EgllFma? fmaSource = null)
     {
-        var fma = held ? HeldLine.Replaces("C680FmaMonitor") : null;
+        HeldLine? Fma(string line) => held ? fmaSource?.HeldFor(line) ?? HeldLine.Replaces(EgllFma.Key) : null;
         var ground = held ? HeldLine.ForVariable("SIM_ON_GROUND") : null;
         var gs = held ? HeldLine.ForVariable("MON_GlideSlopeAlive") : null;
         var speed = held ? HeldLine.Passing : null;
@@ -392,13 +474,13 @@ public class GuidanceCuePriorityTests
             new(40.292, "AP Button: Off", Cue: false, Interrupt: false),
             new(40.297, "Yaw damper off.", Cue: false, Interrupt: false),
             new(40.820, "Flare", Cue: true, Interrupt: false, Hold: 0.6),
-            new(42.196, "RETARD", Cue: false, Interrupt: false, Held: fma),
+            new(42.196, "RETARD", Cue: false, Interrupt: false, Held: Fma("RETARD")),
             new(44.063, "Touchdown", Cue: true, Interrupt: false, Hold: 0.9),
             new(44.089, "Visual guidance off", Cue: true, Interrupt: false),
             new(44.098, "On ground", Cue: false, Interrupt: false, Held: ground),
             new(44.128, "Rollout guidance", Cue: true, Interrupt: false),
             new(45.031, "Glideslope lost", Cue: false, Interrupt: false, Held: gs),
-            new(45.369, "PIT, VALTS armed", Cue: false, Interrupt: false, Held: fma),
+            new(45.369, "PIT, VALTS armed", Cue: false, Interrupt: false, Held: Fma("PIT, VALTS armed")),
             new(46.048, "95 knots.", Cue: false, Interrupt: false, Held: speed),
             new(46.0481, "Glideslope alive", Cue: false, Interrupt: false, Held: gs),
             new(46.049, "Airborne", Cue: false, Interrupt: false, Held: ground),
@@ -413,7 +495,7 @@ public class GuidanceCuePriorityTests
             new(54.147, "Advisory: ANTI-ICE ON ALL", Cue: false, Interrupt: false, Held: Cas("Advisory: ANTI-ICE ON ALL")),
             new(54.1471, "Advisory: APU BLD VALVE CLOSED", Cue: false, Interrupt: false, Held: Cas("Advisory: APU BLD VALVE CLOSED")),
             new(54.158, "Rollout guidance complete", Cue: true, Interrupt: true),
-            new(54.449, "RETARD off", Cue: false, Interrupt: false, Held: fma),
+            new(54.449, "RETARD off", Cue: false, Interrupt: false, Held: Fma("RETARD off")),
             new(55.035, "Autothrottle: Off", Cue: false, Interrupt: false),
         };
     }
@@ -441,8 +523,9 @@ public class GuidanceCuePriorityTests
     public void The_2026_12_07_EGLL_landing_releases_only_lines_still_current_and_none_twice()
     {
         var dropped = new List<string>();
-        var script = LandingEgll20261207(held: true);
-        var spoken = CueTimeline.Run(script, WindowOpenEgll, t => MeasuredEgll[t], gate: true, dropped);
+        var fma = new EgllFma();
+        var script = LandingEgll20261207(held: true, fmaSource: fma);
+        var spoken = CueTimeline.Run(script, WindowOpenEgll, EgllLength, gate: true, dropped, fma.At);
         CueTimeline.Print(output, spoken);
         var atClose = ReleasedAtClose(spoken);
         output.WriteLine($"released at the close: {atClose.Count}: {string.Join(" | ", atClose.Select(s => s.Text))}");
@@ -454,22 +537,101 @@ public class GuidanceCuePriorityTests
         Assert.DoesNotContain(spoken, s => s.Released && (s.Text == "Airborne" || s.Text == "Glideslope alive"));
         Assert.Single(spoken, s => s.Released && s.Text == "On ground");
         Assert.Single(spoken, s => s.Released && s.Text == "Glideslope lost");
+        // The held FMA lines (RETARD, then PIT, VALTS armed) are one line naming both slots, the autothrottle still in
+        // RETARD: the vertical change never drops the autothrottle's (CUE-2). Said once.
+        Assert.Single(spoken, s => s.Released && s.Text == "RETARD, PIT, VALTS armed");
+        Assert.DoesNotContain(spoken, s => s.Text is "RETARD" or "PIT, VALTS armed");
         // No line said twice.
-        Assert.Single(spoken, s => s.Text == "PIT, VALTS armed");
         Assert.DoesNotContain(spoken.GroupBy(s => (s.Text, s.HandedAt)), gr => gr.Count() > 1);
         // Cues still never delayed or cut by another line in the window, and nothing lost that was not dropped.
         var r = CueTimeline.Judge(spoken, script, WindowOpenEgll);
         Assert.Empty(r.DelayedCues);
         Assert.Empty(r.CuesCutByOthers);
-        Assert.All(r.NeverHeardInFull, text => Assert.Contains(text, dropped));
+        // (The FMA's newest held line is heard as the one recomposed line, not in its own words.)
+        Assert.All(r.NeverHeardInFull.Where(text => text != "PIT, VALTS armed"), text => Assert.Contains(text, dropped));
+    }
+
+    // The recomposed FMA line was never said live: its length is the two lines it says, as measured, summed.
+    private static double EgllLength(string text) =>
+        text == "RETARD, PIT, VALTS armed" ? MeasuredEgll["RETARD"] + MeasuredEgll["PIT, VALTS armed"] : MeasuredEgll[text];
+
+    /// <summary>
+    /// The C680 FMA through the EGLL landing, through the real <see cref="C680FmaFeed"/>: its rows change 300 ms
+    /// (the settle, C680-42) before each FMA line of the speech log, so the feed's settled reading follows the replay
+    /// clock. The log has only the changes; the starting state (SPD, LOC, GS) is assumed, and only the changed slots
+    /// matter to what is said.
+    /// </summary>
+    internal sealed class EgllFma
+    {
+        public static readonly string Key = C680FmaFeed.HeldKey;
+
+        private static readonly Dictionary<string, string> Start = new()
+        {
+            ["session"] = "s1", ["state"] = "ok", ["lateralActive"] = "LOC", ["lateralArmed"] = "NONE",
+            ["verticalActive"] = "GS", ["verticalArmed"] = "NONE", ["verticalApproachArmed"] = "NONE",
+            ["verticalAltitudeArmed"] = "NONE", ["altitudeCaptureArmed"] = "0", ["vnavState"] = "OFF",
+            ["vnavPathMode"] = "None", ["atStatus"] = "On", ["atActive"] = "SPD", ["atArmed"] = "", ["cws"] = "0",
+        };
+
+        // Each FMA line of the speech log, its time and the rows that changed for it.
+        private static readonly (double T, string Line, Dictionary<string, string> Set)[] Changes =
+        {
+            (42.196, "RETARD", new() { ["atActive"] = "RETARD" }),
+            (45.369, "PIT, VALTS armed", new() { ["verticalActive"] = "PITCH", ["verticalAltitudeArmed"] = "ALTS",
+                ["altitudeCaptureArmed"] = "1", ["vnavState"] = "ARMED" }),
+            (54.449, "RETARD off", new() { ["atActive"] = "" }),
+        };
+
+        public readonly C680FmaFeed Feed = new(_ => { });
+        private int applied = -1;   // -1: no rows yet
+
+        private static string[] RowsAfter(int change)
+        {
+            var rows = new Dictionary<string, string>(Start);
+            for (int i = 0; i <= change; i++)
+                foreach (var kv in Changes[i].Set) rows[kv.Key] = kv.Value;
+            return rows.Select(kv => kv.Key + "=" + kv.Value).ToArray();
+        }
+
+        private static C680FmaReading ReadingAfter(int change) =>
+            C680FmaText.Read(C680FmaData.Parse(RowsAfter(change), out _)!);
+
+        /// <summary>The HeldLine the feed gives an FMA line of the log: a change from the reading before it.</summary>
+        public HeldLine HeldFor(string line)
+        {
+            int i = Array.FindIndex(Changes, c => c.Line == line);
+            Assert.Equal(line, C680FmaSpeech.Change(ReadingAfter(i - 1), ReadingAfter(i)));   // the script says what the feed says
+            return Feed.HeldSince(ReadingAfter(i - 1));
+        }
+
+        private static long Ms(double t) => (long)Math.Round(t * 1000);
+
+        /// <summary>The replay clock: the rows due by <paramref name="t"/> reach the feed, which samples as the monitor does.</summary>
+        public void At(double t)
+        {
+            if (applied < 0)
+            {
+                Feed.Rows(RowsAfter(-1));
+                Feed.Next(true, Ms(t), false);   // the silent baseline (C680-41)
+                applied = 0;
+            }
+            while (applied < Changes.Length && Changes[applied].T - 0.3 <= t)
+            {
+                Feed.Rows(RowsAfter(applied));
+                Feed.Next(true, Ms(Changes[applied].T - 0.3), false);
+                applied++;
+            }
+            Feed.Next(true, Ms(t), false);
+        }
     }
 
     [Fact]
     public void The_2026_12_07_EGLL_landing_drops_an_advisory_the_CAS_no_longer_shows()
     {
         var dropped = new List<string>();
-        var spoken = CueTimeline.Run(LandingEgll20261207(held: true, casShows: line => line != "Advisory: NO TAKEOFF"),
-            WindowOpenEgll, t => MeasuredEgll[t], gate: true, dropped);
+        var fma = new EgllFma();
+        var spoken = CueTimeline.Run(LandingEgll20261207(held: true, casShows: line => line != "Advisory: NO TAKEOFF", fma),
+            WindowOpenEgll, EgllLength, gate: true, dropped, fma.At);
         CueTimeline.Print(output, spoken);
         output.WriteLine($"dropped: {string.Join(" | ", dropped)}");
         Assert.DoesNotContain(spoken, s => s.Text == "Advisory: NO TAKEOFF");
@@ -493,8 +655,9 @@ internal static class CueTimeline
 
     private static readonly DateTime T0 = new(2026, 12, 7, 12, 45, 0, DateTimeKind.Utc);
 
+    /// <param name="clock">Told the replay time before every line and release tick, so a source's state can follow it.</param>
     public static List<Spoken> Run(IEnumerable<Line> lines, Func<double, bool> open, Func<string, double> length, bool gate,
-        List<string>? dropped = null)
+        List<string>? dropped = null, Action<double>? clock = null)
     {
         double now = 0;
         var g = new GuidanceCuePriority(length, SpokenLength.Margin);
@@ -517,6 +680,7 @@ internal static class CueTimeline
             {
                 var l = ordered[next++];
                 now = l.T;
+                clock?.Invoke(now);
                 if (!gate) { handed.Add((l.Text, l.Cue, l.Interrupt, l.T, Seconds(l.Text, l.Cue), false)); continue; }
                 if (l.Cue)
                 {
@@ -531,6 +695,7 @@ internal static class CueTimeline
                 }
             }
             now = tickT + 0.1;
+            clock?.Invoke(now);
             if (gate) Release(now);
         }
 

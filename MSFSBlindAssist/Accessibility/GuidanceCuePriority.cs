@@ -19,7 +19,7 @@ namespace MSFSBlindAssist.Accessibility;
 /// When the window closes the waiting lines are all spoken, in order. With it closed and nothing waiting, every
 /// line passes as it came. Before any waiting line is spoken, those its source marked out of date are dropped
 /// (<see cref="HeldLine"/>, CUE-2): a state line replaced by a newer one, a passing reading, a message no longer
-/// shown.
+/// shown; lines that each say part of a state become the one line their source recomposes.
 ///
 /// <para>"Speaking" is the reader timeline this class keeps of every line handed over: a polite line starts where
 /// the one before it ends, an interrupting one cuts everything before it, and each lasts its spoken length: a cue's
@@ -40,7 +40,12 @@ internal sealed class GuidanceCuePriority
         public HeldLine? Held;    // its source's word on what becomes of it when held (CUE-2)
     }
 
-    private sealed record Waiting(string Text, HeldLine? Held, bool Requeued);
+    // Recompose: for a line kept for its key (CUE-2), the oldest merged line's HeldLine.Recompose.
+    private sealed record Waiting(string Text, HeldLine? Held, bool Requeued, Func<string?>? Recompose = null)
+    {
+        // A recomposing line (a HeldLine.Recompose under a key) a cue never cut.
+        public bool Recomposes => !Requeued && Held is { Supersedes: not null, Recompose: not null };
+    }
 
     // A line is kept on the timeline this long after it was handed over; no line speaks that long.
     internal static readonly TimeSpan TimelineKeep = TimeSpan.FromSeconds(60);
@@ -185,33 +190,64 @@ internal sealed class GuidanceCuePriority
                 released.Add(waiting[0]);
                 waiting.RemoveAt(0);
             }
-            foreach (var line in released) Record(line.Text, now, interrupt: false, cue: false, null, open, line.Held);
-            return released.Select(w => w.Text).ToList();
+            var said = new List<string>(released.Count);
+            foreach (var line in released)
+            {
+                string? text = line.Text;
+                if (line.Recomposes)
+                {
+                    text = SafeRecompose(line.Recompose ?? line.Held!.Recompose!, line.Text);
+                    if (string.IsNullOrEmpty(text)) { Dropped?.Invoke(line.Text); continue; }
+                }
+                Record(text, now, interrupt: false, cue: false, null, open, line.Held);
+                said.Add(text);
+            }
+            return said;
         }
+    }
+
+    private static string? SafeRecompose(Func<string?> recompose, string asCame)
+    {
+        try { return recompose(); }
+        catch { return asCame; }
     }
 
     /// <summary>
     /// Drops the waiting lines their sources say are out of date (CUE-2): one a later waiting line with the same
     /// supersede key replaces; one saying what was last said under its key (unless a cue cut it, so it was never
     /// heard in full); one whose check says it no longer holds. Lines with no <see cref="HeldLine"/> all stay.
+    /// Recomposing lines (<see cref="HeldLine.Recompose"/>) under one key merge into the newest, which carries the
+    /// oldest's Recompose to its release; one a cue cut stays as it was.
     /// </summary>
     private void Prune()
     {
         var newer = new HashSet<string>(StringComparer.Ordinal);
+        var keptFor = new Dictionary<string, int>(StringComparer.Ordinal);
         var drop = new bool[waiting.Count];
-        for (int i = waiting.Count - 1; i >= 0; i--)
+        var items = waiting.ToArray();
+        for (int i = items.Length - 1; i >= 0; i--)
         {
-            var w = waiting[i];
-            if (w.Held?.Supersedes is { } key)
+            var w = items[i];
+            if (w.Recomposes)
+            {
+                string group = w.Held!.Supersedes!;
+                if (keptFor.TryGetValue(group, out int k))
+                {
+                    drop[i] = true;
+                    items[k] = items[k] with { Recompose = w.Recompose ?? w.Held.Recompose };   // the oldest's, last
+                }
+                else keptFor[group] = i;
+            }
+            else if (w.Held?.Supersedes is { } key && !(w.Requeued && w.Held.Recompose != null))
                 drop[i] = !newer.Add(key)
                     || (!w.Requeued && lastSaid.TryGetValue(key, out var said) && said == w.Text);
             if (!drop[i] && w.Held?.StillTrue is { } stillTrue) drop[i] = !SafeStillTrue(stillTrue);
         }
-        var kept = new List<Waiting>(waiting.Count);
-        for (int i = 0; i < waiting.Count; i++)
+        var kept = new List<Waiting>(items.Length);
+        for (int i = 0; i < items.Length; i++)
         {
-            if (drop[i]) Dropped?.Invoke(waiting[i].Text);
-            else kept.Add(waiting[i]);
+            if (drop[i]) Dropped?.Invoke(items[i].Text);
+            else kept.Add(items[i]);
         }
         waiting.Clear();
         waiting.AddRange(kept);
