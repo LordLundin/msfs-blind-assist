@@ -151,6 +151,10 @@ WHAT BA SAYS BY ITSELF - each has its own row in Ctrl+M
   the CAS unreadable, the lights speak instead; a light the CAS posts nothing for within a few
   seconds (the APU fire test when the APU knob goes On) speaks too. The bottle armed lights
   always speak.
+  Yaw damper on the ground: "Yaw damper on, rudder won't steer", once when you start rolling
+  (3 knots) or touch down with the yaw damper on; again on the next roll once you have stopped,
+  turned the yaw damper off or flown. BA never switches the yaw damper. Ctrl+M row "Yaw damper
+  on the ground".
 
 INPUT MODE - Press left bracket to activate
 
@@ -202,7 +206,12 @@ PANEL NOTES - what a control does that its name and positions do not say
                  button and no circuit breakers, so those rows and the Circuit Breakers section
                  are left out there. DUMP acts directly.
   Autopilot and Flight Director
-    AP Button        The G3000 refuses to engage on the ground.
+    AP Button        The G3000 refuses to engage on the ground. Engaging it turns the yaw
+                     damper on, and the AP Button (or Z) leaves the yaw damper on.
+    YD Button        Must be Off on the ground: while the yaw damper is on, the aircraft holds
+                     the rudder itself and the rudder does not steer the nosewheel. Turn it off
+                     before taxi and after landing with the YD Button, or with AP Disconnect
+                     (yoke), which turns off both the autopilot and the yaw damper.
     NAV, APR         On while that mode is armed or active; the FMA says which.
     ALT Button       "Holding or capturing": on for ALT and for the ALTS / ALTV capture.
     XFR Button       Which side's flight guidance the autopilot and flight directors couple to.
@@ -225,6 +234,9 @@ PANEL NOTES - what a control does that its name and positions do not say
   Gear and Brakes   The aircraft keeps the gear handle down on the ground; BA says so.
   Flight Controls   Control Disconnect Handle has four detents; the Ailerons and Elevators rows
                     say which axis has let go.
+                    Separate Tiller Axis: Off (the default) steers the nosewheel with the rudder,
+                    up to 78 degrees; On gives the rudder only 3.5 degrees and steers with a
+                    separate tiller axis, so keep it Off unless you have a tiller axis bound.
   Pressurization    CABIN ALT Switch is spring-loaded: Up or Down drives the cabin (manual mode)
                     for as long as it is selected. Select Center to let go.
   Fuel              CROSSFEED feeds both engines from the named tank: its boost pump runs and

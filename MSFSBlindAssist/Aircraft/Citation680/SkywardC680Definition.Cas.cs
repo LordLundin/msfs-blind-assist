@@ -43,6 +43,7 @@ public partial class SkywardC680Definition
     public void Start(ScreenReaderAnnouncer announcer, SimConnectManager simConnect)
     {
         _mirrorTarget = simConnect;
+        _backgroundAnnouncer = announcer;
         AttachSimSource(simConnect);
         if (_casMonitor != null) return;
         _casMonitor = new C680CasMonitor(announcer, IsCasClassMuted);
@@ -68,17 +69,22 @@ public partial class SkywardC680Definition
     /// <summary>The simulator connected now (Unknown reads as 2024): which electrical rows the panels show.</summary>
     private C680Sim Sim => C680ElectricalSources.SimFrom(_simVersion?.Invoke());
 
-    /// <summary>Copies the B:-only switch positions into their L:vars once per batch cycle (<see cref="C680SwitchMirror"/>).</summary>
+    /// <summary>
+    /// Copies the B:-only switch positions into their L:vars once per batch cycle (<see cref="C680SwitchMirror"/>), and
+    /// judges the yaw-damper ground line on every delivery ([C680-50]).
+    /// </summary>
     public override void OnContinuousBatchDelivered(int batchNum)
     {
         base.OnContinuousBatchDelivered(batchNum);
         if (C680SwitchMirror.RunsOn(batchNum) && _mirrorTarget is { IsConnected: true } sc)
             sc.ExecuteCalculatorCodeUnique(C680SwitchMirror.CodeFor(Sim));
+        CheckYawDamperOnGround();
     }
 
     public void StopCasMonitor()
     {
         _mirrorTarget = null;
+        _backgroundAnnouncer = null;
         _casMonitor?.Dispose(); _casMonitor = null;
         _fmaMonitor?.Dispose(); _fmaMonitor = null;
         _mfdClient?.Dispose(); _mfdClient = null;

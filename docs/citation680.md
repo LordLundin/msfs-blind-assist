@@ -267,6 +267,16 @@ right 28; …; APU 120 A, 28 V" (the last part only while the APU generator is o
   have held still for the settle; a leg that stops short is said per leg. Never the lever, never
   the vendor's `L:SW_SOV_HANDLING_GEAR_LOCKED` (a mechanical lock state the gauge does not read).
   The Gear and Brakes panel's "Gear Indication" row holds the line.
+- **Yaw damper on the ground** ([C680-50]): the vendor's YD servo writes the rudder axis every
+  frame with no ground gate, so with the YD on the rudder barely steers the nosewheel (measured
+  2026-12-07: 1 degree from 1 to 16 kt; 130 degrees in 19 s with it off). Engaging the AP turns the
+  YD on and the AP button (or Z) leaves it on; the yoke AP disconnect turns it off (from the code).
+  BA says "Yaw damper on, rudder won't steer" once when, with the YD on, the aircraft starts rolling
+  (3 kt) or touches down; re-armed when the YD goes off, the aircraft is airborne or slows below
+  1 kt (`C680YawDamperGround`, judged per batch from the cache, since the base ground speed never
+  reaches the definition's update hook). Ctrl+M row "Yaw damper on the ground". BA never switches
+  the YD. The hotkey guide's PANEL NOTES say how to turn it off and what Separate Tiller Axis does
+  (Off: the rudder steers up to 78 degrees; On: the rudder gets 3.5 degrees, the tiller axis 78).
 - **Lights and states on the generic path**: the transponder mode, the speed units, the
   glideslope rows (while the FMA is muted or unread), standby STD, ailerons and elevators
   connected, FADEC RESET L/R (`L:FADEC_EXT_RESET_L/R`, the fault lights; no CAS message), the

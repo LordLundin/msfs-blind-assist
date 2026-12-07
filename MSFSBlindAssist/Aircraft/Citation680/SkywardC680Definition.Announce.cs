@@ -276,6 +276,7 @@ public partial class SkywardC680Definition
         _settleTimer = null;
         _settle.Reset();
         _pressAwait.Reset();
+        _yawDamperGround.Reset();
         _casLamps.Reset();
         try { _casLampTimer?.Stop(); _casLampTimer?.Dispose(); } catch { }
         _casLampTimer = null;
@@ -345,13 +346,50 @@ public partial class SkywardC680Definition
                 Name = GearMuteKey, DisplayName = "Gear", Type = SimVarType.LVar, Units = "number",
                 UpdateFrequency = UpdateFrequency.Continuous, IsAnnounced = true, ExcludeFromBatch = true,
                 ValueDescriptions = new Dictionary<double, string> { [0] = "Quiet", [1] = "Changed" }
+            },
+            // Likewise the mute of the yaw-damper ground line ([C680-50]).
+            [YawDamperGroundKey] = new SimVarDefinition
+            {
+                Name = YawDamperGroundKey, DisplayName = "Yaw damper on the ground", Type = SimVarType.LVar, Units = "number",
+                UpdateFrequency = UpdateFrequency.Continuous, IsAnnounced = true, ExcludeFromBatch = true,
+                ValueDescriptions = new Dictionary<double, string> { [0] = "Quiet", [1] = "Said" }
             }
         };
         AddDerived(v, GearStateKey, "Gear Indication");
         return v;
     }
 
-    private static bool IsAnnouncePseudoVariable(string key) => key == GearMuteKey;
+    private static bool IsAnnouncePseudoVariable(string key) => key is GearMuteKey or YawDamperGroundKey;
+
+    // ==================================================================================
+    // The yaw damper holding the rudder on the ground ([C680-50])
+    // ==================================================================================
+
+    internal const string YawDamperGroundKey = "C680_YD_GROUND";
+
+    /// <summary>The rows the line is judged from: the YD button and the base class's ground state and ground speed.</summary>
+    internal const string YawDamperKey = "C680_AP_YD", OnGroundKey = "SIM_ON_GROUND", GroundSpeedKey = "GROUND_VELOCITY";
+
+    private readonly C680YawDamperGround _yawDamperGround = new();
+
+    /// <summary>The announcer <see cref="Start"/> was given, for lines the definition says from the batch's own beat.</summary>
+    private ScreenReaderAnnouncer? _backgroundAnnouncer;
+
+    /// <summary>
+    /// "Yaw damper on, rudder won't steer", once per roll or touchdown with the YD on ([C680-50]). Judged on every batch
+    /// delivery from the cache: the ground speed never reaches <see cref="ProcessSimVarUpdate"/> (MainForm's
+    /// ground-speed announcer takes it first and ends its handling there). Said from the batch's beat, outside
+    /// MainForm's mute wrap, so it checks its own Ctrl+M row. Never touches the YD.
+    /// </summary>
+    private void CheckYawDamperOnGround()
+    {
+        if (_mirrorTarget is not { IsConnected: true } sc || _backgroundAnnouncer == null) return;
+        if (sc.GetCachedVariableValue(YawDamperKey) is not { } yd
+            || sc.GetCachedVariableValue(OnGroundKey) is not { } ground
+            || sc.GetCachedVariableValue(GroundSpeedKey) is not { } speed) return;
+        if (_yawDamperGround.Feed(yd >= 0.5, ground >= 0.5, speed) && !IsMuted(YawDamperGroundKey))
+            _backgroundAnnouncer.Announce(C680YawDamperGround.Line);
+    }
 
     private bool TryGearDisplay(string varKey, out string displayText)
     {
