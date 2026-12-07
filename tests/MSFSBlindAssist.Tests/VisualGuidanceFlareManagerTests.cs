@@ -175,6 +175,28 @@ public class VisualGuidanceFlareManagerTests
         Assert.Single(rig.Speech.All, s => s == "Touchdown");
     }
 
+    // CUE-1: visual guidance holds the flare window from "Prepare to flare" (before the flare starts, so the call
+    // itself is covered) through touchdown, and lets go when it switches off.
+    [Fact]
+    public void Visual_guidance_holds_the_flare_window_from_its_first_flare_call_until_off()
+    {
+        var rig = OnFinal();
+        rig.FlyFor(5, 30, _ => AtWheel(rig, 130, -742));
+        Assert.False(rig.HoldsFlareCuePriority);
+        FlyDown(rig, 130, 90, 742, PrepareLine);
+        Assert.Contains(PrepareLine, rig.Speech.All);
+        Assert.Equal("Final", rig.Phase);
+        Assert.True(rig.HoldsFlareCuePriority);
+        FlyDown(rig, 90, 2, 742);
+        Assert.True(rig.HoldsFlareCuePriority);
+        rig.OnGround(true);
+        rig.FlyFor(0.5, 30, _ => AtWheel(rig, 0, -150));
+        Assert.Equal("Touchdown", rig.Phase);
+        Assert.True(rig.HoldsFlareCuePriority);
+        rig.Stop();
+        Assert.False(rig.HoldsFlareCuePriority);
+    }
+
     // Ctrl+V pressed at 40 ft coming down at 742 fpm (3.2 s out): the flare from the first update, from the
     // aircraft's own descent, a finite cue.
     [Fact]

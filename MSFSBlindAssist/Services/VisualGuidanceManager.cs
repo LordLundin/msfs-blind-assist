@@ -262,6 +262,14 @@ public class VisualGuidanceManager : IDisposable
     public event EventHandler<bool>? VisualGuidanceActiveChanged;
 
     /// <summary>
+    /// Visual guidance holds the flare window (CUE-1, <see cref="ScreenReaderAnnouncer.AddGuidanceCueHolder"/>): from
+    /// its first flare call ("Prepare to flare", or "Flare" when that comes first, both said before the flare starts)
+    /// through the flare and touchdown, until it switches off or a go-around arms the calls again.
+    /// </summary>
+    public bool HoldsFlareCuePriority =>
+        isActive && (flarePrepareCalled || flareCalled || currentPhase is GuidancePhase.Flare or GuidancePhase.Touchdown);
+
+    /// <summary>
     /// VirtualPilot hook (VP-1): when true, <see cref="Initialize"/> builds no tones and
     /// <see cref="ProcessUpdate"/> runs the guidance with none, so a simulated approach opens no
     /// audio device. Set only by tools/VirtualPilot and tests; the app never sets it. An instance
@@ -653,10 +661,8 @@ public class VisualGuidanceManager : IDisposable
     /// </summary>
     private void Say(string text, bool immediate, double holdSeconds)
     {
-        if (immediate)
-            announcer.AnnounceImmediate(text);
-        else
-            announcer.Announce(text);
+        // A guidance cue: in the flare no other source's line plays over it or delays it (CUE-1).
+        announcer.AnnounceCue(text, immediate, holdSeconds);
         DateTime now = ClockForHarness();
         DateTime start = immediate || queuedSpeechEndsUtc < now ? now : queuedSpeechEndsUtc;
         DateTime end = start.AddSeconds(Math.Max(0, holdSeconds));
