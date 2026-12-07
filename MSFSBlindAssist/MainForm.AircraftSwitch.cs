@@ -1252,6 +1252,8 @@ public partial class MainForm
             da40Cas.UiEchoMark = SuppressUiEcho;
             da40Cas.RelabelControl = RefreshDescribedState;
         }
+        if (newAircraft is Aircraft.Citation680.SkywardC680Definition c680Echo)
+            c680Echo.UiEchoMark = SuppressUiEcho;   // the First Officer's writes, marked as the app's own
 
         // Every switch, not only onto the DA40: its single "Rotate" call must be taken back
         // when the next aircraft is loaded, or that aircraft has no 80 and 100 knot calls.

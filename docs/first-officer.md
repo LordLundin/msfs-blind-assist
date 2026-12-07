@@ -1056,3 +1056,44 @@ left alone when closed); a start that does not reach 500 RPM stopping the flow w
 After Engine Start's standby altimeter matching the G1000; Before Take-off's ECU test (NG) or
 magneto check and propeller cycle (XLS); a flight through the transition altitude; the read-back
 lines ticking as the aircraft reaches them; Shutdown refusing in the air and running on the ground.
+
+## Skyward Citation Sovereign+ First Officer (2026-12-07)
+
+An eleventh profile, `FirstOfficer/C680/`, registered in `FirstOfficerWindows` as "Citation Sovereign+ First
+Officer". Its rules are FOC-1 to FOC-6 (`.claude/rules/first-officer-c680.md`); the aircraft itself is
+[citation680.md](citation680.md). Built on the DA40 profile's shape. Not yet run in the sim.
+
+**The procedures are the aircraft's own.** The package ships its checklists as data
+(`html_ui/Pages/VCockpit/Instruments/C680/EFB/checklists.json`). The 15 phases are the 15 checklists of its
+short normal card, under its titles: Preparation, APU Start, Before Engine Start, After Start, Taxi, Line Up,
+Before Takeoff, After Takeoff, Climb, Descent, Approach, Before Landing, After Landing, Parking, Shutdown. Each
+flow's steps are the full normal list for that phase, one control at a time, with the Captain's own steps
+called out in their place (FOC-3). The read-back under each flow is the short card's checklist, read from the
+installed package when the window opens (FOC-2). The abnormal and emergency lists and the full list's extra
+checklists stay on the tablet.
+
+**What the First Officer does.** Emergency lights, batteries, the standby power test, the ELEC buttons, the
+voice recorder test; the APU start and its generator; avionics and interior power; the signs; the parking
+brake; both engine starts (starter, Run at 9 percent N2, the wait for the starter to drop out, FOC-6); the
+generators, bleed knobs, crossfeed and control lock; the exterior lights at each phase; pitot heat; the gear
+handle after takeoff and before landing, each confirmed by a read-only wait; flaps up after landing; RUN/STOP to
+Stop in Parking; the power-down, with the batteries 30 seconds after the rest.
+
+**What stays the Captain's** (FOC-4): throttles and levers, everything on a touchscreen, external power, the
+takeoff and landing flaps, the brake release, the boost pumps, and all "as required" items. The APU after
+start is the Captain's by the owner's decision; Climb switches it off before FL300.
+
+**Guards** (FO-25): APU Start and Before Engine Start stop unless the batteries read on; After Takeoff unless
+airborne; After Landing, Parking and Shutdown unless on the ground; Shutdown also waits for stopped engines.
+
+**Automation.** The universal auto-autopilot is floored at 400 ft above the ground, the list's own figure
+(FO-17), and confirmed on `AUTOPILOT MASTER`. The phase monitor switches the recognition and taxi lights at
+10,000 ft (the card's "when passing 10,000", FO-19), presses both baros to standard at the SimBrief transition
+altitude and reminds at the transition level (FO-23), and runs the seat belt sign mode on the SEAT BELTS
+button. No auto-flaps (FO-15). "Manage yaw damper" is this aircraft's own setting (FOC-5).
+
+**In-sim test plan** (CORE-5), on MSFS 2020 and 2024, cold and dark at a gate: each of the 15 flows once in
+order, hearing each step and finding the control moved; an engine start that is stopped part-way putting the
+start back; a flight through 10,000 ft and the transition altitude with a SimBrief plan loaded; an approach
+with the autopilot disengaged by hand, hearing "Yaw damper off."; a landing with the yaw damper left on;
+Shutdown refusing in the air. To measure first: whether switching the yaw damper off disengages the autopilot.

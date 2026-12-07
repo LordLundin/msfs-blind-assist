@@ -597,6 +597,8 @@ public partial class MainForm : Form
             da40Cas.UiEchoMark = SuppressUiEcho;
             da40Cas.RelabelControl = RefreshDescribedState;
         }
+        if (currentAircraft is Aircraft.Citation680.SkywardC680Definition c680Echo)
+            c680Echo.UiEchoMark = SuppressUiEcho;   // the First Officer's writes, marked as the app's own
 
         // The roll speed calls for the aircraft the app opens with (Vr on the DA40, 80 and
         // 100 knots elsewhere) — SwitchAircraft and the Settings rebuild apply the same rule.
