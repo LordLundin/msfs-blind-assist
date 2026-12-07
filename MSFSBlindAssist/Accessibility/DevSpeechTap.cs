@@ -16,6 +16,8 @@ public enum SpeechKind
     Held,
     /// <summary>A held line now spoken, politely (CUE-1).</summary>
     Released,
+    /// <summary>A held line dropped unspoken, out of date by its source's word (CUE-2).</summary>
+    Dropped,
 }
 
 /// <summary>

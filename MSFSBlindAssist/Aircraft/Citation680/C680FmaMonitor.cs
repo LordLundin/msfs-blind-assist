@@ -58,8 +58,11 @@ public sealed class C680FmaMonitor : IDisposable
     private void Tick()
     {
         if (_disposed) return;
-        if (_feed.Sample(_client.IsConnected, _clock.ElapsedMilliseconds, _isMuted()) is { } text) _announcer.Announce(text);
+        if (_feed.Sample(_client.IsConnected, _clock.ElapsedMilliseconds, _isMuted()) is { } text) _announcer.Announce(text, HeldFma);
     }
+
+    // Held in the flare or rollout, only the newest FMA line is said (CUE-2).
+    private static readonly HeldLine HeldFma = HeldLine.Replaces(typeof(C680FmaMonitor).FullName!);
 
     public void Dispose()
     {

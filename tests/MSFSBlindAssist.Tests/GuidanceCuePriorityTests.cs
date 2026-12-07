@@ -111,9 +111,10 @@ public class GuidanceCuePriorityTests
     }
 
     // "Rollout guidance complete" is said as the landing assist lets go of the window, interrupting: a line released
-    // in the window a moment before goes back to wait, and comes out after it.
+    // in the window a moment before and still speaking is neither cut nor said twice (CUE-2): the cue goes politely
+    // behind it.
     [Fact]
-    public void The_cue_that_closes_the_window_does_not_lose_a_line_released_in_it()
+    public void The_cue_that_closes_the_window_goes_behind_a_line_released_in_it_never_cutting_or_repeating_it()
     {
         var open = true;
         var g = Gate(() => open);
@@ -121,8 +122,105 @@ public class GuidanceCuePriorityTests
         g.Other("Advisory: NO TAKEOFF", false, At(0.1));
         Assert.Equal(new[] { "Advisory: NO TAKEOFF" }, g.Due(At(1.01)));   // speaks to 2.01
         open = false;
-        Assert.True(g.Cue("Rollout guidance complete", interrupt: true, 0, At(1.5)));
-        Assert.Equal(new[] { "Advisory: NO TAKEOFF" }, g.Due(At(1.5)));   // politely, behind the cue
+        Assert.False(g.Cue("Rollout guidance complete", interrupt: true, 0, At(1.5)));
+        Assert.Empty(g.Due(At(1.5)));
+        // Once it has finished, the closing cue interrupts as its owner asked.
+        Assert.True(g.Cue("Rollout guidance complete", interrupt: true, 0, At(2.1)));
+    }
+
+    // ---- CUE-2: held lines out of date by their source's word are dropped ---------------------------------------
+
+    [Fact]
+    public void Held_lines_with_one_supersede_key_keep_only_the_newest_in_its_place()
+    {
+        var dropped = new List<string>();
+        var g = Gate();
+        g.Dropped = dropped.Add;
+        var ground = HeldLine.ForVariable("SIM_ON_GROUND");
+        g.Cue("Rollout guidance", false, 5, At(0));
+        Assert.False(g.Other("Airborne", false, At(0.1), ground));
+        Assert.False(g.Other("Gear lever: Up", false, At(0.2)));   // no HeldLine: always said
+        Assert.False(g.Other("On ground", false, At(0.3), ground));
+        Assert.Equal(new[] { "Gear lever: Up" }, g.Due(At(5.01)));
+        Assert.Equal(new[] { "On ground" }, g.Due(At(6.02)));
+        Assert.Equal(new[] { "Airborne" }, dropped);
+    }
+
+    [Fact]
+    public void A_held_state_line_saying_what_was_last_said_under_its_key_is_dropped()
+    {
+        var dropped = new List<string>();
+        var g = Gate();
+        g.Dropped = dropped.Add;
+        var gs = HeldLine.ForVariable("MON_GlideSlopeAlive");
+        Assert.True(g.Other("Glideslope lost", false, At(0), gs));
+        g.Cue("Flare", false, 3, At(1.1));
+        g.Other("Glideslope alive", false, At(1.2), gs);
+        g.Other("Glideslope lost", false, At(1.3), gs);
+        Assert.Empty(g.Due(At(4.2)));
+        Assert.Equal(0, g.WaitingCount);
+        Assert.Equal(new[] { "Glideslope alive", "Glideslope lost" }, dropped);
+    }
+
+    [Fact]
+    public void A_passing_reading_is_dropped_when_held_and_said_when_not()
+    {
+        var dropped = new List<string>();
+        var g = Gate();
+        g.Dropped = dropped.Add;
+        Assert.True(g.Other("95 knots.", false, At(0), HeldLine.Passing));
+        g.Cue("Rollout guidance", false, 2, At(1.1));
+        Assert.False(g.Other("80 knots.", false, At(1.5), HeldLine.Passing));
+        Assert.Equal(0, g.WaitingCount);
+        Assert.Equal(new[] { "80 knots." }, dropped);
+    }
+
+    [Fact]
+    public void A_passing_reading_a_cue_cuts_is_dropped_not_said_again()
+    {
+        var dropped = new List<string>();
+        var g = Gate();
+        g.Dropped = dropped.Add;
+        Assert.True(g.Other("80 knots.", false, At(0), HeldLine.Passing));
+        Assert.True(g.Cue("1 right", interrupt: true, 0, At(0.5)));
+        Assert.Equal(0, g.WaitingCount);
+        Assert.Equal(new[] { "80 knots." }, dropped);
+    }
+
+    [Fact]
+    public void A_held_message_is_said_only_while_its_check_still_holds()
+    {
+        var dropped = new List<string>();
+        var open = true;
+        var g = Gate(() => open);
+        g.Dropped = dropped.Add;
+        bool noTakeoffShown = true;
+        g.Cue("Rollout guidance", false, 5, At(0));
+        g.Other("Advisory: NO TAKEOFF", false, At(0.1), new HeldLine { StillTrue = () => noTakeoffShown });
+        g.Other("Advisory: APU BLD VALVE CLOSED", false, At(0.2), new HeldLine { StillTrue = () => true });
+        g.Other("Caution: CHECK", false, At(0.3), new HeldLine { StillTrue = () => throw new InvalidOperationException() });
+        noTakeoffShown = false;
+        open = false;
+        Assert.Equal(new[] { "Advisory: APU BLD VALVE CLOSED", "Caution: CHECK" }, g.Due(At(0.4)));
+        Assert.Equal(new[] { "Advisory: NO TAKEOFF" }, dropped);
+    }
+
+    [Fact]
+    public void A_state_line_a_cue_cut_is_said_again_though_it_was_the_last_said()
+    {
+        var g = Gate();
+        var fma = HeldLine.Replaces("fma");
+        Assert.True(g.Other("PIT, ALTS armed", false, At(0), fma));
+        Assert.True(g.Cue("1 right", interrupt: true, 0, At(0.5)));
+        Assert.Equal(new[] { "PIT, ALTS armed" }, g.Due(At(1.71)));
+    }
+
+    [Fact]
+    public void Announce_with_a_HeldLine_reaches_the_test_doubles_as_Announce()
+    {
+        var speech = new SpeechCapture();
+        speech.Announce("80 knots.", HeldLine.Passing);
+        Assert.Equal(new[] { ("80 knots.", false) }, speech.Spoken.Select(s => (s.Text, s.Interrupted)));
     }
 
     [Fact]
@@ -260,6 +358,124 @@ public class GuidanceCuePriorityTests
         Assert.Empty(r.CuesCutByOthers);
         Assert.Empty(r.NeverHeardInFull);
     }
+
+    // ---- The 2026-12-07 landing (C680, EGLL 27R): the release at "Rollout guidance complete" (CUE-2) ---------------
+
+    // Voiced lengths measured 2026-12-07 through SpokenLength.Seconds (System.Speech, Rate 0, trailing silence trimmed).
+    private static readonly Dictionary<string, double> MeasuredEgll = new()
+    {
+        ["79"] = 1.03, ["Prepare to flare"] = 1.02, ["AP Button: Off"] = 1.70, ["Yaw damper off."] = 1.03,
+        ["Flare"] = 0.60, ["RETARD"] = 0.60, ["Touchdown"] = 0.78, ["Visual guidance off"] = 1.24,
+        ["On ground"] = 0.75, ["Rollout guidance"] = 1.15, ["Glideslope lost"] = 1.24, ["PIT, VALTS armed"] = 1.50,
+        ["95 knots."] = 1.34, ["Glideslope alive"] = 1.22, ["Airborne"] = 0.69, ["80 knots."] = 0.82,
+        ["70 knots."] = 1.13, ["60 knots."] = 1.08, ["Advisory: NO TAKEOFF"] = 2.01, ["50 knots."] = 0.96,
+        ["40 knots."] = 0.95, ["Advisory: ANTI-ICE ON ALL"] = 2.13, ["Advisory: APU BLD VALVE CLOSED"] = 3.11,
+        ["Rollout guidance complete"] = 1.58, ["RETARD off"] = 0.83, ["Autothrottle: Off"] = 1.60,
+    };
+
+    // Seconds after 18:25:00, from the dev server's /speech 3136-3204 (C680-BUGS.md, "Speech flood through the flare
+    // and rollout", live check EGLL 27R). Each line carries the HeldLine its source now gives it (null where the
+    // source gives none: the AP and yaw damper rows, the hotkey readout); visual guidance's holds as at ESIB.
+    private static CueTimeline.Line[] LandingEgll20261207(bool held, Func<string, bool>? casShows = null)
+    {
+        var fma = held ? HeldLine.Replaces("C680FmaMonitor") : null;
+        var ground = held ? HeldLine.ForVariable("SIM_ON_GROUND") : null;
+        var gs = held ? HeldLine.ForVariable("MON_GlideSlopeAlive") : null;
+        var speed = held ? HeldLine.Passing : null;
+        HeldLine? Cas(string line) => held
+            ? new HeldLine { Supersedes = "cas:" + line, StillTrue = () => casShows?.Invoke(line) ?? true }
+            : null;
+        return new CueTimeline.Line[]
+        {
+            new(39.044, "79", Cue: false, Interrupt: true),
+            new(39.871, "Prepare to flare", Cue: true, Interrupt: false, Hold: 1.3),
+            new(40.292, "AP Button: Off", Cue: false, Interrupt: false),
+            new(40.297, "Yaw damper off.", Cue: false, Interrupt: false),
+            new(40.820, "Flare", Cue: true, Interrupt: false, Hold: 0.6),
+            new(42.196, "RETARD", Cue: false, Interrupt: false, Held: fma),
+            new(44.063, "Touchdown", Cue: true, Interrupt: false, Hold: 0.9),
+            new(44.089, "Visual guidance off", Cue: true, Interrupt: false),
+            new(44.098, "On ground", Cue: false, Interrupt: false, Held: ground),
+            new(44.128, "Rollout guidance", Cue: true, Interrupt: false),
+            new(45.031, "Glideslope lost", Cue: false, Interrupt: false, Held: gs),
+            new(45.369, "PIT, VALTS armed", Cue: false, Interrupt: false, Held: fma),
+            new(46.048, "95 knots.", Cue: false, Interrupt: false, Held: speed),
+            new(46.0481, "Glideslope alive", Cue: false, Interrupt: false, Held: gs),
+            new(46.049, "Airborne", Cue: false, Interrupt: false, Held: ground),
+            new(48.059, "Glideslope lost", Cue: false, Interrupt: false, Held: gs),
+            new(49.048, "On ground", Cue: false, Interrupt: false, Held: ground),
+            new(50.040, "80 knots.", Cue: false, Interrupt: false, Held: speed),
+            new(51.067, "70 knots.", Cue: false, Interrupt: false, Held: speed),
+            new(52.051, "60 knots.", Cue: false, Interrupt: false, Held: speed),
+            new(52.070, "Advisory: NO TAKEOFF", Cue: false, Interrupt: false, Held: Cas("Advisory: NO TAKEOFF")),
+            new(53.053, "50 knots.", Cue: false, Interrupt: false, Held: speed),
+            new(54.058, "40 knots.", Cue: false, Interrupt: false, Held: speed),
+            new(54.147, "Advisory: ANTI-ICE ON ALL", Cue: false, Interrupt: false, Held: Cas("Advisory: ANTI-ICE ON ALL")),
+            new(54.1471, "Advisory: APU BLD VALVE CLOSED", Cue: false, Interrupt: false, Held: Cas("Advisory: APU BLD VALVE CLOSED")),
+            new(54.158, "Rollout guidance complete", Cue: true, Interrupt: true),
+            new(54.449, "RETARD off", Cue: false, Interrupt: false, Held: fma),
+            new(55.035, "Autothrottle: Off", Cue: false, Interrupt: false),
+        };
+    }
+
+    // Open from visual guidance's "Prepare to flare" until the landing assist lets go with "Rollout guidance complete".
+    private const double EgllClose = 54.158;
+    private static bool WindowOpenEgll(double t) => t >= 39.871 && t < EgllClose;
+
+    private static List<CueTimeline.Spoken> ReleasedAtClose(List<CueTimeline.Spoken> spoken) =>
+        spoken.Where(s => s.Released && s.HandedAt >= EgllClose && s.HandedAt < EgllClose + 0.2).ToList();
+
+    [Fact]
+    public void The_2026_12_07_EGLL_landing_without_HeldLines_releases_every_held_line_at_the_close()
+    {
+        var spoken = CueTimeline.Run(LandingEgll20261207(held: false), WindowOpenEgll, t => MeasuredEgll[t], gate: true);
+        CueTimeline.Print(output, spoken);
+        var atClose = ReleasedAtClose(spoken);
+        output.WriteLine($"released at the close: {atClose.Count}");
+        Assert.True(atClose.Count >= 12, $"{atClose.Count} released at the close");
+        Assert.Contains(atClose, s => s.Text == "95 knots.");
+        Assert.Contains(atClose, s => s.Text == "Airborne");
+    }
+
+    [Fact]
+    public void The_2026_12_07_EGLL_landing_releases_only_lines_still_current_and_none_twice()
+    {
+        var dropped = new List<string>();
+        var script = LandingEgll20261207(held: true);
+        var spoken = CueTimeline.Run(script, WindowOpenEgll, t => MeasuredEgll[t], gate: true, dropped);
+        CueTimeline.Print(output, spoken);
+        var atClose = ReleasedAtClose(spoken);
+        output.WriteLine($"released at the close: {atClose.Count}: {string.Join(" | ", atClose.Select(s => s.Text))}");
+        output.WriteLine($"dropped: {string.Join(" | ", dropped)}");
+
+        Assert.InRange(atClose.Count, 1, 5);
+        // No speed callout said late, no superseded state: one ground state, one glideslope state, each the newest.
+        Assert.DoesNotContain(spoken, s => s.Released && s.Text.EndsWith(" knots."));
+        Assert.DoesNotContain(spoken, s => s.Released && (s.Text == "Airborne" || s.Text == "Glideslope alive"));
+        Assert.Single(spoken, s => s.Released && s.Text == "On ground");
+        Assert.Single(spoken, s => s.Released && s.Text == "Glideslope lost");
+        // No line said twice.
+        Assert.Single(spoken, s => s.Text == "PIT, VALTS armed");
+        Assert.DoesNotContain(spoken.GroupBy(s => (s.Text, s.HandedAt)), gr => gr.Count() > 1);
+        // Cues still never delayed or cut by another line in the window, and nothing lost that was not dropped.
+        var r = CueTimeline.Judge(spoken, script, WindowOpenEgll);
+        Assert.Empty(r.DelayedCues);
+        Assert.Empty(r.CuesCutByOthers);
+        Assert.All(r.NeverHeardInFull, text => Assert.Contains(text, dropped));
+    }
+
+    [Fact]
+    public void The_2026_12_07_EGLL_landing_drops_an_advisory_the_CAS_no_longer_shows()
+    {
+        var dropped = new List<string>();
+        var spoken = CueTimeline.Run(LandingEgll20261207(held: true, casShows: line => line != "Advisory: NO TAKEOFF"),
+            WindowOpenEgll, t => MeasuredEgll[t], gate: true, dropped);
+        CueTimeline.Print(output, spoken);
+        output.WriteLine($"dropped: {string.Join(" | ", dropped)}");
+        Assert.DoesNotContain(spoken, s => s.Text == "Advisory: NO TAKEOFF");
+        Assert.Contains("Advisory: NO TAKEOFF", dropped);
+        Assert.Contains(spoken, s => s.Released && s.Text == "Advisory: APU BLD VALVE CLOSED");
+    }
 }
 
 /// <summary>
@@ -270,23 +486,25 @@ public class GuidanceCuePriorityTests
 /// </summary>
 internal static class CueTimeline
 {
-    public sealed record Line(double T, string Text, bool Cue, bool Interrupt, double Hold = 0);
-    public sealed record Spoken(string Text, bool Cue, double HandedAt, double Start, double End, bool Cut);
+    public sealed record Line(double T, string Text, bool Cue, bool Interrupt, double Hold = 0, HeldLine? Held = null);
+    public sealed record Spoken(string Text, bool Cue, double HandedAt, double Start, double End, bool Cut, bool Released = false);
     public sealed record Report(List<(string Text, double DelayS)> DelayedCues, List<string> CuesCutByOthers,
         List<string> NeverHeardInFull);
 
     private static readonly DateTime T0 = new(2026, 12, 7, 12, 45, 0, DateTimeKind.Utc);
 
-    public static List<Spoken> Run(IEnumerable<Line> lines, Func<double, bool> open, Func<string, double> length, bool gate)
+    public static List<Spoken> Run(IEnumerable<Line> lines, Func<double, bool> open, Func<string, double> length, bool gate,
+        List<string>? dropped = null)
     {
         double now = 0;
         var g = new GuidanceCuePriority(length, SpokenLength.Margin);
         g.AddHolder(() => open(now));
-        var handed = new List<(string Text, bool Cue, bool Interrupt, double At, double Seconds)>();
+        if (dropped != null) g.Dropped = dropped.Add;
+        var handed = new List<(string Text, bool Cue, bool Interrupt, double At, double Seconds, bool Released)>();
         double Seconds(string text, bool cue) => length(text);
         void Release(double t)
         {
-            foreach (var l in g.Due(T0.AddSeconds(t))) handed.Add((l, false, false, t, length(l)));
+            foreach (var l in g.Due(T0.AddSeconds(t))) handed.Add((l, false, false, t, length(l), true));
         }
 
         var ordered = lines.OrderBy(l => l.T).ToList();
@@ -299,17 +517,17 @@ internal static class CueTimeline
             {
                 var l = ordered[next++];
                 now = l.T;
-                if (!gate) { handed.Add((l.Text, l.Cue, l.Interrupt, l.T, Seconds(l.Text, l.Cue))); continue; }
+                if (!gate) { handed.Add((l.Text, l.Cue, l.Interrupt, l.T, Seconds(l.Text, l.Cue), false)); continue; }
                 if (l.Cue)
                 {
-                    handed.Add((l.Text, true, g.Cue(l.Text, l.Interrupt, l.Hold, T0.AddSeconds(l.T)), l.T, Seconds(l.Text, true)));
+                    handed.Add((l.Text, true, g.Cue(l.Text, l.Interrupt, l.Hold, T0.AddSeconds(l.T)), l.T, Seconds(l.Text, true), false));
                     Release(l.T);
                 }
                 else
                 {
                     Release(l.T);
-                    if (g.Other(l.Text, l.Interrupt, T0.AddSeconds(l.T)))
-                        handed.Add((l.Text, false, l.Interrupt, l.T, length(l.Text)));
+                    if (g.Other(l.Text, l.Interrupt, T0.AddSeconds(l.T), l.Held))
+                        handed.Add((l.Text, false, l.Interrupt, l.T, length(l.Text), false));
                 }
             }
             now = tickT + 0.1;
@@ -330,7 +548,7 @@ internal static class CueTimeline
                 start = h.At;
             }
             else start = Math.Max(busy, h.At);
-            spoken.Add(new Spoken(h.Text, h.Cue, h.At, start, start + h.Seconds, Cut: false));
+            spoken.Add(new Spoken(h.Text, h.Cue, h.At, start, start + h.Seconds, Cut: false, h.Released));
             busy = start + h.Seconds;
         }
         return spoken;
@@ -364,6 +582,6 @@ internal static class CueTimeline
     {
         foreach (var s in spoken)
             output.WriteLine(FormattableString.Invariant(
-                $"handed {s.HandedAt,7:0.000}  speaks {s.Start,7:0.000}-{s.End,7:0.000}  {(s.Cue ? "CUE  " : "other")} {(s.Cut ? "cut " : "    ")} {s.Text}"));
+                $"handed {s.HandedAt,7:0.000}  speaks {s.Start,7:0.000}-{s.End,7:0.000}  {(s.Cue ? "CUE  " : s.Released ? "rels " : "other")} {(s.Cut ? "cut " : "    ")} {s.Text}"));
     }
 }

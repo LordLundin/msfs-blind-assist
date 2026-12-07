@@ -1664,7 +1664,8 @@ public partial class MainForm
 
         if (shouldAnnounce && !string.IsNullOrEmpty(e.Description))
         {
-            announcer.Announce(e.Description);
+            // Held in the flare or rollout, only the variable's newest value is said (CUE-2).
+            announcer.Announce(e.Description, HeldLine.ForVariable(e.VarName));
         }
     }
 

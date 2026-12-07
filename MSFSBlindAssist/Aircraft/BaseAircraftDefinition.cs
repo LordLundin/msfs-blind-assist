@@ -896,10 +896,11 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
             // NAV 1 is not this aircraft's receiver: never registered, and silent should it arrive.
             if (!UsesStockNavReceivers) return true;
             bool alive = value > 0;
+            // Held in the flare or rollout, only the newest of alive and lost is said (CUE-2).
             if (alive && !_previousGlideSlopeAlive)
-                announcer.Announce("Glideslope alive");
+                announcer.Announce("Glideslope alive", Accessibility.HeldLine.ForVariable(varName));
             else if (!alive && _previousGlideSlopeAlive)
-                announcer.Announce("Glideslope lost");
+                announcer.Announce("Glideslope lost", Accessibility.HeldLine.ForVariable(varName));
             _previousGlideSlopeAlive = alive;
             return true;
         }
