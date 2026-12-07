@@ -24,7 +24,7 @@ sealed record ApproachScenario(string Name, ApproachRunway Runway, ApproachAircr
     double StartBankDeg = 0, IReadOnlyList<(double AtS, double ToRelHeadingDeg)>? Turns = null, bool StartLevel = false,
     ApproachVerticalScript? Descent = null, ApproachSlowing? Slowing = null);
 
-/// <summary>The scenario matrix: 287 approaches (docs/virtual-pilot.md, "Approaches").</summary>
+/// <summary>The scenario matrix: 291 approaches (docs/virtual-pilot.md, "Approaches").</summary>
 static class ApproachScenarios
 {
     private static readonly double[] Delays = { 0.5, 1.0 };
@@ -298,6 +298,13 @@ static class ApproachScenarios
                 // Heading change: on the 30° intercept, the pilot turns parallel at 20 s and to a 45° cut at 60 s.
                 list.Add(At($"NOCROSS-A-{KindName(k)}-{side}-{DelayName(d)}", a, k, intAlong, s * intSide, -s * 30, 0)
                     with { Turns = new[] { (20.0, 0.0), (60.0, -s * 45) } });
+
+                // Beside final (the C680's first flight, 2026-12-07): a 20° cut that crosses final outside the
+                // minimum final (jet 8 nm out and 0.6 nm to the side, light 4 nm and 0.3 nm), then the pilot
+                // lines up parallel just before the turn cue would come, about 0.21 nm (jet) and 0.14 nm
+                // (light) beside final, and follows the tones from there.
+                list.Add(At($"BESIDE-A-{KindName(k)}-{side}-{DelayName(d)}", a, k, jet ? 8.0 : 4.0, s * (jet ? 0.6 : 0.3), -s * 20, 0)
+                    with { Turns = new[] { (jet ? 26.0 : 24.0, 0.0) } });
             }
 
         // Shallow: a 15° cut from far out, crossing final at about 8.8 nm (jet) and 4.4 nm (light).

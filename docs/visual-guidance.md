@@ -185,7 +185,7 @@ VG measures altitude as the SimConnect **reference datum** (`PLANE ALTITUDE − 
 1. **Threshold Crossing Height.** A bare `distance·tan(3°)` path crosses the runway threshold at **0 ft**. A real ILS glideslope crosses it at the **~50 ft reference datum height** (ICAO Annex 10 — the glideslope *antenna's* threshold crossing height, 50 ft nominal, Cat II/III 50–60 ft). So a perfectly-flown coupled autoland reads as *high* on an uncorrected VG — measured at **~80 ft** on the PMDG 777 — and VG's commanded vertical speed biases into commanding excess descent toward a path one TCH too low.
 2. **Datum vs. wheels.** The SimConnect datum sits above the main gear. Uncorrected, the flare cue fires ~one bias *late* (on the 777, VG's 30 ft reading coincided with the aircraft's radio-altimeter "10" callout), and on a widebody the datum never gets within the 5 ft touchdown threshold of the runway, so the touchdown phase never triggered via altitude at all.
 
-`GlideslopeAltitudeBiasFt` fixes (1): `idealAltitudeAGL = distance·tan(3°) + GlideslopeAltitudeBiasFt`. `FlareAltitudeBiasFt` fixes (2): `wheelHeightAGL = measuredAltitude − FlareAltitudeBiasFt`, and the flare (30 ft) and touchdown (5 ft) phase thresholds test `wheelHeightAGL`. The two are applied in **different code paths** and were measured separately (on the beam vs. near the ground, different attitudes) — they are deliberately **not** one shared constant. Set either to `0` to disable that correction.
+`GlideslopeAltitudeBiasFt` fixes (1): `idealAltitudeAGL = distance·tan(3°) + GlideslopeAltitudeBiasFt`. `FlareAltitudeBiasFt` fixes (2): `wheelHeightAGL = measuredAltitude − FlareAltitudeBiasFt`, and the flare's heights test `wheelHeightAGL`. The touchdown phase is the wheels on the runway, `SIM ON GROUND` in visual guidance's own frame, never a height: until 2026-12-07 it was a wheel height of 5 ft, which said "Touchdown" in the air on the C680's first flight, just before a balloon, and dropped the pitch cue to the ground's 0° through it. The two are applied in **different code paths** and were measured separately (on the beam vs. near the ground, different attitudes) — they are deliberately **not** one shared constant. Set either to `0` to disable that correction.
 
 The 777 numbers are measured against a coupled ILS autoland; the A320 numbers are estimates (≈50 ft TCH + a smaller datum offset) pending in-sim calibration.
 
@@ -219,7 +219,9 @@ from the position, the ground track and the ground speed. Ctrl+V off and on deci
   profile's `MinimumFinalNm` from the threshold. The desired bank is 0, holding the heading flown
   (VG-23), until the capture law, clamped to the intercept being flown, first asks 5° of bank toward
   final (`TurnCueCrossNm`): "Turn onto final", with a countdown at 30 and 15 s before it
-  (`SecondsToTurn`).
+  (`SecondsToTurn`). On an intercept too shallow for that ever to happen (parallel included), the turn
+  comes once the aircraft is lined up beside final, within the distance where the law at the post-turn
+  30° limit asks 5° (`LinedUpBesideFinal`, 0.341 nm at 140 kt), not only at the line.
 - **Vectoring** ("Vectoring to final"): on the approach side, the shallowest whole-degree cut from 30°
   that lines the aircraft up at least the minimum final out, counting the turn onto the cut at the
   profile's bank rate and largest approach bank (`TurnOntoCut`, `JoinAlongNm`); close to the line on

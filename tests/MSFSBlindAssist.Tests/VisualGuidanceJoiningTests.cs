@@ -100,6 +100,44 @@ public class VisualGuidanceJoiningTests
         });
     }
 
+    // The C680's first flight (2026-12-07): joining, the pilot lined up parallel 0.15 nm beside final and
+    // was held there for 100 s. Lined up beside final, within the distance where the law at the post-turn
+    // 30° limit asks 5° of bank (0.341 nm at 140 kt), the turn onto final comes: right of final it is LEFT,
+    // left of final RIGHT (VG-18), and the phase stays Joining (VG-23: it never becomes vectoring).
+    [Theory]
+    [InlineData(0.2, -1)]
+    [InlineData(-0.2, 1)]
+    public void Lined_up_beside_final_gets_the_turn_onto_final(double cross, int towardLine)
+    {
+        var rig = PressedAt(12, 3 * Math.Sign(cross), -30 * Math.Sign(cross));
+        rig.FlyFor(5, 30);
+        rig.FlyFor(5, 30, beforeEach: _ => rig.Place(7, cross, 0));
+        Assert.Equal("Joining", rig.Phase);
+        Assert.True(towardLine * rig.Bank > 1, $"bank {rig.Bank}");
+        Assert.Contains("Turn onto final", rig.Speech.All);
+    }
+
+    // Parallel farther out than that is still an ATC heading BA holds.
+    [Fact]
+    public void Parallel_beyond_the_turn_distance_is_still_held()
+    {
+        var rig = PressedAt(12, 3, -30);
+        rig.FlyFor(5, 30);
+        rig.FlyFor(10, 30, beforeEach: _ => rig.Place(7, 0.5, 0), afterEach: _ => Assert.InRange(rig.Bank, -0.1, 0.1));
+        Assert.Equal("Joining", rig.Phase);
+    }
+
+    [Fact]
+    public void Lined_up_beside_final_needs_an_intercept_too_shallow_for_the_cue()
+    {
+        double bankPerDeg = 1.0;   // 140 kt against the default 140 kt Vref
+        // 0.2 nm, parallel: due. 0.4 nm: outside 0.341. A 20° cut: its own cue decides. Diverging 40°: not lined up.
+        Assert.True(VisualGuidanceJoin.LinedUpBesideFinal(0.2, 0, 140, VisualGuidanceJoin.DefaultCaptureGain, bankPerDeg));
+        Assert.False(VisualGuidanceJoin.LinedUpBesideFinal(0.4, 0, 140, VisualGuidanceJoin.DefaultCaptureGain, bankPerDeg));
+        Assert.False(VisualGuidanceJoin.LinedUpBesideFinal(0.2, 20, 140, VisualGuidanceJoin.DefaultCaptureGain, bankPerDeg));
+        Assert.False(VisualGuidanceJoin.LinedUpBesideFinal(0.2, -40, 140, VisualGuidanceJoin.DefaultCaptureGain, bankPerDeg));
+    }
+
     [Fact]
     public void Right_of_final_flying_parallel_is_vectored_left()
     {

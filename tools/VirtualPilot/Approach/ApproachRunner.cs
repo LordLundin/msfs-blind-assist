@@ -37,6 +37,7 @@ static class ApproachRunner
     public static int Run(Options opt)
     {
         if (opt.SelfTest) return ApproachSelfTest.Run();
+        if (opt.Replay != null) return ApproachReplay.Run(opt);
         if (opt.CaptureGain != null && CaptureGainHook == null)
         {
             Console.WriteLine("--capture-gain needs an app with VisualGuidanceManager.CaptureGainForHarness (visual guidance stage 4)");

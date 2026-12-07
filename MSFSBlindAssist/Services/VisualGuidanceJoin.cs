@@ -184,6 +184,23 @@ internal static class VisualGuidanceJoin
     }
 
     /// <summary>
+    /// While joining: an intercept so shallow that the capture law clamped to it can never ask
+    /// <see cref="TurnCueBankDeg"/> of bank (parallel, or diverging by less than
+    /// <see cref="PostTurnMinClampDeg"/>, included), flown within the distance where the law at the
+    /// post-turn limit (<see cref="PostTurnMinClampDeg"/>) first asks that bank. The pilot has lined up
+    /// beside final; the turn onto final comes there rather than never (the C680's first flight,
+    /// 2026-12-07: parallel 0.15 nm beside final for 100 s in Joining, the bank cue held at 0).
+    /// An intercept that can give the cue keeps its own (VG-23).
+    /// </summary>
+    public static bool LinedUpBesideFinal(double crossNm, double interceptDeg, double gsKt, double captureGain, double bankPerDeg)
+    {
+        if (!(bankPerDeg > 0) || !double.IsFinite(interceptDeg)) return false;
+        return interceptDeg <= TurnCueBankDeg / bankPerDeg
+            && interceptDeg > -PostTurnMinClampDeg
+            && Math.Abs(crossNm) <= TurnCueCrossNm(PostTurnMinClampDeg, gsKt, captureGain, bankPerDeg);
+    }
+
+    /// <summary>
     /// Seconds until the turn cue, flying straight at <paramref name="interceptDeg"/>; null when the
     /// intercept is under 5°, the ground speed under <see cref="MinGroundSpeedKt"/>, or the cue is
     /// already past. Leaves out the rate-damping term (about 0.1 s).
