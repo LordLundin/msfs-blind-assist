@@ -117,6 +117,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         Add(BuildCasVariables());
         Add(BuildFmaVariables());
         Add(BuildAnnounceVariables());
+        Add(BuildPfdReadoutVariables());
         // The Pitch Trim row is the base trim call-out's own ELEVATOR TRIM POSITION (VAR-7), named as the panel names it.
         vars[ElevatorTrimKey].DisplayName = "Pitch Trim";
         return vars;

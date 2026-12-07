@@ -19,6 +19,7 @@ DISPLAY WINDOWS - Input mode (left bracket), unless marked Output
   Ctrl+P          Autopilot buttons window
   Alt+E           CAS messages and engine indications (Output mode)
   Alt+S           MFD synoptic and checklist reader (Output mode)
+  Alt+P           PFD readout: flight modes, autopilot and the needles (Output mode)
   Ctrl+Shift+C    MFD touchscreen opened on its Checklist page (Output mode)
 
 Inside a touchscreen window:
@@ -80,6 +81,17 @@ Inside the CAS window and the synoptic reader:
   Up/Down         Read the rows; the list refreshes in place
   Page combo      (synoptic reader) select a synoptic or the checklist
   F5 / Escape     Re-read / close
+
+Inside the PFD readout (Output Alt+P), your seat's PFD:
+  Rows            The flight mode annunciator ("Autothrottle: SPD", "Lateral: HDG, LOC armed",
+                  "Vertical: ALT, GS armed"), then "Autopilot: AP, YD, FD", then the course
+                  pointer for the PFD's nav source ("Localizer, LOC1: pointer 0.4 dots right",
+                  "Course, FMS: ...") and the glideslope or glidepath pointer ("Glideslope:
+                  pointer 1.2 dots above"). Dots as the PFD draws them: two each side, "at the
+                  ... edge" where the pointer stops; "centred" within a twentieth of a dot.
+                  A pointer above means the glideslope is above you: fly up.
+  Up/Down         Read the rows; they refresh every second in place
+  F5 / Escape     Re-read now / close
 
 OUTPUT MODE - Press right bracket to activate
 
