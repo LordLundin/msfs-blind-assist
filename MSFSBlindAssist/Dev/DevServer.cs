@@ -63,6 +63,9 @@ internal sealed class DevServer
         _eval = new DevEval(host);
     }
 
+    /// <summary>True once the server has started (a Debug build without MSFSBA_DEV=0).</summary>
+    public static bool IsRunning => _instance != null;
+
     /// <summary>%APPDATA%\MSFSBlindAssist\dev, beside the logs folder.</summary>
     public static string Folder => Path.Combine(Path.GetDirectoryName(AppLogs.Dir)!, "dev");
 

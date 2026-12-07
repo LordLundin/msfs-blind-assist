@@ -13,7 +13,37 @@ public partial class MainForm : IDevHost
 {
     private DevEvalGlobals? _devEvalGlobals;
 
-    private void StartDevServer() => DevServer.TryStart(this);
+    private void StartDevServer()
+    {
+        DevServer.TryStart(this);
+        if (DevServer.IsRunning) AddDeveloperMenu();
+    }
+
+    /// <summary>
+    /// A Developer menu, only while the server runs, with a Speech toggle: the same switch as
+    /// POST /quiet, so speech can be turned back on without the command line.
+    /// </summary>
+    private void AddDeveloperMenu()
+    {
+        var speech = new ToolStripMenuItem("&Speech") { CheckOnClick = true, Checked = !Accessibility.DevSpeechTap.Muted };
+        speech.Click += (_, _) => SetDevSpeech(speech.Checked);
+        var developer = new ToolStripMenuItem("&Developer");
+        developer.DropDownItems.Add(speech);
+        // /quiet can change it while the menu is closed; show the live state each time it opens.
+        developer.DropDownOpening += (_, _) => speech.Checked = !Accessibility.DevSpeechTap.Muted;
+        menuStrip.Items.Add(developer);
+    }
+
+    /// <summary>
+    /// The menu closes on the click, so the reader never says the new state: speak it, before
+    /// muting or after unmuting, so it is heard either way.
+    /// </summary>
+    private void SetDevSpeech(bool on)
+    {
+        if (on) Accessibility.DevSpeechTap.Muted = false;
+        announcer?.AnnounceImmediate(on ? "Speech on" : "Speech off, still recorded for the dev server");
+        if (!on) Accessibility.DevSpeechTap.Muted = true;
+    }
 
     Control IDevHost.Ui => this;
 
