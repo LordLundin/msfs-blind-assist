@@ -45,10 +45,11 @@ public class C680AltimeterWindowTests
     }
 
     [Theory]
-    [InlineData(1013, "1013 hectopascals")]
-    [InlineData(29.92, "1013 hectopascals")]
-    [InlineData(30.12, "1020 hectopascals")]
-    [InlineData(1100, "1084 hectopascals")]
+    [InlineData(1013, "1013, 29.91")]
+    [InlineData(29.92, "1013, 29.92")]
+    [InlineData(29.91, "1013, 29.91")]
+    [InlineData(30.12, "1020, 30.12")]
+    [InlineData(1100, "1084, 32.01")]
     public void A_typed_value_is_said_as_the_set_takes_it(double typed, string words)
         => Assert.Equal(words, SkywardC680Definition.AltimeterWords(typed));
 
@@ -67,7 +68,7 @@ public class C680AltimeterWindowTests
     {
         Assert.Equal("Altimeters set to standard",
             SkywardC680Definition.TargetSetLine(SkywardC680Definition.AltimetersWhat, SkywardC680Definition.StandardWords));
-        Assert.Equal("Altimeters set to 1013 hectopascals",
+        Assert.Equal("Altimeters set to 1013, 29.91",
             SkywardC680Definition.TargetSetLine(SkywardC680Definition.AltimetersWhat, SkywardC680Definition.AltimeterWords(1013)));
     }
 

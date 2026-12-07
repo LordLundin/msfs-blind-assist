@@ -255,9 +255,13 @@ public partial class SkywardC680Definition
     internal static readonly string AltimeterRangeText = FormattableString.Invariant(
         $"{BaroMinHpa:0} to {BaroMaxHpa:0} hPa or {BaroMinInHg:0.00} to {BaroMaxInHg:0.00} inches, both PFDs and the standby");
 
-    /// <summary>"1013 hectopascals": a typed setting as the set takes it (inches converted, held to the range). Invariant. Pure.</summary>
+    /// <summary>"1013, 29.91": a typed setting as the set takes it (held to the range), in both units as every aircraft says
+    /// an altimeter (<see cref="AltimeterPhrase.BothUnits"/>). Invariant. Pure.</summary>
     internal static string AltimeterWords(double typed)
-        => FormattableString.Invariant($"{Math.Round(C680Commands.ClampedHectopascals(typed)):0} hectopascals");
+    {
+        double hpa = C680Commands.ClampedHectopascals(typed);
+        return AltimeterPhrase.BothUnits((int)Math.Round(hpa, MidpointRounding.AwayFromZero), hpa / AltimeterPhrase.HpaPerInHg);
+    }
 
     /// <summary>Ctrl+B's validator: a setting in the simulator's range, in hPa or inches, or "std". Pure.</summary>
     internal static (bool isValid, string message) ValidateAltimeter(string s)
