@@ -66,6 +66,19 @@ public partial class ValueInputForm : Form
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public bool ShowValueField { get; set; } = true;
 
+        /// <summary>
+        /// Opt-in, for a one-field window in callback mode (onValueSet) with mode buttons: a button press first sets
+        /// a value typed into the box and not yet set, as Enter would, then presses the button. So "type 15000, Alt+L"
+        /// sets the altitude and then the level change, where the pilot would otherwise have to remember Enter first.
+        /// A typed value that does not validate is said and the press is refused; a value already set (Enter, or an
+        /// earlier button) is not set again. Default false: every other window is unchanged. The C680's target windows use it.
+        /// </summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public bool ApplyTypedValueBeforeButtons { get; set; }
+
+        // The box text last set through onValueSet, so a button press does not set the same value twice.
+        private string? _lastAppliedText;
+
         private readonly ScreenReaderAnnouncer announcer;
         private readonly string parameterType;
         private readonly Func<string, (bool isValid, string message)> validator;
@@ -253,6 +266,7 @@ public partial class ValueInputForm : Form
                 var capturedBtn = btn;
                 btn.Click += (_, _) =>
                 {
+                    if (ApplyTypedValueBeforeButtons && !ApplyPendingValue()) return;
                     capturedDef.OnPressed();
                     // Wait for sim to process, then update ALL toggle buttons
                     Task.Delay(1200).ContinueWith(_ =>
@@ -568,6 +582,31 @@ public partial class ValueInputForm : Form
             }
         }
 
+        /// <summary>
+        /// <see cref="ApplyTypedValueBeforeButtons"/>: sets the box's value when it holds one not yet set. False when
+        /// the typed value does not validate (said, the box focused): the button is then not pressed.
+        /// </summary>
+        private bool ApplyPendingValue()
+        {
+            if (!ShowValueField || onValueSet == null || _extraDefs.Count > 0) return true;
+            if (_inputEnabledCheck != null && !_inputEnabledCheck()) return true;
+            string input = valueTextBox.Text.Trim();
+            if (input.Length == 0 || input == _lastAppliedText) return true;
+            var result = validator(input);
+            if (!result.isValid)
+            {
+                announcer.AnnounceImmediate(result.message);
+                valueTextBox.Focus();
+                valueTextBox.SelectAll();
+                return false;
+            }
+            InputValue = input;
+            IsValidInput = true;
+            _lastAppliedText = input;
+            onValueSet(input);
+            return true;
+        }
+
         private void OkButton_Click(object? sender, EventArgs e)
         {
             SetFieldIndex = -1;      // every field, which is what "Set all" says it does
@@ -674,6 +713,7 @@ public partial class ValueInputForm : Form
                 if (onValueSet != null)
                 {
                     // Callback mode: send value immediately, stay open for more input
+                    _lastAppliedText = input;
                     onValueSet(input);
                     valueTextBox.SelectAll();
                     valueTextBox.Focus();

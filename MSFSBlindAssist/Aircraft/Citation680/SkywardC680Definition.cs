@@ -117,6 +117,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         Add(BuildCasVariables());
         Add(BuildFmaVariables());
         Add(BuildAnnounceVariables());
+        Add(BuildPfdReadoutVariables());
         // The Pitch Trim row is the base trim call-out's own ELEVATOR TRIM POSITION (VAR-7), named as the panel names it.
         vars[ElevatorTrimKey].DisplayName = "Pitch Trim";
         return vars;
@@ -204,9 +205,10 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     private bool RouteUIVariableSet(string varKey, double value, SimVarDefinition varDef,
         SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
     {
-        // A mode set from the panel's combo or the Ctrl+P button: the screen reader has read the pick or the
-        // button's new name, so the FMA leaves out the part that only repeats that mode (CORE-7).
-        if (FmaModeRows.Contains(varKey)) NoteFmaPress(FmaEchoLabel(varDef));
+        // A mode set from the panel's combo or a focused window button: the screen reader has read the pick or the
+        // button's new name, so the FMA leaves out the part that only repeats that mode (CORE-7). A button pressed by
+        // its Alt letter is read by nothing, so the FMA says it in full (PressAutopilotButton).
+        if (FmaModeRows.Contains(varKey) && !_pressUnreadByReader) NoteFmaPress(FmaEchoLabel(varDef));
         if (varKey == "C680_GEAR" && C680Commands.GearRefusal(value, ReadNow(simConnect, "C680_GEAR_SOLENOID")) is { } refusal)
         {
             // The aircraft keeps the handle down; send the pilot's input anyway (it is the model's to refuse) and say why.

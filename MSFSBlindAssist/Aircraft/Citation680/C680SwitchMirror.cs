@@ -17,15 +17,19 @@ public static class C680SwitchMirror
     public const string MasterCaut = "MSFSBA_C680_MASTER_CAUT";
     public const string Course1 = "MSFSBA_C680_CRS_1";
     public const string Course2 = "MSFSBA_C680_CRS_2";
+    /// <summary>Each PFD's active nav source (0 Nav1, 1 Nav2, 2 Gps1, 3 Gps2), for the output Alt+P readout's needles.</summary>
+    public const string NavSource1 = "MSFSBA_C680_NAV_SOURCE_1";
+    public const string NavSource2 = "MSFSBA_C680_NAV_SOURCE_2";
 
     public const string AuxHydPump = "MSFSBA_C680_HYD_AUX";
     public const string AntiSkid = "MSFSBA_C680_ANTISKID";
 
-    public static IReadOnlyList<string> Targets { get; } = new[] { GenLeft, GenRight, ApuGen, CabinInternet, DumpCover, MasterWarn, MasterCaut, Course1, Course2, AuxHydPump, AntiSkid };
+    public static IReadOnlyList<string> Targets { get; } = new[] { GenLeft, GenRight, ApuGen, CabinInternet, DumpCover, MasterWarn, MasterCaut, Course1, Course2, NavSource1, NavSource2, AuxHydPump, AntiSkid };
 
     /// <summary>
-    /// The string run each cycle in <paramref name="sim"/>: <see cref="Code"/>, the two PFD courses (whose source
-    /// L:var differs by simulator, <see cref="NavSourceIndex"/>), then the AUX HYD PUMP's circuit switch and the
+    /// The string run each cycle in <paramref name="sim"/>: <see cref="Code"/>, the two PFD courses and nav sources (whose
+    /// source L:var differs by simulator, <see cref="NavSourceIndex"/>; a data definition cannot read an indexed L:var
+    /// there, the calculator can, as the courses show), then the AUX HYD PUMP's circuit switch and the
     /// anti-skid's circuit, each a different circuit in each simulator (<see cref="C680ElectricalSources.AuxHydPumpCircuit"/>,
     /// <see cref="C680ElectricalSources.AntiSkidCircuit"/>), then on MSFS 2024 only <see cref="Fs2024Only"/>. The AUX
     /// button row shows the switch the pilot sets; whether the pump runs is the "Aux Pump" row. The anti-skid row says
@@ -33,6 +37,7 @@ public static class C680SwitchMirror
     /// </summary>
     public static string CodeFor(C680Sim sim)
         => $"{Code} {CourseOf(sim, 1)} (>L:{Course1}) {CourseOf(sim, 2)} (>L:{Course2}) " +
+           $"{NavSourceOf(sim, 1)} (>L:{NavSource1}) {NavSourceOf(sim, 2)} (>L:{NavSource2}) " +
            $"(A:CIRCUIT SWITCH ON:{C680ElectricalSources.AuxHydPumpCircuit(sim)}, Bool) (>L:{AuxHydPump}) " +
            $"(A:CIRCUIT ON:{C680ElectricalSources.AntiSkidCircuit(sim)}, Bool) (>L:{AntiSkid})" +
            (sim == C680Sim.Fs2024 ? " " + Fs2024Only : "");
@@ -62,6 +67,9 @@ public static class C680SwitchMirror
     /// </summary>
     private static string CourseOf(C680Sim sim, int pfd)
         => $"(A:GPS OBS VALUE, degree) (A:GPS OBS VALUE, degree) (A:NAV OBS:2, degree) (A:NAV OBS:1, degree) 4 (L:WTGarmin_Nav_ActiveNavSource:{NavSourceIndex(sim, pfd)}) case";
+
+    /// <summary>The active nav source PFD <paramref name="pfd"/> shows its needles for.</summary>
+    private static string NavSourceOf(C680Sim sim, int pfd) => $"(L:WTGarmin_Nav_ActiveNavSource:{NavSourceIndex(sim, pfd)})";
 
     /// <summary>
     /// Which <c>ActiveNavSource:n</c> PFD <paramref name="pfd"/> follows. The MSFS 2020 WT G3000 (1.2.3) keeps one
