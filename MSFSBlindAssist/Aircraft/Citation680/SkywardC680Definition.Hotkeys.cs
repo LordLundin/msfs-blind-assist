@@ -302,15 +302,22 @@ public partial class SkywardC680Definition
     private string ApplyAltimeters(double typed, SimConnectManager sc)
     {
         RunCommands(C680Commands.AltimetersSetKey, typed, sc);
-        MarkSpokenByUs(AltimeterRows);
+        MarkAltimetersSpoken();
         return AltimeterWords(typed);
+    }
+
+    // The standby's STD flag can land past one grace (live 2026-12-07: 4.7 s after the press), so the mark is renewed once.
+    private void MarkAltimetersSpoken()
+    {
+        MarkSpokenByUs(AltimeterRows);
+        After(OwnWriteGraceMs, () => MarkSpokenByUs(AltimeterRows));
     }
 
     /// <summary>Sets all three altimeters to standard and marks their rows said. Returns the words.</summary>
     private string ApplyAltimetersStandard(SimConnectManager sc)
     {
         RunCommands(C680Commands.AltimetersStdKey, 1, sc);
-        MarkSpokenByUs(AltimeterRows);
+        MarkAltimetersSpoken();
         return StandardWords;
     }
 
