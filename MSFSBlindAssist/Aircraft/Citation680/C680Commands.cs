@@ -378,22 +378,34 @@ public static class C680Commands
     public static double ClampedHectopascals(double typed) => Math.Clamp(Hectopascals(typed), AltimeterMinHpa, AltimeterMaxHpa);
 
     /// <summary>
-    /// Standard on or off at one PFD: the G3000's baro push sends <c>BAROMETRIC_STD_PRESSURE</c>, a toggle of
-    /// <c>KOHLSMAN SETTING STD:n</c>, so it is sent only when that flag differs from the pick (a repeat changes nothing).
+    /// Standard on or off at one PFD: the G3000's baro push sends <c>BAROMETRIC_STD_PRESSURE</c>, which the WT
+    /// G3000 intercepts and turns into a toggle of its own flag, <c>L:XMLVAR_Baro{n}_ForcedToSTD</c>
+    /// (WTG3000 MFD.js, AltimeterBaroKeyEventHandler.toggleBaroStd). The stock <c>KOHLSMAN SETTING STD:n</c>
+    /// never moves (read 0 in STD, 2026-12-07 and 12-09), so the toggle is gated on the G3000's flag: sent only
+    /// when it differs from the pick (a repeat changes nothing).
     /// </summary>
     private static string PfdStdTo(int index, bool std)
-        => $"(A:KOHLSMAN SETTING STD:{index}, Bool) {(std ? 0 : 1)} == if{{ {index} (>K:BAROMETRIC_STD_PRESSURE) }}";
+        => $"(L:{PfdStdLVar(index)}, Bool) {(std ? 0 : 1)} == if{{ {index} (>K:BAROMETRIC_STD_PRESSURE) }}";
+
+    /// <summary>The WT G3000's STD flag and its preselect (raw 1/16 hPa) for a PFD altimeter, its <c>stdSimVar</c> and <c>preselectSimVar</c>.</summary>
+    private static string PfdStdLVar(int index) => $"XMLVAR_Baro{index}_ForcedToSTD";
+    private static string PfdPreselectLVar(int index) => $"XMLVAR_Baro{index}_SavedPressure";
 
     /// <summary>Standard on or off at the standby: the flag its knob push toggles, written to the pick (exact, idempotent).</summary>
     private static string StandbyStdTo(bool std) => $"{(std ? 1 : 0)} (>A:KOHLSMAN SETTING STD:{StandbyAltimeter}, Bool)";
 
     private static IEnumerable<int> AllAltimeters => PfdAltimeters.Append(StandbyAltimeter);
 
-    /// <summary>Standard off everywhere, then the setting (hPa × 16) on each altimeter, so the typed value is what all three show.</summary>
+    /// <summary>
+    /// Standard off everywhere, then the setting (hPa × 16) on each altimeter, so the typed value is what all three show.
+    /// Leaving STD, the G3000 restores its preselect with a KOHLSMAN_SET of its own that may land after BA's, so the
+    /// preselect is set to the typed value first: whichever lands last, the PFD shows what was typed.
+    /// </summary>
     private static string AltimetersSet(double typed)
     {
         string v16 = Num(Math.Round(ClampedHectopascals(typed) * 16));
-        return string.Join(" ", PfdAltimeters.Select(i => PfdStdTo(i, false))
+        return string.Join(" ", PfdAltimeters.Select(i => $"{v16} (>L:{PfdPreselectLVar(i)}, Number)")
+            .Concat(PfdAltimeters.Select(i => PfdStdTo(i, false)))
             .Append(StandbyStdTo(false))
             .Concat(AllAltimeters.Select(i => $"{i} {v16} (>K:2:KOHLSMAN_SET)")));
     }
