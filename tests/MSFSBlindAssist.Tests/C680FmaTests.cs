@@ -142,6 +142,18 @@ public class C680FmaTests
         Assert.Equal("LOC", C680FmaSpeech.Change(locArmed, loc));
     }
 
+    // The PFD draws VNAV's V alone when VNAV is armed with no vertical mode armed (PFD.js vnavArmedText): spoken "VNAV".
+    [Fact]
+    public void ALoneVnavVReadsVnav()
+    {
+        var alt = R(vert: "ALT", lat: "LOC");
+        var vArmed = R(vert: "ALT", lat: "LOC", vnav: "ARMED");
+        Assert.Equal("V", vArmed.VerticalArmed);
+        Assert.Equal("VNAV armed", C680FmaSpeech.Change(alt, vArmed));
+        Assert.Equal("VNAV disarmed", C680FmaSpeech.Change(vArmed, alt));
+        Assert.Contains("Vertical: ALT, VNAV armed", C680FmaSpeech.Rows(vArmed));
+    }
+
     [Fact]
     public void ChangesThatLandTogetherAreOneLine()
         => Assert.Equal("LOC, GS armed", C680FmaSpeech.Change(R(lat: "HEADING", latArmed: "LOC", vert: "ALT"), R(lat: "LOC", vert: "ALT", appr: "GS")));

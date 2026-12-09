@@ -115,7 +115,7 @@ public class C680AutopilotWindow : Form
             // Text keeps the mnemonic ("F&LC: On"); the accessible name is the same words without it.
             string state = _def.AutopilotButtonState(_sc, spec);
             string text = state.Length > 0 ? $"{spec.Text}: {state}" : spec.Text;
-            if (button.Text != text) { button.Text = text; button.AccessibleName = text.Replace("&", "", StringComparison.Ordinal); }
+            if (button.Text != text) { button.Text = text; button.AccessibleName = MnemonicLabel.Spoken(text); }
         }
     }
 }

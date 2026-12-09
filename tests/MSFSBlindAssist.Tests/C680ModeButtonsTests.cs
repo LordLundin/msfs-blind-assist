@@ -49,8 +49,9 @@ public sealed class C680ModeButtonsTests
     [Theory]
     [InlineData("FLC", 'L', "F&LC", "FLC")]
     [InlineData("VNAV", 'N', "V&NAV", "VNAV")]
-    [InlineData("ALT", 'H', "ALT (&H)", "ALT (H)")]
-    [InlineData("Speed Source", 'M', "Speed Source (&M)", "Speed Source (M)")]
+    // A bracketed letter is dropped from the name: the screen reader says "Alt+H" itself (user, 2026-12-09).
+    [InlineData("ALT", 'H', "ALT (&H)", "ALT")]
+    [InlineData("Speed Source", 'M', "Speed Source (&M)", "Speed Source")]
     [InlineData("FD Right", 'R', "FD &Right", "FD Right")]
     [InlineData("AT Disconnect", 'I', "AT D&isconnect", "AT Disconnect")]
     public void TheMnemonicSitsOnTheLetterOrAfterTheName(string name, char letter, string text, string label)
