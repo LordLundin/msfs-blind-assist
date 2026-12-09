@@ -130,9 +130,9 @@ public sealed class C680GtcForm : Form
         client.RowsUpdated += rows =>
         {
             if (_acting) return;
-            // With another touchscreen window in front, that window says the change: two windows on one shared value (both
+            // Only the touchscreen window last used says a change it sees by itself: two windows on one shared value (both
             // PFDs' nav source on 2020) said one press twice (live recheck 2026-12-06).
-            bool speaks = Form.ActiveForm is not C680GtcForm front || front == this;
+            bool speaks = _lastUsed == null || _lastUsed == this || _lastUsed.IsDisposed;
             bool wasOff = _screenOff;
             int selBefore = _list.SelectedIndex;
             var rowBefore = RowAt(selBefore);
@@ -257,8 +257,19 @@ public sealed class C680GtcForm : Form
         await Act($"__MSFSBA_GTC.press({Js(pageButton)})", pageButton);
     }
 
+    /// <summary>The touchscreen window last brought to the front or typed in: the one that says a change every open window
+    /// sees (with the sim in front no window is active, so the last one used speaks).</summary>
+    private static C680GtcForm? _lastUsed;
+
+    protected override void OnActivated(EventArgs e)
+    {
+        _lastUsed = this;
+        base.OnActivated(e);
+    }
+
     protected override async void OnKeyDown(KeyEventArgs e)
     {
+        _lastUsed = this;
         if (_client == null) { base.OnKeyDown(e); return; }
         if (e.KeyData == Keys.Escape) { e.Handled = true; Close(); return; }
         if (e.KeyData == Keys.F5) { e.Handled = true; ApplyRows(await _client.ScrapeNowAsync()); return; }
@@ -411,9 +422,8 @@ public sealed class C680GtcForm : Form
         var labels = C680GtcRows.PasteLabels(text, _page, out char? refused);
         if (refused != null) { _announcer.AnnounceImmediate($"Cannot type {refused} here"); return; }
         if (labels.Count == 0) { _announcer.AnnounceImmediate("Nothing to paste"); return; }
-        int seq = ++_keySeq;
-        int at = _list.SelectedIndex;
-        var fieldBefore = RowAt(at);
+        ++_keySeq;
+        var pageBefore = _page;
         _acting = true;
         try
         {
@@ -425,9 +435,17 @@ public sealed class C680GtcForm : Form
                 _typed += label == "SPC" ? " " : label;
                 await Task.Delay(PasteKeyGapMs);
             }
+            // The field as it now reads, wherever the cursor is (typing reads it only with the cursor on it; a paste is
+            // one action and says its result once, CORE-7).
+            await Task.Delay(FieldSettleMs);
+            if (Gone(client)) return;
+            var rows = await client.ScrapeNowAsync();
+            if (Gone(client)) return;
+            ApplyRows(rows);
         }
         finally { _acting = false; }
-        await SpeakFieldAfterKey(at, fieldBefore, interrupt: true, seq);
+        string said = C680GtcRows.ChangedAfterTurn(pageBefore, _page);
+        SayResult(said.Length > 0 ? said : "Pasted " + string.Concat(labels.Select(l => l == "SPC" ? " " : l)));
     }
 
     /// <summary>Between two pasted keys: the page takes each press before the next (one frame is enough; a margin).</summary>

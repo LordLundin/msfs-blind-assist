@@ -9,6 +9,9 @@ public enum C680CasView
     Shows,
     /// <summary>The CAS reads and speaks, but does not show the light's message (yet: its debounce and the 1 Hz poll).</summary>
     DoesNotShow,
+    /// <summary>The CAS monitor runs but has not read the list yet (the displays still powering up): a light waits as for
+    /// <see cref="DoesNotShow"/>, so the bus tie's close-and-open at battery on is one line (live 2026-12-09).</summary>
+    NotYetRead,
 }
 
 /// <summary>What a light says: its lit word, its out word, or that it came on and went out inside its wait.</summary>
@@ -56,7 +59,8 @@ public sealed class C680CasLampVoice
             switch (view)
             {
                 case C680CasView.CannotSpeak: _saidLit.Add(key); return new[] { C680LampSay.Lit };
-                case C680CasView.DoesNotShow: _waiting[key] = nowMs; return Array.Empty<C680LampSay>();
+                case C680CasView.DoesNotShow:
+                case C680CasView.NotYetRead: _waiting[key] = nowMs; return Array.Empty<C680LampSay>();
                 default: return Array.Empty<C680LampSay>();
             }
         }
@@ -74,7 +78,7 @@ public sealed class C680CasLampVoice
         {
             var v = view(key);
             if (v == C680CasView.Shows) { _waiting.Remove(key); continue; }
-            if (v == C680CasView.DoesNotShow && nowMs - since < WaitMs) continue;
+            if (v is C680CasView.DoesNotShow or C680CasView.NotYetRead && nowMs - since < WaitMs) continue;
             _waiting.Remove(key);
             _saidLit.Add(key);
             lit.Add(key);
