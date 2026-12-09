@@ -653,10 +653,20 @@
     }
     // Payload > the cabin seats: a switch per seat (.cabin-switch, named by data-title) that puts a
     // person's weight on that station or takes it off; "active" while occupied.
-    var seats = p.querySelectorAll(".cabin-switch[data-title]");
+    // The count leads the seats ("Passengers: 3 of 8"), so nobody walks every seat to learn it: the seats the
+    // vendor titles "Passenger …", occupied while "active" (the user's ask, 2026-12-07).
+    var seats = p.querySelectorAll(".cabin-switch[data-title]"), paxSeats = 0, paxIn = 0, firstSeat = -1;
+    for (i = 0; i < seats.length; i++) {
+      if (!visible(seats[i])) continue;
+      if (firstSeat < 0) firstSeat = i;
+      if (/^passenger\b/i.test(seats[i].getAttribute("data-title") || "")) { paxSeats++; if (hasClass(seats[i], "active")) paxIn++; }
+    }
     for (i = 0; i < seats.length; i++) {
       var seat = seats[i]; if (!visible(seat)) continue;
-      own(seat, [{ kind: "checkbox", controlType: "checkbox", text: seat.getAttribute("data-title") + " occupied", value: hasClass(seat, "active") ? "true" : "false", idx: reg(seat, "tick:active") }]);
+      var si = [];
+      if (i === firstSeat && paxSeats > 0) si.push(textItem("Passengers: " + paxIn + " of " + paxSeats, "pax:count"));
+      si.push({ kind: "checkbox", controlType: "checkbox", text: seat.getAttribute("data-title") + " occupied", value: hasClass(seat, "active") ? "true" : "false", idx: reg(seat, "tick:active") });
+      own(seat, si);
     }
     var stations = p.querySelectorAll("[class*='payload-station-']");
     for (i = 0; i < stations.length; i++) {
