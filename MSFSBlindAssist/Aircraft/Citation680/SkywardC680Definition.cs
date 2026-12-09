@@ -196,6 +196,12 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
     {
         if (FirstOfficerWriteKeys.Contains(varKey)) return HandleFirstOfficerWrite(varKey, value, simConnect);
+        if (PitchTrimButtons.Contains(varKey) && value >= 0.5)
+        {
+            RunCommands(varKey, value, simConnect);
+            ReadBackPitchTrim(announcer);
+            return true;
+        }
         bool handled = RouteUIVariableSet(varKey, value, varDef, simConnect, announcer);
         // The definition handles every press, so MainForm's "<name> pressed" fallback never runs: a momentary
         // button with no readable state says it here, once ([C680-25], CORE-7).

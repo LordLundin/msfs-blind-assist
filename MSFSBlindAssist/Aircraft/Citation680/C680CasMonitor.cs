@@ -19,10 +19,11 @@ public sealed class C680CasMonitor : IDisposable
     private List<(string cls, string text)> _current = new();
     private bool _baselined;
 
-    public C680CasMonitor(ScreenReaderAnnouncer announcer, Func<string, bool> isClassMuted)
+    public C680CasMonitor(ScreenReaderAnnouncer announcer, Func<string, bool> isClassMuted, Func<bool?>? avionicsPowered = null)
     {
         _announcer = announcer;
         _isClassMuted = isClassMuted;
+        _avionicsPowered = avionicsPowered;
     }
 
     /// <summary>The Ctrl+E switch. On by default.</summary>
@@ -51,12 +52,42 @@ public sealed class C680CasMonitor : IDisposable
         if (_baselined && Enabled)
         {
             foreach (var p in posted) if (!_isClassMuted(p.cls)) _announcer.Announce(C680CasDiff.Phrase(p.cls, p.text, posted: true), Held(p, posted: true));
-            foreach (var c in cleared) if (!_isClassMuted(c.cls)) _announcer.Announce(C680CasDiff.Phrase(c.cls, c.text, posted: false), Held(c, posted: false));
+            // The whole list gone at once is either every message clearing or the displays losing power (battery off:
+            // five "cleared" lines, live check 2026-12-06). Held until the avionics power row has had its delivery.
+            if (next.Count == 0 && cleared.Count > 1 && _avionicsPowered != null) HoldWholeListClear(cleared);
+            else SpeakCleared(cleared);
         }
         _current = next;
         _baselined = true;
         Changed?.Invoke();
     }
+
+    private void SpeakCleared(IEnumerable<(string cls, string text)> cleared)
+    {
+        foreach (var c in cleared) if (!_isClassMuted(c.cls)) _announcer.Announce(C680CasDiff.Phrase(c.cls, c.text, posted: false), Held(c, posted: false));
+    }
+
+    /// <summary>How long a whole-list clear waits for the avionics power row: one batch (1 Hz) and a margin.</summary>
+    internal const int PowerLossWaitMs = 1500;
+
+    private readonly Func<bool?>? _avionicsPowered;
+
+    /// <summary>A whole-list clear: said after <see cref="PowerLossWaitMs"/> unless the avionics have lost power by then, or
+    /// the messages are back (a flicker); a clear the displays caused is no change on the aircraft (CORE-7).</summary>
+    private void HoldWholeListClear(List<(string cls, string text)> cleared)
+    {
+        var t = new System.Windows.Forms.Timer { Interval = PowerLossWaitMs };
+        t.Tick += (_, _) =>
+        {
+            t.Stop(); t.Dispose();
+            if (_client == null || !Enabled || !SpeaksClear(_avionicsPowered!())) return;
+            SpeakCleared(cleared.Where(c => !_current.Contains(c)));
+        };
+        t.Start();
+    }
+
+    /// <summary>Whether a held whole-list clear is said: not when the avionics read unpowered. Pure.</summary>
+    internal static bool SpeaksClear(bool? avionicsPowered) => avionicsPowered != false;
 
     /// <summary>A message's line, held in the flare or rollout (CUE-2): its newest post or clear replaces the
     /// other, and it is said only while the list still agrees (a posted message still shown, a cleared one gone).</summary>

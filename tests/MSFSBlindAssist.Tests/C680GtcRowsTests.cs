@@ -83,6 +83,18 @@ public class C680GtcRowsTests
     }
 
     [Fact]
+    public void PasteTypesEachCharacterOnTheTouchscreensOwnKeys()
+    {
+        var com = C680GtcRows.Parse(new[] { "Page: COM1 Standby", "124.850", "[0]", "[1]", "[2]", "[3]", "[BKSP]", "[XFER]" });
+        Assert.Equal(new[] { "1", "2", "1", "2", "3" }, C680GtcRows.PasteLabels(" 121.23 ", com, out var refused));   // the keypad places the point
+        Assert.Null(refused);
+        Assert.Equal(new[] { "1", "2", "1", "2", "3" }, C680GtcRows.PasteLabels("121,23", com, out _));            // a comma decimal too
+        Assert.Equal(new[] { "E", "G", "L", "L" }, C680GtcRows.PasteLabels("egll", C680GtcRows.Parse(new[] { "Page: Lookup" }), out _));
+        Assert.Empty(C680GtcRows.PasteLabels("12-3", com, out refused));
+        Assert.Equal('-', refused);
+    }
+
+    [Fact]
     public void FindRowSearchesForwardAndBackWrappingRound()
     {
         var lines = new[] { "Page: Active Flight Plan", "[EGLL Heathrow]", "[Altitude, none]", "[ESGG Landvetter]", "[EGLL ILS 27L]" };

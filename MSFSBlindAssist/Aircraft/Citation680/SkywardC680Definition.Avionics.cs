@@ -67,6 +67,9 @@ public partial class SkywardC680Definition
 
     // The radio, transponder and baro writes are built in C680Commands ([C680-1]).
 
+    /// <summary>The surroundings window tunes COM 1 and says the result itself: COM 1's settled rows stay quiet ([C680-45]).</summary>
+    public override void NoteCom1TunedByApp() => MarkSpokenByUs("C680_COM1_ACT", "C680_COM1_STBY");
+
     /// <summary>
     /// A PFD course as the row and its settle show it: "012", or "not set" while the source holds no course. On the FMS
     /// the rows read GPS OBS VALUE, which nothing writes before the first course-knob press and which reads uninitialised
