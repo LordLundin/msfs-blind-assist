@@ -801,9 +801,9 @@ public partial class MainForm
                 Log.Debug("MainForm", "route-advisory proximity reset (turnaround liftoff)");
             }
 
-            // Visual guidance switches itself off once the wheels have stayed down (VG-11,
-            // VisualGuidanceTouchdown, on its own every-frame SIM ON GROUND): never here on this 1 Hz
-            // edge, which ended guidance at the first touch of a bounce (C680, ENGM 01L, 2026-12-09).
+            // Visual guidance hands the runway over at touchdown, stands by for a bounce and ends by itself
+            // (VG-11, VisualGuidanceTouchdown, on its own every-frame SIM ON GROUND): never switched off here on
+            // this 1 Hz edge, which ended guidance at the first touch of a bounce (C680, ENGM 01L, 2026-12-09).
 
             // Open the peak-g capture window at the touchdown edge, seeded with the g at contact,
             // so the ReadLastLandingPeakG hotkey reports the impact spike. The landing RATE itself

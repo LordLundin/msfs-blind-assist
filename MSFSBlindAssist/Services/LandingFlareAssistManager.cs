@@ -103,12 +103,13 @@ public class LandingFlareAssistManager : IDisposable
     // rollout-only cue's touchdown).
     private readonly Func<VisualGuidanceProfile?> getProfile;
     private VisualGuidanceProfile engagedProfile = new();
-    // True while visual guidance's dual tones are running — if so, VG owns the approach
-    // audio and the flare phase stays silent (VG has its own flare cue). VG switches itself
-    // off on the touchdown edge of the 1 Hz SIM_ON_GROUND sample, up to a second after the
-    // rollout's first ground frame, so the rollout tone and its sentence wait for that too
-    // (DecideRolloutToneOwner, DecideRolloutGuidanceSpeech).
+    // True while visual guidance is on: it owns the approach audio and the flare phase stays silent (VG has
+    // its own flare cue), a bounce's flare included, since it stands by on the runway after touchdown (VG-11).
     private readonly Func<bool> isVisualGuidanceActive;
+    // True while visual guidance's dual tones sound: on, and not standing by on the runway. It hands the runway
+    // over on its own touchdown frame, so the rollout tone and its sentence wait at most that frame for it
+    // (DecideRolloutToneOwner, DecideRolloutGuidanceSpeech, ROL-33), and a bounce takes the tone back.
+    private readonly Func<bool> isVisualGuidanceSounding;
     // Taxi guidance as the rollout cue needs it on a frame, read ONCE per frame under one lock
     // (TaxiGuidanceManager.RolloutCueSnapshot):
     //  • InLandingRollout: an exit or the runway-end countdown runs. The rollout then has no speed end
@@ -282,7 +283,9 @@ public class LandingFlareAssistManager : IDisposable
 
     // --- Go-around / bounce ----------------------------------------------------------
     private const double GO_AROUND_GEAR_AGL_FT = 100.0;    // climbed away — re-arm
-    private const double BOUNCE_AIRBORNE_GEAR_AGL_FT = 5.0; // back in the air below this = bounce
+    // Back in the air above this gear height after touchdown = a bounce. Visual guidance takes the same height
+    // (VisualGuidanceTouchdown, VG-11), so the rollout cue and its flare tones hand the tone over on the same frame.
+    internal const double BOUNCE_AIRBORNE_GEAR_AGL_FT = 5.0;
 
     // --- Rollout centerline steering (TakeoffAssistManager modern mode's own law and constants) ------
     private const double PAN_FULL_RANGE_DEGREES = 5.0;
@@ -334,6 +337,7 @@ public class LandingFlareAssistManager : IDisposable
     public LandingFlareAssistManager(ScreenReaderAnnouncer screenReaderAnnouncer,
         Func<VisualGuidanceProfile?> profileProvider,
         Func<bool> visualGuidanceActiveCheck,
+        Func<bool> visualGuidanceSoundingCheck,
         Func<TaxiGuidanceManager.RolloutCueState> taxiGuidanceStateProvider,
         Func<bool> landingExitPlanPendingCheck,
         Func<string, bool> landingExitPlanStartsAtCheck,
@@ -342,6 +346,7 @@ public class LandingFlareAssistManager : IDisposable
         announcer = screenReaderAnnouncer;
         getProfile = profileProvider;
         isVisualGuidanceActive = visualGuidanceActiveCheck;
+        isVisualGuidanceSounding = visualGuidanceSoundingCheck;
         getTaxiGuidanceState = taxiGuidanceStateProvider;
         hasLandingExitPlan = landingExitPlanPendingCheck;
         landingExitPlanStartsAt = landingExitPlanStartsAtCheck;
@@ -880,7 +885,7 @@ public class LandingFlareAssistManager : IDisposable
         bool exitGuidanceStartsHere = taxi.InLandingRollout
             || (armedAirport != null && landingExitPlanStartsAt(armedAirport.ICAO));
         var speech = DecideRolloutGuidanceSpeech(flareEnabled, hasLandingExitPlan(), exitGuidanceStartsHere,
-            isVisualGuidanceActive());
+            isVisualGuidanceSounding());
 
         // Confirm the runway on the ground: switch if the aircraft touched down on a different runway
         // from the active one, and say so once when that is not the armed runway.
@@ -993,7 +998,7 @@ public class LandingFlareAssistManager : IDisposable
         // when the other lets go or the aircraft lines up again.
         double steerDeg = desiredCrabDeg - headingDiff;
         lastRolloutGsKts = d.GroundSpeedKnots;
-        var owner = DecideRolloutToneOwner(isVisualGuidanceActive(), taxi.ExitGuidanceOwnsRolloutTone,
+        var owner = DecideRolloutToneOwner(isVisualGuidanceSounding(), taxi.ExitGuidanceOwnsRolloutTone,
             IsTurningOffRunway(taxi.InExitRollout, d.GroundSpeedKnots, headingDiff));
         bool sounding = ApplyPan(steerDeg, muted: owner != RolloutToneOwner.Cue);
         TraceRolloutFrame(d, headingDiff, crossTrackFeet, desiredCrabDeg, steerDeg, sounding, owner);
@@ -1012,7 +1017,7 @@ public class LandingFlareAssistManager : IDisposable
         var outcome = ResolveDeferredRolloutGuidance(clock.Elapsed.TotalSeconds - deferredRolloutGuidanceSinceSec,
             plannerAwaitingTouchdown: isPlannerAwaitingTouchdown(),
             exitGuidanceRunning: taxi.InLandingRollout || taxi.LandingExitTaxiSteering,
-            visualGuidanceActive: isVisualGuidanceActive());
+            visualGuidanceActive: isVisualGuidanceSounding());
         if (outcome == DeferredSpeech.Wait) return;
 
         if (outcome == DeferredSpeech.Speak)
@@ -1202,9 +1207,9 @@ public class LandingFlareAssistManager : IDisposable
     }
 
     /// <summary>
-    /// Who holds the rollout's pan tone on this frame. Visual guidance first, while it is still on: it switches
-    /// itself off only once the wheels have stayed down 3 s (VG-11; a bounce keeps it on), about 3 s after this
-    /// cue's first ground frame, and until then its two tones keep tracking the centerline. Then exit guidance while
+    /// Who holds the rollout's pan tone on this frame. Visual guidance first, while its tones sound
+    /// (<paramref name="visualGuidanceActive"/>): it hands the runway over on its own touchdown frame, at most a frame
+    /// after this cue's first ground frame, and takes the tone back for a bounce (VG-11). Then exit guidance while
     /// it owns the tone for the exit (RolloutExitGate.ExitGuidanceOwnsTone), then nobody while the aircraft turns
     /// off the runway (<paramref name="turningOffRunway"/>), and this cue everywhere else. The cue sounds only
     /// while it holds the tone, so no two guidance tones play together. Pure — <c>LandingFlareRolloutOnlyTests</c>.

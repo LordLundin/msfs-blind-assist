@@ -111,8 +111,11 @@ internal sealed class VisualGuidanceTestRig
         _vg.UpdateAGL(alt - Elev + _groundBelowFt);
     }
 
-    /// <summary>Whether visual guidance is still on (it switches itself off once landed, VG-11).</summary>
+    /// <summary>Whether visual guidance is still on (standing by after touchdown included; it ends itself, VG-11).</summary>
     public bool IsActive => _vg.IsActive;
+
+    /// <summary>Whether the two tones sound: on, and not standing by on the runway after touchdown (VG-11).</summary>
+    public bool SoundsTones => _vg.SoundsTones;
 
     /// <summary>Switches visual guidance off, as Ctrl+V or a landing does.</summary>
     public void Stop() => _vg.Stop();

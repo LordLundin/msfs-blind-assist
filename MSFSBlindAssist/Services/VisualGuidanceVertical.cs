@@ -61,12 +61,12 @@ internal sealed record VisualGuidanceVerticalTuning
     /// </summary>
     public double GroundTrustFt { get; init; } = 50.0;
     /// <summary>
-    /// After a touchdown, the wheels stay on the ground this long, by visual guidance's own every-frame SIM ON
-    /// GROUND, before it switches itself off (VG-11); a liftoff sooner is a bounce, flown on in the flare. The
-    /// recorded ground stints before a bounce (landing_assist.log, 2026-10-23 to 2026-12-09): 0.52, 0.63,
-    /// 1.05, 1.66 (the C680 at ENGM), 1.99, 3.30 and 4.79 s.
+    /// After a touchdown visual guidance stands by this long on the runway, its tones silent and the rollout cue
+    /// sounding, for a bounce to bring it back to the flare (VG-11); then it ends. Long enough for every ground
+    /// stint before a bounce recorded in landing_assist.log (2026-10-23 to 2026-12-09): 0.52, 0.63, 1.05, 1.66
+    /// (the C680 at ENGM), 1.99, 3.30 and 4.79 s. Nothing waits for it: the rollout cue has the runway at once.
     /// </summary>
-    public double TouchdownSettleS { get; init; } = 3.0;
+    public double BounceStandbyS { get; init; } = 5.0;
 
     public static VisualGuidanceVerticalTuning Default { get; } = new();
 }
