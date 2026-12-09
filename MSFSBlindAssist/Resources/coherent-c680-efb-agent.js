@@ -653,13 +653,16 @@
     }
     // Payload > the cabin seats: a switch per seat (.cabin-switch, named by data-title) that puts a
     // person's weight on that station or takes it off; "active" while occupied.
-    // The count leads the seats ("Passengers: 3 of 8"), so nobody walks every seat to learn it: the seats the
-    // vendor titles "Passenger …", occupied while "active" (the user's ask, 2026-12-07).
-    var seats = p.querySelectorAll(".cabin-switch[data-title]"), paxSeats = 0, paxIn = 0, firstSeat = -1;
+    // The count leads the seats ("Passengers: 3 of 10"), so nobody walks every seat to learn it: every cabin seat
+    // but the two flight-deck ones (the vendor's "Pilot" and "Copilot"; Crew and Extra carry passengers, user
+    // 2026-12-09), occupied while "active". It rides on the seat read first (the reading order is top, then left),
+    // so it comes before every seat's check box.
+    var seats = p.querySelectorAll(".cabin-switch[data-title]"), paxSeats = 0, paxIn = 0, firstSeat = -1, firstY = 0, firstX = 0;
     for (i = 0; i < seats.length; i++) {
       if (!visible(seats[i])) continue;
-      if (firstSeat < 0) firstSeat = i;
-      if (/^passenger\b/i.test(seats[i].getAttribute("data-title") || "")) { paxSeats++; if (hasClass(seats[i], "active")) paxIn++; }
+      var sr0 = seats[i].getBoundingClientRect(), sy = Math.round(sr0.top / 16), sx = Math.round(sr0.left);
+      if (firstSeat < 0 || sy < firstY || (sy === firstY && sx < firstX)) { firstSeat = i; firstY = sy; firstX = sx; }
+      if (!/pilot$/i.test(seats[i].getAttribute("data-title") || "")) { paxSeats++; if (hasClass(seats[i], "active")) paxIn++; }
     }
     for (i = 0; i < seats.length; i++) {
       var seat = seats[i]; if (!visible(seat)) continue;
