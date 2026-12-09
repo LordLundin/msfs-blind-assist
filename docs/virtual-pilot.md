@@ -51,7 +51,7 @@ tools/VirtualPilot/bin/x64/Release/net10.0-windows/VirtualPilot.exe <mode> [opti
 | `missedexit` | per runway, two flights where the pilot rolled past the planned exit and vacated at the next one, then loaded the gate route with the clearance given for the planned exit. The flight that prompted it (VTBS 02R, 2026-11-18) vacated one exit EARLY, which this mode does not fly; that one is replayed with `--trace ICAO:from:…`. Where the two exits are 300 m or more apart, the same clearance is also loaded while still on the runway, 150 m past the planned exit (`MISSEDEXIT_RWY`) |
 | `all` | landings + taxi |
 | `departures` | per runway end: named (OSM) holding-point departures (`HP`, flown free and on a clearance), intersection departures (`IX`), full-length backtracks where the runway list would say "(backtrack required)" (`BT`); per airport: gate → gate taxis across the field (`G2G`) and ATC clearances with explicit "hold short of runway X" instructions (`HSCLR`) — each also voiced as a written and a spoken-NATO clearance and fed to the SayIntentions import's own parser (`CLR_*`) |
-| `approach` | visual guidance (Output Ctrl+V): 291 simulated approaches through the real `VisualGuidanceManager`, flown by a pilot who follows the two tones and the bank callouts, on four synthetic runways (no navdata database needed). See [Approaches](#approaches-visual-guidance) |
+| `approach` | visual guidance (Output Ctrl+V): 297 simulated approaches through the real `VisualGuidanceManager`, flown by a pilot who follows the two tones and the bank callouts, on four synthetic runways (no navdata database needed). See [Approaches](#approaches-visual-guidance) |
 | `turnpicks` | per taxi plan, the clearance a controller would give, then, for every row and both sides, the Turn pick a pilot could set on that row (a Left onto or Right onto step for that Via step since the step list of 2026-11; a Turn list on the taxiway row before it): each is loaded as the planner loads it (`userTurnPicks`, keyed by the Via step's index) and what became of it is recorded (already made, charted, off-chart leg, or refused and why); a pick that changes the route is flown following the tone, and flown once more with the pilot taking the charted way at the junction instead. `turn_report.py runs/NAME` summarises it |
 | `legends` | Progressive Taxi legs that end "hold short of taxiway B", loaded as the form loads them (`FormLegEnd`, wingspan 36 m): the junction first by taxi distance from the node ahead of the aircraft, one it would have to turn round for ranked last (`ClearanceLegEnd.NearestAhead` with `NeedsReversal`, the start's heading facing its junction), as `CalculateLegWithNoDestination` picks it. Until 2026-11-30 the harness kept the pick the mode was written with (the nearest node, `TaxiwayHoldPlacement.NearestByTaxiDistance`, no heading) after the form moved to the new one on 2026-11-25; the run of 2026-11-30 below measured what the move changed. Per airport, up to K pairs (A, B), in a seeded order: "via A" from a node on A 250 to 600 m before the nearest junction, facing it; and, where A meets B on both sides of a T at M where taxiway Z joins A, "via Z, A" from Z 150 to 400 m before M with a Left onto A step, then a Right onto A step (`userTurnPicks` {1: side}; "the Turn on A set Left, then Right" on the taxiway rows before the step list of 2026-11). The pilot brakes on any line ending "Stop." (`VP_LEG_BRAKE_ON_SLOWDOWN=1`: on the leg end's own "… Slow down." too); the flight ends at a standstill after the leg has ended. Where the leg ended and where the aircraft stood are measured by the harness, along the route and on over the graph to the junction the app holds short of (its destination node, read by reflection). One row per leg in `<out>.legends.csv` (with the countdown lines heard, the last segment's length and taxiway, and the heading against it when the leg ended); the share ended and the standstill distances are printed and written into the findings footer |
 | `crossthenhold` | Progressive Taxi legs "cross runway R, hold short of taxiway B" (the KCLE shape: P across 24L, then L): per airport, up to K pairs (A, B) in a seeded order where the way along A to the A/B junction the form picks (the harness's `FormLegEnd`, as in `legends` above) crosses one runway R whose far pavement edge is 150 m or less before the junction. The start is a node on A 150 to 1,200 m before the junction, facing it, whose route as the form loads it ("via A", no destination, hold short of taxiway B, wingspan 36 m) crosses R first; the leg is flown with that crossing cleared (`clearedCrossings: [R]`) and measured as a `legends` leg, plus: HoldShort entered at R's stop, the "Crossing runway R" line, the "… cleared to cross." countdown, and where the stop for B lies against R (metres past its far edge, clear of every runway's margin, its 25 m approach clear). One row per leg in `<out>.crossthenhold.csv`; the summary is printed and written into the findings footer |
@@ -372,6 +372,8 @@ set directly). The jets keep the A320 default's 30 ft.
 | Heading change | `NOCROSS-A-{JET,LIGHT}-{L,R}-d0.5` | the 30° intercept start; scripted turns parallel to the course at 20 s and to a 45° cut at 60 s (the jet's new track meets final at about 7.2 nm, outside the 6 nm minimum) | 4 |
 | Beside final | `BESIDE-A-{JET,LIGHT}-{L,R}-d0.5` | the C680's first flight (2026-12-07): jet 8 nm out and 0.6 nm to the side, light 4 nm and 0.3 nm, cutting toward the line at 20°; a scripted turn parallel at 26 s (jet) and 24 s (light), just before the turn cue, leaves it about 0.17 and 0.13 nm beside final; added 2026-12-07, so not in the baselines | 4 |
 | Shallow | `SHALLOW-{A,B}-{JET,LIGHT}-{L,R}-d0.5` | jet 20 nm out and 3 nm to the side, light 10 nm and 1.5 nm; cutting toward the line at 15°, crossing it at about 8.8 and 4.4 nm; at the path's height | 8 |
+| ENGM (C680) | `ENGM-C680-g{0,14}-d{0.5,1.0}` | the C680's flight of 2026-12-09: 0.31 nm out on the centreline, 11 ft above the path, 102.7 kt, the C680's own profile; the sim's ground level with the navdata (g0) or 14.4 ft under it (g14, `GroundBelowFt`); added 2026-12-09, so not in the baselines | 4 |
+| Bounce | `BOUNCE-A-JET-s{1.7,2.5}` | the jet final on the centreline and the path with the 0.5 s pilot; the first wheel contact stays on the runway 1.7 or 2.5 s (`BounceGroundS`), then climbs away at 2° and lands again; ends when visual guidance switches itself off; added 2026-12-09 | 2 |
 | Off the path | `VERT-A-JET-{a8-h+600,a4-h+600,a3-h-400,a6-h-250}`, `VERT-A-LIGHT-{a4-h+300,a2-h+400,a1.5-h-150,a3-h-100}` | on the centreline and the course, `a` nm out, `h` ft off the path, descending at the path's angle; "Too high" is due on a4 (jet) and a2 (light), "Too low" on a3-h-400 (jet) and a1.5 (light), neither on the others | 8 |
 | Descend and maintain | `DESC-A-{JET,LIGHT}-{L,R}`, `DESCHIGH-A-{JET,LIGHT}-{L,R}` | the 30° intercept start, the jet 1,000 ft and the light aircraft 500 ft above the path, with a scripted descent at 1,500 fpm (jet) or 700 (light) to a level above the threshold: `DESC` 2,500 ft (jet) or 1,300 (light), about 275 and 160 ft above the path where the cut meets final; `DESCHIGH` 3,500 or 1,900, about 1,275 and 760 ft above it, too high for the 2° steeper path to recover by the stable gate | 8 |
 | Vectoring high | `VECHIGH-A-{JET,LIGHT}-{L,R}-par` | the vectoring start flying parallel inbound, level, the jet 1,000 ft and the light aircraft 400 ft above the path | 4 |
@@ -1323,6 +1325,44 @@ moving from before the painted threshold to past it, D's light intercepts landin
 to 0.0004 °/s; on D's intercepts `maxDescentFpm` 1,603 to 1,922 on the jets (the path's 2° limit is now
 from 4°, not 3°) and pitch rate and jitter up by a few thousandths of a degree. The touchdown sink rate
 is within 3 fpm on C and 6 to 19 fpm softer on D.
+
+### Touchdown and the bounce (2026-12-09)
+
+The C680's landing at ENGM 01L (MSFS 2020): a first touchdown at about 750 fpm, 1.66 s on the runway, then
+6 s airborne. Two faults, two rules: the flare's wheel height was the height above the threshold's navdata
+elevation, 14.4 ft over the sim's runway there (VG-32), and visual guidance switched itself off on the first
+touch, so the bounce had none (VG-11). The harness gained what it needed to fly both (297 approaches, the
+six new ones not in the baselines):
+
+- A scenario's `GroundBelowFt` puts the sim's ground that far under the threshold's navdata elevation: the
+  AGL fed and the wheel contact are the real ground's, the glide path stays the threshold's.
+- A scenario's `BounceGroundS` makes the first wheel contact a bounce: the wheels stay on the runway that long
+  with SIM ON GROUND fed (`VgFeed` feeds `UpdateOnGround` on every frame, false elsewhere), then the aircraft
+  leaves it climbing at 2° and the pilot follows the tones; the second contact stays down and the run ends
+  when visual guidance switches itself off (`vgOff`).
+- `ProfileOverride` flies an aircraft definition's own profile. ENGM-C680 flies the recording's Ctrl+V point
+  (0.31 nm, 11 ft above the path, 102.7 kt) with the C680's profile, the ground level with the navdata (g0)
+  or 14.4 ft under it (g14). BOUNCE-A-JET bounces after 1.7 s (the C680's) and 2.5 s on the runway.
+
+The 291 older runs compare as `BETTER {}`, `WORSE {}`, `CHANGED {}` against the app before the change (their
+ground is the navdata's and none touches down twice). On ENGM-C680, `flareStartWheelFt` and the touchdown
+are measured above the real ground (the old wheel height is `--vertical GroundTrustFt=0`):
+
+| run | flare start, real wheels | "Flare" | touchdown sink | touchdown point past the threshold |
+|---|---|---|---|---|
+| g0, 0.5 / 1.0 s pilot | 39.7 / 39.5 ft | 48.9 / 48.7 ft | 216 / 300 fpm | 1,236 / 1,143 ft |
+| g14 before | 54.1 / 53.9 ft | 63.3 / 63.1 ft | 129 / 119 fpm | 2,397 / 2,368 ft |
+| g14 after | 39.6 / 39.4 ft | 48.8 / 48.6 ft | 215 / 300 fpm | 1,507 / 1,415 ft |
+
+On the sim's ground the flare is timed as on a level runway; the touchdown is still about 270 ft longer, the
+path being the threshold's and so 14 ft higher above that ground. The replay of the flight
+(`approach --replay … --aircraft SkywardC680Definition`) now starts the flare 0.5 s later, at 53 ft of real
+wheel height at the smoothed 750 fpm, where it started at 63 ft before.
+
+BOUNCE-A-JET: on the runway the phase is Touchdown ("Touchdown" said); airborne again it is the flare, its
+cue about 4.2° (the level attitude less the target's descent), and nothing is said; the second touchdown comes
+at 156 fpm (1.7 s) and 217 fpm (2.5 s), "Touchdown" again, and "Visual guidance off" 3.0 s after it. With the
+old edge, guidance went off at the first touch.
 
 ## Findings of the first run (2026-09-18, 100 busiest fs2020 airports)
 

@@ -169,6 +169,9 @@ static class ApproachRunner
     /// <summary>The light runs' flare height (wheel height, ft): a light aircraft rounds out at about 5 to 15 ft (visual guidance stage 6).</summary>
     public const double LightFlareWheelFt = 10.0;
 
+    /// <summary>A bounce scenario leaves the runway climbing at this flight path angle, degrees (about 500 fpm at 140 kt).</summary>
+    public const double BounceClimbDeg = 2.0;
+
     /// <summary>--capture-gain, for the whole run; null leaves the app's default.</summary>
     public static double? CaptureGain { get; set; }
 
@@ -177,6 +180,7 @@ static class ApproachRunner
     {
         // FlareTriggerWheelHeightFt is as old as the profile (stage 1 has it), so it is set directly;
         // the newer fields go by reflection.
+        if (sc.ProfileOverride != null) return sc.ProfileOverride;
         var profile = sc.Kind == ApproachAircraftKind.Light
             ? new VisualGuidanceProfile { FlareTriggerWheelHeightFt = LightFlareWheelFt }
             : new VisualGuidanceProfile();
@@ -246,7 +250,10 @@ static class ApproachRunner
             // Headings are relative to the centreline's direction where the aircraft starts; the
             // wind is relative to the threshold's course.
             var ac = new ApproachAircraft(sc.Kind, rwy, lat, lon, alt, ApproachRunways.LocalCourse(rwy, lat, lon) + sc.HeadingRelDeg,
-                course + sc.WindFromRelDeg, sc.WindKt, sc.TasKt, startGamma, sc.StartBankDeg);
+                course + sc.WindFromRelDeg, sc.WindKt, sc.TasKt, startGamma, sc.StartBankDeg)
+                { GroundBelowThresholdFt = sc.GroundBelowFt };
+            int contacts = 0;
+            double groundSince = 0;
             var pilot = new TonePilot(sc.Kind, profile, sc.ReactionDelayS, sc.StartBankDeg, ac.PitchDeg, sc.BankBySpeech);
             var turns = sc.Turns != null ? new ApproachScriptedTurns(sc.Turns) : null;
             var descent = sc.Descent?.Start();
@@ -313,16 +320,34 @@ static class ApproachRunner
                     double relTrack = ((ac.TrackTrueDeg - ApproachRunways.LocalCourse(rwy, ac.Lat, ac.Lon)) % 360 + 540) % 360 - 180;
                     ac.SetTas(slowing.Step(ac.TasKt, slowing.TargetKt(alongS, crossS, relTrack), dt));
                 }
-                ac.Step(dt, bank, pitch);
+                // A bounce scenario's ground roll: on the runway until the bounce's time is up (the first
+                // contact) or for good (the second); the pilot's pitch is flown again once airborne.
+                if (ac.OnGround)
+                {
+                    ac.Roll(dt, pitch);
+                    if (contacts == 1 && sc.BounceGroundS is double groundS && t + dt - groundSince >= groundS - 1e-9)
+                    {
+                        trace?.Invoke($"      bounce: airborne after {(t + dt - groundSince).ToString("0.00", Inv)} s on the runway");
+                        ac.LiftOff(BounceClimbDeg);
+                    }
+                }
+                else ac.Step(dt, bank, pitch);
                 t = (frame + 1) * dt;
 
                 // Visual guidance puts the main gear the profile's FlareAltitudeBiasFt below the
                 // datum, so contact is when the wheels, not the datum, reach the ground.
                 var (alongNow, crossNow) = ApproachRunways.Locate(rwy, ac.Lat, ac.Lon);
-                if (ac.AglFt - profile.FlareAltitudeBiasFt <= 0)
+                if (!ac.OnGround && ac.VsFpm <= 0 && ac.AglFt - profile.FlareAltitudeBiasFt <= 0)
                 {
-                    endReason = LandingEndReason(rwy, alongNow, crossNow);
-                    break;
+                    if (sc.BounceGroundS == null)
+                    {
+                        endReason = LandingEndReason(rwy, alongNow, crossNow);
+                        break;
+                    }
+                    contacts++;
+                    groundSince = t;
+                    trace?.Invoke($"      wheel contact {contacts} at {t.ToString("0.00", Inv)} s, {ac.VsFpm.ToString("0", Inv)} fpm");
+                    ac.TouchDown(profile.FlareAltitudeBiasFt);
                 }
                 if (alongNow < farEndNm && reachedField) { endReason = "pastRunwayEnd"; break; }
                 if (alongNow >= farEndNm) reachedField = true;
