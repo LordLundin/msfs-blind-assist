@@ -7,15 +7,15 @@ namespace MSFSBlindAssist.Tests;
 /// <summary>
 /// The C680's landing at ENGM 01L (2026-12-09). The flare's wheel height is the sim's own ground under the
 /// aircraft (VG-32, <see cref="VisualGuidanceFlare.WheelHeightFt"/>): MSFS 2020's runway there lies 14.4 ft under
-/// the navdata's 671 ft, which started the flare 15 ft high. And visual guidance switches itself off only once
-/// the wheels have stayed down (VG-11, <see cref="VisualGuidanceTouchdown"/>): the first touch of a bounce,
-/// 1.66 s on the runway before 6 s airborne again, switched it off for the whole bounce. The manager's runs fly
-/// <see cref="VisualGuidanceTestRig"/> (runway 09, elevation 500 ft, 140 kt, the A320 default profile: flare
-/// bias 12 ft, path bias 60 ft).
+/// the navdata's 671 ft, which started the flare 15 ft high. And at touchdown visual guidance hands the runway to
+/// the rollout cue at once but stands by (VG-11, <see cref="VisualGuidanceTouchdown"/>): the bounce there, 1.66 s
+/// on the runway before 6 s airborne again, had no guidance, as visual guidance had switched off at the first
+/// touch. The manager's runs fly <see cref="VisualGuidanceTestRig"/> (runway 09, elevation 500 ft, 140 kt, the A320
+/// default profile: flare bias 12 ft, path bias 60 ft).
 /// </summary>
 public class VisualGuidanceTouchdownTests
 {
-    private const double Bias = 12.0, PathBiasFt = 60.0, Settle = 3.0;
+    private const double Bias = 12.0, PathBiasFt = 60.0, Standby = 5.0, BounceFt = 5.0, BandFt = 100.0;
     private const string Off = "Visual guidance off";
 
     // ---- The wheel height (pure) ----
@@ -41,45 +41,84 @@ public class VisualGuidanceTouchdownTests
     public void No_ground_reading_falls_back_on_the_threshold()
         => Assert.Equal(80 - 12, VisualGuidanceFlare.WheelHeightFt(580, double.NaN, 500, 12, 50), 9);
 
-    // ---- Landed for good (pure) ----
+    // ---- Touchdown, the stand-by and the bounce (pure) ----
 
-    private static bool Fly(VisualGuidanceTouchdown td, bool onGround, double seconds, int hz = 30)
+    private static VisualGuidanceTouchdown New() => new(Standby, BounceFt, BandFt);
+
+    // Each update of `seconds` at hz with the wheels as given: every event seen, in order, duplicates dropped.
+    private static List<VisualGuidanceTouchdownEvent> Fly(VisualGuidanceTouchdown td, bool onGround, double wheelFt,
+        double seconds, int hz = 30)
     {
-        bool settled = false;
-        for (int i = 0; i < (int)Math.Round(seconds * hz); i++) settled = td.Update(onGround, 1.0 / hz);
-        return settled;
+        var seen = new List<VisualGuidanceTouchdownEvent>();
+        for (int i = 0; i < (int)Math.Round(seconds * hz); i++)
+        {
+            var e = td.Update(onGround, wheelFt, 1.0 / hz);
+            if (e != VisualGuidanceTouchdownEvent.None && (seen.Count == 0 || seen[^1] != e)) seen.Add(e);
+        }
+        return seen;
     }
 
+    // The wheels touching after a flight hand over on that very frame: no wait.
     [Fact]
-    public void Settles_after_three_seconds_on_the_ground_after_a_flight()
+    public void The_touchdown_hands_over_on_its_own_frame()
     {
-        var td = new VisualGuidanceTouchdown(Settle);
-        Assert.False(Fly(td, false, 2));
-        Assert.False(td.Update(true, 1.0 / 30));         // the first ground frame starts the count
-        Assert.False(Fly(td, true, 2.9));
-        Assert.True(Fly(td, true, 0.1));
-        Assert.Equal(Settle, td.GroundSeconds, 6);
+        var td = New();
+        Fly(td, false, 40, 2);
+        Assert.Equal(VisualGuidanceTouchdownEvent.Landed, td.Update(true, 0, 1.0 / 30));
+        Assert.True(td.Landed);
     }
 
-    // The C680's bounce: 1.7 s on the runway, airborne again, then down for good: the count starts again.
+    // The C680 at ENGM: 1.7 s on the runway, 6 s airborne, then down for good: each touchdown hands over, the
+    // bounce takes the tones back, and guidance ends after standing by 5 s on the runway.
     [Fact]
-    public void A_bounce_starts_the_count_again()
+    public void A_bounce_goes_back_to_the_flare_and_the_next_touchdown_hands_over_again()
     {
-        var td = new VisualGuidanceTouchdown(Settle);
-        Fly(td, false, 1);
-        Assert.False(Fly(td, true, 1.7));
-        Assert.False(Fly(td, false, 2));
-        Assert.Equal(0, td.GroundSeconds);
-        Assert.False(Fly(td, true, 2.9));
-        Assert.True(Fly(td, true, 0.2));
+        var td = New();
+        Fly(td, false, 40, 2);
+        Assert.Equal([VisualGuidanceTouchdownEvent.Landed], Fly(td, true, 0, 1.7));
+        Assert.Equal([VisualGuidanceTouchdownEvent.Bounced], Fly(td, false, 12, 6));
+        Assert.False(td.Landed);
+        Assert.Equal([VisualGuidanceTouchdownEvent.Landed], Fly(td, true, 0, 4.9));
+        Assert.Equal([VisualGuidanceTouchdownEvent.StandbyOver], Fly(td, true, 0, 0.2));
     }
 
-    // Pressed on the ramp (a preflight test): never airborne since, so it never switches itself off.
+    // A ground bit dropping out under the bounce height is still the runway: no flapping, and the stand-by
+    // keeps counting through it. The landing assist's rollout cue ends for a bounce at the same 5 ft.
     [Fact]
-    public void Pressed_on_the_ground_it_does_not_switch_itself_off()
+    public void A_skip_under_the_bounce_height_is_still_the_runway()
     {
-        var td = new VisualGuidanceTouchdown(Settle);
-        Assert.False(Fly(td, true, 60));
+        var td = New();
+        Fly(td, false, 40, 2);
+        Fly(td, true, 0, 1);
+        Assert.Empty(Fly(td, false, BounceFt, 0.5));
+        Assert.True(td.Landed);
+        Assert.Equal(1.5, td.GroundSeconds, 1);
+        Assert.Equal([VisualGuidanceTouchdownEvent.Bounced], Fly(td, false, BounceFt + 0.1, 1.0 / 30));
+    }
+
+    // A touch-and-go or go-around climbing above the flare's band ends guidance (ROL-7 ends exit guidance).
+    [Fact]
+    public void Climbing_away_above_the_flare_band_ends_it()
+    {
+        var td = New();
+        Fly(td, false, 40, 2);
+        Fly(td, true, 0, 1);
+        Assert.Equal([VisualGuidanceTouchdownEvent.Bounced], Fly(td, false, 60, 1));
+        Assert.Equal([VisualGuidanceTouchdownEvent.ClimbedAway], Fly(td, false, BandFt + 1, 1.0 / 30));
+    }
+
+    // Before any touchdown a balloon above the band is no climb-away: the flare's own go-around rule has it.
+    [Fact]
+    public void Above_the_band_before_a_touchdown_is_not_a_climb_away()
+        => Assert.Empty(Fly(New(), false, 300, 2));
+
+    // Pressed on the ramp (a preflight test): never airborne since, so it neither hands over nor ends.
+    [Fact]
+    public void Pressed_on_the_ground_it_neither_stands_by_nor_ends()
+    {
+        var td = New();
+        Assert.Empty(Fly(td, true, 0, 60));
+        Assert.False(td.Landed);
     }
 
     // The same seconds at every update rate (VG-20).
@@ -87,12 +126,12 @@ public class VisualGuidanceTouchdownTests
     [InlineData(10)]
     [InlineData(30)]
     [InlineData(60)]
-    public void The_count_is_in_seconds_at_every_update_rate(int hz)
+    public void The_stand_by_is_in_seconds_at_every_update_rate(int hz)
     {
-        var td = new VisualGuidanceTouchdown(Settle);
-        Fly(td, false, 1, hz);
-        Assert.False(Fly(td, true, 3.0, hz));            // 3 s of frames, the first starting the count
-        Assert.True(Fly(td, true, 1.0 / hz, hz));
+        var td = New();
+        Fly(td, false, 40, 1, hz);
+        Assert.DoesNotContain(VisualGuidanceTouchdownEvent.StandbyOver, Fly(td, true, 0, Standby, hz));   // the first frame starts the count
+        Assert.Equal(VisualGuidanceTouchdownEvent.StandbyOver, td.Update(true, 0, 1.0 / hz));
     }
 
     // ---- Through the manager ----
@@ -147,7 +186,7 @@ public class VisualGuidanceTouchdownTests
     {
         var rig = OnFinal();
         Step(rig, 53, 0);
-        rig.FlyFor(1, 30, _ => AtWheel(rig, 5, 0, -300));
+        rig.FlyFor(1, 30, _ => AtWheel(rig, 6, 0, -300));
         Assert.Equal("Flare", rig.Phase);
         return rig;
     }
@@ -158,39 +197,69 @@ public class VisualGuidanceTouchdownTests
         rig.FlyFor(seconds, 30, _ => AtWheel(rig, 0, 0, 0));
     }
 
-    // The C680 at ENGM: 1.7 s on the runway, then airborne again. Guidance stays on, back in the flare, and says
-    // nothing of switching off; down for good, it switches off 3 s later, saying so once.
+    // At touchdown, as when visual guidance switched off there: "Touchdown", "Visual guidance off", the tones
+    // silent at once (the rollout cue has the runway), nothing waiting.
     [Fact]
-    public void A_bounce_stays_in_the_flare_until_the_wheels_stay_down()
+    public void The_touchdown_hands_the_runway_over_at_once()
+    {
+        var rig = InTheFlare();
+        Assert.True(rig.SoundsTones);
+        rig.OnGround(true);
+        Step(rig, 0, 0, 0);
+        Assert.Equal("Touchdown", rig.Phase);
+        Assert.False(rig.SoundsTones);
+        Assert.True(rig.IsActive);
+        int touchdown = rig.Speech.All.ToList().LastIndexOf("Touchdown");
+        Assert.Equal(Off, rig.Speech.All.ElementAt(touchdown + 1));
+    }
+
+    // The C680 at ENGM: 1.7 s on the runway, then airborne again. Back in the flare with its tones and its cue,
+    // nothing said; the next touchdown hands over again with "Touchdown" alone; 5 s down, it ends silently.
+    [Fact]
+    public void A_bounce_goes_back_to_the_flare_until_the_wheels_stay_down()
     {
         var rig = InTheFlare();
         OnTheRunway(rig, 1.7);
-        Assert.Equal("Touchdown", rig.Phase);
-        Assert.True(rig.IsActive);
+        Assert.False(rig.SoundsTones);
 
         rig.OnGround(false);
         rig.FlyFor(2, 30, _ => AtWheel(rig, 15, 0, +300));
-        Assert.True(rig.IsActive);
+        Assert.True(rig.SoundsTones);
         Assert.Equal("Flare", rig.Phase);
         Assert.True(rig.Pitch > 2, $"the bounce's cue is {rig.Pitch:0.00}°");
-        Assert.DoesNotContain(Off, rig.Speech.All);
 
-        OnTheRunway(rig, 2.9);
+        OnTheRunway(rig, 4.9);
+        Assert.Equal("Touchdown", rig.Phase);
+        Assert.False(rig.SoundsTones);
         Assert.True(rig.IsActive);
         OnTheRunway(rig, 0.2);
         Assert.False(rig.IsActive);
         Assert.Single(rig.Speech.All, s => s == Off);
+        Assert.Equal(2, rig.Speech.All.Count(s => s == "Touchdown"));
+        Assert.Single(rig.Speech.All, s => s.StartsWith("Visual guidance active", StringComparison.Ordinal));
     }
 
-    // A landing at any speed ends it: the count looks at nothing but the wheels (VG-11).
-    [Theory]
-    [InlineData(140.0)]
-    [InlineData(20.0)]
-    public void Down_for_good_it_switches_off_at_any_speed(double gsKt)
+    // No bank callout on the runway while standing by: the tones are silent and the rollout cue steers.
+    [Fact]
+    public void No_bank_callout_while_standing_by()
     {
         var rig = InTheFlare();
         rig.OnGround(true);
-        rig.FlyFor(3.1, 30, _ => rig.Place(0.0, 0, 0, vsFpm: 0, altOffsetFt: Bias - PathBiasFt, gsKt: gsKt));
+        int before = rig.Speech.All.Count();
+        rig.FlyFor(2, 30, _ => rig.Place(0.0, 0.02, 20, vsFpm: 0, altOffsetFt: Bias - PathBiasFt));
+        Assert.DoesNotContain(rig.Speech.All.Skip(before), s => s.EndsWith(" left", StringComparison.Ordinal)
+            || s.EndsWith(" right", StringComparison.Ordinal));
+    }
+
+    // A landing at any speed hands over and ends: nothing looks at the speed (VG-11).
+    [Theory]
+    [InlineData(140.0)]
+    [InlineData(20.0)]
+    public void Down_for_good_it_ends_at_any_speed(double gsKt)
+    {
+        var rig = InTheFlare();
+        rig.OnGround(true);
+        rig.FlyFor(Standby + 0.1, 30, _ => rig.Place(0.0, 0, 0, vsFpm: 0, altOffsetFt: Bias - PathBiasFt, gsKt: gsKt));
         Assert.False(rig.IsActive);
     }
 

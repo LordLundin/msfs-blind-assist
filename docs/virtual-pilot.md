@@ -373,7 +373,7 @@ set directly). The jets keep the A320 default's 30 ft.
 | Beside final | `BESIDE-A-{JET,LIGHT}-{L,R}-d0.5` | the C680's first flight (2026-12-07): jet 8 nm out and 0.6 nm to the side, light 4 nm and 0.3 nm, cutting toward the line at 20°; a scripted turn parallel at 26 s (jet) and 24 s (light), just before the turn cue, leaves it about 0.17 and 0.13 nm beside final; added 2026-12-07, so not in the baselines | 4 |
 | Shallow | `SHALLOW-{A,B}-{JET,LIGHT}-{L,R}-d0.5` | jet 20 nm out and 3 nm to the side, light 10 nm and 1.5 nm; cutting toward the line at 15°, crossing it at about 8.8 and 4.4 nm; at the path's height | 8 |
 | ENGM (C680) | `ENGM-C680-g{0,14}-d{0.5,1.0}` | the C680's flight of 2026-12-09: 0.31 nm out on the centreline, 11 ft above the path, 102.7 kt, the C680's own profile; the sim's ground level with the navdata (g0) or 14.4 ft under it (g14, `GroundBelowFt`); added 2026-12-09, so not in the baselines | 4 |
-| Bounce | `BOUNCE-A-JET-s{1.7,2.5}` | the jet final on the centreline and the path with the 0.5 s pilot; the first wheel contact stays on the runway 1.7 or 2.5 s (`BounceGroundS`), then climbs away at 2° and lands again; ends when visual guidance switches itself off; added 2026-12-09 | 2 |
+| Bounce | `BOUNCE-A-JET-s{1.7,2.5}` | the jet final on the centreline and the path with the 0.5 s pilot; the first wheel contact stays on the runway 1.7 or 2.5 s (`BounceGroundS`), then climbs away at 5° and lands again; ends when visual guidance ends its stand-by; added 2026-12-09 | 2 |
 | Off the path | `VERT-A-JET-{a8-h+600,a4-h+600,a3-h-400,a6-h-250}`, `VERT-A-LIGHT-{a4-h+300,a2-h+400,a1.5-h-150,a3-h-100}` | on the centreline and the course, `a` nm out, `h` ft off the path, descending at the path's angle; "Too high" is due on a4 (jet) and a2 (light), "Too low" on a3-h-400 (jet) and a1.5 (light), neither on the others | 8 |
 | Descend and maintain | `DESC-A-{JET,LIGHT}-{L,R}`, `DESCHIGH-A-{JET,LIGHT}-{L,R}` | the 30° intercept start, the jet 1,000 ft and the light aircraft 500 ft above the path, with a scripted descent at 1,500 fpm (jet) or 700 (light) to a level above the threshold: `DESC` 2,500 ft (jet) or 1,300 (light), about 275 and 160 ft above the path where the cut meets final; `DESCHIGH` 3,500 or 1,900, about 1,275 and 760 ft above it, too high for the 2° steeper path to recover by the stable gate | 8 |
 | Vectoring high | `VECHIGH-A-{JET,LIGHT}-{L,R}-par` | the vectoring start flying parallel inbound, level, the jet 1,000 ft and the light aircraft 400 ft above the path | 4 |
@@ -468,7 +468,7 @@ guidance's capture gain (deg·kt/nm, its `CaptureGainForHarness`) for every run;
 reflection and refuses to run against an app from before stage 4. Stage 4's sweep also had
 `--roll-in S` for a profile field `RollInTimeS`; the sweep picked 0 s and both were removed.
 
-`--selftest` runs 38 checks of the harness itself: turn rate and direction, the 3° descent rate,
+`--selftest` runs 39 checks of the harness itself (the 39th, `bounce-hands-over`, 2026-12-09: the BOUNCE runs hand the tone to the rollout cue on every ground frame and back to the flare above 5 ft): turn rate and direction, the 3° descent rate,
 wind drift, the SimConnect signs, the north wrap, the runway geometry, great-circle flight, the
 pilot's delay, roll rate, deadband and saturation, speech timestamps, the frame-rate runs, results
 under a Swedish culture, the matrix size, the step measures, wheel contact, the run ending past the
@@ -1338,8 +1338,9 @@ six new ones not in the baselines):
   AGL fed and the wheel contact are the real ground's, the glide path stays the threshold's.
 - A scenario's `BounceGroundS` makes the first wheel contact a bounce: the wheels stay on the runway that long
   with SIM ON GROUND fed (`VgFeed` feeds `UpdateOnGround` on every frame, false elsewhere), then the aircraft
-  leaves it climbing at 2° and the pilot follows the tones; the second contact stays down and the run ends
-  when visual guidance switches itself off (`vgOff`).
+  leaves it climbing at 5° (`BounceClimbDeg`, the wheels to about 15 ft) and the pilot follows the tones; the
+  second contact stays down and the run ends when visual guidance ends its stand-by (`vgOff`). For the bounce
+  runs the trace says who has the tone each half second: "VG tones" or "rollout cue" (`SoundsTones`).
 - `ProfileOverride` flies an aircraft definition's own profile. ENGM-C680 flies the recording's Ctrl+V point
   (0.31 nm, 11 ft above the path, 102.7 kt) with the C680's profile, the ground level with the navdata (g0)
   or 14.4 ft under it (g14). BOUNCE-A-JET bounces after 1.7 s (the C680's) and 2.5 s on the runway.
@@ -1359,10 +1360,16 @@ path being the threshold's and so 14 ft higher above that ground. The replay of 
 (`approach --replay … --aircraft SkywardC680Definition`) now starts the flare 0.5 s later, at 53 ft of real
 wheel height at the smoothed 750 fpm, where it started at 63 ft before.
 
-BOUNCE-A-JET: on the runway the phase is Touchdown ("Touchdown" said); airborne again it is the flare, its
-cue about 4.2° (the level attitude less the target's descent), and nothing is said; the second touchdown comes
-at 156 fpm (1.7 s) and 217 fpm (2.5 s), "Touchdown" again, and "Visual guidance off" 3.0 s after it. With the
-old edge, guidance went off at the first touch.
+BOUNCE-A-JET, as first built (visual guidance on for 3 s of ground after each touchdown, holding the rollout
+tone back): back in the flare in the air, the second touchdown at 156 and 217 fpm, "Visual guidance off" 3.0 s
+after it. The owner wanted no wait (2026-12-09), so VG-11 was changed the same day: at touchdown visual
+guidance hands the runway to the rollout cue on that frame ("Touchdown", "Visual guidance off") and stands by
+5 s; a bounce above 5 ft brings the flare back. The bounce climb went from 2° to 5° with it: at 2° the wheels
+stayed under the 5 ft at which a bounce counts. Now, both runs: on every ground frame the rollout cue has the
+tone, on every frame of the bounce above 5 ft visual guidance is in the flare with its tones, its cue up to
+3.4° (1.7 s) and 3.6° (2.5 s); the second touchdowns come at 259 and 244 fpm with "Touchdown" alone, and the
+stand-by ends 5 s later without a word. The self-check `bounce-hands-over` (39 checks) pins it. The 291
+older runs are again unchanged.
 
 ## Findings of the first run (2026-09-18, 100 busiest fs2020 airports)
 

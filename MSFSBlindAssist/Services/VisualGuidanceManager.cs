@@ -146,8 +146,13 @@ public class VisualGuidanceManager : IDisposable
     // the band on the way down is not repeated.
     private bool flareCalled;
     private bool flarePrepareCalled;
-    // When the wheels have stayed down long enough after a flight to switch guidance off (VG-11); a bounce flies on.
-    private VisualGuidanceTouchdown touchdown = new(VisualGuidanceVerticalTuning.Default.TouchdownSettleS);
+    // Touchdown, the stand-by on the runway and a bounce back to the flare (VG-11).
+    private VisualGuidanceTouchdown touchdown = NewTouchdown(VisualGuidanceVerticalTuning.Default);
+    // "Visual guidance off" has been said at a touchdown: not again for the touchdown after a bounce.
+    private bool offSaidAtTouchdown;
+
+    private static VisualGuidanceTouchdown NewTouchdown(VisualGuidanceVerticalTuning tuning)
+        => new(tuning.BounceStandbyS, LandingFlareAssistManager.BOUNCE_AIRBORNE_GEAR_AGL_FT, tuning.FlareEndWheelFt);
     // A climb at least this fast above the flare's band arms the flare's calls again (a go-around, not a gust).
     private const double FLARE_REARM_CLIMB_FPM = 200.0;
 
@@ -261,6 +266,12 @@ public class VisualGuidanceManager : IDisposable
     private const double CROSS_TRACK_RATE_SMOOTHING_PER_SECOND = 0.85;  // Exponential smoothing for cross-track rate, per second (strong filtering to prevent noise spikes)
 
     public bool IsActive => isActive;
+
+    /// <summary>
+    /// The two tones sound: on, and not standing by on the runway after a touchdown (VG-11). From its touchdown frame
+    /// to a bounce the rollout cue has the runway (ROL-33).
+    /// </summary>
+    public bool SoundsTones => isActive && !touchdown.Landed;
     public event EventHandler<bool>? VisualGuidanceActiveChanged;
 
     /// <summary>
@@ -577,7 +588,8 @@ public class VisualGuidanceManager : IDisposable
         flareTauS = double.PositiveInfinity;
         flareCalled = false;
         flarePrepareCalled = false;
-        touchdown = new VisualGuidanceTouchdown(VerticalTuningForHarness.TouchdownSettleS);
+        touchdown = NewTouchdown(VerticalTuningForHarness);
+        offSaidAtTouchdown = false;
 
         // Instantiate both generators and apply the aircraft's pitch→frequency mapping. We do
         // NOT Start() them yet — the first ProcessUpdate call kicks off audio output once real
@@ -1028,6 +1040,9 @@ public class VisualGuidanceManager : IDisposable
             // time to touchdown it gives (stage 6), from the first update after Ctrl+V on.
             trimLearner.UpdatePathAngle(currentVerticalSpeedFPM, currentGroundSpeedKnots, frameSeconds);
 
+            // Touchdown, the stand-by and a bounce (VG-11); guidance may end here.
+            if (!HandleTouchdown(altMSL, agl)) return;
+
             // Update phase based on position
             decidedThisUpdate = false;
             UpdatePhase(lat, lon, agl, altMSL);
@@ -1070,6 +1085,7 @@ public class VisualGuidanceManager : IDisposable
             // Init throws (bad audio device, driver issue). Re-check both tones after this — the
             // early-out at the top of ProcessUpdate only proves they were non-null on entry.
             StartTonesIfNeeded();
+            ApplyToneVolumes();
 
             // Update desired (PID-commanded) attitude tone
             if (desiredAttitudeTone != null)
@@ -1087,8 +1103,8 @@ public class VisualGuidanceManager : IDisposable
                 ApplyBank(currentAttitudeTone, currentBankStandard);
             }
 
-            // Announce commanded bank angle
-            AnnounceBankGuidance(desiredBank);
+            // Announce commanded bank angle; never while standing by on the runway, the tones silent (VG-11).
+            if (!touchdown.Landed) AnnounceBankGuidance(desiredBank);
 
             // Distance callouts
             HandleDistanceCallouts(lat, lon);
@@ -1097,11 +1113,35 @@ public class VisualGuidanceManager : IDisposable
         {
             Log.Debug("VisualGuidance", $"Error processing update: {ex.Message}");
         }
+    }
 
-        // Landed for good (VG-11): the wheels have stayed down TouchdownSettleS by this frame's own SIM ON GROUND.
-        // A liftoff sooner is a bounce, flown on in the flare with nothing said.
-        if (touchdown.Update(cachedOnGround, frameSeconds))
-            Stop();
+    /// <summary>
+    /// Touchdown and the bounce (VG-11), on this frame's own SIM ON GROUND and wheel height, before the phase: the
+    /// wheels touching after a flight hand the runway to the rollout cue (the tones fall silent, "Touchdown" and
+    /// then, at the approach's first touchdown, "Visual guidance off", as when it switched off there); airborne again
+    /// above the bounce height it is back in the flare with its tones, nothing said. Standing by long enough, or
+    /// climbing away above the flare's band, it ends without a word: "Visual guidance off" was said at touchdown.
+    /// Returns false when guidance has ended.
+    /// </summary>
+    private bool HandleTouchdown(double altMSL, double agl)
+    {
+        switch (touchdown.Update(cachedOnGround, WheelHeightFt(altMSL, agl), frameSeconds))
+        {
+            case VisualGuidanceTouchdownEvent.StandbyOver:
+            case VisualGuidanceTouchdownEvent.ClimbedAway:
+                Stop(announce: false);
+                return false;
+            default:
+                return true;
+        }
+    }
+
+    /// <summary>The tones' volumes this frame: silent while standing by on the runway (VG-11), the pilot's otherwise.</summary>
+    private void ApplyToneVolumes()
+    {
+        bool silent = touchdown.Landed;
+        desiredAttitudeTone?.UpdateVolume(silent ? 0.0 : guidanceVolume);
+        currentAttitudeTone?.UpdateVolume(silent ? 0.0 : currentToneVolume);
     }
 
     /// <summary>The main gear's height above the sim's own ground under the aircraft (VG-32, <see cref="VisualGuidanceFlare.WheelHeightFt"/>).</summary>
@@ -1140,13 +1180,21 @@ public class VisualGuidanceManager : IDisposable
         // height of 5 ft said "Touchdown" in the air on the C680's first flight (2026-12-07), and the pitch
         // cue then dropped to the ground's 0° through the balloon that followed. The threshold's elevation
         // is also not the runway's under the wheels (2.4 ft off at that touchdown point).
-        if (cachedOnGround)
+        // After a flight it stays Touchdown while standing by on the runway (VG-11), a ground bit that drops out
+        // under the bounce height included; the bounce height takes it back to the flare below.
+        if (cachedOnGround || touchdown.Landed)
         {
             currentPhase = GuidancePhase.Touchdown;
             if (previousPhase != currentPhase)
             {
                 Say("Touchdown", immediate: false, HOLD_TOUCHDOWN_S);
-                // Continue guidance for centerline tracking during rollout
+                // The rollout cue has the runway now (ROL-33): said once per approach, as when visual guidance
+                // switched off at touchdown; a bounce brings the tones back without a word.
+                if (touchdown.Landed && !offSaidAtTouchdown)
+                {
+                    Say("Visual guidance off", immediate: false, holdSeconds: 0);
+                    offSaidAtTouchdown = true;
+                }
             }
             return;
         }

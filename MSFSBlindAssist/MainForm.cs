@@ -951,6 +951,8 @@ public partial class MainForm : Form
         flareAssistManager = new LandingFlareAssistManager(announcer,
             () => currentAircraft?.GetVisualGuidanceProfile(),
             () => visualGuidanceManager.IsActive,
+            // Visual guidance's tones sound: on and not standing by on the runway after touchdown (VG-11, ROL-33).
+            () => visualGuidanceManager.SoundsTones,
             // The rollout cue and exit guidance share the tone: no speed end during a landing rollout, and
             // silence while exit guidance owns the tone for the exit itself. One lock per frame.
             () => taxiGuidanceManager.RolloutCueSnapshot,
