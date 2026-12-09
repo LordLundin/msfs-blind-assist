@@ -57,6 +57,38 @@ public sealed class C680YawDamperLanding
 }
 
 /// <summary>
+/// How long both engines have run with the throttles at idle: the Parking list's "two minutes at idle" before the
+/// RUN/STOP buttons go to Stop. Pure: fed one sample at a time, clock in milliseconds.
+/// </summary>
+public sealed class C680IdleTimer
+{
+    /// <summary>"Engines: operate at idle for two minutes prior to shutdown".</summary>
+    public const int CoolSeconds = 120;
+
+    private bool _fed;
+    private long? _idleSinceMs;
+
+    public void Reset()
+    {
+        _fed = false;
+        _idleSinceMs = null;
+    }
+
+    /// <summary><paramref name="idleAndRunning"/> is null while unread: an unread sample tells nothing and is dropped.</summary>
+    public void Feed(bool? idleAndRunning, long nowMs)
+    {
+        if (idleAndRunning == null) return;
+        _fed = true;
+        if (idleAndRunning == false) _idleSinceMs = null;
+        else _idleSinceMs ??= nowMs;
+    }
+
+    /// <summary>1 once idle for <see cref="CoolSeconds"/>, 0 before, NaN while never fed.</summary>
+    public double Cooled(long nowMs)
+        => !_fed ? double.NaN : _idleSinceMs is { } since && nowMs - since >= CoolSeconds * 1000L ? 1 : 0;
+}
+
+/// <summary>
 /// The Citation Sovereign+ First Officer's automation layer: the "Manage yaw damper" setting's landing part
 /// (<see cref="C680YawDamperLanding"/>). The flaps are the Captain's (FO-15: the flap schedule acts on the
 /// FlyByWire jets only; AutoFlapsEnabled is stored and never acted on), and the gear and the autopilot
@@ -81,10 +113,19 @@ public sealed class C680FoAutoManager : IFoAutoManager
 
     public bool AutoFlapsEnabled { get; set; }   // stored, never acted on
 
-    public void Reset() => _landing.Reset();
+    public void Reset()
+    {
+        _landing.Reset();
+        _state.IdleTimer.Reset();
+    }
 
     public void Update(double altitudeMsl, double verticalSpeedFpm, double altitudeAgl, double airspeedKts, bool onGround)
     {
+        // The idle timer counts whether or not the First Officer can write: Parking's cut waits on it.
+        double idle = _state.GetValue(C680FoStateEvaluator.ThrottlesIdleField);
+        double running = _state.GetValue(C680FoStateEvaluator.EnginesRunningField);
+        _state.IdleTimer.Feed(double.IsNaN(idle) || double.IsNaN(running) ? null : idle > 0.5 && running > 0.5, Environment.TickCount64);
+
         if (!_executor.IsAvailable) return;
         // The detector keeps tracking with the setting off, so switching it on mid-approach starts clean.
         bool act = _landing.Feed(onGround, altitudeAgl, verticalSpeedFpm, _state.IsOn("C680_GEAR"),

@@ -1072,16 +1072,26 @@ called out in their place (FOC-3). The read-back under each flow is the short ca
 installed package when the window opens (FOC-2). The abnormal and emergency lists and the full list's extra
 checklists stay on the tablet.
 
-**What the First Officer does.** Emergency lights, batteries, the standby power test, the ELEC buttons, the
-voice recorder test; the APU start and its generator; avionics and interior power; the signs; the parking
-brake; both engine starts (starter, Run at 9 percent N2, the wait for the starter to drop out, FOC-6); the
-generators, bleed knobs, crossfeed and control lock; the exterior lights at each phase; pitot heat; the gear
-handle after takeoff and before landing, each confirmed by a read-only wait; flaps up after landing; RUN/STOP to
-Stop in Parking; the power-down, with the batteries 30 seconds after the rest.
+**Its purpose** (owner, 2026-12-09): to lower the pilot's workload in the busy phases, line-up, takeoff,
+approach, landing and taxi, not to copy a two-crew workflow. The pilot runs a flow and keeps working while it
+runs. No step hides a sequence: every write and every wait is its own row (FOC-6).
 
-**What stays the Captain's** (FOC-4): throttles and levers, everything on a touchscreen, external power, the
-takeoff and landing flaps, the brake release, the boost pumps, and all "as required" items. The APU after
-start is the Captain's by the owner's decision; Climb switches it off before FL300.
+**What the First Officer does.** Emergency lights, batteries, the standby power test, the ELEC buttons, the
+voice recorder test; the APU start, its generator and bleed; avionics and interior power; the signs; both engine
+starts (starter, the wait for 9 percent N2, Run, the wait for idle, FOC-6); the generators, bleed knobs,
+crossfeed and gust lock; the exterior lights at each phase; pitot heat; the gear handle after takeoff and before
+landing, each confirmed by a read-only wait; the speedbrakes to 0 before and after landing; flaps up and the
+trims reset after landing; NAV lights, the transponder (TA/RA at Line Up, 0000 and standby in Parking) and the
+radar (weather, standby, off), written without pressing the touchscreen the pilot is using (FOC-4,
+`C680AvionicsSettings`); RUN/STOP to Stop in Parking after two minutes at idle (`C680IdleTimer`); the
+power-down, with the batteries 30 seconds after the rest. It reads, and speaks up when one does not hold: the
+parking brake holding before the starts and in Parking, the bus tie open after start, the takeoff configuration,
+antiskid, rudder bias and reversers at taxi, the speedbrakes and the stabilizer in its takeoff band at line-up.
+
+**What stays the Captain's** (FOC-4), together at the top or bottom of each flow: throttles, flap settings, the
+parking brake handle, the FMS, V speeds and landing elevation, external power, the boost
+pumps, the brake, steering and instrument checks, ACARS and the clearances, and all "as required" items. The
+APU after start is the Captain's by the owner's decision; Climb switches it off before FL300.
 
 **Guards** (FO-25): APU Start and Before Engine Start stop unless the batteries read on; After Takeoff unless
 airborne; After Landing, Parking and Shutdown unless on the ground; Shutdown also waits for stopped engines.

@@ -350,6 +350,11 @@ public static class C680Commands
                 int code = Math.Clamp((int)Math.Round(value), 0, 7777);
                 uint bcd = Convert.ToUInt32(code.ToString("0000", CultureInfo.InvariantCulture), 16);
                 return One($"{bcd.ToString(CultureInfo.InvariantCulture)} (>K:XPNDR_SET)");
+            // The transponder mode as the stock SimVar (1 Standby, 4 Altitude): the G3000 follows it, and a mode other than
+            // Altitude puts its traffic mode to Standby itself. XPNDR_STATE_SET did nothing; this write took (2026-12-09, 2020).
+            case "C680_FO_XPDR_MODE": return One($"{Num(Math.Clamp(Math.Round(value), 0, 5))} (>A:TRANSPONDER STATE:1, number)");
+            // NAV lights: the MFD plugin intercepts the stock event and switches its own setting (2026-12-09, 2020).
+            case "C680_FO_NAV_LIGHTS": return One($"{(value > 0.5 ? "1" : "0")} (>K:NAV_LIGHTS_SET)");
             // Both PFDs: index, then value (the last pushed is the event value).
             case "C680_BARO_SET":
                 string v16 = Num(Math.Round(Hectopascals(value) * 16));

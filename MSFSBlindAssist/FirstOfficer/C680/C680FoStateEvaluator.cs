@@ -65,6 +65,29 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
     public const string TakeoffFlapsField = "FO_FLAPS_TAKEOFF";
     /// <summary>Parked: on the ground with both engines stopped (FO-25).</summary>
     public const string ParkedField = "FO_PARKED";
+    /// <summary>The bus tie open: each generator on its own side.</summary>
+    public const string BusTieOpenField = "FO_BUS_TIE_OPEN";
+    /// <summary>Flaps at a takeoff setting and the speedbrakes retracted.</summary>
+    public const string TakeoffConfigField = "FO_TAKEOFF_CONFIG";
+    /// <summary>Both reverser doors stowed (the vendor's 0, or -1 overstowed).</summary>
+    public const string ReversersStowedField = "FO_REVERSERS_STOWED";
+    /// <summary>The stabilizer inside the takeoff band the EIS TRIM gauge paints (<see cref="C680Trim"/>).</summary>
+    public const string StabInBandField = "FO_STAB_IN_BAND";
+    /// <summary>Aileron and rudder trim both at zero.</summary>
+    public const string TrimsZeroField = "FO_TRIMS_ZERO";
+    /// <summary>Both engines running with the throttles at idle for <see cref="C680IdleTimer.CoolSeconds"/>.</summary>
+    public const string IdleCooledField = "FO_IDLE_COOLED";
+
+    /// <summary>A trim within this many percent of zero reads zero.</summary>
+    public const double TrimZeroPercent = 0.5;
+    /// <summary>A reverser door at or below this reads stowed (0 stowed, -1 overstowed, 100 deployed).</summary>
+    public const double ReverserStowedMax = 0.5;
+
+    /// <summary>The definition row that sets the pitch trim; the row it reads back is the trim reading.</summary>
+    public const string PitchTrimSetKey = "C680_TRIM_PITCH_SET";
+
+    /// <summary>How long the engines have been at idle, fed by the automation layer each update.</summary>
+    public C680IdleTimer IdleTimer { get; } = new();
     /// <summary>The stock ground state, from the shared base variables ([C680-22]).</summary>
     public const string OnGroundField = "SIM_ON_GROUND";
 
@@ -101,8 +124,14 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
             "C680_STARTER_L_ON", "C680_STARTER_R_ON", "C680_GEAR", "C680_SPEEDBRAKE", "C680_AP_YD", "C680_AP_MASTER",
             "C680_FLAPS", "C680_APU_KNOB", "C680_STBY_PWR", "C680_EMER_LTS", "C680_INTERIOR", "C680_CROSSFEED",
             "C680_PARK_BRAKE", "C680_CONTROL_LOCK", "C680_MAX_COOL", "C680_APU_BLEED", "C680_APU_GEN", "C680_STBY_LED_G",
-            "C680_BATT_L_V", "C680_BATT_R_V", "C680_NAV_LT", OnGroundField,
+            "C680_BATT_L_V", "C680_BATT_R_V", "C680_NAV_LT", "C680_BUS_TIE_CONN", "C680_ANTISKID", "C680_RB_POWERED",
+            "C680_REV_L_DOOR", "C680_REV_R_DOOR", "C680_TRIM_AIL", "C680_TRIM_RUD", "C680_PARK_BRAKE_STATE", OnGroundField,
         }).Distinct().ToArray();
+
+    // The pitch trim's reading: the row the definition's own pitch trim set reads back. Null until attached.
+    private string? PitchTrimKey
+        => _def != null && _def.GetVariables().TryGetValue(PitchTrimSetKey, out var set) && set.CurrentValueSourceKey.Length > 0
+            ? set.CurrentValueSourceKey : null;
 
     /// <summary>Both batteries at or above the checklist's "MINIMUM 24 VOLTS".</summary>
     public const string BatteryVoltsField = "FO_BATT_VOLTS_OK";
@@ -125,7 +154,7 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
         {
             if (_def == null) return Array.Empty<string>();
             var vars = _def.GetVariables();
-            return ReadKeys.Select(Key)
+            return ReadKeys.Concat(PitchTrimKey is { } trim ? new[] { trim } : Array.Empty<string>()).Select(Key)
                 .Where(k => vars.TryGetValue(k, out var d) && d.UpdateFrequency == UpdateFrequency.OnRequest)
                 .Distinct().ToArray();
         }
@@ -195,6 +224,17 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
                 value = Both(Read(OnGroundField), AllOf(new[] { "C680_N2_L", "C680_N2_R" }, n2 => n2 < StoppedPercent),
                     (ground, stopped) => ground > 0.5 && stopped > 0.5);
                 return true;
+            case BusTieOpenField: value = One(Read("C680_BUS_TIE_CONN"), v => v < 0.5); return true;
+            case TakeoffConfigField:
+                value = Both(One(Read("C680_FLAPS"), v => v > 0.5 && v < 2.5), One(Read("C680_SPEEDBRAKE"), v => v <= LeverStopPercent),
+                    (flaps, speedbrake) => flaps > 0.5 && speedbrake > 0.5);
+                return true;
+            case ReversersStowedField: value = AllOf(new[] { "C680_REV_L_DOOR", "C680_REV_R_DOOR" }, v => v <= ReverserStowedMax); return true;
+            case StabInBandField:
+                value = PitchTrimKey is { } trim ? One(Read(trim), C680Trim.StabilizerInBand) : double.NaN;
+                return true;
+            case TrimsZeroField: value = AllOf(new[] { "C680_TRIM_AIL", "C680_TRIM_RUD" }, v => Math.Abs(v) <= TrimZeroPercent); return true;
+            case IdleCooledField: value = IdleTimer.Cooled(Environment.TickCount64); return true;
         }
 
         // A definition key: the running simulator's own row.

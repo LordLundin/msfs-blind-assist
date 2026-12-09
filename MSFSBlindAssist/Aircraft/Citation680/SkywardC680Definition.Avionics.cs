@@ -8,8 +8,9 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// Stock SimVars and stock K: events throughout (the G5000 is the stock G3000 avionics).
 /// Not here, and why: the ADF entry (the ADF_COMPLETE_SET BCD encoding is unverified; tune it
 /// on the touchscreen), the minimums (no L:var in the package; the touchscreen page owns them)
-/// the next-waypoint ident (a string SimVar the app cannot register), and the transponder MODE
-/// (XPNDR_STATE_SET left TRANSPONDER STATE:1 unchanged live; the touchscreen page sets it).
+/// and the next-waypoint ident (a string SimVar the app cannot register). The transponder MODE has no panel
+/// control (XPNDR_STATE_SET left TRANSPONDER STATE:1 unchanged live; the touchscreen page sets it); the First
+/// Officer writes the SimVar itself (<see cref="FirstOfficerWriteKeys"/>).
 /// </summary>
 public partial class SkywardC680Definition
 {

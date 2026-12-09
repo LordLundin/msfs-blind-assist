@@ -118,6 +118,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         Add(BuildFmaVariables());
         Add(BuildAnnounceVariables());
         Add(BuildPfdReadoutVariables());
+        Add(BuildFirstOfficerVariables());
         // The Pitch Trim row is the base trim call-out's own ELEVATOR TRIM POSITION (VAR-7), named as the panel names it.
         vars[ElevatorTrimKey].DisplayName = "Pitch Trim";
         return vars;
@@ -194,6 +195,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     public override bool HandleUIVariableSet(string varKey, double value, SimVarDefinition varDef,
         SimConnectManager simConnect, ScreenReaderAnnouncer announcer)
     {
+        if (FirstOfficerWriteKeys.Contains(varKey)) return HandleFirstOfficerWrite(varKey, value, simConnect);
         bool handled = RouteUIVariableSet(varKey, value, varDef, simConnect, announcer);
         // The definition handles every press, so MainForm's "<name> pressed" fallback never runs: a momentary
         // button with no readable state says it here, once ([C680-25], CORE-7).
