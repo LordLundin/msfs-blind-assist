@@ -3168,8 +3168,8 @@ Before touchdown (during cruise or descent), the pilot picks a runway-exit taxiw
   cue; the cue mutes while exit guidance owns the tone for the exit itself
   (`ExitGuidanceOwnsRolloutTone`) and comes back after a downfield retarget; until exit
   guidance's first tone frame after entry or a retarget the cue keeps the tone
-  (`RolloutExitGate.ToneModeAtRolloutEntry`). Visual guidance, still on for up to a second
-  after touchdown because it switches itself off on the 1 Hz `SIM_ON_GROUND` edge, holds the
+  (`RolloutExitGate.ToneModeAtRolloutEntry`). Visual guidance, still on for 3 s
+  after touchdown because it switches itself off only once the wheels have stayed down ([VG-11]), holds the
   tone and "Rollout guidance" the same way ([ROL-33]): the cue starts after "Visual guidance
   off". During a landing
   rollout only a stop (silently) or exit guidance's takeover ends it, so the old 55 kt

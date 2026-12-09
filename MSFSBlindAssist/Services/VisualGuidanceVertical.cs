@@ -53,6 +53,20 @@ internal sealed record VisualGuidanceVerticalTuning
     /// and drifted; the harness picked 1 and the owner agreed (stage 6, 2026-11-06).
     /// </summary>
     public double FlareCorrectionGain { get; init; } = 1.0;
+    /// <summary>
+    /// The wheel height is the sim's own ground under the aircraft (VG-32) while that ground lies within this of
+    /// the threshold's navdata elevation, ft; further off it is not the runway's (the sea or a valley before a
+    /// cliff-top runway), and the threshold's elevation stands in. The sim's runway can sit off the navdata's:
+    /// ENGM 01L in MSFS 2020 lies 14.4 ft below its 671 ft (2026-12-09), ESGG 2.4 ft (2026-12-07).
+    /// </summary>
+    public double GroundTrustFt { get; init; } = 50.0;
+    /// <summary>
+    /// After a touchdown, the wheels stay on the ground this long, by visual guidance's own every-frame SIM ON
+    /// GROUND, before it switches itself off (VG-11); a liftoff sooner is a bounce, flown on in the flare. The
+    /// recorded ground stints before a bounce (landing_assist.log, 2026-10-23 to 2026-12-09): 0.52, 0.63,
+    /// 1.05, 1.66 (the C680 at ENGM), 1.99, 3.30 and 4.79 s.
+    /// </summary>
+    public double TouchdownSettleS { get; init; } = 3.0;
 
     public static VisualGuidanceVerticalTuning Default { get; } = new();
 }

@@ -20,6 +20,7 @@ internal sealed class VisualGuidanceTestRig
 
     private readonly VisualGuidanceManager _vg;
     private readonly double _pathDeg;
+    private readonly double _groundBelowFt;
     private DateTime _clock = Start;
     private double _seconds;
 
@@ -28,10 +29,13 @@ internal sealed class VisualGuidanceTestRig
     /// <param name="glideslopeAngleDeg">The ILS glideslope's angle the navdata gives (0: no ILS).</param>
     /// <param name="papiAngleDeg">The PAPI's angle the navdata gives (0: none).</param>
     /// <param name="pathDeg">The glide path <see cref="Place"/> puts the aircraft on, by default 3°.</param>
+    /// <param name="groundBelowThresholdFt">How far the sim's own ground lies under the threshold's navdata
+    /// elevation: the AGL fed is the height above that ground (ENGM 01L's runway lies 14.4 ft under its 671 ft).</param>
     public VisualGuidanceTestRig(Action<string>? record = null, double thresholdOffsetFt = 0.0,
-        double glideslopeAngleDeg = 3.0, double papiAngleDeg = 0.0, double pathDeg = 3.0)
+        double glideslopeAngleDeg = 3.0, double papiAngleDeg = 0.0, double pathDeg = 3.0, double groundBelowThresholdFt = 0.0)
     {
         _pathDeg = pathDeg;
+        _groundBelowFt = groundBelowThresholdFt;
         double startLat = ThrLat, startLon = ThrLon;
         if (thresholdOffsetFt > 0)
         {
@@ -104,8 +108,11 @@ internal sealed class VisualGuidanceTestRig
         _vg.UpdatePitch(VisualGuidanceManager.PitchDegreesFromSimConnect(-pitchDeg * Math.PI / 180));
         _vg.UpdateBank(VisualGuidanceManager.BankDegreesFromSimConnect(-bankDeg * Math.PI / 180));
         _vg.UpdateAoA(VisualGuidanceManager.AoaDegreesFromSimConnect(aoaDeg * Math.PI / 180));
-        _vg.UpdateAGL(alt - Elev);
+        _vg.UpdateAGL(alt - Elev + _groundBelowFt);
     }
+
+    /// <summary>Whether visual guidance is still on (it switches itself off once landed, VG-11).</summary>
+    public bool IsActive => _vg.IsActive;
 
     /// <summary>Switches visual guidance off, as Ctrl+V or a landing does.</summary>
     public void Stop() => _vg.Stop();
