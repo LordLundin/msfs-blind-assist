@@ -27,16 +27,20 @@ Inside a touchscreen window:
   Enter           Press the selected button
   Letters/digits  Press the on-screen keys while a keyboard or keypad page is up
   Backspace/Space Backspace / space on a keyboard page
+  Ctrl+V          Paste: types the clipboard's text on the on-screen keys (a frequency such
+                  as 121.23, an identifier), then reads the field
   Ctrl+Left/Right Step through the page's knobs; each says what it does on this page
                   ("COM1 Freq, push 1-2, hold swap", "Pilot COM1 Volume", "Pane - Range +")
   Ctrl+Up/Down    Turn the selected knob up / down; you hear what changed ("STBY 124.855",
                   "volume 100%")
   Ctrl+Shift+Up/Down  Turn the outer ring of the dual knob (bigger steps)
-  Ctrl+Enter      Push the selected knob; Ctrl+Shift+Enter push and hold (swap)
+  Ctrl+Enter      Push the selected knob; Ctrl+Shift+Enter push and hold (swap). You hear
+                  the knob's new job ("COM2 Freq ...") or what the push changed
   Alt+Arrows      Pan the map, on a page whose map knob is in use
   Ctrl+Home       Home page; Ctrl+Backspace Back; Ctrl+G MSG
   Ctrl+R          Hide or show the radio bar and the bottom bar (XPDR, Back, Home, MSG)
-                  that every page carries; they are listed after the page's own buttons
+                  that every page carries; they are listed after the page's own buttons.
+                  The choice is kept for every touchscreen window, also after a restart
   Applications key (or Shift+F10)
                   On a row ending "(menu)" - an Active Flight Plan leg - a menu of that leg's
                   Altitude and Speed and angle; pick one to open it

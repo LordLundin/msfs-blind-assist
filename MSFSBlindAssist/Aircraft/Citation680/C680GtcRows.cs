@@ -130,6 +130,34 @@ public static class C680GtcRows
         return false;
     }
 
+    /// <summary>
+    /// Ctrl+V: the on-screen keys that type <paramref name="text"/>, each character as its key would
+    /// (<see cref="KeyToButtonLabel"/>, so paste and typing never disagree); a comma counts as the decimal point, and a
+    /// point the keypad places itself is skipped. <paramref name="refused"/> is the first character no key types (the
+    /// paste then presses nothing), or null. Pure.
+    /// </summary>
+    public static IReadOnlyList<string> PasteLabels(string text, IReadOnlyList<GtcRow> page, out char? refused)
+    {
+        refused = null;
+        var labels = new List<string>();
+        foreach (char raw in (text ?? "").Trim())
+        {
+            char c = char.ToUpperInvariant(raw);
+            Keys? key = c switch
+            {
+                >= 'A' and <= 'Z' => Keys.A + (c - 'A'),
+                >= '0' and <= '9' => Keys.D0 + (c - '0'),
+                '.' or ',' => Keys.OemPeriod,
+                ' ' => Keys.Space,
+                _ => null,
+            };
+            if (key == null) { refused = raw; return Array.Empty<string>(); }
+            if (KeyToButtonLabel(key.Value, keyboardUp: true, page) is { } label) labels.Add(label);
+            else if (key != Keys.OemPeriod) { refused = raw; return Array.Empty<string>(); }
+        }
+        return labels;
+    }
+
     /// <summary>The on-screen key a typed Backspace presses ("Backspace" or "BKSP").</summary>
     public static bool IsBackspaceKey(string label) => label is "Backspace" or "BKSP";   // the two spellings KeyToButtonLabel gives
 

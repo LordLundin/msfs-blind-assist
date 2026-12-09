@@ -29,6 +29,7 @@ public sealed class C680GtcForm : Form
     // after it also has the new page's buttons at their final positions for the next click.
     private const int PressSettleMs = 400;
     private const int KeySettleMs = 250;     // a typed key on a keyboard page
+    private const int TurnReads = 3;         // a knob turn reads the page up to this many times, KeySettleMs apart
     private const int FieldSettleMs = 350;   // more, before reading an entry field back: its fill-in lags
     private readonly bool _isMfd;
     private C680Seat.Side _seat;
@@ -65,7 +66,8 @@ public sealed class C680GtcForm : Form
     private bool _everConnected;
     private string? _pendingPage;
     private bool _acting;
-    private bool _hideBars;
+    // Ctrl+R's choice, saved: a window opened later starts with it (the user's ask, 2026-12-07).
+    private bool _hideBars = MSFSBlindAssist.Settings.SettingsManager.Current.C680TouchscreenBarsHidden;
 
     public C680GtcForm(bool isMfd, C680Seat.Side seat, ScreenReaderAnnouncer announcer, Action<C680Seat.Side> seatChanged)
     {
@@ -270,6 +272,8 @@ public sealed class C680GtcForm : Form
         if (e.KeyData == (Keys.Control | Keys.R))
         {
             e.Handled = true; _hideBars = !_hideBars;
+            MSFSBlindAssist.Settings.SettingsManager.Current.C680TouchscreenBarsHidden = _hideBars;
+            MSFSBlindAssist.Settings.SettingsManager.Save();
             ApplyRows(await _client.ScrapeNowAsync());
             _announcer.AnnounceImmediate(_hideBars ? "Radio and bottom bars hidden" : "Radio and bottom bars shown");
             return;
@@ -287,6 +291,7 @@ public sealed class C680GtcForm : Form
         if (e.KeyData == (Keys.Control | Keys.G)) { e.Handled = true; await Act("__MSFSBA_GTC.press('MSG')", "MSG"); return; }
 
         bool keyboard = C680GtcRows.IsKeyboardPage(_page);
+        if (e.KeyData == (Keys.Control | Keys.V)) { e.Handled = true; e.SuppressKeyPress = true; await Paste(keyboard); return; }
         // Enter presses the selected row, on a keyboard page too: the screen's own Enter is a listed
         // row, and Enter on Find used to press it instead (the user's choice, 2026-12-03).
         if (e.KeyData == Keys.Enter)
@@ -391,6 +396,44 @@ public sealed class C680GtcForm : Form
     }
 
     /// <summary>
+    /// Ctrl+V on a keyboard or keypad page: the clipboard's text typed on the touchscreen's own keys, one press each
+    /// (a frequency, an identifier), then the field read back once as typing reads it. Nothing is pressed when a
+    /// character has no key; the window says which.
+    /// </summary>
+    private async Task Paste(bool keyboard)
+    {
+        var client = _client;
+        if (client == null) return;
+        if (!keyboard) { _announcer.AnnounceImmediate("No keyboard on this page"); return; }
+        string text = "";
+        try { if (Clipboard.ContainsText()) text = Clipboard.GetText(); }
+        catch (System.Runtime.InteropServices.ExternalException) { }
+        var labels = C680GtcRows.PasteLabels(text, _page, out char? refused);
+        if (refused != null) { _announcer.AnnounceImmediate($"Cannot type {refused} here"); return; }
+        if (labels.Count == 0) { _announcer.AnnounceImmediate("Nothing to paste"); return; }
+        int seq = ++_keySeq;
+        int at = _list.SelectedIndex;
+        var fieldBefore = RowAt(at);
+        _acting = true;
+        try
+        {
+            foreach (var label in labels)
+            {
+                string r = await client.InvokeAsync($"__MSFSBA_GTC.press({Js(label)})");
+                if (Gone(client)) return;
+                if (r is "none" or "stale" or "") { _announcer.AnnounceImmediate($"{label} is not on this page"); await Reread(client); return; }
+                _typed += label == "SPC" ? " " : label;
+                await Task.Delay(PasteKeyGapMs);
+            }
+        }
+        finally { _acting = false; }
+        await SpeakFieldAfterKey(at, fieldBefore, interrupt: true, seq);
+    }
+
+    /// <summary>Between two pasted keys: the page takes each press before the next (one frame is enough; a margin).</summary>
+    private const int PasteKeyGapMs = 60;
+
+    /// <summary>
     /// Walk, turn, push or hold the knobs the label bar names on this page. A turn speaks what it
     /// changed on the page ("STBY 124.855"), else what the agent reads for the knob (a radio
     /// volume), else the knob's name; a push or hold is spoken like a press.
@@ -416,12 +459,20 @@ public sealed class C680GtcForm : Form
         }
         var selected = _knobs[at];
         _knobKind = selected.KnobKind;
+        // Compared on the whole page, the bars included: with Ctrl+R's bars hidden the radio's STBY row is in no list
+        // row, and a COM knob turn fell back to the knob's name (2026-12-07).
+        var before = _page;
         if (command is "push" or "hold")
         {
-            await Act($"__MSFSBA_GTC.knobAct({Js(selected.KnobKind)}, {Js(command)})", $"{selected.Label}, {command}", settleMs: KeySettleMs);
+            // Said after the push, from the page as it now reads: the knob relabelled by the push ("COM1" to "COM2"),
+            // else what it changed ("STBY 124.840"), else the push itself (2026-12-07: the old label was said).
+            if (!await Act($"__MSFSBA_GTC.knobAct({Js(selected.KnobKind)}, {Js(command)})", $"{selected.Label}, {command}",
+                    speak: false, settleMs: KeySettleMs)) return;
+            var now = _knobs.FirstOrDefault(k => k.KnobKind == selected.KnobKind);
+            string pushed = now != null && now.Label != selected.Label ? now.Label : C680GtcRows.ChangedAfterTurn(before, _page);
+            SayResult(pushed.Length > 0 ? pushed : $"{selected.Label}, {command}");
             return;
         }
-        var before = _rows;
         _acting = true;
         try
         {
@@ -434,12 +485,17 @@ public sealed class C680GtcForm : Form
                 return;
             }
             if (r.Length == 0) { _announcer.AnnounceImmediate("The touchscreen did not answer"); return; }
-            await Task.Delay(KeySettleMs);
-            if (Gone(client)) return;
-            var rows = await client.ScrapeNowAsync();
-            if (Gone(client)) return;
-            ApplyRows(rows);
-            string said = C680GtcRows.ChangedAfterTurn(before, _rows);
+            // The page can take longer than one settle to show the new value: read again up to TurnReads times.
+            string said = "";
+            for (int read = 0; read < TurnReads && said.Length == 0; read++)
+            {
+                await Task.Delay(KeySettleMs);
+                if (Gone(client)) return;
+                var rows = await client.ScrapeNowAsync();
+                if (Gone(client)) return;
+                ApplyRows(rows);
+                said = C680GtcRows.ChangedAfterTurn(before, _page);
+            }
             if (said.Length == 0) said = await client.InvokeAsync($"__MSFSBA_GTC.knobValue({Js(selected.KnobKind)})");
             if (Gone(client)) return;
             if (said.Length == 0) said = selected.Label;
