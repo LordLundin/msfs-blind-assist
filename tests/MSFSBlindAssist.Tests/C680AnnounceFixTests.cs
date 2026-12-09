@@ -189,6 +189,19 @@ public class C680AnnounceFixTests
     }
 
     [Fact]
+    public void TheBusTieAtBatteryOnBeforeTheCasIsReadIsOneLine()
+    {
+        // Live 2026-12-09: BUS TIE lit at battery on and went out 1.9 s later, before the CAS list was first read.
+        var voice = new C680CasLampVoice();
+        Assert.Empty(voice.Deliver("K", true, C680CasView.NotYetRead, 0));
+        Assert.Empty(voice.Tick(1000, _ => C680CasView.NotYetRead));
+        Assert.Equal(new[] { C680LampSay.Flashed }, voice.Deliver("K", false, C680CasView.NotYetRead, 1900));
+        // Lit longer than the wait with the CAS still unread: said Lit, then Out.
+        Assert.Empty(voice.Deliver("K", true, C680CasView.NotYetRead, 10000));
+        Assert.Equal(new[] { "K" }, voice.Tick(10000 + C680CasLampVoice.WaitMs, _ => C680CasView.NotYetRead));
+    }
+
+    [Fact]
     public void ALitLightWithNoCasMessageSpeaksWhenItsWaitRunsOut()
     {
         var voice = new C680CasLampVoice();

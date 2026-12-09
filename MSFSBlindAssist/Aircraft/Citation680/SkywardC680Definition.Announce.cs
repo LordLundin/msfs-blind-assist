@@ -428,7 +428,9 @@ public partial class SkywardC680Definition
     /// <summary>What the CAS does about a light's message now: cannot say it, shows it (in an unmuted class), or does not show it.</summary>
     private C680CasView CasViewFor(string key)
     {
-        if (!CasVoicedLamps.TryGetValue(key, out var pair) || _casMonitor is not { IsReading: true, Enabled: true } cas) return C680CasView.CannotSpeak;
+        if (!CasVoicedLamps.TryGetValue(key, out var pair)) return C680CasView.CannotSpeak;
+        if (_casMonitor is { Enabled: true, IsReading: false }) return C680CasView.NotYetRead;
+        if (_casMonitor is not { IsReading: true, Enabled: true } cas) return C680CasView.CannotSpeak;
         return CasViewOf(cas.Current, pair.message, pair.suffix, IsCasClassMuted);
     }
 
