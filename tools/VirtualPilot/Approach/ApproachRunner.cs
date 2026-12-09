@@ -169,8 +169,12 @@ static class ApproachRunner
     /// <summary>The light runs' flare height (wheel height, ft): a light aircraft rounds out at about 5 to 15 ft (visual guidance stage 6).</summary>
     public const double LightFlareWheelFt = 10.0;
 
-    /// <summary>A bounce scenario leaves the runway climbing at this flight path angle, degrees (about 500 fpm at 140 kt).</summary>
-    public const double BounceClimbDeg = 2.0;
+    /// <summary>
+    /// A bounce scenario leaves the runway climbing at this flight path angle, degrees (about 1,240 fpm at 140 kt): the
+    /// jet's wheels rise to about 15 ft before the pilot's flare brings them back, well above the 5 ft at which the
+    /// rollout cue and visual guidance call it a bounce. At 2° (until VG-11's hand-over) they stayed under 5 ft.
+    /// </summary>
+    public const double BounceClimbDeg = 5.0;
 
     /// <summary>--capture-gain, for the whole run; null leaves the app's default.</summary>
     public static double? CaptureGain { get; set; }
@@ -223,10 +227,11 @@ static class ApproachRunner
     /// <summary>
     /// Flies one scenario to its end. With <paramref name="trace"/>, prints a frame every 0.5 simulated
     /// seconds; with <paramref name="record"/>, receives the flight recording's lines (VP-2); with
-    /// <paramref name="onFeed"/>, every frame fed to visual guidance, as fed.
+    /// <paramref name="onFeed"/>, every frame fed to visual guidance, as fed; with <paramref name="afterFeed"/>, every
+    /// frame with visual guidance as that frame left it.
     /// </summary>
     public static ApproachMetrics RunOne(ApproachScenario sc, Action<string>? trace, Action<string>? record = null,
-        Action<VgSimFrame>? onFeed = null)
+        Action<VgSimFrame>? onFeed = null, Action<double, VgSimFrame, VisualGuidanceManager>? afterFeed = null)
     {
         var rwy = sc.Runway;
         var profile = ProfileFor(sc);
@@ -280,6 +285,7 @@ static class ApproachRunner
                 var fed = noise != null ? noise.Apply(frameIn) : frameIn;
                 onFeed?.Invoke(fed);
                 VgFeed.Feed(vg, fed);
+                afterFeed?.Invoke(t, fed, vg);
                 // A scripted turn (a pilot obeying ATC) replaces the bank the pilot flies this frame.
                 double? scripted = turns?.BankFor(t,
                     ((ac.HeadingTrueDeg - ApproachRunways.LocalCourse(rwy, ac.Lat, ac.Lon)) % 360 + 540) % 360 - 180);
@@ -397,6 +403,14 @@ static class ApproachRunner
                $"dPath={N(pathErr, "0"),5}ft vs={N(ac.VsFpm, "0"),5} " +
                $"bank {N(vg.DesiredBankForHarness, "0.0"),5}/{N(ac.BankStdDeg, "0.0"),5} " +
                $"pitch {N(vg.DesiredPitchForHarness, "0.00"),6}/{N(ac.PitchDeg, "0.00"),6}" + vertical
-               + (sc.Slowing != null ? $" tas {N(ac.TasKt, "0")}" : "");
+               + (sc.Slowing != null ? $" tas {N(ac.TasKt, "0")}" : "")
+               + (sc.BounceGroundS != null && SoundsTonesOf(vg) is bool sounds
+                   ? (sounds ? " VG tones" : " rollout cue") + (ac.OnGround ? " (ground)" : "") : "");
     }
+
+    // VG-11's hand-over (2026-12-09), by reflection so the harness still builds against an older app: null there.
+    private static readonly System.Reflection.PropertyInfo? SoundsTonesHook = typeof(VisualGuidanceManager).GetProperty("SoundsTones");
+
+    /// <summary>Whether visual guidance's tones sound (false: standing by on the runway, the rollout cue's), null against an app without it.</summary>
+    public static bool? SoundsTonesOf(VisualGuidanceManager vg) => SoundsTonesHook?.GetValue(vg) is bool b ? b : null;
 }

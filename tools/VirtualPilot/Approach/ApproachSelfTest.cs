@@ -51,6 +51,7 @@ static class ApproachSelfTest
             ("vertical-measures-follow-the-hooks", VerticalMeasuresFollowTheHooksCheck),
             ("light-flare-height", LightFlareHeightCheck),
             ("datum-runways", DatumRunwaysCheck),
+            ("bounce-hands-over", BounceHandsOverCheck),
         };
 
         int failures = 0;
@@ -147,6 +148,49 @@ static class ApproachSelfTest
         foreach (var r in ApproachRunways.All)
             if (r.ThresholdLat != r.Runway.StartLat || r.ThresholdLon != r.Runway.StartLon)
                 problems.Add($"runway {r.Id}'s frame does not start at its runway end");
+        return problems.Count == 0 ? null : string.Join("; ", problems);
+    }
+
+    // The bounce runs (VG-11, 2026-12-09): on every ground frame the rollout cue has the runway (visual guidance's
+    // tones silent), on every airborne frame of the bounce above the bounce height visual guidance is back in the
+    // flare with its tones and a nose-up cue, both touchdowns hand over, and the run ends with visual guidance
+    // switching itself off on the runway. Against an app without the hand-over (no SoundsTones) it fails.
+    private static string? BounceHandsOverCheck()
+    {
+        var problems = new List<string>();
+        foreach (var sc in ApproachScenarios.All().Where(s => s.BounceGroundS != null))
+        {
+            var profile = ApproachRunner.ProfileFor(sc);
+            int groundStints = 0, groundTonesOn = 0, airAfterTonesOff = 0, airAfterNotFlare = 0, airAfterFrames = 0;
+            bool onGroundBefore = false, touched = false, hook = true;
+            double maxAirCue = double.MinValue;
+            var m = ApproachRunner.RunOne(sc, null, null, null, (t, f, vg) =>
+            {
+                if (ApproachRunner.SoundsTonesOf(vg) is not bool sounds) { hook = false; return; }
+                if (f.OnGround)
+                {
+                    if (!onGroundBefore) groundStints++;
+                    touched = true;
+                    if (sounds && vg.IsActive) groundTonesOn++;
+                }
+                else if (touched && f.AglFt - profile.FlareAltitudeBiasFt > MSFSBlindAssist.Services.LandingFlareAssistManager.BOUNCE_AIRBORNE_GEAR_AGL_FT)
+                {
+                    airAfterFrames++;
+                    if (!sounds) airAfterTonesOff++;
+                    if (vg.PhaseForHarness != "Flare") airAfterNotFlare++;
+                    maxAirCue = Math.Max(maxAirCue, vg.DesiredPitchForHarness);
+                }
+                onGroundBefore = f.OnGround;
+            });
+            if (!hook) { problems.Add("the app has no SoundsTones"); break; }
+            if (m.EndReason != "vgOff") problems.Add($"{sc.Name} ended {m.EndReason}, expected vgOff");
+            if (groundStints != 2) problems.Add($"{sc.Name}: {groundStints} touchdowns, expected 2");
+            if (groundTonesOn > 0) problems.Add($"{sc.Name}: visual guidance's tones on {groundTonesOn} ground frames");
+            if (airAfterFrames == 0) problems.Add($"{sc.Name}: never above the bounce height after touchdown");
+            if (airAfterTonesOff > 0 || airAfterNotFlare > 0)
+                problems.Add($"{sc.Name}: in the bounce's air, tones off on {airAfterTonesOff} and not the flare on {airAfterNotFlare} of {airAfterFrames} frames");
+            if (airAfterFrames > 0 && maxAirCue < 2) problems.Add($"{sc.Name}: the bounce's flare cue reached only {F(maxAirCue)}°");
+        }
         return problems.Count == 0 ? null : string.Join("; ", problems);
     }
 
