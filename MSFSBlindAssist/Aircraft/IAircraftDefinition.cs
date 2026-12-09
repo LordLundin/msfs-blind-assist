@@ -642,4 +642,11 @@ public interface IAircraftDefinition
     /// (live-verified: its radios tune only through the RMP).
     /// </summary>
     string? StockComTuningRefusal { get; }
+
+    /// <summary>
+    /// The app is tuning COM 1 itself (the surroundings window) and speaks its own read-back: an aircraft that speaks its
+    /// COM rows when they change leaves this change unsaid (CORE-7). Called before the tune and again as the read-back is
+    /// spoken. The default does nothing.
+    /// </summary>
+    void NoteCom1TunedByApp();
 }

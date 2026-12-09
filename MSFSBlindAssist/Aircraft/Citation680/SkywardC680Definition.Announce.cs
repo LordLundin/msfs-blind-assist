@@ -451,8 +451,8 @@ public partial class SkywardC680Definition
     {
         if (!CasVoicedLamps.ContainsKey(key)) return false;
         _settleAnnouncer = announcer;
-        foreach (var lit in _casLamps.Deliver(key, value >= 0.5, CasViewFor(key), _settleClock.ElapsedMilliseconds))
-            announcer.Announce(LampLine(key, lit));
+        foreach (var say in _casLamps.Deliver(key, value >= 0.5, CasViewFor(key), _settleClock.ElapsedMilliseconds))
+            announcer.Announce(LampLine(key, say));
         if (_casLamps.HasWaiting && _casLampTimer == null)
         {
             _casLampTimer = new System.Windows.Forms.Timer { Interval = 250 };
@@ -465,14 +465,15 @@ public partial class SkywardC680Definition
     private void TickCasLamps()
     {
         foreach (var key in _casLamps.Tick(_settleClock.ElapsedMilliseconds, CasViewFor))
-            if (!IsMuted(key)) _settleAnnouncer?.Announce(LampLine(key, true));
+            if (!IsMuted(key)) _settleAnnouncer?.Announce(LampLine(key, C680LampSay.Lit));
         if (!_casLamps.HasWaiting) _casLampTimer?.Stop();
     }
 
-    /// <summary>"Left ENG FIRE Light: Lit", in the row's own words.</summary>
-    private string LampLine(string key, bool lit)
+    /// <summary>"Left ENG FIRE Light: Lit", in the row's own words; "APU FIRE Light: flashed" for a light on and out inside its wait.</summary>
+    private string LampLine(string key, C680LampSay say)
     {
         var def = GetVariables()[key];
-        return def.ValueDescriptions.TryGetValue(lit ? 1 : 0, out var word) ? $"{def.DisplayName}: {word}" : def.DisplayName;
+        if (say == C680LampSay.Flashed) return $"{def.DisplayName}: flashed";
+        return def.ValueDescriptions.TryGetValue(say == C680LampSay.Lit ? 1 : 0, out var word) ? $"{def.DisplayName}: {word}" : def.DisplayName;
     }
 }

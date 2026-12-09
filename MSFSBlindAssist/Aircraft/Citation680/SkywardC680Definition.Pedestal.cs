@@ -180,6 +180,32 @@ public partial class SkywardC680Definition
         return "Pitch trim set to " + C680Trim.StabilizerWords(sent, OnGround);
     }
 
+    /// <summary>The pitch trim buttons: a press reads the stabiliser back where it stops, never "pressed" ([C680-25]).</summary>
+    private static readonly HashSet<string> PitchTrimButtons = new(StringComparer.Ordinal) { "C680_TRIM_NU", "C680_TRIM_ND" };
+
+    /// <summary>After a pitch trim press, how long until the stabiliser is read back: past the press's travel and one batch.</summary>
+    private const int PitchTrimReadBackMs = 1500;
+
+    private int _pitchTrimPressSeq;
+
+    /// <summary>
+    /// "Trim 3.5 nose up": the stabiliser once a run of presses has stopped (only the last press of a run speaks), in the
+    /// call-out's words, and the call-out is told so it does not say the same travel again
+    /// (<see cref="BaseAircraftDefinition.NoteElevatorTrimAnnounced"/>). Said also with trim call-outs off: it confirms a
+    /// direct press (CORE-7).
+    /// </summary>
+    private void ReadBackPitchTrim(ScreenReaderAnnouncer announcer)
+    {
+        int ticket = ++_pitchTrimPressSeq;
+        After(PitchTrimReadBackMs, () =>
+        {
+            if (ticket != _pitchTrimPressSeq || !Has(ElevatorTrimKey)) return;
+            double degrees = Live(ElevatorTrimKey);
+            NoteElevatorTrimAnnounced(degrees);
+            announcer.Announce(DescribeElevatorTrim(degrees).Phrase);
+        });
+    }
+
     /// <summary>The shared stabiliser call-out in the gauge's words ([C680-49]): "Trim 3.4 nose up", "Trim 0.0".</summary>
     protected override (double Key, string Phrase) DescribeElevatorTrim(double degrees)
         => (C680Trim.StabilizerTenths(degrees), "Trim " + C680Trim.StabilizerWords(degrees, OnGround));

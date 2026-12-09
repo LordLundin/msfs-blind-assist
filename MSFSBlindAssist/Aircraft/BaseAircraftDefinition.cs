@@ -1101,6 +1101,9 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
 
     public virtual string? StockComTuningRefusal => null;
 
+    /// <inheritdoc />
+    public virtual void NoteCom1TunedByApp() { }
+
     // One capture at a time, app-wide — the scene description takes the same gate, because the
     // camera both of them capture is the SIMULATOR's, not this definition's. See
     // Services/DisplayReadGate for why it is shared and why it must be released before any dialog.

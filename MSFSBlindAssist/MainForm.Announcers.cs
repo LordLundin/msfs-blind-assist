@@ -2111,6 +2111,7 @@ public partial class MainForm
             if (sim == null || !sim.IsConnected) { announcer.AnnounceImmediate("Not connected to the simulator."); return; }
             if (currentAircraft?.StockComTuningRefusal is { } refusal) { announcer.AnnounceImmediate(refusal); return; }
 
+            currentAircraft?.NoteCom1TunedByApp();   // the read-back below is the one line (CORE-7)
             sim.SendEvent(MSFSBlindAssist.Services.Com1Tuning.StandbySetEvent, (uint)frequencyHz);
             if (active)
             {
@@ -2131,6 +2132,7 @@ public partial class MainForm
             if (ticket != _com1TuneSeq || IsDisposed) return;
             string line = MSFSBlindAssist.Services.Com1Tuning.Describe(active, frequencyHz, read);
             Log.Info("Surroundings", $"COM 1 {(active ? "active" : "standby")} tune {frequencyHz} Hz, read {read?.ToString("F0") ?? "none"}: {line}");
+            currentAircraft?.NoteCom1TunedByApp();
             announcer.AnnounceImmediate(line);
         }
         catch (Exception ex)

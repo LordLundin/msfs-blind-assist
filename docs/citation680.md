@@ -210,7 +210,9 @@ right 28; …; APU 120 A, 28 V" (the last part only while the APU generator is o
 - **CAS**: a monitor over the pilot PFD's list speaks each posted and cleared message with its
   severity ("Caution: FUEL IMBALANCE", "Advisory cleared: NO TAKEOFF"). Baseline-first (a
   reconnect never re-reads the list), queued, Ctrl+E toggles it, and Ctrl+M carries one row per
-  severity (CAS Warnings / Cautions / Advisories / Status Messages).
+  severity (CAS Warnings / Cautions / Advisories / Status Messages). A list that empties at once waits
+  1.5 s (`PowerLossWaitMs`) and says its clears only if the avionics still have power
+  (`SW_SOV_AVIONICS_POWER_ACTIVE`): battery off spoke five "cleared" lines as the displays went dark.
 - **Master warning and caution** speak on change from the stock lamps.
 - **Fire, said once** ([C680-47]): the 1.0.7 CAS posts its own fire warnings (`SovereignMfdPlugins.js`
   registers ENGINE FIRE with L and R suffixes, APU FIRE and BAGGAGE FIRE, Warning priority;
@@ -219,7 +221,8 @@ right 28; …; APU 120 A, 28 V" (the last part only while the APU generator is o
   Bag Bottle light (SEC BAG BOTTLE) and the BUS TIE light (BUS TIE CLOSED) stay readable and quiet
   while the CAS shows their message in an unmuted class; they speak when the CAS cannot (unread,
   Ctrl+E off, that class muted) or posts nothing within 3.5 s (the APU fire-detect self-test at APU
-  knob On). The definition speaks them itself (`C680CasLampVoice`). The pairs are generated:
+  knob On). A light lit and out again inside that wait says one line, "APU FIRE Light: flashed", never
+  Lit and Out in the same instant. The definition speaks them itself (`C680CasLampVoice`). The pairs are generated:
   `tools/c680-gen/enumerate-cas.js` lists the plugin's CAS messages and `C680AnnounceCasPairsTests`
   matches them against the announced lights. The bottle armed lights have no CAS message of their
   own and always speak.

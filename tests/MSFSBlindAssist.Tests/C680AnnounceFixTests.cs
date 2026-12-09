@@ -158,8 +158,8 @@ public class C680AnnounceFixTests
         Assert.Empty(voice.Deliver(L, true, C680CasView.Shows, 1000));
         Assert.Empty(voice.Deliver(L, false, C680CasView.Shows, 15000));
         // 21b: Ctrl+E off, the same test: the light says Lit (it was lost) and Out.
-        Assert.Equal(new[] { true }, voice.Deliver(L, true, C680CasView.CannotSpeak, 60000));
-        Assert.Equal(new[] { false }, voice.Deliver(L, false, C680CasView.CannotSpeak, 70000));
+        Assert.Equal(new[] { C680LampSay.Lit },voice.Deliver(L, true, C680CasView.CannotSpeak, 60000));
+        Assert.Equal(new[] { C680LampSay.Out },voice.Deliver(L, false, C680CasView.CannotSpeak, 70000));
         // An unchanged delivery says nothing.
         Assert.Empty(voice.Deliver(L, false, C680CasView.CannotSpeak, 71000));
     }
@@ -168,10 +168,10 @@ public class C680AnnounceFixTests
     public void TheVoiceThatSaidLitSaysOut()
     {
         var voice = new C680CasLampVoice();
-        Assert.Equal(new[] { true }, voice.Deliver("K", true, C680CasView.CannotSpeak, 0));   // Ctrl+E off at Lit
-        Assert.Equal(new[] { false }, voice.Deliver("K", false, C680CasView.Shows, 1000));    // back on at Out: the light said Lit, it says Out
+        Assert.Equal(new[] { C680LampSay.Lit },voice.Deliver("K", true, C680CasView.CannotSpeak, 0));   // Ctrl+E off at Lit
+        Assert.Equal(new[] { C680LampSay.Out },voice.Deliver("K", false, C680CasView.Shows, 1000));    // back on at Out: the light said Lit, it says Out
         Assert.Empty(voice.Deliver("K", true, C680CasView.Shows, 2000));
-        Assert.Equal(new[] { false }, voice.Deliver("K", false, C680CasView.CannotSpeak, 3000)); // the CAS cannot say the clear now
+        Assert.Equal(new[] { C680LampSay.Out },voice.Deliver("K", false, C680CasView.CannotSpeak, 3000)); // the CAS cannot say the clear now
     }
 
     // ---- 10: a light the CAS reads but posts no message for (the APU fire-detect self-test) speaks after its wait
@@ -184,7 +184,7 @@ public class C680AnnounceFixTests
         const string Apu = "C680_FIRE_APU_LIT";
         Assert.Empty(voice.Deliver(Apu, true, C680CasView.DoesNotShow, 0));
         Assert.Empty(voice.Tick(1000, _ => C680CasView.DoesNotShow));
-        Assert.Equal(new[] { true, false }, voice.Deliver(Apu, false, C680CasView.DoesNotShow, 2500));   // out inside its wait: both
+        Assert.Equal(new[] { C680LampSay.Flashed }, voice.Deliver(Apu, false, C680CasView.DoesNotShow, 2500));   // out inside its wait: one line
         Assert.False(voice.HasWaiting);
     }
 
@@ -195,7 +195,7 @@ public class C680AnnounceFixTests
         Assert.Empty(voice.Deliver("K", true, C680CasView.DoesNotShow, 0));
         Assert.Empty(voice.Tick(C680CasLampVoice.WaitMs - 1, _ => C680CasView.DoesNotShow));
         Assert.Equal(new[] { "K" }, voice.Tick(C680CasLampVoice.WaitMs, _ => C680CasView.DoesNotShow));
-        Assert.Equal(new[] { false }, voice.Deliver("K", false, C680CasView.DoesNotShow, 10000));        // it said Lit: it says Out
+        Assert.Equal(new[] { C680LampSay.Out },voice.Deliver("K", false, C680CasView.DoesNotShow, 10000));        // it said Lit: it says Out
     }
 
     [Fact]

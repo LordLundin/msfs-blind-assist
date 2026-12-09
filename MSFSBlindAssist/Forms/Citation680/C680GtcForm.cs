@@ -128,6 +128,9 @@ public sealed class C680GtcForm : Form
         client.RowsUpdated += rows =>
         {
             if (_acting) return;
+            // With another touchscreen window in front, that window says the change: two windows on one shared value (both
+            // PFDs' nav source on 2020) said one press twice (live recheck 2026-12-06).
+            bool speaks = Form.ActiveForm is not C680GtcForm front || front == this;
             bool wasOff = _screenOff;
             int selBefore = _list.SelectedIndex;
             var rowBefore = RowAt(selBefore);
@@ -138,7 +141,7 @@ public sealed class C680GtcForm : Form
             // the top, so say where it went (the popup's text, or the page's title once it closed),
             // as a press that opens one does (the user's go-ahead to try it, 2026-12-03).
             string layerSaid = _everConnected && !_screenOff ? C680GtcRows.LayerChangeSpeech(layerBefore, titleBefore, _page, _rows) : "";
-            if (layerSaid.Length > 0) _announcer.Announce(layerSaid);
+            if (layerSaid.Length > 0) { if (speaks) _announcer.Announce(layerSaid); }
             // The row under the cursor changed by itself (an ACARS request's "In Progress" turning
             // "Ready for Import"): speak its new text once, unless it is the press read-back just
             // spoken. A time window after every press silenced this change, which came within 1.5 s
@@ -146,12 +149,12 @@ public sealed class C680GtcForm : Form
             else if (_everConnected && !_screenOff && C680GtcRows.TitleOf(_rows) == titleBefore && _list.SelectedIndex == selBefore)
             {
                 string said = C680GtcRows.CursorRowChange(rowBefore, RowAt(selBefore), JustSpoken());
-                if (said.Length > 0) _announcer.Announce(said);
+                if (said.Length > 0 && speaks) _announcer.Announce(said);
             }
             // Power lost while the window is open is a background change: say it once.
-            if (_everConnected && _screenOff && !wasOff) _announcer.Announce($"{(_isMfd ? "MFD" : "PFD")} touchscreen, not powered");
+            if (speaks && _everConnected && _screenOff && !wasOff) _announcer.Announce($"{(_isMfd ? "MFD" : "PFD")} touchscreen, not powered");
             string title = C680GtcRows.TitleOf(_rows);
-            if (_everConnected && title != _lastTitle && title.Length > 0) _announcer.Announce(title);
+            if (speaks && _everConnected && title != _lastTitle && title.Length > 0) _announcer.Announce(title);
             _lastTitle = title;
             _everConnected = true;
             if (_pendingPage != null) { var page = _pendingPage; _pendingPage = null; _ = OpenPage(page); }

@@ -46,7 +46,9 @@ public partial class SkywardC680Definition
         _backgroundAnnouncer = announcer;
         AttachSimSource(simConnect);
         if (_casMonitor != null) return;
-        _casMonitor = new C680CasMonitor(announcer, IsCasClassMuted);
+        // The avionics power row (cached, both sims) tells a CAS list emptied by the displays losing power from one cleared.
+        _casMonitor = new C680CasMonitor(announcer, IsCasClassMuted,
+            () => ReadNow(_mirrorTarget ?? simConnect, "C680_AVN_POWER") is { } p ? p >= 0.5 : null);
         _casMonitor.Start();
         _fmaMonitor = new C680FmaMonitor(announcer, MfdClient, () => IsFmaMuted);
     }
