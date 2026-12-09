@@ -170,6 +170,7 @@ internal static class C680FoProcedures
             .Multi("AP_SIGNS", "Cabin signs: on", new[] { ("C680_SEAT_BELTS", 1), ("C680_PAX_SAFETY", 1) }, E.SignsOnField, On, L(P, "CABIN SIGNS"))
             .Captain("AP_INT_LIGHTS", "Interior lights: as required.", null, L(P, "INTERIOR LIGHTS"))
             .Captain("AP_GALLEY", "Galley preparation: as required.", null, L(P, "GALLEY PREPARATION"))
+            .Captain("AP_LOAD", "Payload and fuel: loaded on the EFB.")
             .Captain("AP_FMS", "FMS: initialized and programmed.", null, L(P, "FMS"))
             .Captain("AP_DEPARTURE", "Departure settings: checked. Takeoff data and V speeds on the MFD touchscreen.", null, L(P, "DEPARTURE SETTINGS"));
     }
@@ -177,7 +178,7 @@ internal static class C680FoProcedures
     private static C680FoPhase BuildBeforeEngineStart()
     {
         const string P = BeforeEngineStart;
-        return new C680FoPhase(P, "Before Engine Start", "Your checks and clearance, then lights and signs, APU air off, and both engines started, left first.")
+        return new C680FoPhase(P, "Engine Start","Your checks and clearance, then lights and signs, APU air off, and both engines started, left first.")
             .Guard("BS_BATT", "Batteries on", E.BattsOnField)
             .Captain("BS_PARK", "Parking brake: set.", s => s.IsOn("C680_PARK_BRAKE"))
             .Captain("BS_DOOR", "Cabin door: closed, on the EFB.", null, L(P, "CABIN DOOR"))
@@ -186,6 +187,7 @@ internal static class C680FoProcedures
             .Captain("BS_EICAS", "EICAS, fuel quantity and balance: check.", null, L(P, "EICAS"), L(P, "FUEL QUANTITY AND BALANCE"))
             .Captain("BS_ATIS", "ATIS and FMS: as required.", null, L(P, "ATIS/CLEARANCE/FMS"))
             .Captain("BS_ACARS", "Start ACARS.")
+            .Captain("BS_EXT_PWR", "External power: disconnected. Chocks: removed, on the EFB.", s => s.IsOn(E.ExternalPowerOffField))
             .Captain("BS_CLEARANCE", "Obtain pushback and start clearance.")
             .Check("BS_PARK_HOLDING", "Parking brake holding", "C680_PARK_BRAKE_STATE", On, 5, L(P, "PARK BRAKE")).StopOnFailure()
             .Set("BS_RECOG", "Ground recognition light: on", "C680_RECOG", 1)
@@ -204,14 +206,14 @@ internal static class C680FoProcedures
             .Guard("AS_RUNNING", "Both engines running", E.EnginesRunningField)
             .Multi("AS_GEN", "Both generators: on", new[] { ("C680_GEN_L", GenOn), ("C680_GEN_R", GenOn) }, E.GensOnLineField, On, L(P, "DC AMPS AND VOLTS"))
             // Read only: on the ground the aircraft opens the bus tie itself once both generators are on line; its
-            // button answers only in the air. A tie still closed is spoken as a skip.
-            .Check("AS_BUS_TIE", "Bus tie: open", E.BusTieOpenField, On, 10, L(P, "BUS TIE BUTTON"))
+            // button answers only in the air. A tie still closed is spoken as a skip. Measured on 2020 (2026-12-09):
+            // the right generator came on line 13 s after its switch and the tie opened 1 s later, so 30 s.
+            .Check("AS_BUS_TIE", "Bus tie: open", E.BusTieOpenField, On, 30, L(P, "BUS TIE BUTTON"))
             .Set("AS_INTERIOR", "Interior button: on", "C680_INTERIOR", 1)
             .Set("AS_CONTROL_LOCK", "Gust lock: released", "C680_CONTROL_LOCK", 0)
             .Multi("AS_BLEED", "Bleed air knobs and pressure source: norm",
                 new[] { ("C680_BLEED_L", BleedNorm), ("C680_BLEED_R", BleedNorm), ("C680_PRESS_SRC", BleedNorm) }, E.BleedNormField, On, L(P, "BLEED AIR SYSTEM"))
             .Set("AS_CROSSFEED", "Fuel crossfeed: off", "C680_CROSSFEED", CrossfeedOff)
-            .Captain("AS_EXT_PWR", "External power: disconnected. Chocks: removed, on the EFB.", s => s.IsOn(E.ExternalPowerOffField))
             .Captain("AS_CONTROLS", "Flight controls: checked.", null, L(P, "FLIGHT CONTROLS"))
             .Captain("AS_AP_TEST", "Autopilot: engage, then disengage with the yoke disconnect.")
             .Captain("AS_FLAPS", "Flaps: set for takeoff.", s => s.IsOn(E.TakeoffFlapsField))
