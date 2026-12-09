@@ -40,4 +40,50 @@ public partial class SkywardC680Definition
     /// <summary>AUTOPILOT MASTER from the cache; null until it has been delivered (FO-18).</summary>
     public override bool? IsAutopilotEngaged(SimConnectManager simConnect)
         => simConnect.GetCachedVariableValue("C680_AP_MASTER") is { } v ? v >= 0.5 : null;
+
+    /// <summary>
+    /// The touchscreen items the First Officer sets without the touchscreen: write-only rows on no panel, so the pilot's
+    /// own page is never pressed or moved. NAV lights and the transponder mode are sim writes (<see cref="C680Commands"/>);
+    /// the traffic mode and the radar are avionics settings sent over the MFD view (<see cref="C680AvionicsSettings"/>).
+    /// </summary>
+    public static readonly IReadOnlyList<string> FirstOfficerWriteKeys = new[]
+    {
+        "C680_FO_NAV_LIGHTS", "C680_FO_XPDR_MODE", C680AvionicsSettings.TrafficModeKey, C680AvionicsSettings.RadarKey,
+    };
+
+    private static Dictionary<string, SimVarDefinition> BuildFirstOfficerVariables()
+    {
+        var v = new Dictionary<string, SimVarDefinition>();
+        void WriteOnly(string key, string display) => v[key] = new SimVarDefinition
+        {
+            Name = key, DisplayName = display, Type = SimVarType.LVar, Units = "number",
+            UpdateFrequency = UpdateFrequency.Never, IsAnnounced = false,
+        };
+        WriteOnly("C680_FO_NAV_LIGHTS", "Navigation Lights (First Officer)");
+        WriteOnly("C680_FO_XPDR_MODE", "Transponder Mode (First Officer)");
+        WriteOnly(C680AvionicsSettings.TrafficModeKey, "Traffic Mode (First Officer)");
+        WriteOnly(C680AvionicsSettings.RadarKey, "Weather Radar (First Officer)");
+        return v;
+    }
+
+    // A First Officer write: sent and nothing said, the step's narration is the one voice (FOC-1).
+    private bool HandleFirstOfficerWrite(string varKey, double value, SimConnectManager simConnect)
+    {
+        if (C680AvionicsSettings.Handles(varKey))
+        {
+            var settings = C680AvionicsSettings.For(varKey, value);
+            if (settings.Count == 0) return false;
+            string script = C680AvionicsSettings.Script(settings, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            _ = SendAvionicsSettingsAsync(varKey, script);
+            return true;
+        }
+        return RunCommands(varKey, value, simConnect).Count > 0;
+    }
+
+    private async Task SendAvionicsSettingsAsync(string varKey, string script)
+    {
+        string result = await MfdClient.InvokeAsync(script);
+        if (result.Length == 0)
+            Utils.Logging.Log.Warn("C680", $"{varKey}: the MFD view did not take the avionics setting (not connected?)");
+    }
 }

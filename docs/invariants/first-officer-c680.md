@@ -8,7 +8,7 @@ Added 2026-12-07 (the C680 First Officer). `C680FoActionExecutor.Apply` writes e
 
 The step's narration is the one voice: the write runs under `ScreenReaderAnnouncer.OwnerMute` and the row is marked through `SkywardC680Definition.UiEchoMark` (MainForm's `SuppressUiEcho`, set when the C680 becomes the current aircraft). `SpeakingKeys` are the exceptions: the gear handle's refusal and the voice recorder test's "done". A line the definition speaks later from its own timers (a settled reading, a press confirmation) is not covered by the mute; that double speech is known and left for later (owner's rule: operability before polish).
 
-Pinned by `C680FoStructureTests.Every_control_a_step_writes_is_a_definition_variable_or_a_composite`. Not unit-tested: that each write lands in the sim (CORE-5).
+Pinned by `C680FoStructureTests.Every_control_a_step_writes_is_a_definition_variable`. Not unit-tested: that each write lands in the sim (CORE-5).
 
 ## FOC-2
 
@@ -32,21 +32,24 @@ Pinned by `C680FoStructureTests`.
 
 ## FOC-4
 
-Added 2026-12-07. What the First Officer leaves to the Captain, and why:
+Added 2026-12-07, reworked 2026-12-09 with the owner. The First Officer is there to lower the pilot's workload in the busy phases (line-up, takeoff, approach, landing, taxi), not to copy a two-crew workflow. The pilot runs a flow and keeps working while it runs, so anything the First Officer can do realistically and without slowing the pilot is its own. What it leaves to the Captain, and why:
 
-- The throttles and the reverser levers; the takeoff and landing flap settings (speed-limited, and no SimBrief flap setting is read for this aircraft); the speedbrake handle; the parking brake's release (the aircraft rolls).
-- Everything on a touchscreen: NAV lights, the transponder mode and code, radar, the FMS, V speeds, landing elevation, minimums (FO-2; the transponder mode and NAV lights are not settable by event, [C680-15]).
-- External power: the EXT PWR button is a toggle that needs the cart placed.
+- The throttles and the reverser levers; the takeoff and landing flap settings (speed-limited, and no SimBrief flap setting is read for this aircraft); the parking brake handle, set and released (the aircraft rolls).
+- The touchscreen entries the pilot programs: the FMS, V speeds, landing elevation, minimums (FO-2), and the transponder mode in Taxi ("as required").
+- External power: the EXT PWR button is a toggle that needs the cart placed. On a GPU start it is disconnected in After Start, after the generators; on MSFS 2020 the GPU breaks the electrical system, and the Preparation line says so.
 - The fuel boost pumps: the list says NORM and the panel names only Off and On; which is NORM is not measured.
-- Everything the list leaves "as required" or "as desired": anti-ice, APU bleed and max cool, autothrottle, and the APU after start. The owner decided the last on 2026-12-07: airliner procedures switch the APU off after start, the Sovereign+'s list does not, and the Captain decides. The Climb flow switches it off ("APU Knob, prior to climb above FL300: OFF"), the one firm line.
+- Everything the list leaves "as required" or "as desired": anti-ice, autothrottle, and the APU after start. The owner decided the last on 2026-12-07: airliner procedures switch the APU off after start, the Sovereign+'s list does not, and the Captain decides. The Climb flow switches it off ("APU Knob, prior to climb above FL300: OFF"), the one firm line.
+- What only the pilot's hands and eyes test: the brakes and nosewheel steering as the aircraft starts rolling, the flight instruments (no flag is read).
 
-The flaps come up in After Landing (on the ground) and the gear handle moves in After Takeoff and Before Landing; each gear line is confirmed by its own read-only wait, last in its flow (FO-13).
+The First Officer's since 2026-12-09: the speedbrake handle to 0 in Before Landing and After Landing (always the same value); the aileron and rudder trims to zero and the stabilizer into the takeoff band after landing (`StabTakeoffDegrees`, the band's middle); the APU bleed on in APU Start; and read-only checks that speak up when they do not hold (the bus tie open after start, the takeoff configuration, antiskid, rudder bias and reversers at taxi, the speedbrakes and stabilizer at line-up). Captain items sit together at the top or bottom of a flow; a guard still comes first (FO-25) and a gear line's read-only wait still last (FO-13).
+
+The touchscreen items, the First Officer's since 2026-12-09: NAV lights on and off, the transponder TA/RA at Line Up and 0000 and standby in Parking, the radar to weather at Line Up, standby after landing and off at shutdown. The owner programs the MFD touchscreen while a flow runs, so the First Officer NEVER presses a touchscreen page: it writes what the page would. NAV lights are the stock `K:NAV_LIGHTS_SET`, which the MFD plugin intercepts and applies; the transponder mode is the SimVar `TRANSPONDER STATE:1`, written (the `XPNDR_STATE_SET` event did nothing); the squawk is `K:XPNDR_SET`. The traffic mode and the radar live only as Working Title user settings shared between the displays, and are sent on the avionics event bus over the MFD view BA already holds ([C680-4], `C680AvionicsSettings`). Touchscreen TA/RA is its "Auto" mode: the transponder at Altitude and the traffic mode Auto, in that order, since any other transponder mode resets the traffic mode to Standby. Each was measured live on MSFS 2020 on 2026-12-09, the touchscreen showing the value sent; MSFS 2024 is not measured (there the plugin does not re-send the NAV event). The write rows are `SkywardC680Definition.FirstOfficerWriteKeys`, on no panel; nothing reads the radar or traffic mode back, so those steps always send.
 
 ## FOC-5
 
 Added 2026-12-07. With the yaw damper on, the vendor's servo holds the rudder and the rudder does not steer the nosewheel ([C680-50]). The owner flies with rudder only, no tiller, and asked for a First Officer setting, since the yaw damper is not a checklist item on the short card: `UserSettings.FOManageYawDamperEnabled` ("Manage yaw damper (Citation Sovereign+)", default on).
 
-On: the flows switch it off where the owner's flow notes have it (After Start, Taxi, Line Up, Before Takeoff, After Landing), and `C680FoAutoManager` switches it off for a landing, as the aircraft's Before Landing list orders it (autopilot off before its minimum use height, then the yaw damper before landing): on an approach (below 1,500 ft above the ground, descending, gear handle down) as soon as the autopilot reads off, once per approach; and at touchdown if it is still on. Off: nothing touches it and the flow steps say "Yaw damper left to you."
+On: the flows switch it off where the owner's flow notes have it (Taxi, Line Up, Before Takeoff, After Landing; After Start's was dropped on 2026-12-09, as its autopilot test turns the yaw damper back on), and `C680FoAutoManager` switches it off for a landing, as the aircraft's Before Landing list orders it (autopilot off before its minimum use height, then the yaw damper before landing): on an approach (below 1,500 ft above the ground, descending, gear handle down) as soon as the autopilot reads off, once per approach; and at touchdown if it is still on. Off: nothing touches it and the flow steps say "Yaw damper left to you."
 
 It is never switched off in the air while the autopilot reads engaged, or is unread: engaging the autopilot forces the yaw damper on, and whether switching the yaw damper off takes the autopilot with it is NOT measured on this aircraft (to measure). Touchdown ignores the autopilot: on the runway the rudder matters more.
 
@@ -56,6 +59,8 @@ Pinned by `C680YawDamperLandingTests` and `C680FoStructureTests.The_apu_after_st
 
 ## FOC-6
 
-Added 2026-12-07. An engine start is one composite step (`C680FoActionExecutor.StartEngineKey`), the aircraft's Starting Engines list: the starter button, RUN/STOP to Run at 9 percent N2 (`RunAtN2`), then a wait until the engine burns with the starter dropped out ("ENGINE STARTER Button: Light Extinguished"). The list's abort lines are the failure paths: N2 not at 9 percent within 40 seconds, or no running engine within 105 seconds of Run (90 seconds to stabilized idle plus the 15 seconds to light-up). On either, on the flow's Stop and on the window's close, `AbortStart` presses STARTER DISENG and sets RUN/STOP to Stop, and the flow stops. The timings are the list's figures, not measurements; the start has not been run in the sim yet.
+Added 2026-12-07; since 2026-12-09 no step hides a sequence (owner: "don't obfuscate it"). An engine start is four rows of Before Engine Start, the aircraft's Starting Engines list: the starter button; the wait for 9 percent N2 (`C680FoProcedures.RunAtN2`, 40 seconds, run only when the starter was pressed this run); RUN/STOP to Run; the wait until the engine burns with the starter dropped out ("ENGINE STARTER Button: Light Extinguished", 105 seconds: 90 to stabilized idle plus 15 to light-up). Each stops the flow on failure. The executor tracks a starter it pressed (`C680FoActionExecutor.Starters`); on the flow's stop (a Stop, or a start row that failed) and on the window's close, `AbortStart` presses STARTER DISENG and sets RUN/STOP to Stop, unless that engine reads running, and says the start was abandoned. The timings are the list's figures, not measurements; the start has not been run in the sim yet.
 
-The APU start (`ApuStartKey`) sets the knob to On, waits three seconds, sets Start (which springs back to On) and waits up to 90 seconds for 95 percent RPM.
+The APU start is rows too: the knob to On, a 3-second wait, Start (which springs back to On), and the wait for 95 percent RPM (90 seconds, stopping the flow). The standby power test is Test (the definition holds it three seconds and lets it spring to Off), the wait for Off, then On.
+
+Pinned by `C680FoStructureTests.An_engine_start_is_its_own_rows_each_stopping_the_flow_and_its_waits_follow_the_starter`.

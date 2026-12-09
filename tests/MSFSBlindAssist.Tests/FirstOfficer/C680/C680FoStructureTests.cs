@@ -42,7 +42,7 @@ public class C680FoStructureTests
     }
 
     [Fact]
-    public void Every_control_a_step_writes_is_a_definition_variable_or_a_composite()
+    public void Every_control_a_step_writes_is_a_definition_variable()
     {
         var vars = Def.GetVariables();
         foreach (var step in C680FoTestData.Phases().SelectMany(p => p.Steps))
@@ -54,7 +54,7 @@ public class C680FoStructureTests
                 _ => System.Array.Empty<string>(),
             };
             foreach (string key in keys)
-                Assert.True(vars.ContainsKey(key) || C680FoActionExecutor.PseudoKeys.Contains(key), $"{step.Id} writes {key}, which the definition does not have");
+                Assert.True(vars.ContainsKey(key), $"{step.Id} writes {key}, which the definition does not have");
         }
     }
 
@@ -139,10 +139,47 @@ public class C680FoStructureTests
         foreach (bool manage in new[] { true, false })
         {
             var yd = C680FoTestData.Phases(manage).SelectMany(p => p.Steps).Where(s => s.EventName == "C680_AP_YD").ToList();
-            Assert.Equal(5, yd.Count);   // After Start, Taxi, Line Up, Before Takeoff, After Landing
+            Assert.Equal(4, yd.Count);   // Taxi, Line Up, Before Takeoff, After Landing (After Start's autopilot test turns it back on)
             // Unread, the autopilot is not known off, so the step is left alone either way; the setting off always leaves it.
             Assert.All(yd, s => Assert.True(s.LeaveAloneWhen!(state)));
         }
+    }
+
+    [Fact]
+    public void An_engine_start_is_its_own_rows_each_stopping_the_flow_and_its_waits_follow_the_starter()
+    {
+        var steps = C680FoTestData.Phases().Single(p => p.Id == C680FoProcedures.BeforeEngineStart).Steps;
+        foreach (string side in new[] { "BS_L", "BS_R" })
+        {
+            var start = steps.Where(s => s.Id.StartsWith(side + "_", System.StringComparison.Ordinal)).ToList();
+            Assert.Equal(new[] { side + "_STARTER", side + "_N2", side + "_RUN", side + "_IDLE" }, start.Select(s => s.Id));
+            Assert.All(start, s => Assert.Equal(FlowStepFailurePolicy.Stop, s.FailurePolicy));
+            Assert.Equal(side + "_STARTER", start[1].RunOnlyIfStepSent);
+            Assert.True(C680FoActionExecutor.Starters.ContainsKey(start[0].EventName!));
+        }
+        // Left first, and the holding brake is confirmed before either starter turns.
+        Assert.True(steps.FindIndex(s => s.Id == "BS_PARK_HOLDING") < steps.FindIndex(s => s.Id == "BS_L_STARTER"));
+        Assert.True(steps.FindIndex(s => s.Id == "BS_L_IDLE") < steps.FindIndex(s => s.Id == "BS_R_STARTER"));
+    }
+
+    [Fact]
+    public void The_stabilizer_set_after_landing_lands_inside_the_takeoff_band()
+        => Assert.True(C680Trim.StabilizerInBand(C680FoProcedures.StabTakeoffDegrees));
+
+    [Fact]
+    public void The_idle_timer_counts_two_minutes_from_idle_and_restarts_off_idle()
+    {
+        var timer = new C680IdleTimer();
+        Assert.True(double.IsNaN(timer.Cooled(0)));
+        timer.Feed(null, 0);
+        Assert.True(double.IsNaN(timer.Cooled(0)));
+        timer.Feed(true, 1_000);
+        Assert.Equal(0, timer.Cooled(1_000 + C680IdleTimer.CoolSeconds * 1000L - 1));
+        Assert.Equal(1, timer.Cooled(1_000 + C680IdleTimer.CoolSeconds * 1000L));
+        timer.Feed(false, 200_000);
+        timer.Feed(true, 210_000);
+        Assert.Equal(0, timer.Cooled(300_000));
+        Assert.Equal(1, timer.Cooled(210_000 + C680IdleTimer.CoolSeconds * 1000L));
     }
 
     [Fact]

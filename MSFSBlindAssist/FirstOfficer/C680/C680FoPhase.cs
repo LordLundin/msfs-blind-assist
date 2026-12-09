@@ -86,8 +86,8 @@ internal sealed class C680FoPhase
     }
 
     /// <summary>
-    /// A composite the executor runs itself (a pseudo-key: an engine start, the APU start, the standby test) or
-    /// a press with no "Already set". With <paramref name="field"/> its line is detected there; without one the
+    /// A press, or a control whose "Already set" reads another field (a starter, done once the engine runs), or a
+    /// press with no "Already set". With <paramref name="field"/> its line is detected there; without one the
     /// line is a plain action the pilot ticks to run it.
     /// </summary>
     public C680FoPhase Run(string id, string label, string key, int value, string? field = null,
@@ -201,6 +201,14 @@ internal sealed class C680FoPhase
     {
         Steps[^1].RequiresStepId = stepId;
         Steps[^1].RequiresStepSkipText = text;
+        return this;
+    }
+
+    /// <summary>The last step (a wait on what an earlier write sets going) runs only when <paramref name="stepId"/>
+    /// was sent this run; otherwise it passes silently (FlowStep.RunOnlyIfStepSent).</summary>
+    public C680FoPhase RunOnlyIfSent(string stepId)
+    {
+        Steps[^1].RunOnlyIfStepSent = stepId;
         return this;
     }
 
