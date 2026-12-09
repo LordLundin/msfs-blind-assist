@@ -63,7 +63,7 @@ public class C680AuditFixTests
 
     [Fact]
     public void PassengerOxygenUsesTheModelsEncoding()
-        => Assert.Equal(new[] { "OFF", "NORM", "ON" }, Vars["C680_PASS_OXY"].ValueDescriptions!.OrderBy(p => p.Key).Select(p => p.Value));
+        => Assert.Equal(new[] { "OFF", "AUTO (NORM)", "ON" }, Vars["C680_PASS_OXY"].ValueDescriptions!.OrderBy(p => p.Key).Select(p => p.Value));
 
     [Theory]
     [InlineData(0, "0 (>L:Mask_Selector_Position) 0 (>L:Oxy_Flow) 0 (>L:Oxy_Flow_Force)")]

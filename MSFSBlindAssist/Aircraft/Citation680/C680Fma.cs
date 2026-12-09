@@ -206,8 +206,15 @@ public static class C680FmaSpeech
     private static void Active(List<string> parts, string before, string after)
     {
         if (before == after) return;
-        parts.Add(after.Length > 0 ? after : before + " off");
+        parts.Add(after.Length > 0 ? Spoken(after) : Spoken(before) + " off");
     }
+
+    /// <summary>
+    /// A slot as spoken: its PFD text, except VNAV's "V" drawn alone (VNAV armed with no vertical mode armed beside it,
+    /// PFD.js <c>vnavArmedText</c>), which reads "VNAV": a lone letter means nothing heard. Only the words change; the
+    /// slots compared stay the PFD's ([C680-20]).
+    /// </summary>
+    internal static string Spoken(string slot) => slot == "V" ? "VNAV" : slot;
 
     /// <summary>
     /// An armed slot: a new mode says "X armed"; a mode that clears says "X disarmed", unless the
@@ -217,9 +224,9 @@ public static class C680FmaSpeech
     private static void Armed(List<string> parts, string before, string after, string activeAfter)
     {
         if (before == after) return;
-        if (after.Length > 0) { parts.Add(after + " armed"); return; }
+        if (after.Length > 0) { parts.Add(Spoken(after) + " armed"); return; }
         if (BecameActive(before, activeAfter)) return;
-        parts.Add(before + " disarmed");
+        parts.Add(Spoken(before) + " disarmed");
     }
 
     private static bool BecameActive(string armed, string active)
@@ -241,8 +248,8 @@ public static class C680FmaSpeech
     {
         static string Slot(string label, string active, params string[] armed)
         {
-            var bits = new List<string> { active.Length > 0 ? active : None };
-            bits.AddRange(armed.Where(a => a.Length > 0).Select(a => a + " armed"));
+            var bits = new List<string> { active.Length > 0 ? Spoken(active) : None };
+            bits.AddRange(armed.Where(a => a.Length > 0).Select(a => Spoken(a) + " armed"));
             return $"{label}: {string.Join(", ", bits)}";
         }
         var rows = new List<string>

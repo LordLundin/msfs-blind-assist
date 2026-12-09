@@ -39,7 +39,8 @@ public partial class SkywardC680Definition
         AddButton(v, "C680_EXT_PWR", ExtPwr + ButtonSuffix, "Connects or disconnects external power. Needs the GPU cart placed (Ground Equipment) and its door open.");
         AddSelector(v, "C680_APU_GEN", C680SwitchMirror.ApuGen, "APU GEN Switch", new[] { "On", "Off", "Reset" });
         AddButton(v, "C680_BUS_TIE", BusTie + ButtonSuffix, "The aircraft only answers this button airborne; on the ground the bus tie is automatic.");
-        AddSwitch(v, "C680_INTERIOR", "SW_SOV_ELEC_CABIN_PWR", Interior + ButtonSuffix);
+        // 1 powers the interior buses (SOV_Logic.xml, the plugin's interior_sw): the checklist's NORM.
+        AddSwitch(v, "C680_INTERIOR", "SW_SOV_ELEC_CABIN_PWR", Interior + ButtonSuffix, "Off", "NORM");
         // The push-button lights, as the vendor's MFD plugin sets them (SovereignMfdPlugins.js, both
         // simulators): ELEC n from its ELEC-to-EMER bus connection, BUS TIE from the bus tie connection,
         // INTERIOR from interior power. What the lit legend says is not known from the package, so these

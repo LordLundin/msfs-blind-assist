@@ -6,6 +6,20 @@ namespace MSFSBlindAssist.Forms;
 /// <summary>
 /// Definition for a toggle button in a value input dialog.
 /// </summary>
+/// <summary>A button text as the screen reader should name it.</summary>
+public static class MnemonicLabel
+{
+    private static readonly System.Text.RegularExpressions.Regex BracketedLetter =
+        new(@"\s*\(&\w\)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The text without its mnemonic: a letter in brackets added only to carry it ("AT (&amp;U)", the Windows convention
+    /// for a letter not in the name) is dropped whole, since the screen reader says the shortcut itself ("Alt+U") and
+    /// the bracket said the letter twice; any other ampersand is removed.
+    /// </summary>
+    public static string Spoken(string text) => BracketedLetter.Replace(text, "").Replace("&", "");
+}
+
 public record ToggleButtonDef(
     string Label,
     Func<string> GetCurrentState,
@@ -251,7 +265,7 @@ public partial class ValueInputForm : Form
             {
                 string state = def.GetCurrentState();
                 string label = string.IsNullOrEmpty(state) ? def.Label : $"{def.Label}: {state}";
-                string accessLabel = label.Replace("&", "");
+                string accessLabel = MnemonicLabel.Spoken(label);
                 var btn = new Button
                 {
                     Text = label,
@@ -287,7 +301,7 @@ public partial class ValueInputForm : Form
                                     string s = d.GetCurrentState();
                                     string lbl = string.IsNullOrEmpty(s) ? d.Label : $"{d.Label}: {s}";
                                     b.Text = lbl;
-                                    b.AccessibleName = lbl.Replace("&", "");
+                                    b.AccessibleName = MnemonicLabel.Spoken(lbl);
                                 }
                                 UpdateInputEnabled();
                                 // Announce the pressed button's new state — unless the action
@@ -297,7 +311,7 @@ public partial class ValueInputForm : Form
                                 // reader already read the control when it was pressed.
                                 if (capturedDef.SuppressStateAnnounce?.Invoke() == true) return;
                                 string newState = capturedDef.GetCurrentState();
-                                string announceLabel = capturedDef.Label.Replace("&", "");
+                                string announceLabel = MnemonicLabel.Spoken(capturedDef.Label);
                                 if (string.IsNullOrEmpty(newState))
                                     announcer.AnnounceImmediate(announceLabel);
                                 else
@@ -494,7 +508,7 @@ public partial class ValueInputForm : Form
                 if (b.Text != lbl)
                 {
                     b.Text = lbl;
-                    b.AccessibleName = lbl.Replace("&", "");
+                    b.AccessibleName = MnemonicLabel.Spoken(lbl);
                 }
             }
             UpdateInputEnabled();

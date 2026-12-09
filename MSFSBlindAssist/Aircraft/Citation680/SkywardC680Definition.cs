@@ -219,6 +219,15 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
             simConnect.RequestVariable("C680_GEAR", forceUpdate: true);
             return true;
         }
+        if (CoverClosedLine(varKey, value, simConnect) is { } covered)
+        {
+            // A guarded switch picked with its cover closed: the write goes out (the model's own cover check refuses it,
+            // [C680-28]), and BA says why nothing moved, with the switch's real position (CORE-7: the reader said only the pick).
+            RunCommands(varKey, value, simConnect);
+            announcer.AnnounceImmediate(covered);
+            After(CoverReadBackMs, () => simConnect.RequestVariable(varKey, forceUpdate: true));
+            return true;
+        }
         if (varKey == "C680_STBY_PWR" && value > 1.5) { HoldStandbyTest(simConnect); return true; }
         if (varKey == "C680_STBY_PWR" && Sim == C680Sim.Fs2020) { SetStandbyFs2020(value > 0.5 ? 1 : 0, simConnect); return true; }
         if (varKey == "C680_TRIM_PITCH_SET")
@@ -258,6 +267,27 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         if (C680CommandTiming.SpringBackMs(commands, LVarOf(varKey)) is { } back)
             After(back + SpringBackReadMs, () => sc.RequestVariable(varKey, forceUpdate: true));
         return commands;
+    }
+
+    /// <summary>After a pick a closed cover refused, how long until the row is re-read, so its combo leaves the pick.</summary>
+    private const int CoverReadBackMs = 1000;
+
+    /// <summary>
+    /// "Left Engine Hydraulic Pump Cover closed, Left Engine Hydraulic Pump stays ON": for a two-position switch whose
+    /// cover row (its key plus <c>_COVER</c>) reads closed while the pick differs from where the switch is; null otherwise,
+    /// also when either row is unread or not shown in this simulator (the 2020 DUMP cover).
+    /// </summary>
+    private string? CoverClosedLine(string varKey, double value, SimConnectManager sc)
+    {
+        var vars = GetVariables();
+        string coverKey = varKey + "_COVER";
+        if (!vars.TryGetValue(coverKey, out var cover) || !vars.TryGetValue(varKey, out var sw)) return null;
+        if (!C680ElectricalSources.IsShownIn(coverKey, Sim) || sw.ValueDescriptions is not { Count: 2 } words) return null;
+        if (ReadNow(sc, coverKey) is not { } c || c >= 0.5 || ReadNow(sc, varKey) is not { } now) return null;
+        double at = Math.Round(now);
+        if (at == Math.Round(value) || !words.TryGetValue(at, out var word)) return null;
+        string closed = cover.ValueDescriptions?.TryGetValue(0, out var w) == true ? w.ToLowerInvariant() : "closed";
+        return $"{cover.DisplayName} {closed}, {sw.DisplayName} stays {word}";
     }
 
     /// <summary>After a spring-back write, how long until the row is re-read: past the write's own arrival.</summary>

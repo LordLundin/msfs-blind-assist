@@ -22,8 +22,9 @@ public sealed record C680ModeButton(string Name, string Key, bool Toggle, string
         }
     }
 
-    /// <summary>The text as the screen reader reads it: the mnemonic's ampersand removed.</summary>
-    public string Label => Text.Replace("&", "", StringComparison.Ordinal);
+    /// <summary>The name the screen reader reads: the mnemonic's ampersand removed, and a bracketed letter dropped
+    /// (the reader says "Alt+U" itself, <see cref="Forms.MnemonicLabel.Spoken"/>).</summary>
+    public string Label => Forms.MnemonicLabel.Spoken(Text);
 
     /// <summary>The row whose words show the button's state, or null for a press with none (TO/GA, the disconnects).</summary>
     public string? StateRow => StateKey ?? (Toggle ? Key : null);

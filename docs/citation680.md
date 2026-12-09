@@ -88,7 +88,9 @@ Rules that hold everywhere: a combo shows the aircraft's live switch position (o
 GEN and APU GEN controls, having none to read, show the line and are named for it); a spring-loaded
 position springs back as it does in the cockpit (STBY PWR TEST is held three seconds, GEN and
 APU GEN RESET return to OFF); a guarded control acts only with its cover open (DUMP on MSFS 2024, the
-hydraulic switches, rudder bias, every fire button); a momentary button is the press and
+hydraulic switches, rudder bias, every fire button), and a switch picked with its cover closed is still
+sent (the model refuses it) and says why, once: "Left Engine Hydraulic Pump Cover closed, Left Engine
+Hydraulic Pump stays ON" (`CoverClosedLine`, any row with a `_COVER` sibling); a momentary button is the press and
 release the model itself makes. MSFSBA sends the pilot's input and lets the model decide: when
 the model keeps the gear handle down (the anti-retraction solenoid is not energised), MSFSBA
 says so.

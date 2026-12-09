@@ -47,10 +47,12 @@ public partial class SkywardC680Definition
         // ---- Hydraulics (AUX PUMP is an electrical circuit, a different one in each simulator:
         // C680ElectricalSources.AuxHydPumpCircuit; C680SwitchMirror copies the running sim's into the L:var)
         AddSwitch(v, "C680_HYD_AUX", C680SwitchMirror.AuxHydPump, "AUX HYD PUMP Button");
-        AddSwitch(v, "C680_HYD_SW_1_COVER", "HYDRAULICS_Switch_1_Cover", "Hydraulic Switch 1 Cover", "Closed", "Open");
-        AddSwitch(v, "C680_HYD_SW_1", "SW_SOV_HYDRAULICS_Switch_1", "Hydraulic Switch 1");
-        AddSwitch(v, "C680_HYD_SW_2_COVER", "HYDRAULICS_Switch_2_Cover", "Hydraulic Switch 2 Cover", "Closed", "Open");
-        AddSwitch(v, "C680_HYD_SW_2", "SW_SOV_HYDRAULICS_Switch_2", "Hydraulic Switch 2");
+        // The engine-driven pumps' switches: ON (0, the pump pressurising, the plugin's default) and UNLOAD (1), the
+        // plugin's own enum (SovereignMfdPlugins.js); switch 1 feeds its left-engine input, switch 2 its right.
+        AddSwitch(v, "C680_HYD_SW_1_COVER", "HYDRAULICS_Switch_1_Cover", LeftHydPump + CoverSuffix, "Closed", "Open");
+        AddSwitch(v, "C680_HYD_SW_1", "SW_SOV_HYDRAULICS_Switch_1", LeftHydPump, "ON", "UNLOAD");
+        AddSwitch(v, "C680_HYD_SW_2_COVER", "HYDRAULICS_Switch_2_Cover", RightHydPump + CoverSuffix, "Closed", "Open");
+        AddSwitch(v, "C680_HYD_SW_2", "SW_SOV_HYDRAULICS_Switch_2", RightHydPump, "ON", "UNLOAD");
         AddReadout(v, "C680_HYD_PSI", "SW_SOV_HYD_PRESSURE", "Hydraulic Pressure", "number", "F0");
         AddReadout(v, "C680_HYD_QTY", "SW_SOV_HYD_RESERVOIR", "Hydraulic Reservoir", "number", "F0");
         AddFlag(v, "C680_HYD_PUMP_L", "SW_SOV_HYD_ENG1_PUMP", "Left Engine Pump", "Off", "On");
@@ -58,8 +60,9 @@ public partial class SkywardC680Definition
         AddFlag(v, "C680_HYD_AUX_ON", "SW_SOV_HYD_AUX_PUMP", "Aux Pump", "Off", "On");
 
         // ---- Fuel (checklist: BOOST PUMP, CROSSFEED)
-        AddSwitch(v, "C680_BOOST_L", "SW_SOV_FUEL_PUMP_1_ON_SWITCH", "Left BOOST PUMP Button");
-        AddSwitch(v, "C680_BOOST_R", "SW_SOV_FUEL_PUMP_2_ON_SWITCH", "Right BOOST PUMP Button");
+        // Out (0) the pump runs only when the plugin commands it, the checklist's NORM; in (1) it is selected ON.
+        AddSwitch(v, "C680_BOOST_L", "SW_SOV_FUEL_PUMP_1_ON_SWITCH", "Left BOOST PUMP Button", "NORM", "ON");
+        AddSwitch(v, "C680_BOOST_R", "SW_SOV_FUEL_PUMP_2_ON_SWITCH", "Right BOOST PUMP Button", "NORM", "ON");
         AddSelector(v, "C680_CROSSFEED", "SW_SOV_FUEL_TRANSFER", "CROSSFEED Knob", new[] { "Left Tank", "Off", "Right Tank" });
         AddSimReadout(v, "C680_FUEL_L_LB", "FUELSYSTEM TANK WEIGHT:1", "Left Tank", "pounds", "F0");
         AddSimReadout(v, "C680_FUEL_R_LB", "FUELSYSTEM TANK WEIGHT:2", "Right Tank", "pounds", "F0");
@@ -73,7 +76,9 @@ public partial class SkywardC680Definition
         AddSimReadout(v, "C680_FUEL_USED_R", "GENERAL ENG FUEL USED SINCE START:2", "Right Fuel Used", "pounds", "F0");
 
         // ---- Oxygen and Emergency (PASS OXY knob = Mask_Selector_Position, checklist wording)
-        AddSelector(v, "C680_PASS_OXY", "Mask_Selector_Position", "PASS OXY Knob", new[] { "OFF", "NORM", "ON" });
+        // The model's NORM drops the masks by itself above a 14,500 ft cabin (SOV_Logic.xml Masks_Automatic_Deployement):
+        // the checklist's AUTO, so both words.
+        AddSelector(v, "C680_PASS_OXY", "Mask_Selector_Position", "PASS OXY Knob", new[] { "OFF", "AUTO (NORM)", "ON" });
         AddSwitch(v, "C680_MASK_L", "Mask_Oxygen_L", "Left Crew Mask", "Stowed", "Donned");
         AddSwitch(v, "C680_MASK_R", "Mask_Oxygen_R", "Right Crew Mask", "Stowed", "Donned");
         AddButton(v, "C680_OXY_TEST_L", "Left Oxygen Test Button");
@@ -111,6 +116,9 @@ public partial class SkywardC680Definition
     private static readonly List<string> OxygenDisplay = new() { "C680_OXY_L_PSI", "C680_OXY_R_PSI", "C680_OXY_FLOW", "C680_CVR_IND", "C680_EMER_LTS_ON" };
 
     // The panel's writes, the CVR holds among them, are built in C680Commands ([C680-1]).
+
+    // The hydraulic pump switches and their covers, named from one constant each ([VAR-1]).
+    private const string LeftHydPump = "Left Engine Hydraulic Pump", RightHydPump = "Right Engine Hydraulic Pump", CoverSuffix = " Cover";
 
     // The CVR's held buttons: a button and its light are named from one constant ([VAR-1]).
     private const string CvrTest = "CVR Test";
