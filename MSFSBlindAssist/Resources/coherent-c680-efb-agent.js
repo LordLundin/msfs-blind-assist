@@ -655,22 +655,17 @@
     // person's weight on that station or takes it off; "active" while occupied.
     // The count leads the seats ("Passengers: 3 of 10"), so nobody walks every seat to learn it: every cabin seat
     // but the two flight-deck ones (the vendor's "Pilot" and "Copilot"; Crew and Extra carry passengers, user
-    // 2026-12-09), occupied while "active". It rides on the seat read first (the reading order is top, then left),
-    // so it comes before every seat's check box.
-    var seats = p.querySelectorAll(".cabin-switch[data-title]"), paxSeats = 0, paxIn = 0, firstSeat = -1, firstY = 0, firstX = 0;
-    for (i = 0; i < seats.length; i++) {
-      if (!visible(seats[i])) continue;
-      var sr0 = seats[i].getBoundingClientRect(), sy = Math.round(sr0.top / 16), sx = Math.round(sr0.left);
-      if (firstSeat < 0 || sy < firstY || (sy === firstY && sx < firstX)) { firstSeat = i; firstY = sy; firstX = sx; }
-      if (!/pilot$/i.test(seats[i].getAttribute("data-title") || "")) { paxSeats++; if (hasClass(seats[i], "active")) paxIn++; }
-    }
+    // 2026-12-09), occupied while "active". The count and every seat are ONE block, in the vendor's order (Pilot,
+    // Copilot, the passenger rows, Crew, Extra), placed where the first seat is: read one by one, the seats sorted by
+    // their spots on the cabin picture and the count landed among them (live 2026-12-09).
+    var seats = p.querySelectorAll(".cabin-switch[data-title]"), paxSeats = 0, paxIn = 0, seatItems = [], firstSeat = null;
     for (i = 0; i < seats.length; i++) {
       var seat = seats[i]; if (!visible(seat)) continue;
-      var si = [];
-      if (i === firstSeat && paxSeats > 0) si.push(textItem("Passengers: " + paxIn + " of " + paxSeats, "pax:count"));
-      si.push({ kind: "checkbox", controlType: "checkbox", text: seat.getAttribute("data-title") + " occupied", value: hasClass(seat, "active") ? "true" : "false", idx: reg(seat, "tick:active") });
-      own(seat, si);
+      if (!/pilot$/i.test(seat.getAttribute("data-title") || "")) { paxSeats++; if (hasClass(seat, "active")) paxIn++; }
+      seatItems.push({ kind: "checkbox", controlType: "checkbox", text: seat.getAttribute("data-title") + " occupied", value: hasClass(seat, "active") ? "true" : "false", idx: reg(seat, "tick:active") });
+      if (firstSeat) own(seat, []); else firstSeat = seat;
     }
+    if (firstSeat) own(firstSeat, (paxSeats > 0 ? [textItem("Passengers: " + paxIn + " of " + paxSeats, "pax:count")] : []).concat(seatItems));
     var stations = p.querySelectorAll("[class*='payload-station-']");
     for (i = 0; i < stations.length; i++) {
       var st = stations[i]; if (!visible(st) || !/(^|\s)payload-station-\d+(\s|$)/.test(String(st.className))) continue;

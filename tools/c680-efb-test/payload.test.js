@@ -19,7 +19,8 @@ test('the passenger count leads the seats and leaves out the flight deck', () =>
   const items = scrape(load(PAYLOAD_PAGE));
   const at = items.findIndex(e => e.text === 'Passengers: 2 of 4');
   assert.ok(at >= 0, 'no passenger count: ' + items.map(e => e.text).join(' / '));
-  const firstBox = items.findIndex(e => e.kind === 'checkbox');
-  assert.ok(at < firstBox, 'the count comes after a seat');
+  // The count, then the seats in the vendor's order, together.
+  assert.deepStrictEqual(items.slice(at + 1, at + 7).map(e => e.text),
+    ['Passenger L1 occupied', 'Passenger R1 occupied', 'Pilot occupied', 'Copilot occupied', 'Crew occupied', 'Extra occupied']);
   assert.strictEqual(items.filter(e => e.kind === 'checkbox').length, 6);
 });
