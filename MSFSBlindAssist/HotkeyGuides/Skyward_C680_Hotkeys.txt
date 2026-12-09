@@ -110,10 +110,13 @@ Autopilot targets:
   Shift+V    Vertical speed target
 
 Speeds:
-  Shift+1    Takeoff V1 / Vr / V2 / Vfto (scaled to gross weight, estimated)
+  Shift+1    Takeoff V1 / Vr / V2 as set in the touchscreen's Takeoff Data; flaps up
+             (Vfto) is an estimate. Before they are set: "Takeoff speeds not set", then an
+             estimate scaled to gross weight
   Shift+2    Vmo / Mmo
   Shift+3    Flap and gear limits
-  Shift+4    Vref / Vapp (scaled, estimated)
+  Shift+4    Vref / Vapp as set in the touchscreen's Landing Data. Before they are set:
+             "Landing speeds not set", then an estimate scaled to gross weight
   Shift+5    Stall speeds (flight model, scaled)
   Shift+6    Vfto and gear limits
 

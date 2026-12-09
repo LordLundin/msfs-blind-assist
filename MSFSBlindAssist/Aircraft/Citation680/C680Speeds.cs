@@ -27,6 +27,25 @@ public static class C680Speeds
         return $"V1 {Scale(V1, g, RefTakeoffLb)}, rotate {Scale(Vr, g, RefTakeoffLb)}, V2 {Scale(V2, g, RefTakeoffLb)}, flaps up {Vfto} knots, estimated at {g:0} pounds";
     }
 
+    /// <summary>
+    /// Shift+1: the V-speeds the pilot set in the aircraft's Takeoff Data; the aircraft keeps no
+    /// flaps-up speed, so that one stays the table's, called estimated. Until all three are set:
+    /// "not set", then BA's estimate.
+    /// </summary>
+    public static string ComposeTakeoff(double? grossLb, double? v1, double? vr, double? v2)
+        => IsSet(v1) && IsSet(vr) && IsSet(v2)
+            ? $"V1 {Knots(v1)}, rotate {Knots(vr)}, V2 {Knots(v2)}; flaps up {Vfto} knots, estimated"
+            : $"Takeoff speeds not set. Estimate: {ComposeTakeoff(grossLb)}";
+
+    /// <summary>Shift+4: Vref and Vapp from the aircraft's Landing Data; until both are set, "not set", then BA's estimate.</summary>
+    public static string ComposeLanding(double? grossLb, double? vref, double? vapp)
+        => IsSet(vref) && IsSet(vapp)
+            ? $"Vref {Knots(vref)}, Vapp {Knots(vapp)} knots"
+            : $"Landing speeds not set. Estimate: {ComposeLanding(grossLb)}";
+
+    private static bool IsSet(double? knots) => knots is > 0;
+    private static int Knots(double? knots) => (int)Math.Round(knots!.Value, MidpointRounding.AwayFromZero);
+
     public static string ComposeLimits() => FormattableString.Invariant($"Vmo {Vmo} knots, Mmo {Mmo:0.00}");
 
     public static string ComposeFlapLimits() => $"Flaps 1: {VfeFlaps1} knots. Flaps 2: {VfeFlaps2}. Flaps full: {VfeFull}. Gear operate and extended: {Vlo}";
