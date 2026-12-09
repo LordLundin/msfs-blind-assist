@@ -1066,7 +1066,9 @@ Officer". Its rules are FOC-1 to FOC-6 (`.claude/rules/first-officer-c680.md`); 
 **The procedures are the aircraft's own.** The package ships its checklists as data
 (`html_ui/Pages/VCockpit/Instruments/C680/EFB/checklists.json`). The 15 phases are the 15 checklists of its
 short normal card, under its titles: Preparation, APU Start, Before Engine Start, After Start, Taxi, Line Up,
-Before Takeoff, After Takeoff, Climb, Descent, Approach, Before Landing, After Landing, Parking, Shutdown. Each
+Before Takeoff, After Takeoff, Climb, Descent, Approach, Before Landing, After Landing, Parking, Shutdown. One
+flow is renamed: Before Engine Start is "Engine Start", since it starts both engines (owner, 2026-12-09); its
+read-back is still the card's Before Engine Start checklist. Each
 flow's steps are the full normal list for that phase, one control at a time, with the Captain's own steps
 called out in their place (FOC-3). The read-back under each flow is the short card's checklist, read from the
 installed package when the window opens (FOC-2). The abnormal and emergency lists and the full list's extra
@@ -1089,11 +1091,11 @@ parking brake holding before the starts and in Parking, the bus tie open after s
 antiskid, rudder bias and reversers at taxi, the speedbrakes and the stabilizer in its takeoff band at line-up.
 
 **What stays the Captain's** (FOC-4), together at the top or bottom of each flow: throttles, flap settings, the
-parking brake handle, the FMS, V speeds and landing elevation, external power, the boost
+parking brake handle, payload and fuel on the EFB, the FMS, V speeds and landing elevation, external power, the boost
 pumps, the brake, steering and instrument checks, ACARS and the clearances, and all "as required" items. The
 APU after start is the Captain's by the owner's decision; Climb switches it off before FL300.
 
-**Guards** (FO-25): APU Start and Before Engine Start stop unless the batteries read on; After Takeoff unless
+**Guards** (FO-25): APU Start and Engine Start stop unless the batteries read on; After Takeoff unless
 airborne; After Landing, Parking and Shutdown unless on the ground; Shutdown also waits for stopped engines.
 
 **Automation.** The universal auto-autopilot is floored at 400 ft above the ground, the list's own figure
