@@ -197,6 +197,8 @@ public partial class SkywardC680Definition
     private void ReadBackPitchTrim(ScreenReaderAnnouncer announcer)
     {
         int ticket = ++_pitchTrimPressSeq;
+        // The call-out stays quiet meanwhile, or it said the first step and the read-back said it again (live 2026-12-09).
+        QuietElevatorTrimFor(PitchTrimReadBackMs + 500);
         After(PitchTrimReadBackMs, () =>
         {
             if (ticket != _pitchTrimPressSeq || !Has(ElevatorTrimKey)) return;

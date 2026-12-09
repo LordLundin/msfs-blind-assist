@@ -800,6 +800,17 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     }
 
     /// <summary>
+    /// Keeps the <c>MON_ElevatorTrim</c> call-out quiet for <paramref name="ms"/>: a trim press whose own read-back
+    /// will say where the stabiliser stopped (the C680's trim buttons). No target to arrive at (a key no value
+    /// has), so only the time ends it; the read-back then calls <see cref="NoteElevatorTrimAnnounced"/>.
+    /// </summary>
+    protected void QuietElevatorTrimFor(long ms)
+    {
+        _typedTrimTargetKey = double.PositiveInfinity;
+        _typedTrimUntilMs = TrimClockMs() + ms;
+    }
+
+    /// <summary>
     /// Renders <c>ELEVATOR TRIM POSITION</c> (degrees) for announcement, returning BOTH the
     /// spoken phrase and the key the debounce compares — the two must move together, or a type
     /// announcing a coarser scale would re-speak the same phrase on every sub-step change.
