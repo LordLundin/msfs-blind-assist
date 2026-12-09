@@ -39,10 +39,16 @@ public partial class SkywardC680Definition
             case HotkeyAction.ReadFCUVerticalSpeedFPA: RequestFCUVerticalSpeed(sc, ann); return true;
 
             // ---- output: speeds
-            case HotkeyAction.ReadSpeedGD: ann.AnnounceImmediate(C680Speeds.ComposeTakeoff(ReadNow(sc, "C680_GROSS_WEIGHT"))); return true;
+            case HotkeyAction.ReadSpeedGD:
+                ann.AnnounceImmediate(C680Speeds.ComposeTakeoff(ReadNow(sc, "C680_GROSS_WEIGHT"),
+                    ReadNow(sc, "C680_TOLD_V1"), ReadNow(sc, "C680_TOLD_VR"), ReadNow(sc, "C680_TOLD_V2")));
+                return true;
             case HotkeyAction.ReadSpeedS: ann.AnnounceImmediate(C680Speeds.ComposeLimits()); return true;
             case HotkeyAction.ReadSpeedF: ann.AnnounceImmediate(C680Speeds.ComposeFlapLimits()); return true;
-            case HotkeyAction.ReadSpeedVLS: ann.AnnounceImmediate(C680Speeds.ComposeLanding(ReadNow(sc, "C680_GROSS_WEIGHT"))); return true;
+            case HotkeyAction.ReadSpeedVLS:
+                ann.AnnounceImmediate(C680Speeds.ComposeLanding(ReadNow(sc, "C680_GROSS_WEIGHT"),
+                    ReadNow(sc, "C680_TOLD_VREF"), ReadNow(sc, "C680_TOLD_VAPP")));
+                return true;
             case HotkeyAction.ReadSpeedVS: ann.AnnounceImmediate(C680Speeds.ComposeStall(ReadNow(sc, "C680_GROSS_WEIGHT"))); return true;
             case HotkeyAction.ReadSpeedVFE: ann.AnnounceImmediate(C680Speeds.ComposeVfto()); return true;
 

@@ -22,6 +22,42 @@ public class C680LogicTests
         => Assert.Contains("at reference weight", C680Speeds.ComposeTakeoff(null));
 
     [Fact]
+    public void TakeoffSpeedsSetInTheAircraftAreSpoken()
+        => Assert.Equal("V1 102, rotate 107, V2 116; flaps up 180 knots, estimated",
+            C680Speeds.ComposeTakeoff(26061, 102, 107, 116));
+
+    [Fact]
+    public void TakeoffSpeedsNotSetSayItThenTheEstimate()
+    {
+        Assert.Equal("Takeoff speeds not set. Estimate: " + C680Speeds.ComposeTakeoff(26061),
+            C680Speeds.ComposeTakeoff(26061, 0, 0, 0));
+        Assert.StartsWith("Takeoff speeds not set.", C680Speeds.ComposeTakeoff(26061, 102, 107, 0));
+        Assert.StartsWith("Takeoff speeds not set.", C680Speeds.ComposeTakeoff(26061, null, null, null));
+    }
+
+    [Fact]
+    public void LandingSpeedsSetInTheAircraftAreSpoken()
+        => Assert.Equal("Vref 99, Vapp 105 knots", C680Speeds.ComposeLanding(22503, 99, 105));
+
+    [Fact]
+    public void LandingSpeedsNotSetSayItThenTheEstimate()
+        => Assert.Equal("Landing speeds not set. Estimate: " + C680Speeds.ComposeLanding(22503),
+            C680Speeds.ComposeLanding(22503, 0, 105));
+
+    [Fact]
+    public void SpeedsReadTheSameOnACommaDecimalPc()
+    {
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+            Assert.Equal("Vref 99, Vapp 105 knots", C680Speeds.ComposeLanding(22503.4, 99.4, 104.5));
+            Assert.Contains("estimated at 22503 pounds", C680Speeds.ComposeLanding(22503.4, 0, 0));
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = before; }
+    }
+
+    [Fact]
     public void StallSpeedsComeFromTheFlightModel()
     {
         Assert.Contains("clean 89", C680Speeds.ComposeStall(null));

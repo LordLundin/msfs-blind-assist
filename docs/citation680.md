@@ -351,8 +351,10 @@ right 28; …; APU 120 A, 28 V" (the last part only while the APU generator is o
 ## Hotkeys
 
 `HotkeyGuides/Skyward_C680_Hotkeys.txt` is the full list. Beyond the house layout: P / E /
-Shift+P read N1 and N2 / power / temperatures (new actions on the output layout), Shift+1..6
-the speed tables scaled by weight and flagged as estimates, B the crew seat's altimeter,
+Shift+P read N1 and N2 / power / temperatures (new actions on the output layout), Shift+1 and
+Shift+4 the speeds set in the touchscreen's Takeoff and Landing Data (`L:SW_SOV_TOLD_V1`, `_VR`,
+`_V2`, `_VREF`, `_VAPP`, knots, 0 until set; until then "not set" and the weight-scaled table,
+flagged as an estimate), Shift+2, 3, 5, 6 the limits and stall speeds, B the crew seat's altimeter,
 Shift+G the gear with its three positions, D the FMS distance and time, Ctrl+B sets both
 altimeters (or `std`).
 
