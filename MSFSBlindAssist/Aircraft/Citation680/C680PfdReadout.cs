@@ -19,6 +19,21 @@ public sealed record C680NavNeedles(
     bool? HasGlidepath = null, double? VerticalErrorM = null, double? GsiScaleM = null);
 
 /// <summary>
+/// What the rest of the output Alt+P PFD readout is built from, read on request: the speed tape (IAS, Mach, the speed
+/// target in use and its source), the altitude tape (altitude, preselect, vertical speed and the VS target while VS
+/// holds one), the heading and its bug, the baro (hPa, or the G3000's STD flag), the minimums (<c>L:WT_MINIMUMS_MODE</c>,
+/// <c>DECISION ALTITUDE MSL</c>, <c>DECISION HEIGHT</c>, msfssdk MinimumsSimVarPublisher) and the WT VNAV's own L:vars
+/// (path available, target altitude in metres, required vertical speed, distance to top of descent in metres) with the
+/// ground speed. Null is a value not read.
+/// </summary>
+public sealed record C680PfdFlight(
+    double? Ias = null, double? Mach = null, double? SpeedTarget = null, double? MachTarget = null, bool? TargetIsMach = null,
+    bool? SpeedManual = null, double? Altitude = null, double? Preselect = null, double? VerticalSpeed = null,
+    double? VsTarget = null, bool? VsMode = null, double? Heading = null, double? HeadingBug = null, double? BaroHpa = null,
+    bool? BaroStd = null, double? MinimumsMode = null, double? DecisionAltitude = null, double? DecisionHeight = null,
+    bool? VnavPath = null, double? VnavTargetAltM = null, double? RequiredVs = null, double? TodM = null, double? GroundSpeed = null);
+
+/// <summary>
 /// The output Alt+P PFD readout's rows: the FMA rows (<see cref="C680FmaSpeech.Rows"/>), the autopilot line, then the
 /// localizer (or course) and glideslope (or glidepath) pointers in dots, as the 737's and 757's PFD windows word them.
 /// Pure, so the words and the scaling are pinned by tests; invariant culture.
@@ -57,6 +72,122 @@ public static class C680PfdReadout
     /// <summary>The window's rows: the FMA rows, the autopilot line, then the needle rows.</summary>
     public static IReadOnlyList<string> Rows(IReadOnlyList<string> fmaRows, string autopilotRow, IReadOnlyList<string> needleRows)
         => fmaRows.Append(autopilotRow).Concat(needleRows).ToList();
+
+    /// <summary>
+    /// The whole PFD, top to bottom as the display lays it out: the FMA rows and the autopilot line, the speed tape
+    /// (<see cref="SpeedRows"/>), the altitude tape and vertical speed (<see cref="AltitudeRows"/>), the heading, the
+    /// needles, then the baro, the minimums and the VNAV figures (<see cref="LowerRows"/>).
+    /// </summary>
+    public static IReadOnlyList<string> Rows(IReadOnlyList<string> fmaRows, string autopilotRow, C680PfdFlight f,
+        double? machThreshold, IReadOnlyList<string> needleRows)
+        => fmaRows.Append(autopilotRow).Concat(SpeedRows(f, machThreshold)).Concat(AltitudeRows(f))
+            .Append(HeadingRow(f)).Concat(needleRows).Concat(LowerRows(f)).ToList();
+
+    /// <summary>
+    /// "Airspeed: 245 knots, Mach 0.62" (Mach from the PFD's own threshold, the panel's <c>mach-threshold</c>; always
+    /// when the threshold is unknown), then the speed target in use with its source: "Speed target: 250 knots, Manual".
+    /// </summary>
+    public static IReadOnlyList<string> SpeedRows(C680PfdFlight f, double? machThreshold)
+    {
+        string speed = f.Ias is { } ias && double.IsFinite(ias)
+            ? $"Airspeed: {Whole(Math.Max(ias, 0))} knots" + (f.Mach is { } m && double.IsFinite(m) && (machThreshold == null || m >= machThreshold)
+                ? ", Mach " + m.ToString("0.00", Inv) : "")
+            : "Airspeed: not yet read";
+        string source = f.SpeedManual switch { true => ", Manual", false => ", FMS", null => "" };
+        string target = f.TargetIsMach == true && f.MachTarget is { } mt && double.IsFinite(mt) ? $"Speed target: Mach {mt.ToString("0.00", Inv)}{source}"
+            : f.TargetIsMach == false && f.SpeedTarget is { } st && double.IsFinite(st) ? $"Speed target: {Whole(st)} knots{source}"
+            : "Speed target: not yet read";
+        return new[] { speed, target };
+    }
+
+    /// <summary>
+    /// "Altitude: 12340 feet", "Altitude preselect: 15000 feet", then "Vertical speed: 1500 feet per minute up" ("level"
+    /// inside <see cref="LevelFpm"/>), with ", target 1500" while VS mode holds a target.
+    /// </summary>
+    public static IReadOnlyList<string> AltitudeRows(C680PfdFlight f)
+    {
+        string altitude = f.Altitude is { } a && double.IsFinite(a) ? $"Altitude: {Whole(a)} feet" : "Altitude: not yet read";
+        string preselect = f.Preselect is { } p && double.IsFinite(p) ? $"Altitude preselect: {Whole(p)} feet" : "Altitude preselect: not yet read";
+        string vs = f.VerticalSpeed is { } v && double.IsFinite(v)
+            ? "Vertical speed: " + (Math.Abs(v) < LevelFpm ? "level" : $"{Whole(Math.Abs(v))} feet per minute {(v > 0 ? "up" : "down")}")
+            : "Vertical speed: not yet read";
+        if (f.VsMode == true && f.VsTarget is { } t && double.IsFinite(t)) vs += $", target {Whole(t)}";
+        return new[] { altitude, preselect, vs };
+    }
+
+    /// <summary>Below this many feet per minute either way the vertical speed reads "level".</summary>
+    public const double LevelFpm = 50;
+
+    /// <summary>"Heading: 095, bug 100", in the PFD's three digits.</summary>
+    public static string HeadingRow(C680PfdFlight f)
+    {
+        static string Deg(double d) => ((int)Math.Round((((d % 360) + 360) % 360))).ToString("000", Inv).Replace("360", "000");
+        if (f.Heading is not { } h || !double.IsFinite(h)) return "Heading: not yet read";
+        return $"Heading: {Deg(h)}" + (f.HeadingBug is { } b && double.IsFinite(b) ? $", bug {Deg(b)}" : "");
+    }
+
+    /// <summary>
+    /// The baro ("Baro: standard", or "Baro: 1013, 29.91" in both units as every aircraft says an altimeter), the
+    /// minimums ("Minimums: baro 1200 feet", "radio 200 feet", "off", by <c>L:WT_MINIMUMS_MODE</c>: 0 off, 1 baro, 2 radio,
+    /// msfssdk MinimumsMode), then the VNAV row and the top of descent while VNAV has a path.
+    /// </summary>
+    public static IReadOnlyList<string> LowerRows(C680PfdFlight f)
+    {
+        var rows = new List<string>
+        {
+            f.BaroStd == true ? "Baro: standard"
+                : f.BaroHpa is { } hpa && double.IsFinite(hpa) && hpa > 0
+                    ? "Baro: " + AltimeterPhrase.BothUnits((int)Math.Round(hpa, MidpointRounding.AwayFromZero), hpa / AltimeterPhrase.HpaPerInHg)
+                    : "Baro: not yet read",
+            MinimumsRow(f.MinimumsMode, f.DecisionAltitude, f.DecisionHeight),
+        };
+        if (f.VnavPath == true)
+        {
+            var parts = new List<string>();
+            if (f.VnavTargetAltM is { } ta && double.IsFinite(ta) && ta > 0) parts.Add($"target altitude {Whole(ta * FeetPerMetre)} feet");
+            if (f.RequiredVs is { } rv && double.IsFinite(rv) && Math.Abs(rv) >= 1) parts.Add($"required vertical speed {Whole(rv)} feet per minute");
+            if (parts.Count > 0) rows.Add("VNAV: " + string.Join(", ", parts));
+        }
+        rows.Add(TopOfDescent(f.VnavPath, f.TodM, f.GroundSpeed));
+        return rows;
+    }
+
+    /// <summary>"Minimums: baro 1200 feet", "Minimums: radio 200 feet", "Minimums: off".</summary>
+    public static string MinimumsRow(double? mode, double? decisionAltitude, double? decisionHeight)
+        => mode is not { } m || !double.IsFinite(m) ? "Minimums: not yet read"
+            : (int)Math.Round(m) switch
+            {
+                0 => "Minimums: off",
+                1 when decisionAltitude is { } da && double.IsFinite(da) => $"Minimums: baro {Whole(da)} feet",
+                2 when decisionHeight is { } dh && double.IsFinite(dh) => $"Minimums: radio {Whole(dh)} feet",
+                _ => "Minimums: not yet read",
+            };
+
+    /// <summary>Feet in a metre: the WT VNAV L:vars are metres.</summary>
+    public const double FeetPerMetre = 1 / 0.3048;
+
+    /// <summary>Metres in a nautical mile.</summary>
+    public const double MetresPerNm = 1852;
+
+    /// <summary>
+    /// "Top of descent: 31 minutes, 222 miles": the WT VNAV's <c>L:WTAP_VNav_Distance_To_TOD</c> (metres) and the time
+    /// at the ground speed, as the VNAV page's "TOD" time. The page leaves it blank until VNAV has a path
+    /// (<c>L:WTAP_VNav_Path_Available</c> 0 in the climb, measured 2026-12-07), so this says "not shown yet" then; a
+    /// distance of zero or less is "none ahead".
+    /// </summary>
+    public static string TopOfDescent(bool? pathAvailable, double? todMetres, double? groundSpeedKt)
+    {
+        if (pathAvailable == null || todMetres is not { } d || !double.IsFinite(d)) return "Top of descent: not yet read";
+        if (pathAvailable == false) return "Top of descent: not shown yet";
+        if (d <= 0) return "Top of descent: none ahead";
+        double nm = d / MetresPerNm;
+        string miles = $"{Whole(nm)} miles";
+        return groundSpeedKt is { } gs && double.IsFinite(gs) && gs >= 1
+            ? $"Top of descent: {C680Destination.Hm(nm / gs * 3600)}, {miles}"
+            : $"Top of descent: {miles}";
+    }
+
+    private static string Whole(double v) => (Math.Round(v, MidpointRounding.AwayFromZero) + 0.0).ToString("0", Inv);
 
     /// <summary>
     /// "Autopilot: AP, YD, FD": what the GMC's AP, YD and flight director buttons show engaged, as the DA40's PFD row

@@ -53,11 +53,9 @@ public partial class SkywardC680Definition
             case HotkeyAction.ReadSpeedVFE: ann.AnnounceImmediate(C680Speeds.ComposeVfto()); return true;
 
             // ---- output: engines
+            // P: the engine gauges and the levers; fuel flow is on F and Shift+F with the fuel. E is not used (user, 2026-12-09).
             case HotkeyAction.ReadEngineRpm:
-                ann.AnnounceImmediate($"N1 {N(ReadNow(sc, "C680_N1_L"), "0.0")} and {N(ReadNow(sc, "C680_N1_R"), "0.0")} percent, N2 {N(ReadNow(sc, "C680_N2_L"), "0.0")} and {N(ReadNow(sc, "C680_N2_R"), "0.0")} percent");
-                return true;
-            case HotkeyAction.ReadEnginePower:
-                ann.AnnounceImmediate($"N1 {N(ReadNow(sc, "C680_N1_L"), "0.0")} and {N(ReadNow(sc, "C680_N1_R"), "0.0")} percent, fuel flow {N(ReadNow(sc, "C680_FF_L"))} and {N(ReadNow(sc, "C680_FF_R"))} pounds per hour, levers {N(ReadNow(sc, "C680_THR_L"))} and {N(ReadNow(sc, "C680_THR_R"))} percent");
+                _ = SpeakEnginesAsync(sc, ann);
                 return true;
             case HotkeyAction.ReadEngineTemps:
                 ann.AnnounceImmediate($"ITT {N(ReadNow(sc, "C680_ITT_L"))} and {N(ReadNow(sc, "C680_ITT_R"))} degrees, oil pressure {N(ReadNow(sc, "C680_OIL_P_L"))} and {N(ReadNow(sc, "C680_OIL_P_R"))} psi, oil temperature {N(ReadNow(sc, "C680_OIL_T_L"))} and {N(ReadNow(sc, "C680_OIL_T_R"))} degrees");
@@ -87,10 +85,10 @@ public partial class SkywardC680Definition
                 return true;
             }
             case HotkeyAction.ReadFuelQuantity:
-                ann.AnnounceImmediate($"Fuel left {N(ReadNow(sc, "C680_FUEL_L_LB"))}, right {N(ReadNow(sc, "C680_FUEL_R_LB"))}, total {N(ReadNow(sc, "C680_FUEL_TOTAL_LB"))} pounds");
+                ann.AnnounceImmediate($"Fuel left {N(ReadNow(sc, "C680_FUEL_L_LB"))}, right {N(ReadNow(sc, "C680_FUEL_R_LB"))}, total {N(ReadNow(sc, "C680_FUEL_TOTAL_LB"))} pounds; fuel flow {N(ReadNow(sc, "C680_FF_L"))} and {N(ReadNow(sc, "C680_FF_R"))} pounds per hour");
                 return true;
             case HotkeyAction.ReadFuelInfo:
-                ann.AnnounceImmediate($"Fuel left {Kg(ReadNow(sc, "C680_FUEL_L_LB"))}, right {Kg(ReadNow(sc, "C680_FUEL_R_LB"))}, total {Kg(ReadNow(sc, "C680_FUEL_TOTAL_LB"))} kilograms");
+                ann.AnnounceImmediate($"Fuel left {Kg(ReadNow(sc, "C680_FUEL_L_LB"))}, right {Kg(ReadNow(sc, "C680_FUEL_R_LB"))}, total {Kg(ReadNow(sc, "C680_FUEL_TOTAL_LB"))} kilograms; fuel flow {Kg(ReadNow(sc, "C680_FF_L"))} and {Kg(ReadNow(sc, "C680_FF_R"))} kilograms per hour");
                 return true;
             // W pounds, Shift+W kilograms, as on every other aircraft.
             case HotkeyAction.ReadWaypointInfo:
@@ -124,8 +122,8 @@ public partial class SkywardC680Definition
             case HotkeyAction.ReadNDWaypoint:   // Ctrl+W: the next waypoint
                 _ = SpeakNextWaypointAsync(sc, ann);
                 return true;
-            case HotkeyAction.ReadDistanceToTOD:
-                ann.AnnounceImmediate("Top of descent is on the MFD touchscreen's VNAV page; the G3000 does not publish it.");
+            case HotkeyAction.ReadDistanceToTOD:   // the WT VNAV's own distance, with the time as the VNAV page shows it
+                _ = SpeakTopOfDescentAsync(sc, ann);
                 return true;
 
             // ---- input: targets and toggles
@@ -216,6 +214,14 @@ public partial class SkywardC680Definition
         RunCommands("C680_AP_VS_SET", v, sc);
         MarkSpokenByUs("C680_AP_VS_TGT");
         return VerticalSpeedWords(v);
+    }
+
+    /// <summary>Output P: N1 and N2 from the cached engine rows, the levers (on-request rows) read now.</summary>
+    private async Task SpeakEnginesAsync(SimConnectManager sc, ScreenReaderAnnouncer ann)
+    {
+        var levers = new[] { "C680_THR_L", "C680_THR_R" }.Select(k => sc.ReadFreshAsync(k, PfdReadTimeoutMs)).ToArray();
+        await Task.WhenAll(levers);
+        ann.AnnounceImmediate($"N1 {N(ReadNow(sc, "C680_N1_L"), "0.0")} and {N(ReadNow(sc, "C680_N1_R"), "0.0")} percent, N2 {N(ReadNow(sc, "C680_N2_L"), "0.0")} and {N(ReadNow(sc, "C680_N2_R"), "0.0")} percent, levers {N(levers[0].Result)} and {N(levers[1].Result)} percent");
     }
 
     /// <summary>Output D: the MFD agent's FMS distance, spoken on the UI thread the hotkey came from.</summary>

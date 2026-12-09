@@ -92,12 +92,19 @@ its state and an Alt letter that presses it from anywhere in the window:
 
 Inside the PFD readout (Output Alt+P), your seat's PFD:
   Rows            The flight mode annunciator ("Autothrottle: SPD", "Lateral: HDG, LOC armed",
-                  "Vertical: ALT, GS armed"), then "Autopilot: AP, YD, FD", then the course
-                  pointer for the PFD's nav source ("Localizer, LOC1: pointer 0.4 dots right",
-                  "Course, FMS: ...") and the glideslope or glidepath pointer ("Glideslope:
-                  pointer 1.2 dots above"). Dots as the PFD draws them: two each side, "at the
-                  ... edge" where the pointer stops; "centred" within a twentieth of a dot.
-                  A pointer above means the glideslope is above you: fly up.
+                  "Vertical: ALT, GS armed"), then "Autopilot: AP, YD, FD", the speed tape
+                  ("Airspeed: 245 knots, Mach 0.62", Mach from 0.4 as the PFD shows it;
+                  "Speed target: 250 knots, Manual"), the altitude tape ("Altitude: 12340
+                  feet", "Altitude preselect: 15000 feet", "Vertical speed: 1500 feet per
+                  minute up", with the target while VS holds one), "Heading: 095, bug 100",
+                  then the course pointer for the PFD's nav source ("Localizer, LOC1: pointer
+                  0.4 dots right", "Course, FMS: ...") and the glideslope or glidepath pointer
+                  ("Glideslope: pointer 1.2 dots above"), then "Baro: 1013, 29.91" (or
+                  "standard"), "Minimums: baro 1200 feet" (or radio, or off), the VNAV target
+                  altitude and required vertical speed while VNAV has a path, and the top of
+                  descent. Dots as the PFD draws them: two each side, "at the ... edge" where
+                  the pointer stops; "centred" within a twentieth of a dot. A pointer above
+                  means the glideslope is above you: fly up.
   Up/Down         Read the rows; they refresh every second in place
   F5 / Escape     Re-read now / close
 
@@ -121,22 +128,22 @@ Speeds:
   Shift+6    Vfto and gear limits
 
 Engines:
-  P          N1 and N2, both engines
-  E          N1, fuel flow and thrust lever positions
+  P          N1, N2 and thrust lever positions, both engines
   Shift+P    ITT, oil pressure and oil temperature
 
 Aircraft:
   B          Altimeter setting for your seat's PFD (hPa and inches; "standard" at 1013)
   L          Flap position
   Shift+G    Gear handle and the three gear positions
-  F          Fuel left, right, total (pounds)
-  Shift+F    Fuel in kilograms
+  F          Fuel left, right, total, and fuel flow (pounds, pounds per hour)
+  Shift+F    The same in kilograms and kilograms per hour
   W          Gross weight (pounds)
   Shift+W    Gross weight in kilograms
   X          Squawk and transponder mode
   D          Distance and time to destination
   Ctrl+W     Next waypoint: name, distance, bearing, time
-  Shift+D    Top of descent (on the MFD touchscreen's VNAV page)
+  Shift+D    Top of descent: time and distance ("not shown yet" until VNAV has a
+             path, as the VNAV page leaves it blank)
   Ctrl+E     CAS call-outs on / off
   Shift+T    Pitch trim call-outs on / off ("Trim 3.4 nose up", degrees as the EIS TRIM gauge;
              on the ground ", takeoff band" inside the gauge's green band)

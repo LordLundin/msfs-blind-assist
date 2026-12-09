@@ -388,7 +388,7 @@ public static class C680Commands
         => $"(L:{PfdStdLVar(index)}, Bool) {(std ? 0 : 1)} == if{{ {index} (>K:BAROMETRIC_STD_PRESSURE) }}";
 
     /// <summary>The WT G3000's STD flag and its preselect (raw 1/16 hPa) for a PFD altimeter, its <c>stdSimVar</c> and <c>preselectSimVar</c>.</summary>
-    private static string PfdStdLVar(int index) => $"XMLVAR_Baro{index}_ForcedToSTD";
+    internal static string PfdStdLVar(int index) => $"XMLVAR_Baro{index}_ForcedToSTD";
     private static string PfdPreselectLVar(int index) => $"XMLVAR_Baro{index}_SavedPressure";
 
     /// <summary>Standard on or off at the standby: the flag its knob push toggles, written to the pick (exact, idempotent).</summary>

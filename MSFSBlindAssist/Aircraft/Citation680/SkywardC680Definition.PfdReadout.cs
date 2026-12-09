@@ -1,3 +1,4 @@
+using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.SimConnect;
 
 namespace MSFSBlindAssist.Aircraft.Citation680;
@@ -23,6 +24,13 @@ public partial class SkywardC680Definition
     private const string GpsXtkKey = "C680_GPS_XTK", GpsCdiScaleKey = "C680_GPS_CDI_SCALE", GpsHasGpKey = "C680_GPS_HAS_GP",
         GpsVertErrorKey = "C680_GPS_VERT_ERROR", GpsGsiScaleKey = "C680_GPS_GSI_SCALE", FmsActiveKey = "C680_FMS_ACTIVE";
 
+    private const string IasKey = "C680_PFD_IAS", MachKey = "C680_PFD_MACH", VsKey = "C680_PFD_VS", HeadingKey = "C680_PFD_HDG",
+        GroundSpeedReadKey = "C680_PFD_GS", MinimumsModeKey = "C680_PFD_MINS_MODE", DecisionAltitudeKey = "C680_PFD_MINS_BARO",
+        DecisionHeightKey = "C680_PFD_MINS_RADIO", VnavPathKey = "C680_VNAV_PATH", VnavTargetAltKey = "C680_VNAV_TARGET_ALT",
+        VnavRequiredVsKey = "C680_VNAV_REQ_VS", TodKey = "C680_VNAV_TOD";
+    private static string AltitudeKey(int pfd) => $"C680_PFD_ALT_{pfd}";
+    private static string BaroStdKey(int pfd) => $"C680_PFD_STD_{pfd}";
+
     private static Dictionary<string, SimVarDefinition> BuildPfdReadoutVariables()
     {
         var v = new Dictionary<string, SimVarDefinition>();
@@ -41,6 +49,25 @@ public partial class SkywardC680Definition
         AddFlag(v, GpsHasGpKey, "GPS HAS GLIDEPATH", "FMS Glidepath", "No", "Yes", simvar: true);
         AddSimReadout(v, GpsVertErrorKey, "GPS VERTICAL ERROR", "FMS Glidepath Error", "meters", "0");
         AddSimReadout(v, GpsGsiScaleKey, "GPS GSI SCALING", "FMS Glidepath Scale", "meters", "0");
+
+        // The rest of the PFD: on-request reads, never batched (VAR-7), several sharing a base quantity's name.
+        AddSimReadout(v, IasKey, "AIRSPEED INDICATED", "PFD Airspeed", "knots", "0");
+        AddSimReadout(v, MachKey, "AIRSPEED MACH", "PFD Mach", "mach", "0.00");
+        AddSimReadout(v, VsKey, "VERTICAL SPEED", "PFD Vertical Speed", "feet per minute", "0");
+        AddSimReadout(v, HeadingKey, "PLANE HEADING DEGREES MAGNETIC", "PFD Heading", "degrees", "000");
+        AddSimReadout(v, GroundSpeedReadKey, "GROUND VELOCITY", "PFD Ground Speed", "knots", "0");
+        foreach (int n in C680Commands.PfdAltimeters)
+        {
+            AddSimReadout(v, AltitudeKey(n), $"INDICATED ALTITUDE:{n}", $"PFD {n} Altitude", "feet", "0");
+            AddFlag(v, BaroStdKey(n), C680Commands.PfdStdLVar(n), $"PFD {n} Baro Standard", "Off", "STD");
+        }
+        AddReadout(v, MinimumsModeKey, "WT_MINIMUMS_MODE", "Minimums Mode", "number", "0");
+        AddSimReadout(v, DecisionAltitudeKey, "DECISION ALTITUDE MSL", "Minimums Baro", "feet", "0");
+        AddSimReadout(v, DecisionHeightKey, "DECISION HEIGHT", "Minimums Radio", "feet", "0");
+        AddFlag(v, VnavPathKey, "WTAP_VNav_Path_Available", "VNAV Path Available", "No", "Yes");
+        AddReadout(v, VnavTargetAltKey, "WTAP_VNav_Target_Altitude", "VNAV Target Altitude", "number", "0");
+        AddReadout(v, VnavRequiredVsKey, "WTAP_VNAV_Required_VS", "VNAV Required Vertical Speed", "number", "0");
+        AddReadout(v, TodKey, "WTAP_VNav_Distance_To_TOD", "VNAV Distance to Top of Descent", "number", "0");
         return v;
     }
 
@@ -77,7 +104,44 @@ public partial class SkywardC680Definition
         // AP, YD and the directors are announced rows, kept current by the batch.
         string autopilot = C680PfdReadout.AutopilotRow(ReadNow(sc, "C680_AP_MASTER"), ReadNow(sc, "C680_AP_YD"),
             ReadNow(sc, "C680_AP_FD_L"), ReadNow(sc, "C680_AP_FD_R"));
-        return C680PfdReadout.Rows(FmaStateRows, autopilot, C680PfdReadout.NeedleRows(needles));
+        return C680PfdReadout.Rows(FmaStateRows, autopilot, await PfdFlightAsync(sc, pfd), C680PanelFile.MachThreshold(),
+            C680PfdReadout.NeedleRows(needles));
+    }
+
+    /// <summary>
+    /// The speed and altitude tapes, heading, baro, minimums and VNAV figures for one PFD, read now: a row the batch keeps
+    /// current from the cache, an on-request row fresh, all in parallel.
+    /// </summary>
+    private async Task<C680PfdFlight> PfdFlightAsync(SimConnectManager sc, int pfd)
+    {
+        var vars = GetVariables();
+        Task<double?> Read(string key) => vars.TryGetValue(key, out var d) && d.UpdateFrequency == UpdateFrequency.Continuous
+            ? Task.FromResult(ReadNow(sc, key)) : sc.ReadFreshAsync(key, PfdReadTimeoutMs);
+        static bool? Flag(double? v) => v == null ? null : v.Value > 0.5;
+
+        string[] keys =
+        {
+            IasKey, MachKey, "C680_AP_SPD_TGT", "C680_AP_MACH_TGT", "C680_AP_SPD_IS_MACH", SpeedSourceKey,
+            AltitudeKey(pfd), "C680_AP_ALT_SEL", VsKey, "C680_AP_VS_TGT", "C680_AP_VS", HeadingKey, "C680_AP_HDG_BUG",
+            pfd == 1 ? "C680_BARO_1" : "C680_BARO_2", BaroStdKey(pfd), MinimumsModeKey, DecisionAltitudeKey, DecisionHeightKey,
+            VnavPathKey, VnavTargetAltKey, VnavRequiredVsKey, TodKey, GroundSpeedReadKey,
+        };
+        var reads = keys.Select(Read).ToArray();
+        await Task.WhenAll(reads);
+        double? R(int i) => reads[i].Result;
+        return new C680PfdFlight(Ias: R(0), Mach: R(1), SpeedTarget: R(2), MachTarget: R(3), TargetIsMach: Flag(R(4)),
+            SpeedManual: Flag(R(5)), Altitude: R(6), Preselect: R(7), VerticalSpeed: R(8), VsTarget: R(9), VsMode: Flag(R(10)),
+            Heading: R(11), HeadingBug: R(12), BaroHpa: R(13), BaroStd: Flag(R(14)), MinimumsMode: R(15),
+            DecisionAltitude: R(16), DecisionHeight: R(17), VnavPath: Flag(R(18)), VnavTargetAltM: R(19), RequiredVs: R(20),
+            TodM: R(21), GroundSpeed: R(22));
+    }
+
+    /// <summary>Output Shift+D: the top of descent, the PFD readout's own row, read now.</summary>
+    private async Task SpeakTopOfDescentAsync(SimConnectManager sc, ScreenReaderAnnouncer ann)
+    {
+        var reads = new[] { VnavPathKey, TodKey, GroundSpeedReadKey }.Select(k => sc.ReadFreshAsync(k, PfdReadTimeoutMs)).ToArray();
+        await Task.WhenAll(reads);
+        ann.AnnounceImmediate(C680PfdReadout.TopOfDescent(reads[0].Result is { } p ? p > 0.5 : null, reads[1].Result, reads[2].Result));
     }
 
     /// <summary>Output Alt+P: the PFD readout window, reused while open. Its needles follow the Crew Seat's PFD at each read.</summary>

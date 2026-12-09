@@ -117,6 +117,81 @@ public sealed class C680PfdReadoutTests
         }, rows);
     }
 
+    [Fact]
+    public void TheWholePfdReadsTopToBottom()
+    {
+        var fma = C680FmaSpeech.Rows(new C680FmaReading("SPD", "", "HDG", "LOC", "ALT", "", "GS", false));
+        var f = new C680PfdFlight(Ias: 244.6, Mach: 0.62, SpeedTarget: 250, MachTarget: 0.7, TargetIsMach: false, SpeedManual: true,
+            Altitude: 12340.4, Preselect: 15000, VerticalSpeed: 1512, VsTarget: 1500, VsMode: true, Heading: 95.2, HeadingBug: 359.8,
+            BaroHpa: 1013.25, BaroStd: false, MinimumsMode: 1, DecisionAltitude: 1200, DecisionHeight: 0,
+            VnavPath: true, VnavTargetAltM: 3048, RequiredVs: -1800, TodM: 222.3 * 1852, GroundSpeed: 430);
+        var rows = C680PfdReadout.Rows(fma, "Autopilot: AP, YD, FD", f, 0.4,
+            C680PfdReadout.NeedleRows(new C680NavNeedles(0, HasNav: true, HasLocalizer: true, HasGlideslope: true, Cdi: 0, GlideslopeErrorDeg: 0)));
+        Assert.Equal(new[]
+        {
+            "Autothrottle: SPD", "Lateral: HDG, LOC armed", "Vertical: ALT, GS armed", "Autopilot: AP, YD, FD",
+            "Airspeed: 245 knots, Mach 0.62", "Speed target: 250 knots, Manual",
+            "Altitude: 12340 feet", "Altitude preselect: 15000 feet", "Vertical speed: 1512 feet per minute up, target 1500",
+            "Heading: 095, bug 000",
+            "Localizer, LOC1: pointer centred", "Glideslope: pointer centred",
+            "Baro: 1013, 29.92", "Minimums: baro 1200 feet",
+            "VNAV: target altitude 10000 feet, required vertical speed -1800 feet per minute",
+            "Top of descent: 31 minutes, 222 miles",
+        }, rows);
+    }
+
+    [Theory]
+    [InlineData(0.39, 0.4, "Airspeed: 200 knots")]
+    [InlineData(0.40, 0.4, "Airspeed: 200 knots, Mach 0.40")]
+    [InlineData(0.20, null, "Airspeed: 200 knots, Mach 0.20")]
+    public void MachShowsFromThePanelsThreshold(double mach, double? threshold, string line)
+        => Assert.Equal(line, C680PfdReadout.SpeedRows(new C680PfdFlight(Ias: 200, Mach: mach), threshold)[0]);
+
+    [Theory]
+    [InlineData(false, 400000.0, 400.0, "Top of descent: not shown yet")]
+    [InlineData(true, 0.0, 400.0, "Top of descent: none ahead")]
+    [InlineData(true, 185200.0, 0.0, "Top of descent: 100 miles")]
+    [InlineData(true, 185200.0, 400.0, "Top of descent: 15 minutes, 100 miles")]
+    [InlineData(true, 1852000.0, 400.0, "Top of descent: 2 hours 30 minutes, 1000 miles")]
+    public void TopOfDescentSaysWhatTheVnavPageShows(bool path, double metres, double gs, string line)
+        => Assert.Equal(line, C680PfdReadout.TopOfDescent(path, metres, gs));
+
+    [Theory]
+    [InlineData(0, "Minimums: off")]
+    [InlineData(2, "Minimums: radio 200 feet")]
+    public void MinimumsFollowTheG3000sMode(double mode, string line)
+        => Assert.Equal(line, C680PfdReadout.MinimumsRow(mode, 1200, 200));
+
+    [Fact]
+    public void BaroStandardAndLevelRead()
+    {
+        var f = new C680PfdFlight(BaroHpa: 1013.25, BaroStd: true, VerticalSpeed: -40);
+        Assert.Equal("Baro: standard", C680PfdReadout.LowerRows(f)[0]);
+        Assert.Equal("Vertical speed: level", C680PfdReadout.AltitudeRows(f)[2]);
+        Assert.Equal("Vertical speed: 800 feet per minute down",
+            C680PfdReadout.AltitudeRows(new C680PfdFlight(VerticalSpeed: -800))[2]);
+    }
+
+    [Fact]
+    public void TheRowsReadTheSameUnderACommaDecimalCulture()
+    {
+        var saved = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+            Assert.Equal("Airspeed: 245 knots, Mach 0.62", C680PfdReadout.SpeedRows(new C680PfdFlight(Ias: 245, Mach: 0.62), 0.4)[0]);
+            Assert.Equal("Baro: 1013, 29.92", C680PfdReadout.LowerRows(new C680PfdFlight(BaroHpa: 1013.25, BaroStd: false))[0]);
+            Assert.Equal("Speed target: Mach 0.70, FMS", C680PfdReadout.SpeedRows(
+                new C680PfdFlight(MachTarget: 0.7, TargetIsMach: true, SpeedManual: false), 0.4)[1]);
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = saved; }
+    }
+
+    [Fact]
+    public void ThePanelFilesMachThresholdIsTheAirspeedBoxs()
+        => Assert.Equal(0.4, C680PanelFile.ReadMachThreshold(
+            "<PlaneHTMLConfig><AirspeedIndicator><BottomDisplay mode=\"Mach\" mach-threshold=\"0.4\" /></AirspeedIndicator></PlaneHTMLConfig>"));
+
     // The needles are read on request, never batched (VAR-7, [C680-38]); each PFD's nav source comes through the mirror.
     [Fact]
     public void TheNeedleVariablesAreOnRequestReadsOfTheG3000sSimVars()
