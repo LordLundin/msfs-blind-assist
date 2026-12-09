@@ -18,8 +18,8 @@ public class C680AltimeterWindowTests
     public void Standard_sets_both_pfds_and_the_standby_to_standard_exactly()
     {
         Assert.Equal(
-            "(A:KOHLSMAN SETTING STD:1, Bool) 0 == if{ 1 (>K:BAROMETRIC_STD_PRESSURE) } " +
-            "(A:KOHLSMAN SETTING STD:2, Bool) 0 == if{ 2 (>K:BAROMETRIC_STD_PRESSURE) } " +
+            "(L:XMLVAR_Baro1_ForcedToSTD, Bool) 0 == if{ 1 (>K:BAROMETRIC_STD_PRESSURE) } " +
+            "(L:XMLVAR_Baro2_ForcedToSTD, Bool) 0 == if{ 2 (>K:BAROMETRIC_STD_PRESSURE) } " +
             "1 (>A:KOHLSMAN SETTING STD:3, Bool)",
             Code(C680Commands.AltimetersStdKey, 1));
     }
@@ -37,8 +37,9 @@ public class C680AltimeterWindowTests
     public void A_typed_value_leaves_standard_and_sets_all_three(double typed, string v16)
     {
         Assert.Equal(
-            "(A:KOHLSMAN SETTING STD:1, Bool) 1 == if{ 1 (>K:BAROMETRIC_STD_PRESSURE) } " +
-            "(A:KOHLSMAN SETTING STD:2, Bool) 1 == if{ 2 (>K:BAROMETRIC_STD_PRESSURE) } " +
+            $"{v16} (>L:XMLVAR_Baro1_SavedPressure, Number) {v16} (>L:XMLVAR_Baro2_SavedPressure, Number) " +
+            "(L:XMLVAR_Baro1_ForcedToSTD, Bool) 1 == if{ 1 (>K:BAROMETRIC_STD_PRESSURE) } " +
+            "(L:XMLVAR_Baro2_ForcedToSTD, Bool) 1 == if{ 2 (>K:BAROMETRIC_STD_PRESSURE) } " +
             "0 (>A:KOHLSMAN SETTING STD:3, Bool) " +
             $"1 {v16} (>K:2:KOHLSMAN_SET) 2 {v16} (>K:2:KOHLSMAN_SET) 3 {v16} (>K:2:KOHLSMAN_SET)",
             Code(C680Commands.AltimetersSetKey, typed));
