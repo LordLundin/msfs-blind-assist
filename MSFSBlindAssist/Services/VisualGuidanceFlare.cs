@@ -24,6 +24,23 @@ internal static class VisualGuidanceFlare
     private const double FpmPerKt = 101.269;
     private const double D2R = Math.PI / 180.0;
 
+    /// <summary>
+    /// The main gear's height above the ground, ft (VG-32): the sim's own height of the datum above the ground
+    /// under the aircraft (PLANE ALT ABOVE GROUND) less the profile's datum-to-wheels distance. Where that ground
+    /// lies more than <paramref name="groundTrustFt"/> from the threshold's navdata elevation it is not the
+    /// runway's (the sea, a valley before a cliff-top runway), and the height above the threshold stands in, as
+    /// it does when the sim gives no number. Never the threshold alone: the sim's runway can sit off the
+    /// navdata's, ENGM 01L 14.4 ft below it, which started the flare 15 ft high and eased its target to the
+    /// touchdown sink with the wheels still 15 ft up (2026-12-09).
+    /// </summary>
+    public static double WheelHeightFt(double altMslFt, double aglFt, double thresholdElevationFt, double datumToWheelsFt,
+        double groundTrustFt)
+    {
+        double aboveThreshold = altMslFt - thresholdElevationFt;
+        bool groundIsRunway = double.IsFinite(aglFt) && Math.Abs(aboveThreshold - aglFt) <= groundTrustFt;
+        return (groundIsRunway ? aglFt : aboveThreshold) - datumToWheelsFt;
+    }
+
     private static double Gs(double gsKt)
         => double.IsFinite(gsKt) ? Math.Max(gsKt, VisualGuidanceVertical.MinGroundSpeedKt) : VisualGuidanceVertical.MinGroundSpeedKt;
 

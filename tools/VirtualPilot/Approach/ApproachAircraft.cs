@@ -20,7 +20,7 @@ static class ApproachAircraftSpecs
 /// nose-down positive and bank left-positive, both in radians, and headings are magnetic degrees.
 /// </summary>
 readonly record struct VgSimFrame(double Lat, double Lon, double AltMslFt, double HeadingMagDeg, double GroundTrackMagDeg,
-    double GsKt, double VsFpm, double AglFt, double PitchRad, double BankRad, double AlphaRad);
+    double GsKt, double VsFpm, double AglFt, double PitchRad, double BankRad, double AlphaRad, bool OnGround = false);
 
 /// <summary>
 /// A point-mass aircraft. Bank sets the turn rate (g·tan φ / V); pitch sets the flight path
@@ -47,8 +47,44 @@ sealed class ApproachAircraft
     public double PitchDeg { get; private set; }
     public double GammaDeg { get; private set; }
     public double AlphaDeg { get; private set; }
-    public double AglFt => AltMslFt - _rwy.Runway.ThresholdElevation;
+    /// <summary>
+    /// The datum's height above the sim's own ground: flat, <see cref="GroundBelowThresholdFt"/> under the threshold's
+    /// navdata elevation (ENGM 01L's runway lies 14.4 ft under it in MSFS 2020), at it by default.
+    /// </summary>
+    public double AglFt => AltMslFt - (_rwy.Runway.ThresholdElevation - GroundBelowThresholdFt);
     public double TasKt => _tasKt;
+
+    /// <summary>How far the sim's ground lies under the threshold's navdata elevation, ft (a scenario's <c>GroundBelowFt</c>).</summary>
+    public double GroundBelowThresholdFt { get; init; }
+
+    /// <summary>The wheels on the runway (a bounce scenario's ground roll): SIM ON GROUND as visual guidance reads it.</summary>
+    public bool OnGround { get; private set; }
+
+    /// <summary>Puts the wheels on the runway: level, the datum <paramref name="datumToWheelsFt"/> above the ground.</summary>
+    public void TouchDown(double datumToWheelsFt)
+    {
+        OnGround = true;
+        GammaDeg = 0;
+        AltMslFt = _rwy.Runway.ThresholdElevation - GroundBelowThresholdFt + datumToWheelsFt;
+        UpdateVelocity();
+    }
+
+    /// <summary>Leaves the runway climbing at <paramref name="gammaDeg"/> (a bounce).</summary>
+    public void LiftOff(double gammaDeg)
+    {
+        OnGround = false;
+        GammaDeg = gammaDeg;
+        UpdateVelocity();
+    }
+
+    /// <summary>Rolls <paramref name="dt"/> seconds along the ground track on the runway, wings level; the pitch is the pilot's.</summary>
+    public void Roll(double dt, double pitchDeg)
+    {
+        PitchDeg = pitchDeg;
+        BankStdDeg = 0;
+        AlphaDeg = PitchDeg;
+        (Lat, Lon) = VolantaTrafficCalculator.Project(Lat, Lon, TrackTrueDeg, GsKt * dt / 3600.0);
+    }
 
     /// <summary>The pilot slowing down (<see cref="ApproachSlowing"/>); the next <see cref="Step"/> flies at it.</summary>
     public void SetTas(double tasKt) => _tasKt = tasKt;
@@ -118,6 +154,7 @@ sealed class ApproachAircraft
         return new VgSimFrame(Lat, Lon, AltMslFt,
             ApproachRunways.Norm(HeadingTrueDeg - magVar), ApproachRunways.Norm(TrackTrueDeg - magVar),
             GsKt, VsFpm, AglFt,
-            PitchRad: -PitchDeg * Math.PI / 180, BankRad: -BankStdDeg * Math.PI / 180, AlphaRad: AlphaDeg * Math.PI / 180);
+            PitchRad: -PitchDeg * Math.PI / 180, BankRad: -BankStdDeg * Math.PI / 180, AlphaRad: AlphaDeg * Math.PI / 180,
+            OnGround: OnGround);
     }
 }

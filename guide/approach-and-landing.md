@@ -158,7 +158,7 @@ You do not need Hand Fly mode to use Visual Guidance. If it is on, its tone is m
 1. Set a destination runway (Input Shift+D).
 2. Press Output Ctrl+V when you want guidance onto final: when ATC hands you the approach, with a heading and "join final" or with "cleared visual approach", or whenever you want it when flying without ATC. BA says *"Visual guidance active, runway 27L"* and both tones start. Once your wings are nearly level, BA says how it will get you onto final (see the next part).
 3. Match the tones as described above. Listen for the callouts (below), which tell you which part of the approach you are in.
-4. At touchdown, Visual Guidance switches itself off and says *"Visual guidance off"*. From there the rollout tones and the Landing Exit Planner take over, if you have set them up.
+4. At touchdown BA says *"Touchdown"*. Once your wheels have stayed on the runway for 3 seconds, Visual Guidance switches itself off and says *"Visual guidance off"*. Until then both tones keep tracking the centreline. If you bounce back into the air before then, the tones carry on in the flare and ask you gently back down, and BA says *"Touchdown"* again at the next touchdown. From there the rollout tones and the Landing Exit Planner take over, if you have set them up.
 
 To switch Visual Guidance off yourself, press Output Ctrl+V again. If you press it with no destination runway set, BA says *"No destination runway selected"* and nothing starts.
 

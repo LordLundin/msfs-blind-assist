@@ -1203,8 +1203,8 @@ public class LandingFlareAssistManager : IDisposable
 
     /// <summary>
     /// Who holds the rollout's pan tone on this frame. Visual guidance first, while it is still on: it switches
-    /// itself off only on the touchdown edge of the 1 Hz SIM_ON_GROUND sample, up to a second after this cue's
-    /// first ground frame, and until then its two tones keep tracking the centerline. Then exit guidance while
+    /// itself off only once the wheels have stayed down 3 s (VG-11; a bounce keeps it on), about 3 s after this
+    /// cue's first ground frame, and until then its two tones keep tracking the centerline. Then exit guidance while
     /// it owns the tone for the exit (RolloutExitGate.ExitGuidanceOwnsTone), then nobody while the aircraft turns
     /// off the runway (<paramref name="turningOffRunway"/>), and this cue everywhere else. The cue sounds only
     /// while it holds the tone, so no two guidance tones play together. Pure — <c>LandingFlareRolloutOnlyTests</c>.

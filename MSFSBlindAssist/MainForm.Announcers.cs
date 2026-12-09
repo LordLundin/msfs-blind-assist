@@ -801,17 +801,9 @@ public partial class MainForm
                 Log.Debug("MainForm", "route-advisory proximity reset (turnaround liftoff)");
             }
 
-            // Auto-deactivate visual guidance on touchdown: from this moment on,
-            // the landing-exit planner / taxi guidance take over the rollout and
-            // taxi guidance respectively, so the dual-tone guidance no longer
-            // has a useful job. Keeping it running would compete with the taxi
-            // steering tone audibly. Only fires on the airborne→on-ground edge,
-            // so a user who manually engages visual guidance on the ramp for any
-            // reason (preflight test, etc.) is not surprised by auto-deactivation.
-            if (justTouchedDown && visualGuidanceManager.IsActive)
-            {
-                visualGuidanceManager.Toggle();
-            }
+            // Visual guidance switches itself off once the wheels have stayed down (VG-11,
+            // VisualGuidanceTouchdown, on its own every-frame SIM ON GROUND): never here on this 1 Hz
+            // edge, which ended guidance at the first touch of a bounce (C680, ENGM 01L, 2026-12-09).
 
             // Open the peak-g capture window at the touchdown edge, seeded with the g at contact,
             // so the ReadLastLandingPeakG hotkey reports the impact spike. The landing RATE itself

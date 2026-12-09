@@ -146,6 +146,8 @@ public class VisualGuidanceManager : IDisposable
     // the band on the way down is not repeated.
     private bool flareCalled;
     private bool flarePrepareCalled;
+    // When the wheels have stayed down long enough after a flight to switch guidance off (VG-11); a bounce flies on.
+    private VisualGuidanceTouchdown touchdown = new(VisualGuidanceVerticalTuning.Default.TouchdownSettleS);
     // A climb at least this fast above the flare's band arms the flare's calls again (a go-around, not a gust).
     private const double FLARE_REARM_CLIMB_FPM = 200.0;
 
@@ -368,14 +370,15 @@ public class VisualGuidanceManager : IDisposable
 
         double cross = SignedCrossTrackNm(threshold,lat, lon);
         double heightFt = altMSL - thresholdElevationMSL;
+        double wheelFt = WheelHeightFt(altMSL, cachedAGL ?? double.NaN);
         var status = new VisualGuidanceStatus(
             phase,
             DistanceNm: NavigationCalculator.CalculateDistance(lat, lon, threshold.Lat, threshold.Lon),
             CrossTrackNm: cross,
             AltitudeErrorFt: lastCalculatedAltitudeError,
             TargetFpm: lastCalculatedTargetFPM,
-            WheelHeightFt: heightFt - flareAltitudeBiasFt,
-            Warning: FinalWarning(VisualGuidanceJoin.Locate(lat, lon, threshold).AlongNm, heightFt),
+            WheelHeightFt: wheelFt,
+            Warning: FinalWarning(VisualGuidanceJoin.Locate(lat, lon, threshold).AlongNm, wheelFt),
             // On final the flare's calls once said (VG-22): "Prepare to flare", then "Flare" in the second before it starts.
             FlareCall: currentPhase != GuidancePhase.Final ? VisualGuidanceFlareCall.None
                 : flareCalled ? VisualGuidanceFlareCall.Flare
@@ -574,6 +577,7 @@ public class VisualGuidanceManager : IDisposable
         flareTauS = double.PositiveInfinity;
         flareCalled = false;
         flarePrepareCalled = false;
+        touchdown = new VisualGuidanceTouchdown(VerticalTuningForHarness.TouchdownSettleS);
 
         // Instantiate both generators and apply the aircraft's pitch→frequency mapping. We do
         // NOT Start() them yet — the first ProcessUpdate call kicks off audio output once real
@@ -1093,7 +1097,16 @@ public class VisualGuidanceManager : IDisposable
         {
             Log.Debug("VisualGuidance", $"Error processing update: {ex.Message}");
         }
+
+        // Landed for good (VG-11): the wheels have stayed down TouchdownSettleS by this frame's own SIM ON GROUND.
+        // A liftoff sooner is a bounce, flown on in the flare with nothing said.
+        if (touchdown.Update(cachedOnGround, frameSeconds))
+            Stop();
     }
+
+    /// <summary>The main gear's height above the sim's own ground under the aircraft (VG-32, <see cref="VisualGuidanceFlare.WheelHeightFt"/>).</summary>
+    private double WheelHeightFt(double altMSL, double agl)
+        => VisualGuidanceFlare.WheelHeightFt(altMSL, agl, thresholdElevationMSL, flareAltitudeBiasFt, VerticalTuningForHarness.GroundTrustFt);
 
     /// <summary>
     /// Moves a command from its previous value toward <paramref name="raw"/> at no more than
@@ -1111,18 +1124,13 @@ public class VisualGuidanceManager : IDisposable
     {
         if (runway == null) return;
 
-        // Calculate AGL from MSL for consistency with FPM-based vertical guidance
-        // SimConnect AGL sensor can be stale/inaccurate when on ground
+        // The flare's heights are the main gear's above the sim's own ground (VG-32), never the height above
+        // the threshold's navdata elevation alone: ENGM 01L's runway lies 14.4 ft under it in MSFS 2020.
         double calculatedAGL = altMSL - thresholdElevationMSL;
-
-        // calculatedAGL is the SimConnect reference-datum height; the main gear sits
-        // flareAltitudeBiasFt below it in the flare attitude. The flare's heights are true
-        // main-gear heights, so test them against the corrected wheel height, otherwise the
-        // flare cue fires ~one bias too late.
-        double wheelHeightAGL = calculatedAGL - flareAltitudeBiasFt;
+        double wheelHeightAGL = WheelHeightFt(altMSL, agl);
 
         // Diagnostic logging to help identify sensor issues
-        Log.Debug("VisualGuidance", 
+        Log.Debug("VisualGuidance",
             $"AGL: SimConnect={agl:F1}ft, Calculated={calculatedAGL:F1}ft, " +
             $"WheelHeight={wheelHeightAGL:F1}ft, Diff={Math.Abs(agl - calculatedAGL):F1}ft");
 
@@ -1716,7 +1724,7 @@ public class VisualGuidanceManager : IDisposable
             // descent angle, plus the gain times how much steeper the aircraft still descends, only that way (its smoothed
             // descent), so it leads the aircraft's lag; at the profile's pitch rate (VG-20).
             verticalMode = VisualGuidanceVerticalMode.Flare;
-            double wheelFt = altMSL - thresholdElevationMSL - flareAltitudeBiasFt;
+            double wheelFt = WheelHeightFt(altMSL, agl);
             double targetSinkFpm = VisualGuidanceFlare.TargetSinkFpm(wheelFt, flareTauS, tuning.TouchdownSinkFpm);
             lastTargetDescentDeg = VisualGuidanceFlare.DescentDeg(targetSinkFpm, currentGroundSpeedKnots);
             double actualDescentDeg = VisualGuidanceFlare.DescentDeg(
@@ -1813,7 +1821,7 @@ public class VisualGuidanceManager : IDisposable
         else
         {
             verticalMode = VisualGuidanceVerticalMode.Path;
-            double wheelFt = heightFt - flareAltitudeBiasFt;
+            double wheelFt = WheelHeightFt(altMSL, agl);
             lastTargetDescentDeg = wheelFt <= tuning.CorrectionFloorWheelFt
                 ? glideslopeAngleDeg
                 : VisualGuidanceVertical.TargetDescentDeg(glideslopeAngleDeg, error, currentGroundSpeedKnots,
@@ -1918,7 +1926,7 @@ public class VisualGuidanceManager : IDisposable
             }
             return;
         }
-        if (currentPhase != GuidancePhase.Final || heightFt - flareAltitudeBiasFt <= tuning.CorrectionFloorWheelFt) return;
+        if (currentPhase != GuidancePhase.Final || WheelHeightFt(altMSL, cachedAGL ?? double.NaN) <= tuning.CorrectionFloorWheelFt) return;
 
         double along = VisualGuidanceJoin.Locate(lat, lon, threshold).AlongNm;
         double error = lastCalculatedAltitudeError;
@@ -1972,9 +1980,9 @@ public class VisualGuidanceManager : IDisposable
     }
 
     /// <summary>On final, above 60 ft of wheel height: the warning F says in place of the height, as it stands now.</summary>
-    private VisualGuidanceVerticalWarning FinalWarning(double alongNm, double heightFt)
+    private VisualGuidanceVerticalWarning FinalWarning(double alongNm, double wheelFt)
     {
-        if (currentPhase != GuidancePhase.Final || heightFt - flareAltitudeBiasFt <= VerticalTuningForHarness.CorrectionFloorWheelFt)
+        if (currentPhase != GuidancePhase.Final || wheelFt <= VerticalTuningForHarness.CorrectionFloorWheelFt)
             return VisualGuidanceVerticalWarning.None;
         double error = lastCalculatedAltitudeError;
         if (VisualGuidanceVertical.TooHigh(alongNm, error, glideslopeAngleDeg, glideslopeAltitudeBiasFt,
