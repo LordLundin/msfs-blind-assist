@@ -322,7 +322,8 @@ right 28; …; APU 120 A, 28 V" (the last part only while the APU generator is o
 - Every panel switch announces its background changes as on other aircraft; the Ctrl+M monitor
   manager lists them all.
 - **A press is confirmed once** ([C680-25]): a momentary button with no light or state of its own
-  says "<name> pressed" (the pitch trim steps, FADEC RESET, Baro STD, OXY TEST, IDENT …); one whose
+  says "<name> pressed" (FADEC RESET, Baro STD, OXY TEST, IDENT …; the pitch trim buttons instead read the
+  stabiliser back 1.5 s after the last press, "Trim 3.5 nose up"); one whose
   result another row speaks stays quiet while that row speaks (AT and the Autothrottle row, a starter
   and its light, VNAV, TO/GA and the FMA, AP Disconnect and the AP row, EXT PWR and its light, COM
   swap and 121.5 and the active frequency, a COURSE knob and the course, the aileron and rudder trim
