@@ -48,6 +48,15 @@ public sealed class C680CasMonitor : IDisposable
     private void OnRows(List<string> rows)
     {
         var next = rows.Select(C680CasDiff.ParseRow).ToList();
+        // After a power loss the list the displays bring back is a new baseline, as at first power-up: its messages are
+        // the state the aircraft woke in, not news (live 2026-12-09: six lines at battery on).
+        if (_rebaselineAfterPowerLoss)
+        {
+            _current = next;
+            if (next.Count > 0) _rebaselineAfterPowerLoss = false;
+            Changed?.Invoke();
+            return;
+        }
         var (posted, cleared) = C680CasDiff.Diff(_current, next);
         if (_baselined && Enabled)
         {
@@ -80,11 +89,14 @@ public sealed class C680CasMonitor : IDisposable
         t.Tick += (_, _) =>
         {
             t.Stop(); t.Dispose();
-            if (_client == null || !Enabled || !SpeaksClear(_avionicsPowered!())) return;
-            SpeakCleared(cleared.Where(c => !_current.Contains(c)));
+            if (_client == null) return;
+            if (!SpeaksClear(_avionicsPowered!())) { if (_current.Count == 0) _rebaselineAfterPowerLoss = true; return; }
+            if (Enabled) SpeakCleared(cleared.Where(c => !_current.Contains(c)));
         };
         t.Start();
     }
+
+    private bool _rebaselineAfterPowerLoss;
 
     /// <summary>Whether a held whole-list clear is said: not when the avionics read unpowered. Pure.</summary>
     internal static bool SpeaksClear(bool? avionicsPowered) => avionicsPowered != false;
