@@ -277,10 +277,13 @@ public class VisualGuidanceManager : IDisposable
     /// <summary>
     /// Visual guidance holds the flare window (CUE-1, <see cref="ScreenReaderAnnouncer.AddGuidanceCueHolder"/>): from
     /// its first flare call ("Prepare to flare", or "Flare" when that comes first, both said before the flare starts)
-    /// through the flare and touchdown, until it switches off or a go-around arms the calls again.
+    /// through the flare and touchdown, until it switches off or a go-around arms the calls again. Touchdown counts
+    /// only after a landing: switched on on the ground before flying, its phase is Touchdown too, and holding the
+    /// window there queued every other line and readout behind the one speaking.
     /// </summary>
     public bool HoldsFlareCuePriority =>
-        isActive && (flarePrepareCalled || flareCalled || currentPhase is GuidancePhase.Flare or GuidancePhase.Touchdown);
+        isActive && (flarePrepareCalled || flareCalled || currentPhase == GuidancePhase.Flare
+            || (currentPhase == GuidancePhase.Touchdown && touchdown.Landed));
 
     /// <summary>
     /// VirtualPilot hook (VP-1): when true, <see cref="Initialize"/> builds no tones and
@@ -1185,7 +1188,8 @@ public class VisualGuidanceManager : IDisposable
         if (cachedOnGround || touchdown.Landed)
         {
             currentPhase = GuidancePhase.Touchdown;
-            if (previousPhase != currentPhase)
+            // Switched on on the ground before flying it is Touchdown too, without a word: nothing touched down.
+            if (previousPhase != currentPhase && touchdown.Landed)
             {
                 Say("Touchdown", immediate: false, HOLD_TOUCHDOWN_S);
                 // The rollout cue has the runway now (ROL-33): said once per approach, as when visual guidance
