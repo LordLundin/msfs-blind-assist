@@ -197,6 +197,22 @@ public class VisualGuidanceFlareManagerTests
         Assert.False(rig.HoldsFlareCuePriority);
     }
 
+    // Switched on on the ground before flying (at a gate, on the taxiway, lined up): nothing touched down, so it
+    // never holds the flare window, which queued every other line and readout behind the one speaking (C680 code
+    // review 2026-12-10), and says no "Touchdown".
+    [Fact]
+    public void Switched_on_on_the_ground_before_flying_it_holds_no_flare_window()
+    {
+        var rig = new VisualGuidanceTestRig();
+        rig.OnGround(true);
+        AtWheel(rig, 0, 0);
+        rig.UpdateAt(0);
+        rig.FlyFor(3, 30, _ => AtWheel(rig, 0, 0));
+        Assert.Equal("Touchdown", rig.Phase);
+        Assert.False(rig.HoldsFlareCuePriority);
+        Assert.DoesNotContain("Touchdown", rig.Speech.All);
+    }
+
     // Ctrl+V pressed at 40 ft coming down at 742 fpm (3.2 s out): the flare from the first update, from the
     // aircraft's own descent, a finite cue.
     [Fact]
