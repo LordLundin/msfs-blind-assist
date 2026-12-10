@@ -179,7 +179,7 @@ internal static class C680FoProcedures
             .LeaveAlone(s => !s.IsPosition(E.PowerSourceField, 0), "A power source is on line: interior left on.")
             .Set("AP_APU_ON", "APU: on", "C680_APU_KNOB", KnobOn, "C680_APU_KNOB", v => v > 0.5)
             .LeaveAlone(ExtPowerOn, ExtPower)
-            .Wait("AP_APU_SETTLE", FormattableString.Invariant($"Waiting {ApuOnSettleSeconds} seconds for the APU"), ApuOnSettleSeconds)
+            .Wait("AP_APU_SETTLE", "APU to settle", ApuOnSettleSeconds)
             .RunOnlyIfSent("AP_APU_ON")
             .Run("AP_APU_START", "APU: start", "C680_APU_KNOB", KnobStart, E.ApuRunningField, On, L(P, "APU"))
             .LeaveAlone(ExtPowerOn, ExtPower)
@@ -428,7 +428,7 @@ internal static class C680FoProcedures
             .Multi("SD_LIGHTS", "Exterior lights: off",
                 new[] { ("C680_LDG_L", 0), ("C680_LDG_R", 0), ("C680_TAXI", 0), ("C680_RECOG", 0), ("C680_PULSE", 0), ("C680_ANTI_COLL", 0), ("C680_WING_LT", 0), ("C680_TAIL_FLOOD", 0) },
                 E.ExteriorLightsOffField, On)
-            .Wait("SD_WAIT", FormattableString.Invariant($"Waiting {BatteriesOffDelaySeconds} seconds before the batteries"), BatteriesOffDelaySeconds)
+            .Wait("SD_WAIT", "Before the batteries go off", BatteriesOffDelaySeconds)
             .Multi("SD_BATT", "Batteries 1 and 2: off", new[] { ("C680_BATT_L", 0), ("C680_BATT_R", 0) }, E.BattsOffField, On, L(P, "BAT 1+2"))
             .LeaveAlone(s => !s.IsOn(E.ParkedField), "Not parked with the engines stopped: batteries left on.");
     }

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Aircraft.Citation680;
 using MSFSBlindAssist.SimConnect;
+using MSFSBlindAssist.Utils.Logging;
 
 namespace MSFSBlindAssist.Forms.Citation680;
 
@@ -367,6 +368,13 @@ public sealed class C680GtcForm : Form
     /// LOC1"), the new label; else what was pressed.
     /// </summary>
     /// <returns>True when the touchscreen took the action.</returns>
+    /// <summary>The agent gave an empty answer (a timeout or a dropped view): said, and logged with what was sent so it can be traced.</summary>
+    private void NoAnswer(string sent)
+    {
+        Log.Warn("C680 GTC", $"{Text}: the touchscreen did not answer {sent} (layer '{C680GtcRows.LayerOf(_page)}')");
+        _announcer.AnnounceImmediate("The touchscreen did not answer");
+    }
+
     private async Task<bool> Act(string expr, string spoken, bool speak = true, bool speakTitleChange = true, int pressedIndex = -1, int settleMs = PressSettleMs)
     {
         var client = _client;
@@ -384,7 +392,7 @@ public sealed class C680GtcForm : Form
                 await Reread(client);   // a poll dropped while _acting was set would leave the list stale
                 return false;
             }
-            if (r.Length == 0) { _announcer.AnnounceImmediate("The touchscreen did not answer"); return false; }
+            if (r.Length == 0) { NoAnswer(expr); return false; }
             await Task.Delay(settleMs);
             if (Gone(client)) return false;
             var rows = await client.ScrapeNowAsync();
@@ -502,7 +510,7 @@ public sealed class C680GtcForm : Form
                 await Reread(client);
                 return;
             }
-            if (r.Length == 0) { _announcer.AnnounceImmediate("The touchscreen did not answer"); return; }
+            if (r.Length == 0) { NoAnswer($"knob {selected.KnobKind} {command}"); return; }
             // The page can take longer than one settle to show the new value: read again up to TurnReads times.
             string said = "";
             for (int read = 0; read < TurnReads && said.Length == 0; read++)

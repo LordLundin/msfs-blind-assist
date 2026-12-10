@@ -397,7 +397,7 @@ public partial class SkywardC680Definition
     }
 
     /// <summary>Sets all three altimeters to standard and marks their rows said. Returns the words.</summary>
-    private string ApplyAltimetersStandard(SimConnectManager sc)
+    internal string ApplyAltimetersStandard(SimConnectManager sc)
     {
         RunCommands(C680Commands.AltimetersStdKey, 1, sc);
         MarkAltimetersSpoken();
