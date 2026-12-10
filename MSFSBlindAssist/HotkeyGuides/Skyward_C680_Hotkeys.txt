@@ -196,8 +196,9 @@ INPUT MODE - Press left bracket to activate
              Mode buttons: ALT Alt+H, FLC Alt+L, VS Alt+V, VNAV Alt+N
   Ctrl+H     Set heading bug
              Mode buttons: HDG Alt+H, NAV Alt+N, APR Alt+P, BC Alt+B
-  Ctrl+S     Set speed target in the speed units in use: knots (100 to 305) or a Mach number
-             (0.30 to 0.80). A value in the other units is refused and said, never sent: press
+  Ctrl+S     Set speed target in the speed units in use: knots (80 to 324) or a Mach number
+             (0.20 to 0.80), the aircraft's own speed selector range. A value in the other
+             units, or outside that range, is refused and said, never sent: press
              Speed Units first. Switches the G3000's speed source from FMS to Manual first -
              in FMS mode the aircraft ignores typed targets
              Mode buttons: FLC Alt+L, Speed Source Alt+M, Speed Units Alt+U
@@ -230,7 +231,8 @@ PANEL NOTES - what a control does that its name and positions do not say
     Heading Bug             degrees, 0 to 359
     Vertical Speed Target   feet per minute, -6000 to 6000, rounded to 100; says "Vertical speed
                             set to ...", as Ctrl+V does
-    Speed Target            100 to 305 knots, or 0.30 to 0.80 Mach (switches Speed Source to Manual);
+    Speed Target            80 to 324 knots, or 0.20 to 0.80 Mach, in the speed units in use
+                            (switches Speed Source to Manual);
                             says "Speed set to ...", as Ctrl+S does
     Standby Baro            hectopascals, 948 to 1084 (the range the simulator holds)
     Both Thrust Levers, Left Thrust Lever, Right Thrust Lever   percent, 0 to 100

@@ -171,8 +171,10 @@ the performance plan and silently refuses every typed target (the target sat at 
 whatever was entered — measured airborne). Ctrl+S, the panel entry and the autopilot window
 therefore switch the source to Manual before setting the target, the same thing pressing the
 speed knob does on the real aircraft; the "Speed Source" switch (FMS / Manual) is on the
-Autopilot panel and in the Ctrl+P window. The target is typed in the units in use (100 to 305
-knots, or Mach 0.30 to 0.80): a value in the other units is refused with a spoken reason and
+Autopilot panel and in the Ctrl+P window. The target is typed in the units in use (80 to 324
+knots, or Mach 0.20 to 0.80: the G5000 selector's own range, which clamps a set outside it,
+measured 2026-12-10; not Vmo/Mmo, which are `C680Speeds`'): a value in the other units, or
+outside the range, is refused with a spoken reason and
 never sent, so the units change only by the Speed Units button (Autopilot panel, Ctrl+S Alt+U),
 whose change the Speed Units row says. The aircraft takes it on the ground and in flight
 (measured 2026-12-10); a press that changes nothing says "Speed units did not change".

@@ -179,7 +179,11 @@ public partial class SkywardC680Definition
     // target is taken only in the units in use (owner, 2026-12-10: "drop nonsensical entries, make it deliberate").
 
     internal const string SpeedUnitsKey = "C680_AP_SPD_UNITS", SpeedUnitsRowKey = "C680_AP_SPD_IS_MACH";
-    internal const double SpeedMinKnots = 100, SpeedMaxKnots = 305, SpeedMinMach = 0.30, SpeedMaxMach = 0.80;
+    // The typed target's range is the G5000 speed selector's own, measured 2026-12-10 (MSFS 2020, parked at ESSA, the
+    // set written past BA's check): it CLAMPS every AP_SPD_VAR_SET to 80..324 knots and every AP_MACH_VAR_SET to Mach
+    // 0.20..0.80, never refusing. These are the selector's limits, not the aircraft's (C680Speeds.Vmo / Mmo): a target
+    // above Vmo is the pilot's call, as on the real selector.
+    internal const double SpeedMinKnots = 80, SpeedMaxKnots = 324, SpeedMinMach = 0.20, SpeedMaxMach = 0.80;
     internal static readonly string SpeedRangeText =
         FormattableString.Invariant($"{SpeedMinKnots:0} to {SpeedMaxKnots:0} knots, or {SpeedMinMach:0.00} to {SpeedMaxMach:0.00} Mach, in the speed units in use");
     private static readonly string KnotsRange = FormattableString.Invariant($"{SpeedMinKnots:0} to {SpeedMaxKnots:0} knots");
