@@ -36,7 +36,7 @@ Added 2026-12-07, reworked 2026-12-09 with the owner. The First Officer is there
 
 - The throttles and the reverser levers; the takeoff and landing flap settings (speed-limited, and no SimBrief flap setting is read for this aircraft); the parking brake handle, set and released (the aircraft rolls).
 - The touchscreen entries the pilot programs: the FMS, V speeds, landing elevation, minimums (FO-2), and the transponder mode in Taxi ("as required").
-- External power: the EXT PWR button is a toggle that needs the cart placed. On a GPU start it is disconnected in After Start, after the generators; on MSFS 2020 the GPU breaks the electrical system, and the Preparation line says so.
+- External power: the EXT PWR button is a toggle that needs the cart placed. On a GPU start the Captain disconnects it in Engine Start, before the starts (`BS_EXT_PWR`); on MSFS 2020 the GPU breaks the electrical system, and the Preparation line says so.
 - The fuel boost pumps: the list says NORM and the panel names only Off and On; which is NORM is not measured.
 - Everything the list leaves "as required" or "as desired": anti-ice, autothrottle, and the APU after start. The owner decided the last on 2026-12-07: airliner procedures switch the APU off after start, the Sovereign+'s list does not, and the Captain decides. The Climb flow switches it off ("APU Knob, prior to climb above FL300: OFF"), the one firm line.
 - What only the pilot's hands and eyes test: the brakes and nosewheel steering as the aircraft starts rolling, the flight instruments (no flag is read).
