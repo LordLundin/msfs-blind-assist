@@ -429,7 +429,7 @@ public partial class SkywardC680Definition
     private C680CasView CasViewFor(string key)
     {
         if (!CasVoicedLamps.TryGetValue(key, out var pair)) return C680CasView.CannotSpeak;
-        if (_casMonitor is { Enabled: true, IsReading: false }) return C680CasView.NotYetRead;
+        if (_casMonitor is { Enabled: true, AwaitingFirstRead: true }) return C680CasView.NotYetRead;
         if (_casMonitor is not { IsReading: true, Enabled: true } cas) return C680CasView.CannotSpeak;
         return CasViewOf(cas.Current, pair.message, pair.suffix, IsCasClassMuted);
     }
