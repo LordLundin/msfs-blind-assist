@@ -22,7 +22,7 @@ public sealed class C680ModeButtonsTests
     [Theory]
     [InlineData(HotkeyAction.FCUSetAltitude, "ALT Alt+H, FLC Alt+L, VS Alt+V, VNAV Alt+N")]
     [InlineData(HotkeyAction.FCUSetHeading, "HDG Alt+H, NAV Alt+N, APR Alt+P, BC Alt+B")]
-    [InlineData(HotkeyAction.FCUSetSpeed, "FLC Alt+L, Speed Source Alt+M")]
+    [InlineData(HotkeyAction.FCUSetSpeed, "FLC Alt+L, Speed Source Alt+M, Speed Units Alt+U")]
     [InlineData(HotkeyAction.FCUSetVS, "VS Alt+V, ALT Alt+H")]
     public void EachTargetWindowCarriesTheAgreedButtons(HotkeyAction action, string letters)
         => Assert.Equal(letters, Letters(C680ModeButtons.ForTargetWindow(action)));

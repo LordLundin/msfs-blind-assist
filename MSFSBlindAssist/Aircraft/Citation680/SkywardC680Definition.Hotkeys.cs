@@ -140,8 +140,11 @@ public partial class SkywardC680Definition
                     v => ApplyHeadingTarget(v, sc), sc, ann, parent, hk);
                 return true;
             case HotkeyAction.FCUSetSpeed:
-                ShowTargetWindow(action, "Set Speed Target", SpeedWhat, "100 to 305 knots, or 0.30 to 0.80 Mach",
-                    s => Utils.NumberParsing.TryParseTyped(s, out var v) && ((v >= 0.3 && v <= 0.8) || (v >= 100 && v <= 305)) ? (true, "") : (false, "Enter 100 to 305 knots or 0.30 to 0.80 Mach"),
+                // In the units the autopilot uses now, read at each entry: a value in the other units is refused, never
+                // switched for the pilot (Speed Units is the deliberate change, owner 2026-12-10).
+                ShowTargetWindow(action, "Set Speed Target", SpeedWhat, SpeedRangeText,
+                    s => !Utils.NumberParsing.TryParseTyped(s, out var v) ? (false, SpeedEntryRefusal(double.NaN, SpeedUnitsAreMach(sc))!)
+                        : SpeedEntryRefusal(v, SpeedUnitsAreMach(sc)) is { } refused ? (false, refused) : (true, ""),
                     v => ApplySpeedTarget(v, sc), sc, ann, parent, hk);
                 return true;
             case HotkeyAction.FCUSetVS:
@@ -170,7 +173,65 @@ public partial class SkywardC680Definition
     // through the same code and confirm them in the same words, once, also when the value is the one already set (CORE-7).
 
     internal const string SpeedWhat = "Speed", VerticalSpeedWhat = "Vertical speed";
-    private static readonly string[] SpeedTargetRows = { "C680_AP_SPD_TGT", "C680_AP_MACH_TGT", "C680_AP_SPD_IS_MACH" };
+    private static readonly string[] SpeedTargetRows = { "C680_AP_SPD_TGT", "C680_AP_MACH_TGT", SpeedUnitsRowKey };
+
+    // ---- Speed Units ([C680-15]): the button flips the autopilot's knots/Mach flag; its row says the change. A typed
+    // target is taken only in the units in use (owner, 2026-12-10: "drop nonsensical entries, make it deliberate").
+
+    internal const string SpeedUnitsKey = "C680_AP_SPD_UNITS", SpeedUnitsRowKey = "C680_AP_SPD_IS_MACH";
+    internal const double SpeedMinKnots = 100, SpeedMaxKnots = 305, SpeedMinMach = 0.30, SpeedMaxMach = 0.80;
+    internal static readonly string SpeedRangeText =
+        FormattableString.Invariant($"{SpeedMinKnots:0} to {SpeedMaxKnots:0} knots, or {SpeedMinMach:0.00} to {SpeedMaxMach:0.00} Mach, in the speed units in use");
+    private static readonly string KnotsRange = FormattableString.Invariant($"{SpeedMinKnots:0} to {SpeedMaxKnots:0} knots");
+    private static readonly string MachRange = FormattableString.Invariant($"{SpeedMinMach:0.00} to {SpeedMaxMach:0.00} Mach");
+
+    /// <summary>How long after a Speed Units press its row is judged: two 1 Hz batches and a margin.</summary>
+    internal const int SpeedUnitsReadBackMs = 2500;
+
+    /// <summary>The units the autopilot uses now: true Mach, false knots, null unread.</summary>
+    private bool? SpeedUnitsAreMach(SimConnectManager sc) => ReadNow(sc, SpeedUnitsRowKey) is { } m ? m >= 0.5 : null;
+
+    /// <summary>
+    /// Why a typed speed target is refused, or null when it is taken: a Mach number (below 1) while the units are knots
+    /// or a speed in knots while they are Mach is refused, never sent, and so is a value outside the range of its units.
+    /// With the units unread either range is taken, as before. Not a number (NaN) gets the range. Invariant. Pure.
+    /// </summary>
+    internal static string? SpeedEntryRefusal(double v, bool? unitsMach)
+    {
+        bool typedMach = v < 1;
+        if (double.IsNaN(v)) return unitsMach switch { true => $"Enter {MachRange}", false => $"Enter {KnotsRange}", _ => $"Enter {KnotsRange} or {MachRange}" };
+        if (unitsMach == true && !typedMach) return $"Speed units are Mach: enter a Mach number, {MachRange}, or change Speed Units first";
+        if (unitsMach == false && typedMach) return $"Speed units are knots: enter {KnotsRange}, or change Speed Units first";
+        bool inRange = typedMach ? v >= SpeedMinMach && v <= SpeedMaxMach : v >= SpeedMinKnots && v <= SpeedMaxKnots;
+        if (inRange) return null;
+        return unitsMach switch { true => $"Enter {MachRange}", false => $"Enter {KnotsRange}", _ => $"Enter {KnotsRange} or {MachRange}" };
+    }
+
+    /// <summary>
+    /// What a Speed Units press says when the units did not change by <see cref="SpeedUnitsReadBackMs"/> ("Speed units
+    /// did not change: still knots", with why on the ground), or null when they changed (their row said it) or are
+    /// unread. Pure.
+    /// </summary>
+    internal static string? SpeedUnitsUnchangedLine(double? before, double? after, bool? onGround)
+    {
+        if (before is not { } b || after is not { } a || (b >= 0.5) != (a >= 0.5)) return null;
+        string still = a >= 0.5 ? "Mach" : "knots";
+        return onGround == true
+            ? $"Speed units did not change: still {still}. The aircraft changes them only in flight"
+            : $"Speed units did not change: still {still}";
+    }
+
+    /// <summary>A Speed Units press: the write, then, if the units have not moved by the read-back, that line once.</summary>
+    private void PressSpeedUnits(SimConnectManager sc, ScreenReaderAnnouncer ann)
+    {
+        double? before = ReadNow(sc, SpeedUnitsRowKey);
+        RunCommands(SpeedUnitsKey, 1, sc);
+        After(SpeedUnitsReadBackMs, () =>
+        {
+            if (SpeedUnitsUnchangedLine(before, ReadNow(sc, SpeedUnitsRowKey), ReadNow(sc, "SIM_ON_GROUND") is { } g ? g >= 0.5 : null) is { } line)
+                ann.Announce(line);
+        });
+    }
 
     /// <summary>"Speed set to 230 knots": the one confirmation of a typed target. Pure.</summary>
     internal static string TargetSetLine(string what, string words) => $"{what} set to {words}";

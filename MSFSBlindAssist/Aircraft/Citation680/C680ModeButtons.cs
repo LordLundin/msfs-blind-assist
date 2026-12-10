@@ -48,7 +48,8 @@ public static class C680ModeButtons
         Flc = ("FLC", "C680_AP_FLC", true, null), Vnav = ("VNAV", "C680_AP_VNAV", false, "C680_AP_VNAV_STATE"),
         Toga = ("TO/GA", "C680_TOGA", false, null), At = ("AT", "C680_AT_ARM", false, "C680_AT_STATUS"),
         AtDisc = ("AT Disconnect", "C680_AT_DISC", false, null), ApDisc = ("AP Disconnect", "C680_AP_DISC", false, null),
-        SpeedSource = ("Speed Source", "C680_AP_SPD_MANUAL", true, null);
+        SpeedSource = ("Speed Source", "C680_AP_SPD_MANUAL", true, null),
+        SpeedUnits = ("Speed Units", SkywardC680Definition.SpeedUnitsKey, false, SkywardC680Definition.SpeedUnitsRowKey);
 
     private static C680ModeButton With((string Name, string Key, bool Toggle, string? StateKey) b, char letter)
         => new(b.Name, b.Key, b.Toggle, b.StateKey, letter);
@@ -71,7 +72,7 @@ public static class C680ModeButtons
     {
         HotkeyAction.FCUSetAltitude => new[] { With(Alt, 'H'), With(Flc, 'L'), With(Vs, 'V'), With(Vnav, 'N') },
         HotkeyAction.FCUSetHeading => new[] { With(Hdg, 'H'), With(Nav, 'N'), With(Apr, 'P'), With(Bc, 'B') },
-        HotkeyAction.FCUSetSpeed => new[] { With(Flc, 'L'), With(SpeedSource, 'M') },
+        HotkeyAction.FCUSetSpeed => new[] { With(Flc, 'L'), With(SpeedSource, 'M'), With(SpeedUnits, 'U') },
         HotkeyAction.FCUSetVS => new[] { With(Vs, 'V'), With(Alt, 'H') },
         _ => Array.Empty<C680ModeButton>(),
     };
