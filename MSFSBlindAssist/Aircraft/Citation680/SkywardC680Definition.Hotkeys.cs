@@ -67,7 +67,7 @@ public partial class SkywardC680Definition
                 double? mb = ReadNow(sc, C680Seat.PfdIndex(CurrentSeat) == 1 ? "C680_BARO_1" : "C680_BARO_2");
                 if (mb == null) ann.AnnounceImmediate("Altimeter not yet read");
                 else if (Math.Abs(mb.Value - 1013.25) < 0.6) ann.AnnounceImmediate("Altimeter standard, 1013");
-                else ann.AnnounceImmediate(FormattableString.Invariant($"Altimeter {mb.Value:0} hectopascals, {mb.Value / 33.8639:0.00} inches"));
+                else ann.AnnounceImmediate(FormattableString.Invariant($"Altimeter {mb.Value:0} hectopascals, {mb.Value / AltimeterPhrase.HpaPerInHg:0.00} inches"));
                 return true;
             }
             case HotkeyAction.ReadFlaps:
