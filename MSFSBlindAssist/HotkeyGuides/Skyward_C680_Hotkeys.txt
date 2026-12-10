@@ -203,7 +203,9 @@ INPUT MODE - Press left bracket to activate
              Mode buttons: FLC Alt+L, Speed Source Alt+M, Speed Units Alt+U
              Speed Units changes knots to Mach and back (also on the Autopilot panel); the
              Speed Units row says the change, on the ground and in flight. A press the
-             aircraft does not take says "Speed units did not change"
+             aircraft does not take says "Speed units did not change". Alt+U never sets
+             the typed value first: a value refused for its units stays in the box, so
+             Alt+U, then Enter sets it in the new units
   Ctrl+V     Set vertical speed target (negative for down)
              Mode buttons: VS Alt+V, ALT Alt+H
              These four windows stay open until Escape. Type a value and press Enter to set

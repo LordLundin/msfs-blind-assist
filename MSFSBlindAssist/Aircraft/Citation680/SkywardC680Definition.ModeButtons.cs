@@ -65,7 +65,8 @@ public partial class SkywardC680Definition
     /// <summary>
     /// Ctrl+A, Ctrl+H, Ctrl+S and Ctrl+V: the typed target and the GMC mode buttons that go with it, as the DA40 and
     /// the Boeings lay them out. The window stays open: Enter sets the value and says it once; an Alt letter first sets
-    /// a typed value not yet set (so "type, Alt+L" sets the altitude, then FLC), then presses its button. Escape closes.
+    /// a typed value not yet set (so "type, Alt+L" sets the altitude, then FLC), then presses its button, except Speed
+    /// Units, which is pressed as it is (the typed value stays in the box for Enter). Escape closes.
     /// </summary>
     private void ShowTargetWindow(HotkeyAction action, string title, string what, string range,
         Func<string, (bool isValid, string message)> validator, Func<double, string> apply,
@@ -82,7 +83,10 @@ public partial class SkywardC680Definition
                 b.Text, () => AutopilotButtonState(sc, b), () => PressAutopilotButton(b, IsFocusedButton(b), sc, ann, markUiEcho))
             {
                 // The reader, the FMA or the row confirms the press; the window's own read-back would be a second one.
-                SuppressStateAnnounce = () => true
+                SuppressStateAnnounce = () => true,
+                // Speed Units changes what the box accepts: it is pressed as it is, never through the typed value, or a
+                // value refused for its units ("... or change Speed Units first") would block the very press (2026-12-10).
+                AppliesTypedValueFirst = b.Key != SpeedUnitsKey
             }).ToList();
             return new ValueInputForm(title, what, range, ann, validator, toggles, input =>
             {

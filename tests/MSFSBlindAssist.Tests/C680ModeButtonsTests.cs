@@ -181,6 +181,22 @@ public sealed class C680ModeButtonsTests
     }
 
     [Fact]
+    public void AButtonThatChangesWhatTheBoxTakesIsPressedPastARefusedValue()
+    {
+        // Ctrl+S, 2026-12-10: 250 refused under Mach ("... or change Speed Units first"), then Alt+U repeated the refusal.
+        var log = new List<string>();
+        var ann = new Silent();
+        using var form = new ValueInputForm("Set Speed Target", "Speed", "range", ann, _ => (false, "Speed units are Mach"),
+            new List<ToggleButtonDef> { new("Speed &Units", () => "Mach", () => log.Add("units pressed")) { SuppressStateAnnounce = () => true, AppliesTypedValueFirst = false } },
+            input => log.Add("set " + input)) { ShowCancelButton = false, ApplyTypedValueBeforeButtons = true };
+        Box(form).Text = "250";
+        Click(form.Controls.OfType<Button>().Single(b => b.Text.StartsWith("Speed &Units", StringComparison.Ordinal)));
+        Assert.Equal(new[] { "units pressed" }, log);
+        Assert.Empty(ann.Said);
+        Assert.Equal("250", Box(form).Text);   // kept for Enter in the new units
+    }
+
+    [Fact]
     public void WithoutTheOptInAButtonNeverSetsTheBox()
     {
         var log = new List<string>();
