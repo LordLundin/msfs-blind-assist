@@ -209,16 +209,14 @@ public partial class SkywardC680Definition
 
     /// <summary>
     /// What a Speed Units press says when the units did not change by <see cref="SpeedUnitsReadBackMs"/> ("Speed units
-    /// did not change: still knots", with why on the ground), or null when they changed (their row said it) or are
-    /// unread. Pure.
+    /// did not change: still knots"), or null when they changed (their row said it) or are unread. The aircraft takes
+    /// the press on the ground and in flight (2026-12-10), so this is only the fallback for a press that had no effect.
+    /// Pure.
     /// </summary>
-    internal static string? SpeedUnitsUnchangedLine(double? before, double? after, bool? onGround)
+    internal static string? SpeedUnitsUnchangedLine(double? before, double? after)
     {
         if (before is not { } b || after is not { } a || (b >= 0.5) != (a >= 0.5)) return null;
-        string still = a >= 0.5 ? "Mach" : "knots";
-        return onGround == true
-            ? $"Speed units did not change: still {still}. The aircraft changes them only in flight"
-            : $"Speed units did not change: still {still}";
+        return $"Speed units did not change: still {(a >= 0.5 ? "Mach" : "knots")}";
     }
 
     /// <summary>A Speed Units press: the write, then, if the units have not moved by the read-back, that line once.</summary>
@@ -228,7 +226,7 @@ public partial class SkywardC680Definition
         RunCommands(SpeedUnitsKey, 1, sc);
         After(SpeedUnitsReadBackMs, () =>
         {
-            if (SpeedUnitsUnchangedLine(before, ReadNow(sc, SpeedUnitsRowKey), ReadNow(sc, "SIM_ON_GROUND") is { } g ? g >= 0.5 : null) is { } line)
+            if (SpeedUnitsUnchangedLine(before, ReadNow(sc, SpeedUnitsRowKey)) is { } line)
                 ann.Announce(line);
         });
     }

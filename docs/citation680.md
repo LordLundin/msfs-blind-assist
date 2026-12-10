@@ -174,8 +174,8 @@ speed knob does on the real aircraft; the "Speed Source" switch (FMS / Manual) i
 Autopilot panel and in the Ctrl+P window. The target is typed in the units in use (100 to 305
 knots, or Mach 0.30 to 0.80): a value in the other units is refused with a spoken reason and
 never sent, so the units change only by the Speed Units button (Autopilot panel, Ctrl+S Alt+U),
-whose change the Speed Units row says; on the ground the aircraft does not take it and BA says
-"Speed units did not change".
+whose change the Speed Units row says. The aircraft takes it on the ground and in flight
+(measured 2026-12-10); a press that changes nothing says "Speed units did not change".
 
 **SimBrief flight plans.** Log in once on the EFB (Shift+T → Settings → 3rd Party Options: the
 SimBrief User ID text box: type the ID and press Enter; "Log In / Go to
@@ -387,8 +387,8 @@ altimeters, both PFDs and the standby, from one entry, or standard from its Stan
 - Not settable by event on this avionics, measured: the autopilot bank limit, the transponder
   mode (the touchscreen pages own them); the ADF frequency entry (BCD layout unverified); the
   next-waypoint ident (a string SimVar the app cannot register). The IAS/Mach units are no longer
-  here: Speed Units (Autopilot panel, Ctrl+S Alt+U) flips them in flight (inert on the ground,
-  which the press says), and a typed speed in the other units is refused, never switched ([C680-15]).
+  here: Speed Units (Autopilot panel, Ctrl+S Alt+U) flips them, on the ground and in flight
+  (2026-12-10), and a typed speed in the other units is refused, never switched ([C680-15]).
 - The autopilot BANK button: its model code is `AP_MAX_BANK_SET` over `AUTOPILOT MAX BANK ID`,
   and on the ground (flight director on) neither that, `AP_MAX_BANK_INC` nor the button's own
   input event moved the bank limit (2026-09-27). To be measured airborne before it is offered.

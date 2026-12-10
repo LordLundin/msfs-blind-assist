@@ -314,8 +314,9 @@ public static class C680Commands
                 string speed = value < 1 ? $"{Num(Math.Round(value * 100))} (>K:AP_MACH_VAR_SET)" : $"{Num(Math.Round(value))} (>K:AP_SPD_VAR_SET)";
                 return new[] { new C680Command("1 (>L:XMLVAR_SpeedIsManuallySet)"), new C680Command(speed, SpeedSetAfterManualMs) };
             // Speed Units: the stock knots/Mach flag the GTC's speed page sets, flipped by its own ON / OFF events from the
-            // state it reads. AP_MANAGED_SPEED_IN_MACH_OFF took in flight (live 2026-12-10, FL370); both are inert on the
-            // ground (measured 2026-09), which the definition says after the press ([C680-15]).
+            // state it reads. AP_MANAGED_SPEED_IN_MACH_OFF took in flight (live 2026-12-10, FL370), and both took on the
+            // ground (MSFS 2020 at ESSA, 2026-12-10, engines on and off, the PFD in the new units); the 2026-09 "inert on
+            // the ground" reading was wrong. A press that does not take is said after it ([C680-15]).
             case "C680_AP_SPD_UNITS":
                 return One("(A:AUTOPILOT MANAGED SPEED IN MACH, Bool) if{ (>K:AP_MANAGED_SPEED_IN_MACH_OFF) } els{ (>K:AP_MANAGED_SPEED_IN_MACH_ON) }");
             case "C680_TOGA": return One("(>K:AUTO_THROTTLE_TO_GA)");

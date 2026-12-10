@@ -202,8 +202,8 @@ INPUT MODE - Press left bracket to activate
              in FMS mode the aircraft ignores typed targets
              Mode buttons: FLC Alt+L, Speed Source Alt+M, Speed Units Alt+U
              Speed Units changes knots to Mach and back (also on the Autopilot panel); the
-             Speed Units row says the change. The aircraft changes them only in flight: on
-             the ground you hear "Speed units did not change"
+             Speed Units row says the change, on the ground and in flight. A press the
+             aircraft does not take says "Speed units did not change"
   Ctrl+V     Set vertical speed target (negative for down)
              Mode buttons: VS Alt+V, ALT Alt+H
              These four windows stay open until Escape. Type a value and press Enter to set
