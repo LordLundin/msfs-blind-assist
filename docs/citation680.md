@@ -210,8 +210,9 @@ right 28; …; APU 120 A, 28 V" (the last part only while the APU generator is o
 ## Announcements
 
 - **CAS**: a monitor over the pilot PFD's list speaks each posted and cleared message with its
-  severity ("Caution: FUEL IMBALANCE", "Advisory cleared: NO TAKEOFF"). Baseline-first (a
-  reconnect never re-reads the list), queued, Ctrl+E toggles it, and Ctrl+M carries one row per
+  severity ("Caution: FUEL IMBALANCE", "Advisory cleared: NO TAKEOFF"). Baseline-first: the
+  first read, and the first after a power loss, say only their warnings and cautions, once (a
+  caution standing at power-up such as PRI STAB TRIM FAIL); a reconnect never re-reads the list. Queued, Ctrl+E toggles it, and Ctrl+M carries one row per
   severity (CAS Warnings / Cautions / Advisories / Status Messages). A list that empties at once waits
   1.5 s (`PowerLossWaitMs`) and says its clears only if the avionics still have power
   (`SW_SOV_AVIONICS_POWER_ACTIVE`): battery off spoke five "cleared" lines as the displays went dark.

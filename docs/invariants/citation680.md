@@ -34,7 +34,7 @@ Each section is the complete text of one rule. Its one-line form, under the same
 
 ## C680-14
 
-- **CAS, baseline-first.** The monitor over the pilot PFD's list speaks each posted and cleared message with its severity. Its first read is a silent baseline, and a reconnect never re-reads the list as new messages (it would speak every standing message again); messages are queued, never interrupting each other. What the pilot hears and the Ctrl+E / Ctrl+M controls are described in [citation680.md](../citation680.md) (Announcements). → [citation680.md](../citation680.md)
+- **CAS, baseline-first.** The monitor over the pilot PFD's list speaks each posted and cleared message with its severity. Its first read, and the first non-empty read after a power loss, are the baseline: they say only their warnings and cautions, once, warnings first (`C680CasDiff.BaselineAlerts`, through the Ctrl+E switch and the Ctrl+M severity mutes); their advisories and status lines are the state the aircraft woke in and stay silent. Until 2026-12-10 the baseline was silent, so a caution standing at power-up (PRI STAB TRIM FAIL) was only ever heard as "cleared" (live flight 2026-12-10). A reconnect keeps the baseline and never re-reads the list as new messages (it would speak every standing message again); messages are queued, never interrupting each other. What the pilot hears and the Ctrl+E / Ctrl+M controls are described in [citation680.md](../citation680.md) (Announcements). → [citation680.md](../citation680.md)
 
 ## C680-15
 
