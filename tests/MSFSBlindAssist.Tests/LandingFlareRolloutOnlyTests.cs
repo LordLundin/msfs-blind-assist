@@ -76,10 +76,10 @@ public class LandingFlareRolloutOnlyTests
             0, 0, 0, 0, 0, 0, 0, 0f, false, LandingFlareAssistManager.RolloutToneOwner.TurnOff)));
     }
 
-    // Visual guidance switches itself off only on the 1 Hz SIM_ON_GROUND touchdown edge, up to a second after
-    // the cue's first ground frame. Until then it keeps the tone, so its two tones and the cue never play
-    // together; then exit guidance holds it for the exit itself ([ROL-32]), then nobody during a turn off the
-    // runway, and the cue everywhere else.
+    // While visual guidance's tones sound (it hands the runway over on its own touchdown frame and takes it back
+    // for a bounce, [VG-11]) it keeps the tone, so its two tones and the cue never play together ([ROL-33]); then
+    // exit guidance holds it for the exit itself ([ROL-32]), then nobody during a turn off the runway, and the cue
+    // everywhere else.
     [Fact]
     public void Visual_guidance_keeps_the_tone_until_it_switches_off()
     {

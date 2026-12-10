@@ -3,9 +3,6 @@ using MSFSBlindAssist.Accessibility;
 
 namespace MSFSBlindAssist.Forms;
 
-/// <summary>
-/// Definition for a toggle button in a value input dialog.
-/// </summary>
 /// <summary>A button text as the screen reader should name it.</summary>
 public static class MnemonicLabel
 {
@@ -20,6 +17,9 @@ public static class MnemonicLabel
     public static string Spoken(string text) => BracketedLetter.Replace(text, "").Replace("&", "");
 }
 
+/// <summary>
+/// Definition for a toggle button in a value input dialog.
+/// </summary>
 public record ToggleButtonDef(
     string Label,
     Func<string> GetCurrentState,
