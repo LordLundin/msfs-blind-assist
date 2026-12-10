@@ -355,11 +355,10 @@ public static class C680Commands
             case "C680_FO_XPDR_MODE": return One($"{Num(Math.Clamp(Math.Round(value), 0, 5))} (>A:TRANSPONDER STATE:1, number)");
             // NAV lights: the MFD plugin intercepts the stock event and switches its own setting (2026-12-09, 2020).
             case "C680_FO_NAV_LIGHTS": return One($"{(value > 0.5 ? "1" : "0")} (>K:NAV_LIGHTS_SET)");
-            // Both PFDs: index, then value (the last pushed is the event value).
-            case "C680_BARO_SET":
-                string v16 = Num(Math.Round(Hectopascals(value) * 16));
-                return One($"1 {v16} (>K:2:KOHLSMAN_SET) 2 {v16} (>K:2:KOHLSMAN_SET)");
-            case "C680_BARO_STD": return One("1 (>K:BAROMETRIC_STD_PRESSURE) 2 (>K:BAROMETRIC_STD_PRESSURE)");
+            // Both PFDs: a typed setting takes them off standard and sets it; standard sets standard, never a toggle
+            // (owner, 2026-12-10: "a number means a number, standard means standard"). The standby is Ctrl+B's.
+            case "C680_BARO_SET": return One(PfdsSet(value));
+            case "C680_BARO_STD": return One(PfdsStd());
             // Ctrl+B: every altimeter, the two PFDs and the standby (GH3900), from one entry or the Standard button.
             case AltimetersSetKey: return One(AltimetersSet(value));
             case AltimetersStdKey: return One(AltimetersStd());
@@ -401,17 +400,26 @@ public static class C680Commands
     /// Leaving STD, the G3000 restores its preselect with a KOHLSMAN_SET of its own that may land after BA's, so the
     /// preselect is set to the typed value first: whichever lands last, the PFD shows what was typed.
     /// </summary>
-    private static string AltimetersSet(double typed)
-    {
-        string v16 = Num(Math.Round(ClampedHectopascals(typed) * 16));
-        return string.Join(" ", PfdAltimeters.Select(i => $"{v16} (>L:{PfdPreselectLVar(i)}, Number)")
-            .Concat(PfdAltimeters.Select(i => PfdStdTo(i, false)))
-            .Append(StandbyStdTo(false))
-            .Concat(AllAltimeters.Select(i => $"{i} {v16} (>K:2:KOHLSMAN_SET)")));
-    }
+    private static string AltimetersSet(double typed) => SetOn(typed, withStandby: true);
 
     private static string AltimetersStd()
         => string.Join(" ", PfdAltimeters.Select(i => PfdStdTo(i, true)).Append(StandbyStdTo(true)));
+
+    /// <summary>The panel's "Both Baros": the PFDs only, as <see cref="AltimetersSet"/> does them.</summary>
+    private static string PfdsSet(double typed) => SetOn(typed, withStandby: false);
+
+    /// <summary>The panel's "Both Baros to Standard" and the First Officer's transition: the PFDs to standard, gated.</summary>
+    private static string PfdsStd() => string.Join(" ", PfdAltimeters.Select(i => PfdStdTo(i, true)));
+
+    private static string SetOn(double typed, bool withStandby)
+    {
+        string v16 = Num(Math.Round(ClampedHectopascals(typed) * 16));
+        var offStd = PfdAltimeters.Select(i => PfdStdTo(i, false));
+        if (withStandby) offStd = offStd.Append(StandbyStdTo(false));
+        return string.Join(" ", PfdAltimeters.Select(i => $"{v16} (>L:{PfdPreselectLVar(i)}, Number)")
+            .Concat(offStd)
+            .Concat((withStandby ? AllAltimeters : PfdAltimeters).Select(i => $"{i} {v16} (>K:2:KOHLSMAN_SET)")));
+    }
 
     /// <summary>
     /// The altimeter range the simulator holds, the limits of Ctrl+B and the standby baro field. Neither the WT G3000
