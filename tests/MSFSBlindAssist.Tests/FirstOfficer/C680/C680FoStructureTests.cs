@@ -163,6 +163,22 @@ public class C680FoStructureTests
     }
 
     [Fact]
+    public void The_takeoff_trims_are_set_right_after_the_load_they_depend_on()
+    {
+        var phases = C680FoTestData.Phases();
+        Assert.DoesNotContain(phases.Single(p => p.Id == C680FoProcedures.Preparation).Steps, s => s.Id.EndsWith("_TRIMS", System.StringComparison.Ordinal));
+        var steps = phases.Single(p => p.Id == C680FoProcedures.ApuStart).Steps;
+        int load = steps.FindIndex(s => s.Id == "AP_LOAD");
+        Assert.True(load >= 0);
+        var trims = steps[load + 1];
+        Assert.Equal("AP_TRIMS", trims.Id);
+        Assert.Equal(FlowStepActionType.CaptainReminder, trims.ActionType);
+        // Still the card's Preparation lines.
+        Assert.All(trims.AlsoCompletesChecklistItemIds, id => Assert.StartsWith(C680FoReadback.ReadbackId(C680FoProcedures.Preparation) + ":", id));
+        Assert.Equal(2, trims.AlsoCompletesChecklistItemIds.Count);
+    }
+
+    [Fact]
     public void The_stabilizer_set_after_landing_lands_inside_the_takeoff_band()
         => Assert.True(C680Trim.StabilizerInBand(C680FoProcedures.StabTakeoffDegrees));
 

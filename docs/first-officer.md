@@ -1091,7 +1091,8 @@ parking brake holding before the starts and in Parking, the bus tie open after s
 antiskid, rudder bias and reversers at taxi, the speedbrakes and the stabilizer in its takeoff band at line-up.
 
 **What stays the Captain's** (FOC-4), together at the top or bottom of each flow: throttles, flap settings, the
-parking brake handle, payload and fuel on the EFB, the FMS, V speeds and landing elevation, external power, the boost
+parking brake handle, payload and fuel on the EFB with the takeoff trims right after them (APU Start: the
+trims depend on the load, though the card lists them under Preparation), the FMS, V speeds and landing elevation, external power, the boost
 pumps, the brake, steering and instrument checks, ACARS and the clearances, and all "as required" items. The
 APU after start is the Captain's by the owner's decision; Climb switches it off before FL300.
 

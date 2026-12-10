@@ -137,8 +137,7 @@ internal static class C680FoProcedures
             .Check("PR_GEAR", "Landing gear handle: down, three green", E.GearDownLockedField, On, 5)
             .Run("PR_CVR", "Voice recorder test: press, hold 5 seconds", "C680_CVR_TEST", 1, null, null, L(P, "CVR"))
             .Captain("PR_FLAPS", "Flap handle: agrees with the flap position.", null, L(P, "FLAP HANDLE"))
-            .Captain("PR_TRIMS", "Stabilizer, aileron and rudder trim: check, set for takeoff.", null,
-                L(P, "STABILIZER TRIM"), L(P, "AILERON/RUDDER TRIM"))
+            // The trims are set in APU Start, after the load they depend on (AP_TRIMS).
             .Captain("PR_WARNING", "Warning systems: check, off. System tests on the MFD touchscreen, Initialization.", null, L(P, "WARNING SYSTEMS"))
             .Captain("PR_POWER", "Power source: as desired. External power, or run APU Start. Warning: never use external power on MSFS 2020. It breaks the whole electrical system.",
                 s => s.IsOn(E.PowerSourceField));
@@ -198,6 +197,9 @@ internal static class C680FoProcedures
             .Set("BS_MAX_COOL", "APU max cool: off", "C680_MAX_COOL", 0, L(P, "APU MAX COOL"))
             .Set("BS_APU_BLEED", "APU bleed air: off", "C680_APU_BLEED", 0, L(P, "APU BLEED AIR"))
             .EngineStart("BS_L", left: true)
+            // The card's Preparation lines, set here: the takeoff trim depends on the load just entered.
+            .Captain("AP_TRIMS", "Stabilizer, aileron and rudder trim: check, set for takeoff.", null,
+                L(Preparation, "STABILIZER TRIM"), L(Preparation, "AILERON/RUDDER TRIM"))
             .EngineStart("BS_R", left: false, L(P, "ENG START BUTTON"));
     }
 
