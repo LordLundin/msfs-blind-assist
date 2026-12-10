@@ -34,7 +34,7 @@ Each section is the complete text of one rule. Its one-line form, under the same
 
 ## C680-14
 
-- **CAS, baseline-first.** The monitor over the pilot PFD's list speaks each posted and cleared message with its severity. Its first read is a silent baseline, and a reconnect never re-reads the list as new messages (it would speak every standing message again); messages are queued, never interrupting each other. What the pilot hears and the Ctrl+E / Ctrl+M controls are described in [citation680.md](../citation680.md) (Announcements). → [citation680.md](../citation680.md)
+- **CAS, baseline-first.** The monitor over the pilot PFD's list speaks each posted and cleared message with its severity. Its first read, and the first non-empty read after a power loss, are the baseline: they say only their warnings and cautions, once, warnings first (`C680CasDiff.BaselineAlerts`, through the Ctrl+E switch and the Ctrl+M severity mutes); their advisories and status lines are the state the aircraft woke in and stay silent. Until 2026-12-10 the baseline was silent, so a caution standing at power-up (PRI STAB TRIM FAIL) was only ever heard as "cleared" (live flight 2026-12-10). A reconnect keeps the baseline and never re-reads the list as new messages (it would speak every standing message again); messages are queued, never interrupting each other. What the pilot hears and the Ctrl+E / Ctrl+M controls are described in [citation680.md](../citation680.md) (Announcements). → [citation680.md](../citation680.md)
 
 ## C680-15
 
@@ -42,7 +42,8 @@ Each section is the complete text of one rule. Its one-line form, under the same
 - Pictures: the navigation and traffic maps, weather radar, charts, the PFD tapes and rose.
 - The PAX cabin display; the stock MSFS 2024 EFB (the aircraft's own EFB is in scope).
 - Copilot duplicates of yoke buttons that share one variable; camera and view clickspots.
-- Not settable by event on this avionics, measured: the autopilot bank limit, the IAS/Mach units, the transponder mode (the touchscreen pages own them); the ADF frequency entry (BCD layout unverified); the next-waypoint ident (a string SimVar the app cannot register).
+- Not settable by event on this avionics, measured: the autopilot bank limit, the transponder mode (the touchscreen pages own them); the ADF frequency entry (BCD layout unverified); the next-waypoint ident (a string SimVar the app cannot register).
+- No longer an omission: the IAS/Mach units. `AP_MANAGED_SPEED_IN_MACH_ON` was measured inert on the ground (2026-09) and the units were left to the touchscreen; in flight `AP_MANAGED_SPEED_IN_MACH_OFF` took (live 2026-12-10, FL370), and a manual-speed pilot was stuck in Mach. So Speed Units (`SkywardC680Definition.SpeedUnitsKey`) is a button on the Autopilot panel and in the Ctrl+S window, as the Fenix's SPD/MACH: it flips the flag by the stock ON / OFF events from its own state, the announced Speed Units row confirms it (CORE-7), and a press the aircraft does not take says "Speed units did not change" (with why on the ground). A typed speed in the other units, or out of range, is refused with a spoken reason and never sent (`SpeedEntryRefusal`): BA never switches the units for the pilot (owner, 2026-12-10: "drop nonsensical entries, make it deliberate").
 - The autopilot BANK button: on the ground neither `AP_MAX_BANK_SET`, `AP_MAX_BANK_INC` nor the button's own input event moved the bank limit (2026-09-27). To be measured airborne before it is offered.
 - The display reversion "buttons": lamp-only variables with no clickable and no reader.
 - The standby instrument's EFB settings. Its configured speed and altitude limits read 0 unless the EFB sets them, so no limits row is shown. → [citation680.md](../citation680.md)

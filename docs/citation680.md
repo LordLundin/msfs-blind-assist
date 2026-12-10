@@ -100,7 +100,10 @@ PARK BRAKE ([C680-23]) writes the handle only, as the cockpit click. In the vend
 brakes with hydraulic pressure (an engine or the AUX pump, never the APU) while setting it. The
 "Parking Brake Holding" row is the sim's own state (`BRAKE PARKING POSITION`, also set by chocks);
 when the handle is set and the brakes do not hold, the aircraft's CAS caution PARK BRAKE LOW PRESS
-says so through the CAS monitor. MSFSBA never presses the brakes for the pilot.
+says so through the CAS monitor. MSFSBA never presses the brakes for the pilot. Cold and dark there is
+no pressure at all: AUX HYD PUMP on gives 2700 psi and the brake holds (live 2026-12-10); the First
+Officer's Engine Start does this for a brake that reads released, with the pump on for at most 45 seconds
+(the pump warns after two minutes, FOC-7).
 
 Not panels, by design: whatever a touchscreen or the vendor EFB owns. Radios, squawk, baro and
 the FMS are on the touchscreen windows (the hotkeys still read them); doors and service panels,
@@ -168,7 +171,11 @@ the performance plan and silently refuses every typed target (the target sat at 
 whatever was entered — measured airborne). Ctrl+S, the panel entry and the autopilot window
 therefore switch the source to Manual before setting the target, the same thing pressing the
 speed knob does on the real aircraft; the "Speed Source" switch (FMS / Manual) is on the
-Autopilot panel and in the Ctrl+P window.
+Autopilot panel and in the Ctrl+P window. The target is typed in the units in use (100 to 305
+knots, or Mach 0.30 to 0.80): a value in the other units is refused with a spoken reason and
+never sent, so the units change only by the Speed Units button (Autopilot panel, Ctrl+S Alt+U),
+whose change the Speed Units row says; on the ground the aircraft does not take it and BA says
+"Speed units did not change".
 
 **SimBrief flight plans.** Log in once on the EFB (Shift+T → Settings → 3rd Party Options: the
 SimBrief User ID text box: type the ID and press Enter; "Log In / Go to
@@ -210,8 +217,9 @@ right 28; …; APU 120 A, 28 V" (the last part only while the APU generator is o
 ## Announcements
 
 - **CAS**: a monitor over the pilot PFD's list speaks each posted and cleared message with its
-  severity ("Caution: FUEL IMBALANCE", "Advisory cleared: NO TAKEOFF"). Baseline-first (a
-  reconnect never re-reads the list), queued, Ctrl+E toggles it, and Ctrl+M carries one row per
+  severity ("Caution: FUEL IMBALANCE", "Advisory cleared: NO TAKEOFF"). Baseline-first: the
+  first read, and the first after a power loss, say only their warnings and cautions, once (a
+  caution standing at power-up such as PRI STAB TRIM FAIL); a reconnect never re-reads the list. Queued, Ctrl+E toggles it, and Ctrl+M carries one row per
   severity (CAS Warnings / Cautions / Advisories / Status Messages). A list that empties at once waits
   1.5 s (`PowerLossWaitMs`) and says its clears only if the avionics still have power
   (`SW_SOV_AVIONICS_POWER_ACTIVE`): battery off spoke five "cleared" lines as the displays went dark.
@@ -376,9 +384,11 @@ altimeters, both PFDs and the standby, from one entry, or standard from its Stan
 - Pictures: the navigation and traffic maps, weather radar, charts, the PFD tapes and rose.
 - The PAX cabin display; the stock MSFS 2024 EFB (the aircraft's own EFB is in scope).
 - Copilot duplicates of yoke buttons that share one variable; camera and view clickspots.
-- Not settable by event on this avionics, measured: the autopilot bank limit, the IAS/Mach
-  units, the transponder mode (the touchscreen pages own them); the ADF frequency entry
-  (BCD layout unverified); the next-waypoint ident (a string SimVar the app cannot register).
+- Not settable by event on this avionics, measured: the autopilot bank limit, the transponder
+  mode (the touchscreen pages own them); the ADF frequency entry (BCD layout unverified); the
+  next-waypoint ident (a string SimVar the app cannot register). The IAS/Mach units are no longer
+  here: Speed Units (Autopilot panel, Ctrl+S Alt+U) flips them in flight (inert on the ground,
+  which the press says), and a typed speed in the other units is refused, never switched ([C680-15]).
 - The autopilot BANK button: its model code is `AP_MAX_BANK_SET` over `AUTOPILOT MAX BANK ID`,
   and on the ground (flight director on) neither that, `AP_MAX_BANK_INC` nor the button's own
   input event moved the bank limit (2026-09-27). To be measured airborne before it is offered.
@@ -570,7 +580,11 @@ and its tests:
   `getPrimaryFlightPlan()`): last leg's `calculated.cumulativeDistanceWithTransitions` minus the
   active leg's (METRES), plus `GPS WP DISTANCE`. The time is `GPS ETE`, which does track the
   destination. `C680Destination.Compose` builds the sentence and never invents a distance. D says
-  the destination only; the next waypoint is Ctrl+W's (user, 2026-12-03).
+  the destination only; the next waypoint is Ctrl+W's (user, 2026-12-03). Whether there is a plan
+  is the FMS's own `hasPrimaryFlightPlan()` in the same reply (`C680Destination.HasPlan`), for D and
+  for the PFD readout's "Course, FMS: no active flight plan"; the stock `GPS IS ACTIVE FLIGHT PLAN`
+  read 0 with a plan loaded over ACARS and flown on LNAV (live 2026-12-10), so it is no longer read
+  and its "Flight Plan" row is gone.
 - **Output Ctrl+W (next waypoint)**: `GpsWaypointSequencer.ComposeReadout`, as on the DA40. Distance,
   bearing and time come from SimConnect's standing GPS frame (`LastGpsWaypoint`); the name is the
   FMS's active leg from the same `dest()` reply (`C680Destination.ActiveLegName`), with the stock GPS

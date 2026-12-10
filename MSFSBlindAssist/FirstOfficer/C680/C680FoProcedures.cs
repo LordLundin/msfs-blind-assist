@@ -62,6 +62,10 @@ internal static class C680FoProcedures
     public const int ApuStartSeconds = 90;
     /// <summary>The definition holds STBY PWR in Test for three seconds and lets it spring to Off; this waits past it.</summary>
     public const int StandbyTestSeconds = 6;
+    /// <summary>How long the aux hydraulic pump may run for a cold parking brake before the flow switches it off
+    /// again: well inside the two minutes after which the pump warns (owner, 2026-12-10). Live 2026-12-10, cold and
+    /// dark: handle set, PARK BRAKE LOW PRESS, the handle set again and the pump on, 2700 psi and Held, all in 38 s.</summary>
+    public const int AuxPumpBrakeWaitSeconds = 45;
     /// <summary>Shutdown waits this long after the lights before the batteries go off.</summary>
     public const int BatteriesOffDelaySeconds = 30;
 
@@ -116,6 +120,27 @@ internal static class C680FoProcedures
             .Check(prefix + "_IDLE", $"{side} engine at idle", running, On, IdleSeconds, cl).StopOnFailure();
     }
 
+    /// <summary>Whether the First Officer switches the aux pump on for the parking brake: the brake reads definitively
+    /// released (unread is not released, so nothing is switched on blind) and the pump does not read on (a pump the
+    /// pilot runs is the pilot's). Pure.</summary>
+    internal static bool AuxPumpNeeded(double parkBrakeState, double auxPump)
+        => !double.IsNaN(parkBrakeState) && parkBrakeState < 0.5 && !(auxPump > 0.5);
+
+    private const string ParkBrakeStateKey = "C680_PARK_BRAKE_STATE";
+
+    // Cold and dark the brakes have no hydraulic pressure: the handle set gives PARK BRAKE LOW PRESS and the brake
+    // stays Released (live 2026-12-10). Only then, and only with the pump off, the First Officer switches the aux
+    // pump on, waits for the brake to hold, and switches it off again; the Captain's handle may come before or
+    // after the pump (both held live). A brake already holding adds nothing, silently. A stop in between has the
+    // executor switch the pump off ([FOC-7]).
+    private static C680FoPhase AuxPumpForParkBrake(this C680FoPhase p, string prefix)
+        => p.SetWhen(prefix + "_ON", "Aux hydraulic pump: on, for the parking brake", C680FoActionExecutor.AuxPumpKey, 1,
+                s => AuxPumpNeeded(s.GetValue(ParkBrakeStateKey), s.GetValue(C680FoActionExecutor.AuxPumpKey)))
+            .Check(prefix + "_BRAKE", "Parking brake holding on aux pump pressure", ParkBrakeStateKey, On, AuxPumpBrakeWaitSeconds)
+            .RunOnlyIfSent(prefix + "_ON")
+            .SetWhen(prefix + "_OFF", "Aux hydraulic pump: off", C680FoActionExecutor.AuxPumpKey, 0, _ => true)
+            .RunOnlyIfSent(prefix + "_ON");
+
     private static C680FoPhase BuildPreparation()
     {
         const string P = Preparation;
@@ -137,8 +162,7 @@ internal static class C680FoProcedures
             .Check("PR_GEAR", "Landing gear handle: down, three green", E.GearDownLockedField, On, 5)
             .Run("PR_CVR", "Voice recorder test: press, hold 5 seconds", "C680_CVR_TEST", 1, null, null, L(P, "CVR"))
             .Captain("PR_FLAPS", "Flap handle: agrees with the flap position.", null, L(P, "FLAP HANDLE"))
-            .Captain("PR_TRIMS", "Stabilizer, aileron and rudder trim: check, set for takeoff.", null,
-                L(P, "STABILIZER TRIM"), L(P, "AILERON/RUDDER TRIM"))
+            // The trims are set in APU Start, after the load they depend on (AP_TRIMS).
             .Captain("PR_WARNING", "Warning systems: check, off. System tests on the MFD touchscreen, Initialization.", null, L(P, "WARNING SYSTEMS"))
             .Captain("PR_POWER", "Power source: as desired. External power, or run APU Start. Warning: never use external power on MSFS 2020. It breaks the whole electrical system.",
                 s => s.IsOn(E.PowerSourceField));
@@ -173,6 +197,9 @@ internal static class C680FoProcedures
             .Captain("AP_INT_LIGHTS", "Interior lights: as required.", null, L(P, "INTERIOR LIGHTS"))
             .Captain("AP_GALLEY", "Galley preparation: as required.", null, L(P, "GALLEY PREPARATION"))
             .Captain("AP_LOAD", "Payload and fuel: loaded on the EFB.")
+            // The card's Preparation lines, set here: the takeoff trim depends on the load just entered.
+            .Captain("AP_TRIMS", "Stabilizer, aileron and rudder trim: check, set for takeoff.", null,
+                L(Preparation, "STABILIZER TRIM"), L(Preparation, "AILERON/RUDDER TRIM"))
             .Captain("AP_FMS", "FMS: initialized and programmed.", null, L(P, "FMS"))
             .Captain("AP_DEPARTURE", "Departure settings: checked. Takeoff data and V speeds on the MFD touchscreen.", null, L(P, "DEPARTURE SETTINGS"));
     }
@@ -191,6 +218,7 @@ internal static class C680FoProcedures
             .Captain("BS_ACARS", "Start ACARS.")
             .Captain("BS_EXT_PWR", "External power: disconnected. Chocks: removed, on the EFB.", s => s.IsOn(E.ExternalPowerOffField))
             .Captain("BS_CLEARANCE", "Obtain pushback and start clearance.")
+            .AuxPumpForParkBrake("BS_AUX_HYD")
             .Check("BS_PARK_HOLDING", "Parking brake holding", "C680_PARK_BRAKE_STATE", On, 5, L(P, "PARK BRAKE")).StopOnFailure()
             .Set("BS_RECOG", "Ground recognition light: on", "C680_RECOG", 1)
             .Set("BS_NAV", "NAV lights: on", "C680_FO_NAV_LIGHTS", 1, "C680_NAV_LT", On, L(P, "GND RECOG&NAV LIGHTS"))

@@ -53,6 +53,13 @@ public sealed class C680FoActionExecutor : IFoActionExecutor
     private sealed record FlowStart(int Engine, CancellationToken Run);
     private FlowStart? _flowStart;
 
+    /// <summary>The AUX HYD PUMP button: a flow that switched it on and was stopped before switching it off has it
+    /// switched off ([FOC-7]: the pump warns after two minutes of running).</summary>
+    public const string AuxPumpKey = "C680_HYD_AUX";
+    // The run whose flow switched the aux pump on and has not yet switched it off; null when none.
+    private sealed record FlowAuxPump(CancellationToken Run);
+    private FlowAuxPump? _flowAuxPump;
+
     public void SetSimConnect(SimConnectManager? sc) => _sc = sc;
     public void SetDefinition(SkywardC680Definition def) => _def = def;
     // The REAL app announcer: ScreenReaderAnnouncer initialises the screen reader and must never be constructed twice.
@@ -99,11 +106,27 @@ public sealed class C680FoActionExecutor : IFoActionExecutor
     public Task OnFlowStoppedAsync()
     {
         AbortStart();
+        ReleaseAuxPump();
         return Task.CompletedTask;
     }
 
     /// <summary>The window is closing: a start in progress is put back now, while the sim still listens.</summary>
-    public void ReleaseHeldPresses() => AbortStart();
+    public void ReleaseHeldPresses()
+    {
+        AbortStart();
+        ReleaseAuxPump();
+    }
+
+    // The aux pump a stopped run switched on for the parking brake is switched off ([FOC-7]); one a finished run left
+    // (never: its own step switches it off) or the pilot switched on is never touched.
+    private void ReleaseAuxPump()
+    {
+        var pump = _flowAuxPump;
+        if (pump == null || !pump.Run.IsCancellationRequested) return;
+        if (Interlocked.CompareExchange(ref _flowAuxPump, null, pump) != pump) return;
+        if (_sc is not { IsConnected: true } sc || _def == null || _announcer == null) return;
+        if (Apply(sc, AuxPumpKey, 0)) _announcer.Announce("Aux hydraulic pump off.");
+    }
 
     // An engine whose start the stopped flow began and that does not yet run is put back. Any other start (an
     // earlier, finished run's, or one that runs) is only forgotten: nothing of a running engine is ever written here.
@@ -155,6 +178,9 @@ public sealed class C680FoActionExecutor : IFoActionExecutor
         // A starter a flow pressed: a stop of that run before the engine runs puts the start back (FOC-6).
         if (ok && value > 0 && run is { } flowRun && Starters.TryGetValue(name, out int engine))
             Interlocked.Exchange(ref _flowStart, new FlowStart(engine, flowRun));
+        // The aux pump a flow switched on, until a write switches it off ([FOC-7]).
+        if (ok && name == AuxPumpKey)
+            Interlocked.Exchange(ref _flowAuxPump, value > 0 && run is { } pumpRun ? new FlowAuxPump(pumpRun) : null);
         _lastWriteUtc = DateTime.UtcNow;
         return ok;
     }

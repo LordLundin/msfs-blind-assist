@@ -244,7 +244,10 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         }
         // The typed speed and V/S targets confirm themselves in Ctrl+S's and Ctrl+V's words, once, also when the target
         // does not move (the settle speaks only a change; a typed value always speaks, CORE-7); their rows stay quiet.
+        // A typed speed in the other units, or out of range, is refused and said, never sent (SpeedEntryRefusal).
+        if (varKey == "C680_AP_SPD_SET" && SpeedEntryRefusal(value, SpeedUnitsAreMach(simConnect)) is { } refused) { announcer.AnnounceImmediate(refused); return true; }
         if (varKey == "C680_AP_SPD_SET") { announcer.Announce(TargetSetLine(SpeedWhat, ApplySpeedTarget(value, simConnect))); return true; }
+        if (varKey == SpeedUnitsKey) { if (value >= 0.5) PressSpeedUnits(simConnect, announcer); return true; }
         if (varKey == "C680_AP_VS_SET") { announcer.Announce(TargetSetLine(VerticalSpeedWhat, ApplyVerticalSpeedTarget(value, simConnect))); return true; }
         var sent = RunCommands(varKey, value, simConnect);
         if (sent.Count > 0)

@@ -45,7 +45,8 @@ public partial class SkywardC680Definition
         AddSimReadout(v, "C680_FMS_DIST", "GPS WP DISTANCE", "Distance to Next Waypoint", "nautical miles", "F1");
         AddSimReadout(v, "C680_FMS_ETE", "GPS WP ETE", "Time to Next Waypoint", "seconds", "F0");
         AddSimReadout(v, "C680_FMS_DEST_ETE", "GPS ETE", "Time to Destination", "seconds", "F0");
-        AddFlag(v, "C680_FMS_ACTIVE", "GPS IS ACTIVE FLIGHT PLAN", "Flight Plan", "None", "Active", simvar: true);
+        // No "Flight Plan" row: the stock GPS IS ACTIVE FLIGHT PLAN read 0 with a plan loaded over ACARS and flown on LNAV
+        // (live 2026-12-10); whether there is a plan is the FMS's own answer on the MFD view (C680Destination.HasPlan).
         AddSimReadout(v, "C680_FMS_GS", "GPS GROUND SPEED", "Ground Speed", "knots", "F0");
 
         // ---- Displays

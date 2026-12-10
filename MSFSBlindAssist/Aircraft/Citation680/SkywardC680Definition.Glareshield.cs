@@ -10,8 +10,9 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// _Pressed L:vars; VNAV is the Working Title H:AS1000_VNAV_TOGGLE; the autothrottle status is
 /// the plugin's own L:SW_SOV_Autothrottle_Status (0 Off, 1 Disconnected, 2 Armed, 3 On).
 /// Not exposed, and why: the bank limit (neither AP_MAX_BANK_SET nor _INC moved the stock bank
-/// id and the GMC lamp is not published) and the IAS/Mach units (AP_MANAGED_SPEED_IN_MACH_ON is
-/// inert on the ground; the touchscreen's speed-bug page owns it).
+/// id and the GMC lamp is not published). The IAS/Mach units ARE (Speed Units, as the Fenix's
+/// SPD/MACH): AP_MANAGED_SPEED_IN_MACH_OFF took in flight (2026-12-10); inert on the ground, which the
+/// press then says.
 /// </summary>
 public partial class SkywardC680Definition
 {
@@ -70,8 +71,10 @@ public partial class SkywardC680Definition
         AddSimReadout(v, "C680_AP_VS_TGT", "AUTOPILOT VERTICAL HOLD VAR", "Vertical Speed Target", "feet per minute", "F0");
         AddSimReadout(v, "C680_AP_SPD_TGT", "AUTOPILOT AIRSPEED HOLD VAR", "Speed Target", "knots", "F0");
         AddSimReadout(v, "C680_AP_MACH_TGT", "AUTOPILOT MACH HOLD VAR", "Mach Target", "number", "F2");
-        AddFlag(v, "C680_AP_SPD_IS_MACH", "AUTOPILOT MANAGED SPEED IN MACH", "Speed Units", "Knots", "Mach", simvar: true);
+        AddFlag(v, SpeedUnitsRowKey, "AUTOPILOT MANAGED SPEED IN MACH", "Speed Units", "Knots", "Mach", simvar: true);
         AddSwitch(v, "C680_AP_SPD_MANUAL", "XMLVAR_SpeedIsManuallySet", "Speed Source", "FMS", "Manual");
+        AddButton(v, SpeedUnitsKey, "Speed Units (knots or Mach)",
+            "Changes the speed units between knots and Mach. The aircraft changes them only in flight; on the ground BA says they did not change.");
         // The vendor's own autothrottle state (STATUS_SIMVAR_ENUM_MAP in SovereignMfdPlugins.js); it SPEAKS, so the
         // autothrottle going on and off is heard. Its modes are the FMA's.
         AddStateReadout(v, "C680_AT_STATUS", "SW_SOV_Autothrottle_Status", "Autothrottle",
@@ -160,6 +163,7 @@ public partial class SkywardC680Definition
         // Presses another row's change confirms ([C680-25]); every other button here says "<name> pressed".
         ConfirmedBy(v, "C680_AP_VNAV", "C680_AP_VNAV_STATE");
         ConfirmedBy(v, "C680_AT_ARM", "C680_AT_STATUS");
+        ConfirmedBy(v, SpeedUnitsKey, SpeedUnitsRowKey);   // or, unchanged, SpeedUnitsUnchangedLine
         ConfirmedBy(v, "C680_AT_DISC", "C680_AT_STATUS");
         ConfirmedBy(v, "C680_TOGA", FmaMuteKey);   // the FMA line says the TO/GA modes
         ConfirmedBy(v, "C680_AP_DISC", "C680_AP_MASTER");
@@ -184,7 +188,7 @@ public partial class SkywardC680Definition
         v[key].IsAnnounced = true;
     }
 
-    private static readonly List<string> AutopilotControls = new() { "C680_XFR", "C680_CRS1_DEC", "C680_CRS1_INC", "C680_CRS1_SYNC", "C680_CRS2_DEC", "C680_CRS2_INC", "C680_CRS2_SYNC", "C680_AP_MASTER", "C680_AP_YD", "C680_AP_FD_L", "C680_AP_FD_R", "C680_AP_HDG", "C680_AP_NAV", "C680_AP_APR", "C680_AP_BC", "C680_AP_ALT", "C680_AP_VS", "C680_AP_FLC", "C680_AP_VNAV", "C680_AT_ARM", "C680_AT_DISC", "C680_AP_ALT_SET", "C680_AP_HDG_SET", "C680_AP_VS_SET", "C680_AP_SPD_SET", "C680_AP_SPD_MANUAL", "C680_TOGA", "C680_AP_DISC", "C680_CWS" };
+    private static readonly List<string> AutopilotControls = new() { "C680_XFR", "C680_CRS1_DEC", "C680_CRS1_INC", "C680_CRS1_SYNC", "C680_CRS2_DEC", "C680_CRS2_INC", "C680_CRS2_SYNC", "C680_AP_MASTER", "C680_AP_YD", "C680_AP_FD_L", "C680_AP_FD_R", "C680_AP_HDG", "C680_AP_NAV", "C680_AP_APR", "C680_AP_BC", "C680_AP_ALT", "C680_AP_VS", "C680_AP_FLC", "C680_AP_VNAV", "C680_AT_ARM", "C680_AT_DISC", "C680_AP_ALT_SET", "C680_AP_HDG_SET", "C680_AP_VS_SET", "C680_AP_SPD_SET", "C680_AP_SPD_MANUAL", SpeedUnitsKey, "C680_TOGA", "C680_AP_DISC", "C680_CWS" };
     private static readonly List<string> AutopilotDisplay = new() { FmaStateKey, "C680_CRS1", "C680_CRS2", "C680_AP_ALT_SEL", "C680_AP_HDG_BUG", "C680_AP_VS_TGT", "C680_AP_SPD_TGT", "C680_AP_MACH_TGT", "C680_AP_SPD_IS_MACH", "C680_AP_SPD_MANUAL", "C680_AP_VNAV_STATE", "C680_AT_STATUS", "C680_AP_GS_ARMED", "C680_AP_GS" };
     private static readonly List<string> WarningControls = new() { "C680_MASTER_WARN_ACK", "C680_MASTER_CAUT_ACK", "C680_FIRE_L_COVER", "C680_FIRE_L", "C680_BOTTLE_L", "C680_FIRE_R_COVER", "C680_FIRE_R", "C680_BOTTLE_R", "C680_FIRE_APU_COVER", "C680_FIRE_APU", "C680_BAG_FIRE_COVER", "C680_BAG_FIRE", "C680_BAG_BOTTLE_COVER", "C680_BAG_BOTTLE" };
     private static readonly List<string> WarningDisplay = new() { "C680_MASTER_WARN", "C680_MASTER_CAUT", "C680_FIRE_L_LIT", "C680_BOTTLE_L_LIT", "C680_FIRE_R_LIT", "C680_BOTTLE_R_LIT", "C680_FIRE_APU_LIT", "C680_BAG_FIRE_LIT", "C680_BAG_BOTTLE_LIT", "C680_TEST_ANNUN" };

@@ -196,9 +196,14 @@ INPUT MODE - Press left bracket to activate
              Mode buttons: ALT Alt+H, FLC Alt+L, VS Alt+V, VNAV Alt+N
   Ctrl+H     Set heading bug
              Mode buttons: HDG Alt+H, NAV Alt+N, APR Alt+P, BC Alt+B
-  Ctrl+S     Set speed target (knots, or 0.xx for Mach). Switches the G3000's speed source
-             from FMS to Manual first - in FMS mode the aircraft ignores typed targets
-             Mode buttons: FLC Alt+L, Speed Source Alt+M
+  Ctrl+S     Set speed target in the speed units in use: knots (100 to 305) or a Mach number
+             (0.30 to 0.80). A value in the other units is refused and said, never sent: press
+             Speed Units first. Switches the G3000's speed source from FMS to Manual first -
+             in FMS mode the aircraft ignores typed targets
+             Mode buttons: FLC Alt+L, Speed Source Alt+M, Speed Units Alt+U
+             Speed Units changes knots to Mach and back (also on the Autopilot panel); the
+             Speed Units row says the change. The aircraft changes them only in flight: on
+             the ground you hear "Speed units did not change"
   Ctrl+V     Set vertical speed target (negative for down)
              Mode buttons: VS Alt+V, ALT Alt+H
              These four windows stay open until Escape. Type a value and press Enter to set

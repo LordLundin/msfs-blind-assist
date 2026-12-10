@@ -37,7 +37,14 @@ public static class C680CasDiff
     public static List<string> Lines(IReadOnlyList<(string cls, string text)> current)
     {
         if (current.Count == 0) return new List<string> { "No CAS messages" };
-        int Rank(string c) => c switch { "warning" => 0, "caution" => 1, "advisory" => 2, _ => 3 };
         return current.OrderBy(x => Rank(x.cls)).Select(x => Phrase(x.cls, x.text, posted: true)).ToList();
     }
+
+    private static int Rank(string cls) => cls switch { "warning" => 0, "caution" => 1, "advisory" => 2, _ => 3 };
+
+    /// <summary>What a baseline read (the first, or the first after a power loss) says: its warnings, then its
+    /// cautions, each once; advisories and status messages stay silent. A caution standing at power-up
+    /// (PRI STAB TRIM FAIL) was otherwise only ever heard as "cleared" (live 2026-12-10).</summary>
+    public static List<(string cls, string text)> BaselineAlerts(IReadOnlyList<(string cls, string text)> baseline)
+        => baseline.Where(x => Rank(x.cls) <= Rank("caution")).Distinct().OrderBy(x => Rank(x.cls)).ToList();
 }

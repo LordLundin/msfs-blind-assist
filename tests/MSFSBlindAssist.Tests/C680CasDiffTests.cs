@@ -41,6 +41,21 @@ public class C680CasDiffTests
     }
 
     [Fact]
+    public void ABaselineSaysItsWarningsThenCautionsOnce()
+    {
+        var said = C680CasDiff.BaselineAlerts(L("advisory:NO TAKEOFF", "caution:PRI STAB TRIM FAIL", "status:P/S HEAT ON",
+            "warning:ENGINE FIRE L", "caution:PARK BRAKE LOW PRESS", "caution:PRI STAB TRIM FAIL"));
+        Assert.Equal(L("warning:ENGINE FIRE L", "caution:PRI STAB TRIM FAIL", "caution:PARK BRAKE LOW PRESS"), said);
+    }
+
+    [Fact]
+    public void ABaselineOfAdvisoriesAndStatusSaysNothing()
+    {
+        Assert.Empty(C680CasDiff.BaselineAlerts(L("advisory:NO TAKEOFF", "status:P/S HEAT ON")));
+        Assert.Empty(C680CasDiff.BaselineAlerts(L()));
+    }
+
+    [Fact]
     public void AgentRowsParseAndOrderBySeverity()
     {
         Assert.Equal(("caution", "FUEL IMBALANCE"), C680CasDiff.ParseRow("caution: FUEL IMBALANCE"));

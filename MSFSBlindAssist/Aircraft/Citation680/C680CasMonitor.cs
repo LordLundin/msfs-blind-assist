@@ -6,8 +6,9 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// <summary>
 /// Polls the pilot PFD's CAS list once a second over its own Coherent client and speaks what
 /// changed: each newly posted message, then each cleared one, as "Caution: FUEL IMBALANCE" /
-/// "Caution cleared: …". Baseline-first (the first successful read is never spoken, so a
-/// reconnect does not re-read the whole list), queued (never interrupts a callout), gated by
+/// "Caution cleared: …". Baseline-first (the first successful read and the first after a power
+/// loss say only their warnings and cautions, once; a reconnect keeps the baseline, so it never
+/// re-reads the list), queued (never interrupts a callout), gated by
 /// the Ctrl+E switch and by the four Ctrl+M severity rows. Created on the UI thread: the
 /// client marshals RowsUpdated there.
 /// </summary>
@@ -57,10 +58,11 @@ public sealed class C680CasMonitor : IDisposable
         if (_rebaselineAfterPowerLoss)
         {
             _current = next;
-            if (next.Count > 0) _rebaselineAfterPowerLoss = false;
+            if (next.Count > 0) { _rebaselineAfterPowerLoss = false; SpeakBaseline(next); }
             Changed?.Invoke();
             return;
         }
+        if (!_baselined) SpeakBaseline(next);
         var (posted, cleared) = C680CasDiff.Diff(_current, next);
         if (_baselined && Enabled)
         {
@@ -73,6 +75,15 @@ public sealed class C680CasMonitor : IDisposable
         _current = next;
         _baselined = true;
         Changed?.Invoke();
+    }
+
+    /// <summary>A baseline's warnings and cautions, said once as posts (<see cref="C680CasDiff.BaselineAlerts"/>): the
+    /// list's other lines are the state the aircraft woke in, never news.</summary>
+    private void SpeakBaseline(List<(string cls, string text)> baseline)
+    {
+        if (!Enabled) return;
+        foreach (var p in C680CasDiff.BaselineAlerts(baseline))
+            if (!_isClassMuted(p.cls)) _announcer.Announce(C680CasDiff.Phrase(p.cls, p.text, posted: true), Held(p, posted: true));
     }
 
     private void SpeakCleared(IEnumerable<(string cls, string text)> cleared)

@@ -28,6 +28,16 @@ public class C680DestinationTests
     }
 
     [Fact]
+    public void ThePlanFlagIsTheFmsOwnAnswerAndUnknownWhenTheMfdIsUnreadable()
+    {
+        Assert.True(C680Destination.HasPlan("{\"ok\":true,\"plan\":true,\"dest\":\"ESSA\",\"remainingNm\":null,\"nextNm\":21}"));
+        Assert.False(C680Destination.HasPlan("{\"ok\":true,\"plan\":false}"));
+        Assert.Null(C680Destination.HasPlan(""));
+        Assert.Null(C680Destination.HasPlan("{not json"));
+        Assert.Null(C680Destination.HasPlan("{\"ok\":false,\"error\":\"TypeError\"}"));
+    }
+
+    [Fact]
     public void TimesReadAsWords()
     {
         Assert.Equal("time not available", C680Destination.Hm(0));

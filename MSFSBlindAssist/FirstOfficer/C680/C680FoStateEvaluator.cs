@@ -126,6 +126,7 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
             "C680_PARK_BRAKE", "C680_CONTROL_LOCK", "C680_MAX_COOL", "C680_APU_BLEED", "C680_APU_GEN", "C680_STBY_LED_G",
             "C680_BATT_L_V", "C680_BATT_R_V", "C680_NAV_LT", "C680_BUS_TIE_CONN", "C680_ANTISKID", "C680_RB_POWERED",
             "C680_REV_L_DOOR", "C680_REV_R_DOOR", "C680_TRIM_AIL", "C680_TRIM_RUD", "C680_PARK_BRAKE_STATE", OnGroundField,
+            C680FoActionExecutor.AuxPumpKey,
         }).Distinct().ToArray();
 
     // The pitch trim's reading: the row the definition's own pitch trim set reads back. Null until attached.

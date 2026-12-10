@@ -42,6 +42,13 @@ public static class C680Destination
         return r is { ok: true, plan: true } && !string.IsNullOrWhiteSpace(r.next) ? r.next!.Trim() : "";
     }
 
+    /// <summary>
+    /// Whether the FMS has a flight plan, from the same dest() reply (the FMS's own hasPrimaryFlightPlan); null when the
+    /// reply failed. The stock GPS IS ACTIVE FLIGHT PLAN is never the answer: it read 0 with a plan loaded over ACARS
+    /// and flown on LNAV (live 2026-12-10).
+    /// </summary>
+    public static bool? HasPlan(string? agentJson) => Parse(agentJson) is { ok: true } r ? r.plan : null;
+
     private static Reply? Parse(string? agentJson)
     {
         if (string.IsNullOrWhiteSpace(agentJson)) return null;
