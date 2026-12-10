@@ -50,6 +50,15 @@ public record ToggleButtonDef(
     /// NAV 1 box. Null, the default, keeps the button in the block above the main box.
     /// </summary>
     public int? Field { get; init; }
+
+    /// <summary>
+    /// False for a button whose press must never wait on the typed box, in a window with
+    /// <see cref="ValueInputForm.ApplyTypedValueBeforeButtons"/>: it is pressed as it is, the box neither set nor
+    /// validated. For a button that changes what the box accepts, so a refused value cannot block the very button
+    /// the refusal points to (the C680's Speed Units, 2026-12-10: "change Speed Units first" was repeated on Alt+U).
+    /// True, the default, sets the typed value first as before.
+    /// </summary>
+    public bool AppliesTypedValueFirst { get; init; } = true;
 }
 
 public partial class ValueInputForm : Form
@@ -280,7 +289,7 @@ public partial class ValueInputForm : Form
                 var capturedBtn = btn;
                 btn.Click += (_, _) =>
                 {
-                    if (ApplyTypedValueBeforeButtons && !ApplyPendingValue()) return;
+                    if (ApplyTypedValueBeforeButtons && capturedDef.AppliesTypedValueFirst && !ApplyPendingValue()) return;
                     capturedDef.OnPressed();
                     // Wait for sim to process, then update ALL toggle buttons
                     Task.Delay(1200).ContinueWith(_ =>

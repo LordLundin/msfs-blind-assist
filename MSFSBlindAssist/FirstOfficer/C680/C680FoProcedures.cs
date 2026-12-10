@@ -345,6 +345,11 @@ internal static class C680FoProcedures
         const string P = Approach;
         return new C680FoPhase(P, "Approach", "Crossfeed off, then your approach checks.")
             .Set("AR_CROSSFEED", "Fuel crossfeed: off", "C680_CROSSFEED", CrossfeedOff)
+            // The long Approach list's "Minimums: Set" (the short card has no line for it, so no link). Off, the aircraft
+            // has no minimums to call: the 2026-12-10 flight had them Off and heard no height call-outs. Done when the
+            // PFD minimums read baro or radio.
+            .Captain("AR_MINIMUMS", "Minimums: set, baro DA or MDA for the approach, on the PFD touchscreen's Minimums page.",
+                s => s.IsOn(E.MinimumsSetField))
             .Captain("AR_ALTIMETERS", "Altimeters: set, cross-checked.", null, L(P, "ALTIMETERS"))
             .Captain("AR_PRESS", "Cabin pressure: checked.", null, L(P, "CABIN PRESSURE"))
             .Captain("AR_CABIN", "Cabin: ready.", null, L(P, "CABIN"));

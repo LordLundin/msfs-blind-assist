@@ -6,7 +6,7 @@ namespace MSFSBlindAssist.Tests;
 
 /// <summary>
 /// Speed Units (owner, 2026-12-10, after the Fenix's SPD/MACH): a button that flips the autopilot's knots/Mach flag, its
-/// row the confirmation, a line when the aircraft did not change them (inert on the ground); and a typed speed taken
+/// row the confirmation, a line when a press did not change them (they change on the ground and in flight); and a typed speed taken
 /// only in the units in use, never switched for the pilot.
 /// </summary>
 public class C680SpeedUnitsTests
@@ -40,14 +40,19 @@ public class C680SpeedUnitsTests
     [InlineData(0.78, true, null)]
     [InlineData(250, null, null)]       // units unread: either range is taken
     [InlineData(0.78, null, null)]
-    [InlineData(250, true, "Speed units are Mach: enter a Mach number, 0.30 to 0.80 Mach, or change Speed Units first")]
-    [InlineData(0.78, false, "Speed units are knots: enter 100 to 305 knots, or change Speed Units first")]
-    [InlineData(400, false, "Enter 100 to 305 knots")]
-    [InlineData(50, false, "Enter 100 to 305 knots")]
-    [InlineData(0.9, true, "Enter 0.30 to 0.80 Mach")]
-    [InlineData(0.1, true, "Enter 0.30 to 0.80 Mach")]
-    [InlineData(400, null, "Enter 100 to 305 knots or 0.30 to 0.80 Mach")]
-    [InlineData(double.NaN, true, "Enter 0.30 to 0.80 Mach")]
+    // The range is the G5000 selector's own clamp, measured 2026-12-10: 80 to 324 knots, Mach 0.20 to 0.80.
+    [InlineData(80, false, null)]
+    [InlineData(324, false, null)]
+    [InlineData(0.20, true, null)]
+    [InlineData(0.80, true, null)]
+    [InlineData(250, true, "Speed units are Mach: enter a Mach number, 0.20 to 0.80 Mach, or change Speed Units first")]
+    [InlineData(0.78, false, "Speed units are knots: enter 80 to 324 knots, or change Speed Units first")]
+    [InlineData(325, false, "Enter 80 to 324 knots")]
+    [InlineData(79, false, "Enter 80 to 324 knots")]
+    [InlineData(0.81, true, "Enter 0.20 to 0.80 Mach")]
+    [InlineData(0.19, true, "Enter 0.20 to 0.80 Mach")]
+    [InlineData(400, null, "Enter 80 to 324 knots or 0.20 to 0.80 Mach")]
+    [InlineData(double.NaN, true, "Enter 0.20 to 0.80 Mach")]
     public void ATypedSpeedIsTakenOnlyInTheUnitsInUseAndInRange(double typed, bool? unitsMach, string? refusal)
     {
         foreach (string culture in new[] { "de-DE", "sv-SE" })
@@ -55,11 +60,11 @@ public class C680SpeedUnitsTests
     }
 
     [Theory]
-    [InlineData(0.0, 1.0, true, null)]   // changed: the row said it
-    [InlineData(1.0, 0.0, false, null)]
-    [InlineData(0.0, 0.0, true, "Speed units did not change: still knots. The aircraft changes them only in flight")]
-    [InlineData(1.0, 1.0, false, "Speed units did not change: still Mach")]
-    [InlineData(null, 0.0, true, null)]  // unread: nothing to judge
-    public void APressTheAircraftDidNotTakeSaysSo(double? before, double? after, bool? onGround, string? line)
-        => Assert.Equal(line, SkywardC680Definition.SpeedUnitsUnchangedLine(before, after, onGround));
+    [InlineData(0.0, 1.0, null)]   // changed: the row said it
+    [InlineData(1.0, 0.0, null)]
+    [InlineData(0.0, 0.0, "Speed units did not change: still knots")]   // no claim of why: they change on the ground too
+    [InlineData(1.0, 1.0, "Speed units did not change: still Mach")]
+    [InlineData(null, 0.0, null)]  // unread: nothing to judge
+    public void APressTheAircraftDidNotTakeSaysSo(double? before, double? after, string? line)
+        => Assert.Equal(line, SkywardC680Definition.SpeedUnitsUnchangedLine(before, after));
 }

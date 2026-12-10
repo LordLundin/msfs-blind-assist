@@ -11,8 +11,8 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// the plugin's own L:SW_SOV_Autothrottle_Status (0 Off, 1 Disconnected, 2 Armed, 3 On).
 /// Not exposed, and why: the bank limit (neither AP_MAX_BANK_SET nor _INC moved the stock bank
 /// id and the GMC lamp is not published). The IAS/Mach units ARE (Speed Units, as the Fenix's
-/// SPD/MACH): AP_MANAGED_SPEED_IN_MACH_OFF took in flight (2026-12-10); inert on the ground, which the
-/// press then says.
+/// SPD/MACH): AP_MANAGED_SPEED_IN_MACH_ON / _OFF took in flight and on the ground (2026-12-10); a press
+/// that does not take says so.
 /// </summary>
 public partial class SkywardC680Definition
 {
@@ -74,7 +74,7 @@ public partial class SkywardC680Definition
         AddFlag(v, SpeedUnitsRowKey, "AUTOPILOT MANAGED SPEED IN MACH", "Speed Units", "Knots", "Mach", simvar: true);
         AddSwitch(v, "C680_AP_SPD_MANUAL", "XMLVAR_SpeedIsManuallySet", "Speed Source", "FMS", "Manual");
         AddButton(v, SpeedUnitsKey, "Speed Units (knots or Mach)",
-            "Changes the speed units between knots and Mach. The aircraft changes them only in flight; on the ground BA says they did not change.");
+            "Changes the speed units between knots and Mach, on the ground or in flight. The Speed Units row says the change.");
         // The vendor's own autothrottle state (STATUS_SIMVAR_ENUM_MAP in SovereignMfdPlugins.js); it SPEAKS, so the
         // autothrottle going on and off is heard. Its modes are the FMA's.
         AddStateReadout(v, "C680_AT_STATUS", "SW_SOV_Autothrottle_Status", "Autothrottle",

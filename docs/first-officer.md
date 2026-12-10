@@ -1096,7 +1096,10 @@ antiskid, rudder bias and reversers at taxi, the speedbrakes and the stabilizer 
 parking brake handle, payload and fuel on the EFB with the takeoff trims right after them (APU Start: the
 trims depend on the load, though the card lists them under Preparation), the FMS, V speeds and landing elevation, external power, the boost
 pumps, the brake, steering and instrument checks, ACARS and the clearances, and all "as required" items. The
-APU after start is the Captain's by the owner's decision; Climb switches it off before FL300.
+APU after start is the Captain's by the owner's decision; Climb switches it off before FL300. Approach adds the
+full list's "Minimums: Set" (the short card has no line for it): baro DA or MDA on the PFD touchscreen's Minimums
+page, done once the PFD minimums read anything but Off (`FO_MINIMUMS_SET` over `L:WT_MINIMUMS_MODE`). The
+2026-12-10 flight had them Off, a likely reason the aircraft made no height call-outs.
 
 **Guards** (FO-25): APU Start and Engine Start stop unless the batteries read on; After Takeoff unless
 airborne; After Landing, Parking and Shutdown unless on the ground; Shutdown also waits for stopped engines.

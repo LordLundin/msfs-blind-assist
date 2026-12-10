@@ -119,7 +119,7 @@ Access, Services, Payload and Settings tabs, in the EFB window (Shift+T).
 | Ctrl+Shift+C (output) | The MFD touchscreen opened on its Checklist page. |
 | Shift+T (input) | The vendor EFB in the shared tablet window (the flyPad's, PMDG's, MD-11's): a web page in browse mode. The page buttons ("Services (current page)") and the page's tab buttons ("Access (selected)") come first, then a heading with the tab's name and the page: service cards, doors and on/off settings are check boxes, a setting's choices are a radio group named by the setting ("Weight Units": Metric, Imperial; the EFB takes the choice stopped on), section and panel titles are headings, and each setting's description follows it. Checklists has a "Checklist" choice list of the chosen category's checklists, name first ("BATTERY AMPS L and/or R, K4"); Abnormal (243, by CAS message) first has a "Colour" list (Advisory, Caution, Warning) that narrows it to one colour; each step is a check box that ticks it on the EFB, a step with continuation lines one box, a run of memory items one "Memory items done" box. Payload leads its seats with "Passengers: 3 of 10" (every cabin seat but Pilot and Copilot; the count rides on the seat read first), then has a check box per seat ("Pilot occupied") and the FUEL QTY total, left and right as text boxes; Manual Brightness is a slider. A greyed-out control reads "dimmed" and a press says "Unavailable". A value the EFB takes on a keypad (SimBrief User ID, the ACARS keys, Cargo Bay) is a text box: type and press Enter, and BA opens the keypad, presses the keys and Set, and says what the field then reads; leaving without Enter changes nothing. Any other popup reads as its own page, its entry one text box (Enter types it), then its buttons. F5 re-reads. |
 | Ctrl+P (input) | The autopilot buttons, each with an Alt letter (`C680ModeButtons.AutopilotWindow`). |
-| Ctrl+A / H / S / V (input) | The typed target and the GMC mode buttons that go with it (`C680ModeButtons.ForTargetWindow`: ALT/FLC/VS/VNAV, HDG/NAV/APR/BC, FLC/Speed Source, VS/ALT), as the DA40 and the Boeings. The window stays open; an Alt letter first sets a typed value not yet set (`ValueInputForm.ApplyTypedValueBeforeButtons`). A press with the button focused is read by the screen reader, so it marks the echo and tells the FMA; a press by Alt letter is read by nothing, so it does neither and the FMA line (or the row) says the result (`PressAutopilotButton`). |
+| Ctrl+A / H / S / V (input) | The typed target and the GMC mode buttons that go with it (`C680ModeButtons.ForTargetWindow`: ALT/FLC/VS/VNAV, HDG/NAV/APR/BC, FLC/Speed Source/Speed Units, VS/ALT), as the DA40 and the Boeings. The window stays open; an Alt letter first sets a typed value not yet set (`ValueInputForm.ApplyTypedValueBeforeButtons`), except Speed Units (`ToggleButtonDef.AppliesTypedValueFirst` false): it changes what the box accepts, so a value refused for its units must not block it (2026-12-10, Alt+U repeated "change Speed Units first"); the value stays in the box for Enter. A press with the button focused is read by the screen reader, so it marks the echo and tells the FMA; a press by Alt letter is read by nothing, so it does neither and the FMA line (or the row) says the result (`PressAutopilotButton`). |
 | Alt+P (output) | The PFD readout, top to bottom as the PFD: the FMA rows, "Autopilot: AP, YD, FD", the speed tape (airspeed, Mach from the panel's own `mach-threshold`, read from the package's PANEL.XML by `C680PanelFile`; the speed target in use and its source), the altitude tape (altitude for that PFD's altimeter, preselect, vertical speed, the VS target while VS holds one), heading and bug, then the crew seat's PFD course and glideslope or glidepath pointer in dots for its active nav source, the baro (the G3000's own STD flag, `L:XMLVAR_Baro{n}_ForcedToSTD`), the minimums (`L:WT_MINIMUMS_MODE` with `DECISION ALTITUDE MSL` / `DECISION HEIGHT`, msfssdk MinimumsSimVarPublisher) and the WT VNAV's target altitude, required vertical speed and top of descent (`C680PfdReadout`), read on request each second and on F5. The scaling is the WT G3000's own (NAV CDI / 127, -GS error / 0.7, two dots to full scale, held at 1.25); an FMS source reads the GPS SimVars the G3000 MFD's GpsSynchronizer writes, unmeasured on this aircraft. |
 | Alt+E (output) | The CAS list (warnings first) above the engine strip, live. |
 | Alt+S (output) | The crew seat's MFD half — a synoptic or the checklist — with a Page combo that selects it through the touchscreen. |
@@ -171,11 +171,13 @@ the performance plan and silently refuses every typed target (the target sat at 
 whatever was entered — measured airborne). Ctrl+S, the panel entry and the autopilot window
 therefore switch the source to Manual before setting the target, the same thing pressing the
 speed knob does on the real aircraft; the "Speed Source" switch (FMS / Manual) is on the
-Autopilot panel and in the Ctrl+P window. The target is typed in the units in use (100 to 305
-knots, or Mach 0.30 to 0.80): a value in the other units is refused with a spoken reason and
+Autopilot panel and in the Ctrl+P window. The target is typed in the units in use (80 to 324
+knots, or Mach 0.20 to 0.80: the G5000 selector's own range, which clamps a set outside it,
+measured 2026-12-10; not Vmo/Mmo, which are `C680Speeds`'): a value in the other units, or
+outside the range, is refused with a spoken reason and
 never sent, so the units change only by the Speed Units button (Autopilot panel, Ctrl+S Alt+U),
-whose change the Speed Units row says; on the ground the aircraft does not take it and BA says
-"Speed units did not change".
+whose change the Speed Units row says. The aircraft takes it on the ground and in flight
+(measured 2026-12-10); a press that changes nothing says "Speed units did not change".
 
 **SimBrief flight plans.** Log in once on the EFB (Shift+T → Settings → 3rd Party Options: the
 SimBrief User ID text box: type the ID and press Enter; "Log In / Go to
@@ -387,8 +389,8 @@ altimeters, both PFDs and the standby, from one entry, or standard from its Stan
 - Not settable by event on this avionics, measured: the autopilot bank limit, the transponder
   mode (the touchscreen pages own them); the ADF frequency entry (BCD layout unverified); the
   next-waypoint ident (a string SimVar the app cannot register). The IAS/Mach units are no longer
-  here: Speed Units (Autopilot panel, Ctrl+S Alt+U) flips them in flight (inert on the ground,
-  which the press says), and a typed speed in the other units is refused, never switched ([C680-15]).
+  here: Speed Units (Autopilot panel, Ctrl+S Alt+U) flips them, on the ground and in flight
+  (2026-12-10), and a typed speed in the other units is refused, never switched ([C680-15]).
 - The autopilot BANK button: its model code is `AP_MAX_BANK_SET` over `AUTOPILOT MAX BANK ID`,
   and on the ground (flight director on) neither that, `AP_MAX_BANK_INC` nor the button's own
   input event moved the bank limit (2026-09-27). To be measured airborne before it is offered.

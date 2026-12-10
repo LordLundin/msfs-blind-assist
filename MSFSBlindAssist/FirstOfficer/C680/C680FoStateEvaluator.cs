@@ -77,6 +77,12 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
     public const string TrimsZeroField = "FO_TRIMS_ZERO";
     /// <summary>Both engines running with the throttles at idle for <see cref="C680IdleTimer.CoolSeconds"/>.</summary>
     public const string IdleCooledField = "FO_IDLE_COOLED";
+    /// <summary>The PFD minimums set: baro or radio, anything but Off (<see cref="SkywardC680Definition.MinimumsModeKey"/>).
+    /// Off, the aircraft has no minimums to call (flight 2026-12-10: Off, and no height call-outs).</summary>
+    public const string MinimumsSetField = "FO_MINIMUMS_SET";
+
+    /// <summary><see cref="MinimumsSetField"/> from the minimums mode: 1 for baro or radio, 0 for Off, NaN unread. Pure.</summary>
+    internal static double MinimumsSet(double mode) => One(mode, v => v > 0.5);
 
     /// <summary>A trim within this many percent of zero reads zero.</summary>
     public const double TrimZeroPercent = 0.5;
@@ -126,7 +132,7 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
             "C680_PARK_BRAKE", "C680_CONTROL_LOCK", "C680_MAX_COOL", "C680_APU_BLEED", "C680_APU_GEN", "C680_STBY_LED_G",
             "C680_BATT_L_V", "C680_BATT_R_V", "C680_NAV_LT", "C680_BUS_TIE_CONN", "C680_ANTISKID", "C680_RB_POWERED",
             "C680_REV_L_DOOR", "C680_REV_R_DOOR", "C680_TRIM_AIL", "C680_TRIM_RUD", "C680_PARK_BRAKE_STATE", OnGroundField,
-            C680FoActionExecutor.AuxPumpKey,
+            C680FoActionExecutor.AuxPumpKey, SkywardC680Definition.MinimumsModeKey,
         }).Distinct().ToArray();
 
     // The pitch trim's reading: the row the definition's own pitch trim set reads back. Null until attached.
@@ -236,6 +242,7 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
                 return true;
             case TrimsZeroField: value = AllOf(new[] { "C680_TRIM_AIL", "C680_TRIM_RUD" }, v => Math.Abs(v) <= TrimZeroPercent); return true;
             case IdleCooledField: value = IdleTimer.Cooled(Environment.TickCount64); return true;
+            case MinimumsSetField: value = MinimumsSet(Read(SkywardC680Definition.MinimumsModeKey)); return true;
         }
 
         // A definition key: the running simulator's own row.

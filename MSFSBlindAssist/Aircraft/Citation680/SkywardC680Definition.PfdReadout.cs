@@ -24,8 +24,10 @@ public partial class SkywardC680Definition
     private const string GpsXtkKey = "C680_GPS_XTK", GpsCdiScaleKey = "C680_GPS_CDI_SCALE", GpsHasGpKey = "C680_GPS_HAS_GP",
         GpsVertErrorKey = "C680_GPS_VERT_ERROR", GpsGsiScaleKey = "C680_GPS_GSI_SCALE";
 
+    /// <summary>The minimums mode (<c>L:WT_MINIMUMS_MODE</c>: 0 off, 1 baro, 2 radio), also the First Officer's Approach check.</summary>
+    internal const string MinimumsModeKey = "C680_PFD_MINS_MODE";
     private const string IasKey = "C680_PFD_IAS", MachKey = "C680_PFD_MACH", VsKey = "C680_PFD_VS", HeadingKey = "C680_PFD_HDG",
-        GroundSpeedReadKey = "C680_PFD_GS", MinimumsModeKey = "C680_PFD_MINS_MODE", DecisionAltitudeKey = "C680_PFD_MINS_BARO",
+        GroundSpeedReadKey = "C680_PFD_GS", DecisionAltitudeKey = "C680_PFD_MINS_BARO",
         DecisionHeightKey = "C680_PFD_MINS_RADIO", VnavPathKey = "C680_VNAV_PATH", VnavTargetAltKey = "C680_VNAV_TARGET_ALT",
         VnavRequiredVsKey = "C680_VNAV_REQ_VS", TodKey = "C680_VNAV_TOD";
     private static string AltitudeKey(int pfd) => $"C680_PFD_ALT_{pfd}";
