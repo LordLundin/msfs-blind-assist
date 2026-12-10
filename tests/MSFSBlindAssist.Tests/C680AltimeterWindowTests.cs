@@ -45,6 +45,27 @@ public class C680AltimeterWindowTests
             Code(C680Commands.AltimetersSetKey, typed));
     }
 
+    // The panel's "Both Baros to Standard" (and the First Officer's transition): standard is standard on both PFDs,
+    // never a toggle that takes a PFD already in STD back to QNH (owner, 2026-12-10).
+    [Fact]
+    public void The_panel_standard_sets_both_pfds_to_standard_exactly()
+        => Assert.Equal(
+            "(L:XMLVAR_Baro1_ForcedToSTD, Bool) 0 == if{ 1 (>K:BAROMETRIC_STD_PRESSURE) } " +
+            "(L:XMLVAR_Baro2_ForcedToSTD, Bool) 0 == if{ 2 (>K:BAROMETRIC_STD_PRESSURE) }",
+            Code("C680_BARO_STD", 1));
+
+    // The panel's typed "Both Baros": a number is that number, off standard, held to the simulator's range.
+    [Theory]
+    [InlineData(1013, "16208")]
+    [InlineData(1090, "17344")]
+    public void The_panel_typed_baro_leaves_standard_and_sets_both_pfds(double typed, string v16)
+        => Assert.Equal(
+            $"{v16} (>L:XMLVAR_Baro1_SavedPressure, Number) {v16} (>L:XMLVAR_Baro2_SavedPressure, Number) " +
+            "(L:XMLVAR_Baro1_ForcedToSTD, Bool) 1 == if{ 1 (>K:BAROMETRIC_STD_PRESSURE) } " +
+            "(L:XMLVAR_Baro2_ForcedToSTD, Bool) 1 == if{ 2 (>K:BAROMETRIC_STD_PRESSURE) } " +
+            $"1 {v16} (>K:2:KOHLSMAN_SET) 2 {v16} (>K:2:KOHLSMAN_SET)",
+            Code("C680_BARO_SET", typed));
+
     [Theory]
     [InlineData(1013, "1013, 29.91")]
     [InlineData(29.92, "1013, 29.92")]

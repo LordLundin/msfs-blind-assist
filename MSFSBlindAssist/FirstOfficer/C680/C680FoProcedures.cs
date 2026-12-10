@@ -62,6 +62,8 @@ internal static class C680FoProcedures
     public const int ApuStartSeconds = 90;
     /// <summary>The definition holds STBY PWR in Test for three seconds and lets it spring to Off; this waits past it.</summary>
     public const int StandbyTestSeconds = 6;
+    /// <summary>Shutdown waits this long after the lights before the batteries go off.</summary>
+    public const int BatteriesOffDelaySeconds = 30;
 
     /// <summary>The stabilizer set after landing, ready for the next departure: the takeoff band's middle, in the
     /// whole degrees the pitch trim set takes.</summary>
@@ -130,7 +132,7 @@ internal static class C680FoProcedures
             .Set("PR_STBY", "Standby power: on", "C680_STBY_PWR", StandbyOn, L(P, "STBY GYRO"))
             .Set("PR_EMER_LTS", "Emergency lights: arm", "C680_EMER_LTS", EmerLtsArm, L(P, "EMER LTS SWITCH"))
             .Multi("PR_BATT", "Both batteries: on", new[] { ("C680_BATT_L", 1), ("C680_BATT_R", 1) }, E.BattsOnField, On, L(P, "BATT BUTTON(BOTH)"))
-            .Check("PR_BATT_VOLTS", "Battery voltage: 24 volts minimum", E.BatteryVoltsField, On, 10, L(P, "BATT VOLTAGE"))
+            .Check("PR_BATT_VOLTS", FormattableString.Invariant($"Battery voltage: {E.MinimumBatteryVolts:0} volts minimum"),E.BatteryVoltsField, On, 10, L(P, "BATT VOLTAGE"))
             .Multi("PR_ELEC", "Both ELEC buttons: norm", new[] { ("C680_ELEC_L", 1), ("C680_ELEC_R", 1) }, E.ElecNormField, On, L(P, "ELEC BUTTON(BOTH)"))
             .Check("PR_GEAR", "Landing gear handle: down, three green", E.GearDownLockedField, On, 5)
             .Run("PR_CVR", "Voice recorder test: press, hold 5 seconds", "C680_CVR_TEST", 1, null, null, L(P, "CVR"))
@@ -153,7 +155,7 @@ internal static class C680FoProcedures
             .LeaveAlone(s => !s.IsPosition(E.PowerSourceField, 0), "A power source is on line: interior left on.")
             .Set("AP_APU_ON", "APU: on", "C680_APU_KNOB", KnobOn, "C680_APU_KNOB", v => v > 0.5)
             .LeaveAlone(ExtPowerOn, ExtPower)
-            .Wait("AP_APU_SETTLE", "Waiting 3 seconds for the APU", ApuOnSettleSeconds)
+            .Wait("AP_APU_SETTLE", FormattableString.Invariant($"Waiting {ApuOnSettleSeconds} seconds for the APU"), ApuOnSettleSeconds)
             .RunOnlyIfSent("AP_APU_ON")
             .Run("AP_APU_START", "APU: start", "C680_APU_KNOB", KnobStart, E.ApuRunningField, On, L(P, "APU"))
             .LeaveAlone(ExtPowerOn, ExtPower)
@@ -380,7 +382,7 @@ internal static class C680FoProcedures
     private static C680FoPhase BuildShutdown()
     {
         const string P = Shutdown;
-        return new C680FoPhase(P, "Shutdown", "Avionics, interior and standby power, the APU and the lights off, then the batteries 30 seconds later.")
+        return new C680FoPhase(P, "Shutdown", FormattableString.Invariant($"Avionics, interior and standby power, the APU and the lights off, then the batteries {BatteriesOffDelaySeconds} seconds later."))
             .Guard("SD_GROUND", "On the ground", E.OnGroundField)
             .Guard("SD_STOPPED", "Engines stopped", E.EnginesStoppedField, 120)
             .Multi("SD_AVN", "Avionics buttons: off", new[] { ("C680_AVN_L", 0), ("C680_AVN_R", 0) }, E.AvionicsOffField, On, L(P, "AVIONICS BUTTONS"))
@@ -393,7 +395,7 @@ internal static class C680FoProcedures
             .Multi("SD_LIGHTS", "Exterior lights: off",
                 new[] { ("C680_LDG_L", 0), ("C680_LDG_R", 0), ("C680_TAXI", 0), ("C680_RECOG", 0), ("C680_PULSE", 0), ("C680_ANTI_COLL", 0), ("C680_WING_LT", 0), ("C680_TAIL_FLOOD", 0) },
                 E.ExteriorLightsOffField, On)
-            .Wait("SD_WAIT", "Waiting 30 seconds before the batteries", 30)
+            .Wait("SD_WAIT", FormattableString.Invariant($"Waiting {BatteriesOffDelaySeconds} seconds before the batteries"), BatteriesOffDelaySeconds)
             .Multi("SD_BATT", "Batteries 1 and 2: off", new[] { ("C680_BATT_L", 0), ("C680_BATT_R", 0) }, E.BattsOffField, On, L(P, "BAT 1+2"))
             .LeaveAlone(s => !s.IsOn(E.ParkedField), "Not parked with the engines stopped: batteries left on.");
     }

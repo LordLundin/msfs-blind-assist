@@ -19,8 +19,9 @@ namespace MSFSBlindAssist.FirstOfficer.C680;
 ///
 /// No step is a hidden sequence: an engine start, the APU start and the standby power test are flow steps of
 /// their own, each write one control and each wait a read-only check (<see cref="C680FoProcedures"/>). What the
-/// executor keeps is the engine start's abort ([FOC-6]): a starter it pressed is tracked until that engine runs,
-/// and a flow stopped or a window closed before then puts the start back.
+/// executor keeps is the engine start's abort ([FOC-6]): a starter a flow pressed is kept with that run's Stop,
+/// and only a stop of that same run (its Stop, a failed step, the window closed mid-run) puts the start back,
+/// unless the engine runs. A finished run, a later flow and a checklist tick never do.
 ///
 /// A single gate and 200 ms pacing serialize every dispatch.
 /// </summary>
@@ -46,9 +47,11 @@ public sealed class C680FoActionExecutor : IFoActionExecutor
     private ScreenReaderAnnouncer? _announcer;
     private C680FoStateEvaluator? _state;
     private DateTime _lastWriteUtc = DateTime.MinValue;
-    // The engine whose start this executor began (1 or 2) and that has not been seen running, so a stopped flow
-    // puts it back; 0 when none is.
-    private int _startingEngine;
+    // The engine whose starter a FLOW pressed (1 or 2), with that run's Stop: only a stop of that same run puts
+    // it back. A run that finished never cancels its token, so a later flow's stop, the window's close or an
+    // engine lost in flight never touches it; a checklist tick's press is never here. Null when none is.
+    private sealed record FlowStart(int Engine, CancellationToken Run);
+    private FlowStart? _flowStart;
 
     public void SetSimConnect(SimConnectManager? sc) => _sc = sc;
     public void SetDefinition(SkywardC680Definition def) => _def = def;
@@ -73,7 +76,7 @@ public sealed class C680FoActionExecutor : IFoActionExecutor
         {
             case FlowStepActionType.SetSwitch:
                 if (step.EventName == null) return false;
-                return await DispatchAsync(step.EventName, step.TargetValue);
+                return await DispatchAsync(step.EventName, step.TargetValue, stop);
 
             case FlowStepActionType.SetSwitchMultiple:
                 await _gate.WaitAsync();
@@ -81,7 +84,7 @@ public sealed class C680FoActionExecutor : IFoActionExecutor
                 {
                     bool ok = true;
                     foreach (var (ev, tv) in step.MultiActions)
-                        ok &= await DispatchCoreAsync(ev, tv);
+                        ok &= await DispatchCoreAsync(ev, tv, stop);
                     return ok;
                 }
                 finally { _gate.Release(); }
@@ -102,14 +105,18 @@ public sealed class C680FoActionExecutor : IFoActionExecutor
     /// <summary>The window is closing: a start in progress is put back now, while the sim still listens.</summary>
     public void ReleaseHeldPresses() => AbortStart();
 
-    // An engine whose start this executor began and that does not yet run is put back. One that runs is only
-    // forgotten: nothing of a running engine is ever written here.
+    // An engine whose start the stopped flow began and that does not yet run is put back. Any other start (an
+    // earlier, finished run's, or one that runs) is only forgotten: nothing of a running engine is ever written here.
     private void AbortStart()
     {
-        int engine = Interlocked.Exchange(ref _startingEngine, 0);
-        if (engine == 0 || _sc is not { IsConnected: true } sc || _def == null || _announcer == null) return;
+        var start = _flowStart;
+        if (start == null || !start.Run.IsCancellationRequested) return;
+        // Only this run's start: a later run that pressed a starter owns the slot now.
+        if (Interlocked.CompareExchange(ref _flowStart, null, start) != start) return;
+        if (_sc is not { IsConnected: true } sc || _def == null || _announcer == null) return;
+        int engine = start.Engine;
         string running = engine == 1 ? C680FoStateEvaluator.LeftRunningField : C680FoStateEvaluator.RightRunningField;
-        if (_state?.GetValue(running) > 0.5) return;
+        if (!ShouldAbortStart(start.Run.IsCancellationRequested, _state?.GetValue(running) ?? double.NaN)) return;
         Apply(sc, "C680_STARTER_DISENG", 1);
         Apply(sc, engine == 1 ? "C680_RUN_L" : "C680_RUN_R", 0);
         _announcer.Announce($"{(engine == 1 ? "Left" : "Right")} engine start abandoned.");
@@ -117,18 +124,25 @@ public sealed class C680FoActionExecutor : IFoActionExecutor
 
     // ---- public writes used by the checklist ticks and the monitors ----
 
-    /// <summary>Write one control by its definition key (a checklist tick, an automation).</summary>
-    public Task<bool> Set(string varKey, int value) => DispatchAsync(varKey, value);
+    /// <summary>
+    /// Whether a start a flow began is put back when a flow stops: only when that flow's own run was stopped
+    /// (its token cancelled) and the engine does not read running (unread counts as not running, as before). Pure.
+    /// </summary>
+    internal static bool ShouldAbortStart(bool startingRunStopped, double engineRunning)
+        => startingRunStopped && !(engineRunning > 0.5);
 
-    private async Task<bool> DispatchAsync(string name, int? target)
+    /// <summary>Write one control by its definition key (a checklist tick, an automation). Never tracked as a start.</summary>
+    public Task<bool> Set(string varKey, int value) => DispatchAsync(varKey, value, null);
+
+    private async Task<bool> DispatchAsync(string name, int? target, CancellationToken? run)
     {
         await _gate.WaitAsync();
-        try { return await DispatchCoreAsync(name, target); }
+        try { return await DispatchCoreAsync(name, target, run); }
         finally { _gate.Release(); }
     }
 
-    // Must be called inside _gate.
-    private async Task<bool> DispatchCoreAsync(string name, int? target)
+    // Must be called inside _gate. run: the flow's Stop for a flow step, null for a tick or an automation.
+    private async Task<bool> DispatchCoreAsync(string name, int? target, CancellationToken? run)
     {
         if (!IsAvailable) return false;
         await PaceAsync();
@@ -138,9 +152,9 @@ public sealed class C680FoActionExecutor : IFoActionExecutor
 
         int value = target ?? 1;
         bool ok = Apply(sc, name, value);
-        // A starter pressed: its engine is tracked until it runs, so a stop before then puts the start back (FOC-6).
-        if (ok && value > 0 && Starters.TryGetValue(name, out int engine))
-            Interlocked.Exchange(ref _startingEngine, engine);
+        // A starter a flow pressed: a stop of that run before the engine runs puts the start back (FOC-6).
+        if (ok && value > 0 && run is { } flowRun && Starters.TryGetValue(name, out int engine))
+            Interlocked.Exchange(ref _flowStart, new FlowStart(engine, flowRun));
         _lastWriteUtc = DateTime.UtcNow;
         return ok;
     }
