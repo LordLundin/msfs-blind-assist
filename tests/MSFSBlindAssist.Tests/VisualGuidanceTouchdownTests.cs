@@ -17,6 +17,7 @@ public class VisualGuidanceTouchdownTests
 {
     private const double Bias = 12.0, PathBiasFt = 60.0, Standby = 5.0, BounceFt = 5.0, BandFt = 100.0;
     private const string Off = "Visual guidance off";
+    private const string GoAroundOff = "Go around, visual guidance off";
 
     // ---- The wheel height (pure) ----
 
@@ -106,6 +107,53 @@ public class VisualGuidanceTouchdownTests
         Assert.Equal([VisualGuidanceTouchdownEvent.Bounced], Fly(td, false, 60, 1));
         Assert.Equal([VisualGuidanceTouchdownEvent.ClimbedAway], Fly(td, false, BandFt + 1, 1.0 / 30));
     }
+
+    // A touch-and-go: airborne off the runway at go-around power is a go-around on the frame the wheels pass the
+    // bounce height, never a bounce back to the flare.
+    [Fact]
+    public void Airborne_at_go_around_power_after_a_touchdown_went_around()
+    {
+        var td = New();
+        Fly(td, false, 40, 2);
+        Fly(td, true, 0, 3);
+        Assert.Equal(VisualGuidanceTouchdownEvent.None, td.Update(false, BounceFt, 1.0 / 30, goAroundPower: true));
+        Assert.Equal(VisualGuidanceTouchdownEvent.WentAround, td.Update(false, BounceFt + 0.1, 1.0 / 30, goAroundPower: true));
+        Assert.False(td.Landed);
+    }
+
+    // Bounced at idle, then the power pushed up in the air: a go-around from there.
+    [Fact]
+    public void Power_pushed_up_after_a_bounce_went_around()
+    {
+        var td = New();
+        Fly(td, false, 40, 2);
+        Fly(td, true, 0, 1);
+        Assert.Equal([VisualGuidanceTouchdownEvent.Bounced], Fly(td, false, 20, 1));
+        Assert.Equal(VisualGuidanceTouchdownEvent.WentAround, td.Update(false, 25, 1.0 / 30, goAroundPower: true));
+    }
+
+    // Go-around power before any touchdown is not this class's: the flare's own go-around rule has it.
+    [Fact]
+    public void Go_around_power_before_a_touchdown_is_nothing()
+    {
+        var td = New();
+        for (int i = 0; i < 60; i++)
+            Assert.Equal(VisualGuidanceTouchdownEvent.None, td.Update(false, 40, 1.0 / 30, goAroundPower: true));
+    }
+
+    // The highest lever that is a number counts, here at a threshold of 75 %; none read, or none a number, is no
+    // go-around power.
+    [Theory]
+    [InlineData(100.0, 100.0, true)]
+    [InlineData(75.0, 0.0, true)]        // exactly the threshold, on one lever
+    [InlineData(0.0, 74.9, false)]
+    [InlineData(0.0, 0.0, false)]        // idle in the flare
+    [InlineData(-30.0, -30.0, false)]    // maximum reverse (the C680's stop)
+    [InlineData(double.NaN, 100.0, true)]
+    [InlineData(double.NaN, double.NaN, false)]
+    [InlineData(double.PositiveInfinity, 0.0, false)]
+    public void Go_around_power_is_the_highest_lever_at_the_threshold(double lever1, double lever2, bool expected)
+        => Assert.Equal(expected, VisualGuidanceTouchdown.IsGoAroundPower([lever1, lever2], thresholdPercent: 75.0));
 
     // Before any touchdown a balloon above the band is no climb-away: the flare's own go-around rule has it.
     [Fact]
@@ -237,6 +285,81 @@ public class VisualGuidanceTouchdownTests
         Assert.Single(rig.Speech.All, s => s == Off);
         Assert.Equal(2, rig.Speech.All.Count(s => s == "Touchdown"));
         Assert.Single(rig.Speech.All, s => s.StartsWith("Visual guidance active", StringComparison.Ordinal));
+    }
+
+    // Lifts off and climbs at vsFpm from the runway to topWheelFt; afterEach sees every update.
+    private static void ClimbOut(VisualGuidanceTestRig rig, double vsFpm, double topWheelFt, Action? afterEach = null)
+    {
+        rig.OnGround(false);
+        double fromS = rig.Now;
+        double seconds = topWheelFt / vsFpm * 60;
+        rig.FlyFor(seconds, 30, t => AtWheel(rig, (t - fromS) * vsFpm / 60, 0, vsFpm), _ => afterEach?.Invoke());
+    }
+
+    // A touch-and-go at full power: guidance says "Go around, visual guidance off" once as the wheels leave the
+    // runway and ends, the tones with it. The flare's tone never comes back to ask for its gentle descent, which
+    // through the climb-out read as "nose down".
+    [Fact]
+    public void A_touch_and_go_at_full_power_goes_around_without_the_flare()
+    {
+        var rig = InTheFlare();
+        rig.Throttle(0, 0);
+        OnTheRunway(rig, 1.5);
+        rig.Throttle(100, 100);
+        OnTheRunway(rig, 2);
+        Assert.True(rig.IsActive);
+        Assert.DoesNotContain(GoAroundOff, rig.Speech.All);
+
+        ClimbOut(rig, 1000, 300, () =>
+        {
+            Assert.False(rig.SoundsTones);
+            Assert.NotEqual("Flare", rig.Phase);
+        });
+        Assert.False(rig.IsActive);
+        Assert.Single(rig.Speech.All, s => s == GoAroundOff);
+        Assert.Equal(GoAroundOff, rig.Speech.All.Last());
+        Assert.Single(rig.Speech.All, s => s == Off);   // the touchdown's
+    }
+
+    // A bounce at idle is still a bounce: back to the flare with its tones, nothing said.
+    [Fact]
+    public void An_idle_bounce_still_goes_back_to_the_flare()
+    {
+        var rig = InTheFlare();
+        rig.Throttle(0, 0);
+        OnTheRunway(rig, 1.7);
+        int before = rig.Speech.All.Count();
+        ClimbOut(rig, 300, 15);
+        Assert.True(rig.IsActive);
+        Assert.True(rig.SoundsTones);
+        Assert.Equal("Flare", rig.Phase);
+        Assert.Empty(rig.Speech.All.Skip(before));
+    }
+
+    // Climbing past the flare's 100 ft band without go-around power still ends guidance, now saying so.
+    [Fact]
+    public void A_climb_past_the_band_at_idle_ends_with_visual_guidance_off()
+    {
+        var rig = InTheFlare();
+        rig.Throttle(0, 0);
+        OnTheRunway(rig, 1.7);
+        ClimbOut(rig, 1000, 150);
+        Assert.False(rig.IsActive);
+        Assert.Equal(Off, rig.Speech.All.Last());
+        Assert.Equal(2, rig.Speech.All.Count(s => s == Off));   // the touchdown's and the end's
+        Assert.DoesNotContain(GoAroundOff, rig.Speech.All);
+    }
+
+    // With no lever read (or none a number) a climb from the runway is a bounce, as before go-arounds were told apart.
+    [Fact]
+    public void Without_a_lever_reading_a_climb_is_a_bounce()
+    {
+        var rig = InTheFlare();
+        rig.Throttle(double.NaN, double.NaN);
+        OnTheRunway(rig, 1.7);
+        ClimbOut(rig, 300, 15);
+        Assert.True(rig.SoundsTones);
+        Assert.Equal("Flare", rig.Phase);
     }
 
     // No bank callout on the runway while standing by: the tones are silent and the rollout cue steers.

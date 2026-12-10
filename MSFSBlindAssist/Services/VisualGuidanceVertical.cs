@@ -67,6 +67,16 @@ internal sealed record VisualGuidanceVerticalTuning
     /// (the C680 at ENGM), 1.99, 3.30 and 4.79 s. Nothing waits for it: the rollout cue has the runway at once.
     /// </summary>
     public double BounceStandbyS { get; init; } = 5.0;
+    /// <summary>
+    /// Airborne after a touchdown with the highest thrust lever at or above this, percent of its forward travel
+    /// (GENERAL ENG THROTTLE LEVER POSITION), is a go-around or touch-and-go, not a bounce (VG-11): visual
+    /// guidance says so and ends. A takeoff or go-around setting sits at or near the forward stop (a single's full
+    /// throttle and the Airbus TOGA detent at 100 %, the Airbus FLX/MCT detent at 35° of 45°, about 78 %), while the
+    /// flare is flown at or near idle (0 %, the Airbus autothrust retarding to idle) and power carried into a
+    /// soft-field flare or added to cushion a bounce is a fraction of the travel; the Airbus CLB detent (25° of 45°,
+    /// about 56 %) stays below it. Reverse thrust reads below 0 %. Not yet checked against a live touch-and-go.
+    /// </summary>
+    public double GoAroundThrottlePercent { get; init; } = 75.0;
 
     public static VisualGuidanceVerticalTuning Default { get; } = new();
 }

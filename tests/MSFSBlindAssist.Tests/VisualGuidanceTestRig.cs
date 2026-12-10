@@ -123,6 +123,16 @@ internal sealed class VisualGuidanceTestRig
     /// <summary>SIM ON GROUND, as visual guidance's own frame carries it (false until set).</summary>
     public void OnGround(bool onGround) => _vg.UpdateOnGround(onGround);
 
+    /// <summary>
+    /// The thrust levers, percent, as visual guidance's own frame carries them (GENERAL ENG THROTTLE LEVER
+    /// POSITION:1 and :2; not read until set, NaN for a reading that is not a number).
+    /// </summary>
+    public void Throttle(double lever1Percent, double lever2Percent)
+    {
+        _vg.UpdateThrottleLever(1, lever1Percent);
+        _vg.UpdateThrottleLever(2, lever2Percent);
+    }
+
     /// <summary>Sets the clock to <paramref name="seconds"/> after the start and runs one update.</summary>
     public void UpdateAt(double seconds)
     {
