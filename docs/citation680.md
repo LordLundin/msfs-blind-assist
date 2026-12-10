@@ -574,7 +574,11 @@ and its tests:
   `getPrimaryFlightPlan()`): last leg's `calculated.cumulativeDistanceWithTransitions` minus the
   active leg's (METRES), plus `GPS WP DISTANCE`. The time is `GPS ETE`, which does track the
   destination. `C680Destination.Compose` builds the sentence and never invents a distance. D says
-  the destination only; the next waypoint is Ctrl+W's (user, 2026-12-03).
+  the destination only; the next waypoint is Ctrl+W's (user, 2026-12-03). Whether there is a plan
+  is the FMS's own `hasPrimaryFlightPlan()` in the same reply (`C680Destination.HasPlan`), for D and
+  for the PFD readout's "Course, FMS: no active flight plan"; the stock `GPS IS ACTIVE FLIGHT PLAN`
+  read 0 with a plan loaded over ACARS and flown on LNAV (live 2026-12-10), so it is no longer read
+  and its "Flight Plan" row is gone.
 - **Output Ctrl+W (next waypoint)**: `GpsWaypointSequencer.ComposeReadout`, as on the DA40. Distance,
   bearing and time come from SimConnect's standing GPS frame (`LastGpsWaypoint`); the name is the
   FMS's active leg from the same `dest()` reply (`C680Destination.ActiveLegName`), with the stock GPS

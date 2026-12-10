@@ -113,9 +113,9 @@ public partial class SkywardC680Definition
             case HotkeyAction.ReadDistanceToDest:
             {
                 // The G3000 publishes no destination distance (GPS FLIGHT PLAN TOTAL DISTANCE reads 0,
-                // measured in flight 2026-09-15): it is summed from the FMS's own legs on the MFD view.
-                double? active = ReadNow(sc, "C680_FMS_ACTIVE");
-                if (active != null && active < 0.5) { ann.AnnounceImmediate("No active flight plan"); return true; }
+                // measured in flight 2026-09-15): it is summed from the FMS's own legs on the MFD view, which also says
+                // whether there is a plan. Never gated on the stock GPS IS ACTIVE FLIGHT PLAN: it read 0 with a plan
+                // loaded over ACARS and flown on LNAV (live 2026-12-10).
                 _ = SpeakDestinationAsync(sc, ann);
                 return true;
             }

@@ -22,7 +22,7 @@ public partial class SkywardC680Definition
     private static string GsErrorKey(int n) => $"C680_NAV_GS_ERROR_{n}";
 
     private const string GpsXtkKey = "C680_GPS_XTK", GpsCdiScaleKey = "C680_GPS_CDI_SCALE", GpsHasGpKey = "C680_GPS_HAS_GP",
-        GpsVertErrorKey = "C680_GPS_VERT_ERROR", GpsGsiScaleKey = "C680_GPS_GSI_SCALE", FmsActiveKey = "C680_FMS_ACTIVE";
+        GpsVertErrorKey = "C680_GPS_VERT_ERROR", GpsGsiScaleKey = "C680_GPS_GSI_SCALE";
 
     private const string IasKey = "C680_PFD_IAS", MachKey = "C680_PFD_MACH", VsKey = "C680_PFD_VS", HeadingKey = "C680_PFD_HDG",
         GroundSpeedReadKey = "C680_PFD_GS", MinimumsModeKey = "C680_PFD_MINS_MODE", DecisionAltitudeKey = "C680_PFD_MINS_BARO",
@@ -93,11 +93,13 @@ public partial class SkywardC680Definition
         }
         else if (source is { } g && Math.Round(g) is 2 or 3)
         {
-            var reads = new[] { FmsActiveKey, GpsXtkKey, GpsCdiScaleKey, GpsHasGpKey, GpsVertErrorKey, GpsGsiScaleKey }.Select(Read).ToArray();
+            // Whether there is a plan is the FMS's own answer on the MFD view (C680Destination.HasPlan), never the stock flag.
+            var plan = ReadFmsReplyAsync();
+            var reads = new[] { GpsXtkKey, GpsCdiScaleKey, GpsHasGpKey, GpsVertErrorKey, GpsGsiScaleKey }.Select(Read).ToArray();
             await Task.WhenAll(reads);
-            needles = new C680NavNeedles(source, FmsActive: Flag(reads[0].Result), CrossTrackM: reads[1].Result,
-                CdiScaleM: reads[2].Result, HasGlidepath: Flag(reads[3].Result), VerticalErrorM: reads[4].Result,
-                GsiScaleM: reads[5].Result);
+            needles = new C680NavNeedles(source, FmsActive: C680Destination.HasPlan(await plan), CrossTrackM: reads[0].Result,
+                CdiScaleM: reads[1].Result, HasGlidepath: Flag(reads[2].Result), VerticalErrorM: reads[3].Result,
+                GsiScaleM: reads[4].Result);
         }
         else needles = new C680NavNeedles(source);
 

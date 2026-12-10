@@ -355,8 +355,11 @@ public class C680AuditFixTests
     [InlineData("C680_COM1_ACT")]
     [InlineData("C680_XPDR_CODE")]
     [InlineData("C680_BARO_1")]
-    [InlineData("C680_FMS_ACTIVE")]
     [InlineData("C680_GROSS_WEIGHT")]
     public void VariablesTheHotkeysReadStayRegistered(string key)
         => Assert.True(Vars.ContainsKey(key));
+
+    [Fact]
+    public void ThePlanFlagIsTheFmsOwnNeverTheStockGpsFlag()
+        => Assert.False(Vars.ContainsKey("C680_FMS_ACTIVE"));
 }
