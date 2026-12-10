@@ -125,6 +125,25 @@ internal sealed class C680FoPhase
         return this;
     }
 
+    /// <summary>
+    /// A flow-only write made only when <paramref name="when"/> reads true as the step comes up; otherwise a SILENT
+    /// skip (FO-20's null target): nothing sent, nothing said. For a control the flow switches on and back off within
+    /// the same run (the aux hydraulic pump for a cold parking brake): it has no action line, because a tick could
+    /// switch it on with nothing to switch it off again.
+    /// </summary>
+    public C680FoPhase SetWhen(string id, string label, string key, int value, Func<C680FoStateEvaluator, bool> when)
+    {
+        Steps.Add(new Step
+        {
+            Id = id, Label = label,
+            ActionType = FlowStepActionType.SetSwitch,
+            EventName = key, TargetValue = value,
+            TargetValueProvider = s => when(s) ? value : null,
+            FailurePolicy = FlowStepFailurePolicy.Skip,
+        });
+        return this;
+    }
+
     /// <summary>A read-only check: waits for <paramref name="field"/>, never writes, skipped on a timeout. It
     /// has no action line of its own; it completes the read-back lines it confirms.</summary>
     public C680FoPhase Check(string id, string label, string field, Func<double, bool> holds, int timeoutSeconds,

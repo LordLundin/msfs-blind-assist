@@ -179,6 +179,37 @@ public class C680FoStructureTests
     }
 
     [Fact]
+    public void A_cold_parking_brake_gets_the_aux_pump_on_a_bounded_wait_and_the_pump_off_before_the_holding_guard()
+    {
+        var steps = C680FoTestData.Phases().Single(p => p.Id == C680FoProcedures.BeforeEngineStart).Steps;
+        int guard = steps.FindIndex(s => s.Id == "BS_PARK_HOLDING");
+        Assert.Equal(new[] { "BS_AUX_HYD_ON", "BS_AUX_HYD_BRAKE", "BS_AUX_HYD_OFF", "BS_PARK_HOLDING" }, steps.Skip(guard - 3).Take(4).Select(s => s.Id));
+        var (on, wait, off) = (steps[guard - 3], steps[guard - 2], steps[guard - 1]);
+
+        Assert.Equal(C680FoActionExecutor.AuxPumpKey, on.EventName);
+        Assert.Equal(C680FoActionExecutor.AuxPumpKey, off.EventName);
+        // Flow-only: no action line could switch the pump on with nothing to switch it off.
+        Assert.All(C680FoTestData.Phases().SelectMany(p => p.Items), i => Assert.NotEqual(on.Id, i.Id));
+        // Unread: never switched on blind (FO-20's silent skip).
+        Assert.Null(on.TargetValueProvider!(new C680FoStateEvaluator()));
+        // The wait and the off follow only a pump this run switched on; the pump runs well under its two minutes.
+        Assert.Equal(on.Id, wait.RunOnlyIfStepSent);
+        Assert.Equal(on.Id, off.RunOnlyIfStepSent);
+        Assert.Equal(0, off.TargetValueProvider!(new C680FoStateEvaluator()));
+        Assert.Equal(FlowStepFailurePolicy.Skip, wait.FailurePolicy);
+        Assert.True(wait.TimeoutSeconds == C680FoProcedures.AuxPumpBrakeWaitSeconds && C680FoProcedures.AuxPumpBrakeWaitSeconds <= 60);
+    }
+
+    [Theory]
+    [InlineData(0, 0, true)]          // released, pump off: on
+    [InlineData(0, double.NaN, true)] // released, pump unread: the write is gated on the switch itself
+    [InlineData(1, 0, false)]         // already holding: nothing added
+    [InlineData(0, 1, false)]         // the pilot's pump: left to the pilot
+    [InlineData(double.NaN, 0, false)]// unread brake: never blind
+    public void The_aux_pump_goes_on_only_for_a_brake_read_released(double brake, double pump, bool needed)
+        => Assert.Equal(needed, C680FoProcedures.AuxPumpNeeded(brake, pump));
+
+    [Fact]
     public void The_stabilizer_set_after_landing_lands_inside_the_takeoff_band()
         => Assert.True(C680Trim.StabilizerInBand(C680FoProcedures.StabTakeoffDegrees));
 

@@ -64,3 +64,12 @@ Added 2026-12-07; since 2026-12-09 no step hides a sequence (owner: "don't obfus
 The APU start is rows too: the knob to On, a 3-second wait, Start (which springs back to On), and the wait for 95 percent RPM (90 seconds, stopping the flow). The standby power test is Test (the definition holds it three seconds and lets it spring to Off), the wait for Off, then On.
 
 Pinned by `C680FoStructureTests.An_engine_start_is_its_own_rows_each_stopping_the_flow_and_its_waits_follow_the_starter`.
+
+## FOC-7
+
+- **The aux hydraulic pump for a cold parking brake is the First Officer's, and bounded.** Cold and dark the brakes have no hydraulic pressure: the handle set gives the caution PARK BRAKE LOW PRESS and `C680_PARK_BRAKE_STATE` stays Released, so Engine Start's "Parking brake holding" guard (StopOnFailure) stopped the flow (live flight 2026-12-10, 16:00). The measured fix: AUX HYD PUMP on, 2700 psi, the brake Held. Engine Start now has three flow-only rows just before that guard (`C680FoProcedures.AuxPumpForParkBrake`): the pump on, made only when the brake reads definitively released and the pump does not read on (`AuxPumpNeeded`; otherwise a SILENT skip through FO-20's null target, so a brake already holding adds nothing and a pump the pilot runs stays the pilot's); a wait for Held of at most `AuxPumpBrakeWaitSeconds` (45 s, Skip policy); and the pump off. The wait and the off run only when the on was sent this run (`RunOnlyIfSent`). The guard then judges the brake as before.
+- **Never longer than about a minute** (owner, 2026-12-10: the pump warns after two minutes of running). So the rows have no action lines (`C680FoPhase.SetWhen`): a tick could switch the pump on with nothing to switch it off. The executor remembers a pump a flow switched on with that run's Stop (`C680FoActionExecutor.AuxPumpKey`) until a write switches it off; a run stopped in between (its Stop, a failed step, the window closed) has `ReleaseAuxPump` switch it off and say "Aux hydraulic pump off."
+- The parking brake handle stays the Captain's (FOC-4, "BS_PARK"); the handle may be set before or after the pump (both held live).
+- To measure in the sim: whether the brake stays Held once the pump is off before the engines run.
+
+Pinned by `C680FoStructureTests.A_cold_parking_brake_gets_the_aux_pump_on_a_bounded_wait_and_the_pump_off_before_the_holding_guard` and `The_aux_pump_goes_on_only_for_a_brake_read_released`.

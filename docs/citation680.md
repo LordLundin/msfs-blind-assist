@@ -100,7 +100,10 @@ PARK BRAKE ([C680-23]) writes the handle only, as the cockpit click. In the vend
 brakes with hydraulic pressure (an engine or the AUX pump, never the APU) while setting it. The
 "Parking Brake Holding" row is the sim's own state (`BRAKE PARKING POSITION`, also set by chocks);
 when the handle is set and the brakes do not hold, the aircraft's CAS caution PARK BRAKE LOW PRESS
-says so through the CAS monitor. MSFSBA never presses the brakes for the pilot.
+says so through the CAS monitor. MSFSBA never presses the brakes for the pilot. Cold and dark there is
+no pressure at all: AUX HYD PUMP on gives 2700 psi and the brake holds (live 2026-12-10); the First
+Officer's Engine Start does this for a brake that reads released, with the pump on for at most 45 seconds
+(the pump warns after two minutes, FOC-7).
 
 Not panels, by design: whatever a touchscreen or the vendor EFB owns. Radios, squawk, baro and
 the FMS are on the touchscreen windows (the hotkeys still read them); doors and service panels,
