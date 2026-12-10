@@ -210,6 +210,30 @@ public class C680FoStructureTests
         => Assert.Equal(needed, C680FoProcedures.AuxPumpNeeded(brake, pump));
 
     [Fact]
+    public void Approach_reminds_the_minimums_before_the_altimeters_until_the_pfd_reads_them_set()
+    {
+        var steps = C680FoTestData.Phases().Single(p => p.Id == C680FoProcedures.Approach).Steps;
+        var minimums = steps.Single(s => s.Id == "AR_MINIMUMS");
+        Assert.Equal(FlowStepActionType.CaptainReminder, minimums.ActionType);
+        // Before the altimeters, as the full list orders them.
+        Assert.True(steps.IndexOf(minimums) < steps.FindIndex(s => s.Id == "AR_ALTIMETERS"));
+        // Unread, the reminder speaks.
+        var state = new C680FoStateEvaluator();
+        state.Attach(Def);
+        Assert.False(minimums.SkipCondition!(state));
+        // OnRequest, so the window polls it while the flow waits on it.
+        Assert.Contains(SkywardC680Definition.MinimumsModeKey, state.OnRequestPollFields);
+    }
+
+    [Theory]
+    [InlineData(double.NaN, double.NaN)]   // unread: unknown, never a pass
+    [InlineData(0, 0)]                     // Off (the 2026-12-10 flight): no minimums to call
+    [InlineData(1, 1)]                     // baro
+    [InlineData(2, 1)]                     // radio
+    public void The_minimums_read_set_for_baro_or_radio(double mode, double set)
+        => Assert.Equal(set, C680FoStateEvaluator.MinimumsSet(mode));
+
+    [Fact]
     public void The_stabilizer_set_after_landing_lands_inside_the_takeoff_band()
         => Assert.True(C680Trim.StabilizerInBand(C680FoProcedures.StabTakeoffDegrees));
 
