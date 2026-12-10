@@ -99,6 +99,9 @@ public class VisualGuidanceManager : IDisposable
     private double? cachedHeading;
     private double? cachedGroundTrack;  // GPS ground track for drift detection
     private bool cachedOnGround;        // SIM ON GROUND, every frame: the touchdown
+    // GENERAL ENG THROTTLE LEVER POSITION:1 and :2, percent, every frame: a go-around after a touchdown (VG-11).
+    // NaN until read: no reading is no go-around power, so a climb after a touchdown is a bounce.
+    private readonly double[] cachedThrottleLeverPercent = { double.NaN, double.NaN };
 
     // Performance data for dynamic pitch calculation
     private double currentGroundSpeedKnots = 0.0;
@@ -561,6 +564,7 @@ public class VisualGuidanceManager : IDisposable
         cachedGroundTrack = null;
         cachedAoaDeg = null;
         cachedOnGround = false;
+        Array.Fill(cachedThrottleLeverPercent, double.NaN);
 
         // Reset the frame clock: the first update after activation has no frame time and no
         // previous command, so it is not rate-limited (VG-20).
@@ -838,6 +842,17 @@ public class VisualGuidanceManager : IDisposable
     public void UpdateAGL(double agl) => cachedAGL = agl;
     /// <summary>SIM ON GROUND from visual guidance's own frame: "Touchdown" is the wheels on the runway, never a height.</summary>
     public void UpdateOnGround(bool onGround) => cachedOnGround = onGround;
+
+    /// <summary>
+    /// An engine's thrust lever (GENERAL ENG THROTTLE LEVER POSITION:<paramref name="engine"/>, percent) from visual
+    /// guidance's own frame: airborne after a touchdown with the highest at go-around power is a go-around, not a
+    /// bounce (VG-11). Engines other than 1 and 2 are not read.
+    /// </summary>
+    public void UpdateThrottleLever(int engine, double percent)
+    {
+        if (engine >= 1 && engine <= cachedThrottleLeverPercent.Length)
+            cachedThrottleLeverPercent[engine - 1] = percent;
+    }
     public void UpdateAltitudeMSL(double altMSL) => cachedAltMSL = altMSL;
 
     /// <summary>
@@ -1119,19 +1134,29 @@ public class VisualGuidanceManager : IDisposable
     }
 
     /// <summary>
-    /// Touchdown and the bounce (VG-11), on this frame's own SIM ON GROUND and wheel height, before the phase: the
-    /// wheels touching after a flight hand the runway to the rollout cue (the tones fall silent, "Touchdown" and
-    /// then, at the approach's first touchdown, "Visual guidance off", as when it switched off there); airborne again
-    /// above the bounce height it is back in the flare with its tones, nothing said. Standing by long enough, or
-    /// climbing away above the flare's band, it ends without a word: "Visual guidance off" was said at touchdown.
-    /// Returns false when guidance has ended.
+    /// Touchdown and the bounce (VG-11), on this frame's own SIM ON GROUND, wheel height and thrust levers, before
+    /// the phase: the wheels touching after a flight hand the runway to the rollout cue (the tones fall silent,
+    /// "Touchdown" and then, at the approach's first touchdown, "Visual guidance off", as when it switched off
+    /// there); airborne again above the bounce height it is back in the flare with its tones, nothing said.
+    /// Airborne after a touchdown at go-around power it says "Go around, visual guidance off" and ends at once, the
+    /// tones with it: the flare's cue would ask for its gentle descent through the climb-out. Climbing above the
+    /// flare's band without go-around power it ends with "Visual guidance off"; standing by long enough it ends
+    /// without a word, "Visual guidance off" having been said at touchdown. Returns false when guidance has ended.
     /// </summary>
     private bool HandleTouchdown(double altMSL, double agl)
     {
-        switch (touchdown.Update(cachedOnGround, WheelHeightFt(altMSL, agl), frameSeconds))
+        var tuning = VerticalTuningForHarness;
+        bool goAroundPower = VisualGuidanceTouchdown.IsGoAroundPower(cachedThrottleLeverPercent, tuning.GoAroundThrottlePercent);
+        switch (touchdown.Update(cachedOnGround, WheelHeightFt(altMSL, agl), frameSeconds, goAroundPower))
         {
-            case VisualGuidanceTouchdownEvent.StandbyOver:
+            case VisualGuidanceTouchdownEvent.WentAround:
+                Say("Go around, visual guidance off", immediate: false, holdSeconds: 0);   // guidance has ended
+                Stop(announce: false);
+                return false;
             case VisualGuidanceTouchdownEvent.ClimbedAway:
+                Stop(announce: true);
+                return false;
+            case VisualGuidanceTouchdownEvent.StandbyOver:
                 Stop(announce: false);
                 return false;
             default:

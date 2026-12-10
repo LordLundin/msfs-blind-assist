@@ -159,6 +159,7 @@ You do not need Hand Fly mode to use Visual Guidance. If it is on, its tone is m
 2. Press Output Ctrl+V when you want guidance onto final: when ATC hands you the approach, with a heading and "join final" or with "cleared visual approach", or whenever you want it when flying without ATC. BA says *"Visual guidance active, runway 27L"* and both tones start. Once your wings are nearly level, BA says how it will get you onto final (see the next part).
 3. Match the tones as described above. Listen for the callouts (below), which tell you which part of the approach you are in.
 4. At touchdown BA says *"Touchdown"* and *"Visual guidance off"*, and both tones stop. From there the rollout tones and the Landing Exit Planner take over, if you have set them up. If you bounce back into the air (above about 5 feet), the Visual Guidance tones come back in the flare to ask you gently back down, and the rollout tone stops; at the next touchdown BA says *"Touchdown"* and the rollout tone takes over again.
+5. For a touch-and-go or a go-around after touching down, set takeoff or go-around power (the thrust levers at least three quarters forward). As the wheels leave the runway, or as you push the power up after a bounce, BA says *"Go around, visual guidance off"*, the tones stop, and Visual Guidance is off. Press Output Ctrl+V again for your next approach. If you climb back above 100 feet without that much power, BA says *"Visual guidance off"*.
 
 To switch Visual Guidance off yourself, press Output Ctrl+V again. If you press it with no destination runway set, BA says *"No destination runway selected"* and nothing starts.
 
@@ -220,6 +221,7 @@ If another program is already using one of these keys, BA tells you *"Visual gui
 
   In a crosswind your nose points a little into the wind, so that you travel straight down the centreline. The bank tone keeps your path on the centreline all the way to touchdown and never asks you to bank the nose straight: banking would turn your path as well, and the wind would carry you off the centreline. Straightening the nose is yours to do, with the rudder in the flare, while you hold the wings level; BA gives no cue for the rudder yet. With a small crab of a degree or two, you can touch down without it.
 - *"Touchdown"*: the wheels are a few feet from the runway.
+- *"Go around, visual guidance off"*: after touching down you are in the air again with takeoff or go-around power set, a touch-and-go or a go-around. The tones stop and Visual Guidance is off; press Output Ctrl+V for the next approach.
 
 **Distance callouts.** *"5 miles out"*, *"3 miles out"* and *"1 mile out"* as you pass 5, 3 and 1 miles from the runway threshold. Once you are established on final they add your height against the glide path: *"3 miles out, 80 feet high"*, *"1 mile out, 40 feet low"*, or *"5 miles out, on path"* within about 30 feet. One you are already inside when you press Output Ctrl+V is not said. On the pattern's downwind and base none is said; once the pattern has taken you back out past a mark, it is said on final.
 

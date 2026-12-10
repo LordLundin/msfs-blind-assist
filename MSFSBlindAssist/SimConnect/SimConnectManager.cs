@@ -798,6 +798,10 @@ public partial class SimConnectManager
         // visual guidance's "Touchdown" is the wheels on the runway, never a height (the C680's first
         // flight said it 5 ft up, before a balloon).
         public double OnGround;
+        // GENERAL ENG THROTTLE LEVER POSITION:1 and :2, percent, every frame: airborne after a touchdown at
+        // go-around power is a go-around or touch-and-go, not a bounce (VG-11).
+        public double ThrottleLever1Percent;
+        public double ThrottleLever2Percent;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi, Pack = 1)]

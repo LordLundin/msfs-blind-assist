@@ -971,6 +971,18 @@ public partial class MainForm
             return true;
         }
 
+        // The thrust levers every frame (visual guidance's own frame): a go-around after a touchdown (VG-11).
+        if (e.VarName == "VISUAL_GUIDANCE_THROTTLE_1" && visualGuidanceManager.IsActive)
+        {
+            visualGuidanceManager.UpdateThrottleLever(1, e.Value);
+            return true;
+        }
+        if (e.VarName == "VISUAL_GUIDANCE_THROTTLE_2" && visualGuidanceManager.IsActive)
+        {
+            visualGuidanceManager.UpdateThrottleLever(2, e.Value);
+            return true;
+        }
+
         // Handle visual guidance AGL updates (requested separately)
         if (e.VarName == "VISUAL_GUIDANCE_AGL" && visualGuidanceManager.IsActive)
         {
