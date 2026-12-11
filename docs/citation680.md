@@ -231,7 +231,7 @@ are closed with Back. The page is left open afterwards: closing it hands the ins
 leg. Every case found 2026-12-11 (MSFS 2020, WT G3000 1.2.4, scanning every rendered view of all four
 touchscreens for `isControlling*`): the MFD Flight Plan page and the Flight Plan Text inset, on each MFD
 pane's stack; nothing drives a PFD, the checklist pane's next/previous is not a GTC event on this
-aircraft (MFD Home's Checklist is disabled on 2020). Pinned in `tools/c680-efb-test/gtc-display.test.js`.
+aircraft (MFD Home's Checklist is disabled on 2020). [C680-52]; pinned in `tools/c680-efb-test/gtc-display.test.js`.
 On the navigation map the map itself is a picture ([C680-15]); Display reads its **Flight Plan Text
 inset** too (`fplText` in the MFD agent, worded by `C680FlightPlanText`). The C680 runs WT
 G3000 with advanced VNAV (PANEL.XML `<VNAV advanced="true">`), so the touchscreen's Flight Plan
