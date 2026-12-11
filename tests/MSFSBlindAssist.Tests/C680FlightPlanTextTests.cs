@@ -41,6 +41,27 @@ public class C680FlightPlanTextTests
         }, lines);
     }
 
+    /// <summary>The agent's reply read live 2026-12-11 at ESSA, ESSA-EDDF plan loaded, half pane, on the ground.</summary>
+    [Fact]
+    public void TheLiveEssaReadingSpeaksPlainZerosAndSkipsBlankFields()
+    {
+        const string live = "{\"inset\":true,\"cum\":false,\"offroute\":false,\"rows\":[" +
+            "{\"kind\":\"segment\",\"name\":\"Departure – ESSA–RW0̸1L.NOSL6C\",\"active\":false,\"heading\":false,\"dtk\":\"\",\"dis\":\"\",\"fuel\":\"\",\"ete\":\"\",\"eta\":\"\",\"alt\":null}," +
+            "{\"kind\":\"leg\",\"name\":\"RW0̸1L\",\"active\":false,\"heading\":false,\"dtk\":\"\",\"dis\":\"\",\"fuel\":\"\",\"ete\":\"\",\"eta\":\"\",\"alt\":null}," +
+            "{\"kind\":\"leg\",\"name\":\"SA421\",\"active\":true,\"heading\":false,\"dtk\":\"003°\",\"dis\":\"1.8 NM\",\"fuel\":\"\",\"ete\":\"__:__\",\"eta\":\"\",\"alt\":null}," +
+            "{\"kind\":\"leg\",\"name\":\"60̸0̸ FT\",\"active\":false,\"heading\":false,\"dtk\":\"004°\",\"dis\":\"0.0 NM\",\"fuel\":\"\",\"ete\":\"__:__\",\"eta\":\"\",\"alt\":null}," +
+            "{\"kind\":\"leg\",\"name\":\"SA850̸\",\"active\":false,\"heading\":false,\"dtk\":\"004°\",\"dis\":\"4.7 NM\",\"fuel\":\"\",\"ete\":\"__:__\",\"eta\":\"\",\"alt\":null}]}";
+        Assert.Equal(new[]
+        {
+            "Flight Plan Text, leg distance and time",
+            "Departure – ESSA–RW01L.NOSL6C",
+            "RW01L",
+            "SA421, active leg: course 003°, distance 1.8 NM",
+            "600 FT: course 004°, distance 0.0 NM",
+            "SA850: course 004°, distance 4.7 NM",
+        }, C680FlightPlanText.Compose(Parse(live)));
+    }
+
     [Fact]
     public void ACumulativeInsetSaysTotalDistanceAndTime()
     {

@@ -129,10 +129,13 @@ public static class C680FlightPlanText
         if (v.Length > 0) fields.Add(label + " " + v);
     }
 
-    /// <summary>The screen's text with its blank-field underscores ("____ NM", "__:__") taken as no value.</summary>
+    /// <summary>
+    /// The screen's text with its blank-field underscores ("____ NM", "__:__") taken as no value and the
+    /// G3000's slashed zero (a combining U+0338 after each 0, "RW0̸1L", measured 2026-12-11) as a plain 0.
+    /// </summary>
     private static string Value(string? text)
     {
-        string t = Regex.Replace(text ?? "", @"\s+", " ").Trim();
+        string t = Regex.Replace((text ?? "").Replace("̸", ""), @"\s+", " ").Trim();
         if (t.Length == 0 || t.Contains('_')) return "";
         return t;
     }
