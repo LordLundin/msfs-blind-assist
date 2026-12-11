@@ -222,8 +222,8 @@ no data on them or on the plan's first leg; a half pane hides fuel and ETA. The 
 touchscreen Flight Plan page's scroll (five rows). Read from the WT G3000 v2 source
 (wtg3000common.js `NavigationMapPaneView`, `FlightPlanTextPanel`, `FlightPlanTextRow`; 2026-12-11):
 the map root `.nav-map-pane` carries `nav-map-pane-inset-fpl` while the inset is Flight Plan Text;
-any other inset reads "Flight Plan Text is off" and how to turn it on (MFD touchscreen: Home, Map,
-which opens Map Settings while the map shows, Inset Window tab, Flight Plan Text). Pinned in
+any other inset reads "Flight Plan Text is off" and how to turn it on (MFD touchscreen: Home, Map Settings,
+which MFD Home shows in place of Map while the map is on the pane, Inset Window tab, Flight Plan Text). Pinned in
 `tools/c680-efb-test/mfd-fpl-text.test.js` and `C680FlightPlanTextTests`.
 The Alt+E engine strip reads "TRIM: stabilizer 0.0", "FUEL QTY: total 9900 LBS, left 4940, right
 4940 …", "FLAPS: 1" ("between 1 and 2, selected 2" while the flaps travel), "APU: RPM% 100,

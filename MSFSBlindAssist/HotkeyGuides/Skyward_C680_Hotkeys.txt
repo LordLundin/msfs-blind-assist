@@ -86,7 +86,7 @@ Inside the CAS window and the synoptic reader:
   Page combo      (synoptic reader) select a synoptic or the checklist
   On the map      (synoptic reader) the Flight Plan Text inset, one line per leg: name, course,
                   distance, altitude, fuel, time, arrival; the active leg is marked. Turn the
-                  inset on from the MFD touchscreen: Home, Map, Inset Window tab, Flight Plan Text.
+                  inset on from the MFD touchscreen: Home, Map Settings, Inset Window tab, Flight Plan Text.
   F5 / Escape     Re-read / close
 
 Inside the Autopilot window (Ctrl+P): the flight mode annunciator, then every GMC button with

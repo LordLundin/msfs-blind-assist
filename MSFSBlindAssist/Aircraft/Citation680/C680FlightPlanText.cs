@@ -43,9 +43,12 @@ public static class C680FlightPlanText
         public bool invalid { get; set; }
     }
 
-    /// <summary>What Alt+S says when the map shows and its inset is not Flight Plan Text.</summary>
+    /// <summary>
+    /// What Alt+S says when the map shows and its inset is not Flight Plan Text. With the map already on
+    /// the pane, MFD Home's map button reads "Map Settings" (measured 2026-12-11, GTC 2).
+    /// </summary>
     public const string OffLine =
-        "Flight Plan Text is off. To turn it on, on the MFD touchscreen press Home, Map, the Inset Window tab, then Flight Plan Text.";
+        "Flight Plan Text is off. To turn it on, on the MFD touchscreen press Home, Map Settings, the Inset Window tab, then Flight Plan Text.";
 
     /// <summary>The inset's lines: a heading, an offroute line when shown, then one line per row.</summary>
     public static List<string> Compose(Inset? fpl)
