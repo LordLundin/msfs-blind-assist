@@ -127,7 +127,8 @@ public partial class SkywardC680Definition
                 using var doc = System.Text.Json.JsonDocument.Parse(raw);
                 if (doc.RootElement.TryGetProperty("ok", out var ok) && ok.ValueKind == System.Text.Json.JsonValueKind.True
                     && doc.RootElement.TryGetProperty("rows", out var rows) && rows.ValueKind == System.Text.Json.JsonValueKind.Array)
-                    _engineStrip = rows.EnumerateArray().Select(r => r.GetString() ?? "").ToList();
+                    _engineStrip = WithTrimRow(rows.EnumerateArray().Select(r => r.GetString() ?? "").ToList(),
+                        doc.RootElement.TryGetProperty("trim", out var trim) ? TrimValues(trim) : null, OnGround);
             }
             catch (System.Text.Json.JsonException) { }
         }
@@ -135,6 +136,26 @@ public partial class SkywardC680Definition
     }
 
     private List<string> _engineStrip = new();
+
+    /// <summary>The strip's trim values (stabilizer degrees, aileron and rudder percent), or null when it sent none.</summary>
+    private static (double stab, double ail, double rud)? TrimValues(System.Text.Json.JsonElement trim)
+    {
+        if (trim.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+        double? Num(string name) => trim.TryGetProperty(name, out var p) && p.ValueKind == System.Text.Json.JsonValueKind.Number ? p.GetDouble() : null;
+        return Num("stab") is { } s && Num("ail") is { } a && Num("rud") is { } r ? (s, a, r) : null;
+    }
+
+    /// <summary>The strip with its TRIM row in the call-outs' words (<see cref="C680Trim.EisRow"/>, [C680-49]) where the
+    /// strip sent the trim values; otherwise as the page wrote it. Pure.</summary>
+    internal static List<string> WithTrimRow(List<string> rows, (double stab, double ail, double rud)? trim, bool onGround)
+    {
+        if (trim is not { } t) return rows;
+        string row = C680Trim.EisRow(t.stab, t.ail, t.rud, onGround);
+        int i = rows.FindIndex(r => r.StartsWith("TRIM:", StringComparison.Ordinal));
+        var copy = new List<string>(rows);
+        if (i >= 0) copy[i] = row; else copy.Add(row);
+        return copy;
+    }
 
     private bool HandleCasHotkey(HotkeyAction action, ScreenReaderAnnouncer ann, HotkeyManager hk)
     {
