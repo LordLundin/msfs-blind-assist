@@ -41,17 +41,21 @@ public partial class SkywardC680Definition
             case HotkeyAction.ReadFCUVerticalSpeedFPA: RequestFCUVerticalSpeed(sc, ann); return true;
 
             // ---- output: speeds
+            // Shift+1 and Shift+4: the V-speeds the PFD draws, from the G3000's own settings on the MFD view. Never the
+            // vendor's SW_SOV_TOLD_* L:vars: its calculator rewrites them on every recalculation, accepted or not (live
+            // 2026-12-11: they read 101/108 against the accepted 104/111).
             case HotkeyAction.ReadSpeedGD:
-                ann.AnnounceImmediate(C680Speeds.ComposeTakeoff(ReadNow(sc, "C680_GROSS_WEIGHT"),
-                    ReadNow(sc, "C680_TOLD_V1"), ReadNow(sc, "C680_TOLD_VR"), ReadNow(sc, "C680_TOLD_V2")));
+                _ = SpeakSpeedsAsync(sc, ann, C680Speeds.ComposeTakeoff);
                 return true;
             case HotkeyAction.ReadSpeedS: ann.AnnounceImmediate(C680Speeds.ComposeLimits()); return true;
             case HotkeyAction.ReadSpeedF: ann.AnnounceImmediate(C680Speeds.ComposeFlapLimits()); return true;
             case HotkeyAction.ReadSpeedVLS:
-                ann.AnnounceImmediate(C680Speeds.ComposeLanding(ReadNow(sc, "C680_GROSS_WEIGHT"),
-                    ReadNow(sc, "C680_TOLD_VREF"), ReadNow(sc, "C680_TOLD_VAPP")));
+                _ = SpeakSpeedsAsync(sc, ann, C680Speeds.ComposeLanding);
                 return true;
-            case HotkeyAction.ReadSpeedVS: ann.AnnounceImmediate(C680Speeds.ComposeStall(ReadNow(sc, "C680_GROSS_WEIGHT"))); return true;
+            // Shift+5: the PFD's own low-speed bands, read from the pilot PFD's view.
+            case HotkeyAction.ReadSpeedVS:
+                _ = SpeakSpeedBandsAsync(ann);
+                return true;
             case HotkeyAction.ReadSpeedVFE: ann.AnnounceImmediate(C680Speeds.ComposeVfto()); return true;
 
             // ---- output: engines
@@ -309,6 +313,20 @@ public partial class SkywardC680Definition
         ann.AnnounceImmediate(last == null
             ? "Waypoint information not available yet."
             : GpsWaypointSequencer.ComposeReadout(GpsWaypointSequencer.Read(last.Value, null, leg)));
+    }
+
+    private async Task SpeakSpeedsAsync(SimConnectManager sc, ScreenReaderAnnouncer ann, Func<C680SpeedsReading?, double?, string> compose)
+    {
+        string raw;
+        try { raw = await MfdClient.InvokeAsync("__MSFSBA_C680_EIS && __MSFSBA_C680_EIS.speeds ? __MSFSBA_C680_EIS.speeds() : ''"); }
+        catch (Exception) { raw = ""; }
+        ann.AnnounceImmediate(compose(C680SpeedsReading.Parse(raw), ReadNow(sc, "C680_GROSS_WEIGHT")));
+    }
+
+    private async Task SpeakSpeedBandsAsync(ScreenReaderAnnouncer ann)
+    {
+        string raw = _casMonitor == null ? "" : await _casMonitor.InvokeAsync("__MSFSBA_C680_CAS && __MSFSBA_C680_CAS.speedBands ? __MSFSBA_C680_CAS.speedBands() : ''");
+        ann.AnnounceImmediate(C680SpeedBands.Compose(raw));
     }
 
     private async Task<string> ReadFmsReplyAsync()

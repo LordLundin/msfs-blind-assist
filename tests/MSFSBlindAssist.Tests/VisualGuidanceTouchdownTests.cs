@@ -245,8 +245,9 @@ public class VisualGuidanceTouchdownTests
         rig.FlyFor(seconds, 30, _ => AtWheel(rig, 0, 0, 0));
     }
 
-    // At touchdown, as when visual guidance switched off there: "Touchdown", "Visual guidance off", the tones
-    // silent at once (the rollout cue has the runway), nothing waiting.
+    // At touchdown: "Touchdown", the tones silent at once (the rollout cue has the runway), nothing waiting.
+    // "Visual guidance off" only once the wheels have stayed down: said at the first contact, it was untrue
+    // while a bounce still brought the tones back (C680, EDDF 25L, 2026-12-11).
     [Fact]
     public void The_touchdown_hands_the_runway_over_at_once()
     {
@@ -257,12 +258,26 @@ public class VisualGuidanceTouchdownTests
         Assert.Equal("Touchdown", rig.Phase);
         Assert.False(rig.SoundsTones);
         Assert.True(rig.IsActive);
-        int touchdown = rig.Speech.All.ToList().LastIndexOf("Touchdown");
-        Assert.Equal(Off, rig.Speech.All.ElementAt(touchdown + 1));
+        Assert.Equal("Touchdown", rig.Speech.All.Last());
+        Assert.DoesNotContain(Off, rig.Speech.All);
+    }
+
+    // Down for the stand-by's whole time, it ends saying so, once.
+    [Fact]
+    public void Down_to_stay_it_says_visual_guidance_off_once()
+    {
+        var rig = InTheFlare();
+        OnTheRunway(rig, Standby - 0.2);
+        Assert.True(rig.IsActive);
+        Assert.DoesNotContain(Off, rig.Speech.All);
+        OnTheRunway(rig, 0.4);
+        Assert.False(rig.IsActive);
+        Assert.Single(rig.Speech.All, s => s == Off);
+        Assert.Equal(Off, rig.Speech.All.Last());
     }
 
     // The C680 at ENGM: 1.7 s on the runway, then airborne again. Back in the flare with its tones and its cue,
-    // nothing said; the next touchdown hands over again with "Touchdown" alone; 5 s down, it ends silently.
+    // nothing said; the next touchdown hands over again with "Touchdown"; 5 s down, it ends with "Visual guidance off".
     [Fact]
     public void A_bounce_goes_back_to_the_flare_until_the_wheels_stay_down()
     {
@@ -280,6 +295,7 @@ public class VisualGuidanceTouchdownTests
         Assert.Equal("Touchdown", rig.Phase);
         Assert.False(rig.SoundsTones);
         Assert.True(rig.IsActive);
+        Assert.DoesNotContain(Off, rig.Speech.All);
         OnTheRunway(rig, 0.2);
         Assert.False(rig.IsActive);
         Assert.Single(rig.Speech.All, s => s == Off);
@@ -318,7 +334,7 @@ public class VisualGuidanceTouchdownTests
         Assert.False(rig.IsActive);
         Assert.Single(rig.Speech.All, s => s == GoAroundOff);
         Assert.Equal(GoAroundOff, rig.Speech.All.Last());
-        Assert.Single(rig.Speech.All, s => s == Off);   // the touchdown's
+        Assert.DoesNotContain(Off, rig.Speech.All);   // the go-around's line says it
     }
 
     // A bounce at idle is still a bounce: back to the flare with its tones, nothing said.
@@ -346,7 +362,7 @@ public class VisualGuidanceTouchdownTests
         ClimbOut(rig, 1000, 150);
         Assert.False(rig.IsActive);
         Assert.Equal(Off, rig.Speech.All.Last());
-        Assert.Equal(2, rig.Speech.All.Count(s => s == Off));   // the touchdown's and the end's
+        Assert.Single(rig.Speech.All, s => s == Off);   // the end's only
         Assert.DoesNotContain(GoAroundOff, rig.Speech.All);
     }
 

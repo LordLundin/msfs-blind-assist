@@ -223,6 +223,20 @@ public class C680GtcRowsTests
         Assert.Null(C680GtcRows.KeyToKnobCommand(Keys.Control | Keys.Shift | Keys.Left));
     }
 
+    // 2026-12-11 13:26:50: an Enter posted to the window arrived as Ctrl+Enter from a stale Ctrl in the UI thread's key
+    // state, pushed the COM knob and spoke "COM2 Freq, push 1–2, hold swap". A modifier counts only while held.
+    [Fact]
+    public void AStaleModifierNeverMakesAKnobChord()
+    {
+        var enter = C680GtcRows.WithHeldModifiers(Keys.Control | Keys.Enter, ctrlHeld: false, shiftHeld: false, altHeld: false);
+        Assert.Equal(Keys.Enter, enter);
+        Assert.Null(C680GtcRows.KeyToKnobCommand(enter));
+        Assert.Equal("push", C680GtcRows.KeyToKnobCommand(C680GtcRows.WithHeldModifiers(Keys.Control | Keys.Enter, true, false, false)));
+        Assert.Equal("push", C680GtcRows.KeyToKnobCommand(C680GtcRows.WithHeldModifiers(Keys.Control | Keys.Shift | Keys.Enter, true, false, false)));
+        Assert.Equal("hold", C680GtcRows.KeyToKnobCommand(C680GtcRows.WithHeldModifiers(Keys.Control | Keys.Shift | Keys.Enter, true, true, false)));
+        Assert.Equal(Keys.Left, C680GtcRows.WithHeldModifiers(Keys.Alt | Keys.Left, true, true, false));
+    }
+
     [Fact]
     public void ATurnSpeaksTheRowItChanged()
     {

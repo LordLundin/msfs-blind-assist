@@ -1,3 +1,4 @@
+using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.SimConnect;
 
 namespace MSFSBlindAssist.Aircraft.Citation680;
@@ -82,6 +83,69 @@ public partial class SkywardC680Definition
         => !fmaModeRows.Contains(key) || !fmaReading || fmaMuted;
 
     private bool FmaSpeaksFor(string key) => !RowAnnounces(FmaModeRows, key, _fmaMonitor?.IsReading == true, IsFmaMuted);
+
+    // ==================================================================================
+    // The mode rows' own lines, with the FMA muted or unread
+    // ==================================================================================
+
+    // Each mode row's last value, kept while the FMA speaks too. MainForm's monitor never sees a mode row while the
+    // FMA speaks for it (ProcessSimVarUpdate returns true), so after "FMA Changes" was muted every row's first change
+    // was its "initial value" there and silent: the glideslope capture at EDDF 25L (2026-12-11), and the APR's
+    // "Glideslope or Glidepath: Armed" before it. The definition speaks the rows itself from this baseline.
+    private readonly Dictionary<string, double> _modeRowBaseline = new(StringComparer.Ordinal);
+
+    /// <summary>A mode row's value before this update (null for another row or its first), the baseline moved on.</summary>
+    private double? TakeModeRowBaseline(string key, double value)
+    {
+        if (!FmaModeRows.Contains(key)) return null;
+        double? before = _modeRowBaseline.TryGetValue(key, out var b) ? b : null;
+        _modeRowBaseline[key] = value;
+        return before;
+    }
+
+    /// <summary>A reconnect or a new flight: the next readings are a baseline, as MainForm's monitor resets.</summary>
+    public override void ResetAnnouncementBaselines()
+    {
+        base.ResetAnnouncementBaselines();
+        _modeRowBaseline.Clear();
+        _stallWarningSaid = false;
+    }
+
+    internal const string GsArmedKey = "C680_AP_GS_ARMED", GsActiveKey = "C680_AP_GS";
+
+    /// <summary>How long "Glideslope or Glidepath: Not armed" waits for a capture, which says it instead.</summary>
+    internal const int ArmedOffWaitMs = 600;
+
+    /// <summary>
+    /// A mode row's change said by the row, when the FMA does not say it (muted or unread): its own line ("Glideslope or
+    /// Glidepath Capture: Captured"). The armed row going off is held <see cref="ArmedOffWaitMs"/>: on a capture the
+    /// capture line says it, never "Not armed". Inside MainForm's mute and echo wrap, as the generic line was. Returns
+    /// true for every mode row.
+    /// </summary>
+    private bool AnnounceModeRow(string key, double? before, double value, ScreenReaderAnnouncer announcer)
+    {
+        if (!FmaModeRows.Contains(key) || !GetVariables().TryGetValue(key, out var row)) return false;
+        if (ModeRowLine(row, before, value) is not { } line) return true;
+        if (key == GsArmedKey && value < 0.5)
+        {
+            After(ArmedOffWaitMs, () =>
+            {
+                if (!ArmedOffIsCapture(Live(GsActiveKey)) && !IsRowMuted(GsArmedKey)) announcer.Announce(line);
+            });
+            return true;
+        }
+        announcer.Announce(line);
+        return true;
+    }
+
+    private static bool IsRowMuted(string key) => Settings.SettingsManager.Current.C680DisabledMonitorVariablesSet.Contains(key);
+
+    /// <summary>The row's line for a change ("HDG Button: On"), null with no baseline or no change. Pure.</summary>
+    internal static string? ModeRowLine(SimVarDefinition row, double? before, double value)
+        => before is { } b && Math.Abs(b - value) > 0.001 ? C680FocusedPress.Line(row, value) : null;
+
+    /// <summary>The armed row went off because the glideslope or glidepath was captured. Pure.</summary>
+    internal static bool ArmedOffIsCapture(double? gsActive) => gsActive is >= 0.5;
 
     private bool TryFmaDisplay(string varKey, out string displayText)
     {

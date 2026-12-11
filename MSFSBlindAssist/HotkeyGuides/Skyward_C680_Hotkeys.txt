@@ -132,22 +132,25 @@ The PFD readout, the first rows of a PFD touchscreen's Display (Output Alt+P):
 
 OUTPUT MODE - Press right bracket to activate
 
-Autopilot targets:
-  Shift+A    Altitude preselect
-  Shift+H    Heading bug
-  Shift+S    Speed target (knots, or Mach when the units are Mach)
-  Shift+V    Vertical speed target
+Autopilot targets (each followed by its line of the flight mode annunciator):
+  Shift+A    Altitude preselect, then the vertical modes ("Vertical: FLC, ALTS armed")
+  Shift+H    Heading bug, then the lateral modes ("Lateral: FMS, LOC armed")
+  Shift+S    Speed target (knots, or Mach when the units are Mach) with its source,
+             Manual or FMS, then the autothrottle's modes
+  Shift+V    Vertical speed target, then the vertical modes
 
 Speeds:
-  Shift+1    Takeoff V1 / Vr / V2 as set in the touchscreen's Takeoff Data; flaps up
-             (Vfto) is an estimate. Before they are set: "Takeoff speeds not set", then an
-             estimate scaled to gross weight
+  Shift+1    Takeoff V-speeds as the PFD shows them (V1, Vr, V2, Vfto): the values
+             accepted from the touchscreen's Takeoff Data or typed on its Speed Bugs page.
+             A speed not set is named with its default. Before any is set: "Takeoff speeds
+             not set", then an estimate scaled to gross weight
   Shift+2    Vmo / Mmo
   Shift+3    Flap and gear limits
-  Shift+4    Vref / Vapp as set in the touchscreen's Landing Data. Before they are set:
-             "Landing speeds not set", then an estimate scaled to gross weight
-  Shift+5    Stall speeds (flight model, scaled)
+  Shift+4    Landing V-speeds as the PFD shows them (Vapp, Vref), as Shift+1
+  Shift+5    The PFD's low-speed bands: "Low speed: amber 112, red 98", the top of the
+             yellow and red bands on the speed tape. Not shown on the ground.
   Shift+6    Vfto and gear limits
+  A weight in an estimate is said in the avionics' own weight unit (touchscreen Units page).
 
 Engines:
   P          N1, N2 and thrust lever positions, both engines

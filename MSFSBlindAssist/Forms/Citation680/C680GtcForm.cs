@@ -493,10 +493,28 @@ public sealed class C680GtcForm : Form
         base.OnActivated(e);
     }
 
-    protected override async void OnKeyDown(KeyEventArgs e)
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
+    private const int VkShift = 0x10, VkControl = 0x11, VkMenu = 0x12;
+    private static bool HeldNow(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+
+    protected override async void OnKeyDown(KeyEventArgs args)
     {
         _lastUsed = this;
-        if (_client == null) { base.OnKeyDown(e); return; }
+        if (_client == null) { base.OnKeyDown(args); return; }
+        // The key with only the modifiers physically held now: WinForms takes them from the UI thread's key state, which
+        // can keep a Ctrl whose release went to another window. A plain Enter then read as Ctrl+Enter, a knob push, and
+        // the knob's new label ("COM2 Freq, push 1–2, hold swap") was spoken with no knob touched (2026-12-11 13:26:50).
+        var e = new KeyEventArgs(C680GtcRows.WithHeldModifiers(args.KeyData, HeldNow(VkControl), HeldNow(VkShift), HeldNow(VkMenu)));
+        // Every branch marks the key handled before its first await, so the flags are copied as the handler returns to WinForms.
+        var running = OnKey(e);
+        if (e.Handled) args.Handled = true;
+        if (e.SuppressKeyPress) args.SuppressKeyPress = true;
+        await running;
+    }
+
+    private async Task OnKey(KeyEventArgs e)
+    {
+        if (_client == null) return;
         if (e.KeyData == Keys.Escape) { e.Handled = true; Close(); return; }
         // The Display and Top strip stops take their own keys only: typed keys there never press the touchscreen.
         if (_display.Focused || _topStrip?.Focused == true)

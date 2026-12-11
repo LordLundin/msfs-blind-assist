@@ -52,7 +52,8 @@ public partial class SkywardC680Definition
         // ---- Flaps, Speedbrakes and Trim (stock flap lever, 0 Up / 1 / 2 / 3 Full; the speedbrake lever is the vendor's percent L:var)
         AddSimState(v, "C680_FLAPS", "FLAPS HANDLE INDEX", "Flap Selector",
             new Dictionary<double, string> { [0] = "Up", [1] = "1", [2] = "2", [3] = "Full" });
-        AddKnob(v, "C680_SPEEDBRAKE", "SW_SOV_HANDLING_SPOILER_LEVER", "SPEEDBRAKE Lever");
+        // The slider speaks only its number, so the unit is in the name, as "APU RPM Percent" has it.
+        AddKnob(v, "C680_SPEEDBRAKE", "SW_SOV_HANDLING_SPOILER_LEVER", "SPEEDBRAKE Lever Percent");
         AddButton(v, "C680_FLAPS_RESET", "Flaps Reset Button (hold)");
         AddButton(v, "C680_TRIM_NU", "Pitch Trim Nose Up");
         AddButton(v, "C680_TRIM_ND", "Pitch Trim Nose Down");
@@ -119,6 +120,10 @@ public partial class SkywardC680Definition
         Speak(v, "C680_ELEV_DISC");
         AddFlag(v, "C680_SHAKER_L", "SW_SOV_HANDLING_STICKSHAKER_L", "Left Stick Shaker", "Off", "Active");
         AddFlag(v, "C680_SHAKER_R", "SW_SOV_HANDLING_STICKSHAKER_R", "Right Stick Shaker", "Off", "Active");
+        // The aircraft's own stall warning: the shakers and their sound (sound.xml's "shaker" on these L:vars) follow
+        // the vendor's stall-warning computers (SovereignMfdPlugins.js). Spoken by AnnounceStallWarning, read every frame
+        // the value changes: the warning can last half a second, which the 1 Hz batch misses.
+        foreach (var shaker in StallWarningKeys) ReadEveryFrame(v, shaker);
         AddFlag(v, "C680_OVERSPEED", "SW_SOV_OVERSPEED", "Overspeed", "No", "Yes");
 
         // ---- Yoke

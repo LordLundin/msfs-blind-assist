@@ -543,6 +543,38 @@
       return JSON.stringify({ ok: true, rows: rows });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
   };
+  // ---- Reference V-speeds and the weight unit (Shift+1 to Shift+6) ---------------------------------
+  // The V-speed bugs the PFD draws are G3000 user settings, synced across the displays (WT
+  // wtg3000common.js VSpeedUserSettingManager): per speed vSpeedDefaultValue_<name> (the panel's own
+  // VSpeeds value), vSpeedUserValue_<name> (typed on the touchscreen's Speed Bugs page) and
+  // vSpeedFmsValue_<name> (set when the pilot accepts Takeoff or Landing Data, MFD.js FmsVSpeedManager);
+  // -1 is "none". The bug shows the user value, else the FMS value, else the default (garminsdk.js
+  // VSpeedBug value). Each group is read from the instrument's own manager, names and labels ("V1",
+  // "Vr", "Vfto") included. The weight unit is the avionics' own units setting (garminsdk
+  // UnitsUserSettings 'unitsWeight': "pounds" or "kilograms"), the one the touchscreen's Units page sets.
+  // Measured 2026-12-11 on MSFS 2020 at the gate: groups Takeoff (1, r, 2, fto), Landing (app, ref),
+  // Configuration (f1, gr, f2, ff); unit "kilograms".
+  A.speeds = function () {
+    try {
+      var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument);
+      var res = { ok: true, unit: "", groups: [] };
+      if (!inst) return JSON.stringify({ ok: false, error: "no wtg3000-mfd" });
+      try { res.unit = String(window.garminsdk.UnitsUserSettings.getManager(inst.bus).getSetting("unitsWeight").value || ""); } catch (x) { }
+      var m = inst.vSpeedSettingManager;
+      if (!m || !m.vSpeedGroups) { res.error = "no V-speed settings"; return JSON.stringify(res); }
+      function val(prefix, name) { var s = m.tryGetSetting(prefix + name); return s ? Number(s.value) : -1; }
+      m.vSpeedGroups.forEach(function (group) {
+        var speeds = [];
+        for (var i = 0; i < group.vSpeedDefinitions.length; i++) {
+          var d = group.vSpeedDefinitions[i];
+          speeds.push({ name: String(d.name), label: String(d.label || d.name), def: val("vSpeedDefaultValue_", d.name),
+            user: val("vSpeedUserValue_", d.name), fms: val("vSpeedFmsValue_", d.name) });
+        }
+        res.groups.push({ type: String(group.type), speeds: speeds });
+      });
+      return JSON.stringify(res);
+    } catch (e) { return JSON.stringify({ ok: false, error: String(e) }); }
+  };
   window.__MSFSBA_C680_EIS = A; window.__MSFSBA_DISP = A;
   return "MSFSBA_DISP_INSTALLED";
 })();
