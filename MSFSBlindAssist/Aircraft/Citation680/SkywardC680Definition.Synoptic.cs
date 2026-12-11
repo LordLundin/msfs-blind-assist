@@ -15,9 +15,19 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 public partial class SkywardC680Definition
 {
     private static readonly JsonSerializerOptions PaneJson = new() { PropertyNameCaseInsensitive = true };
-    private sealed class PaneResult { public bool ok { get; set; } public string? error { get; set; } public List<string>? rows { get; set; } }
+    private sealed class PaneResult
+    {
+        public bool ok { get; set; }
+        public string? error { get; set; }
+        public List<string>? rows { get; set; }
+        /// <summary>Set when the pane is the navigation map: its Flight Plan Text inset.</summary>
+        public C680FlightPlanText.Inset? fpl { get; set; }
+    }
 
-    /// <summary>The crew seat's MFD half: "Pane: Electrical" then the pane's lines; empty when the MFD does not answer.</summary>
+    /// <summary>
+    /// The crew seat's MFD half: "Pane: Electrical" then the pane's lines; empty when the MFD does not
+    /// answer. On the navigation map the lines are its Flight Plan Text inset (<see cref="C680FlightPlanText"/>).
+    /// </summary>
     public async Task<List<string>> ScrapeMfdPaneAsync()
     {
         string side = CurrentSeat == C680Seat.Side.Copilot ? "right" : "left";
@@ -26,7 +36,10 @@ public partial class SkywardC680Definition
         try
         {
             var r = JsonSerializer.Deserialize<PaneResult>(raw, PaneJson);
-            return r?.ok == true ? r.rows ?? new List<string>() : new List<string>();
+            if (r?.ok != true) return new List<string>();
+            var rows = r.rows ?? new List<string>();
+            if (r.fpl != null) rows.AddRange(C680FlightPlanText.Compose(r.fpl));
+            return rows;
         }
         catch { return new List<string>(); }
     }

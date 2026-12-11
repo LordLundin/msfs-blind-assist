@@ -18,7 +18,7 @@ DISPLAY WINDOWS - Input mode (left bracket), unless marked Output
   Shift+T         Vendor EFB (Home, Services, Flight, Checklists, Settings)
   Ctrl+P          Autopilot buttons window
   Alt+E           CAS messages and engine indications (Output mode)
-  Alt+S           MFD synoptic and checklist reader (Output mode)
+  Alt+S           MFD synoptic, checklist and Flight Plan Text reader (Output mode)
   Alt+P           PFD readout: flight modes, autopilot and the needles (Output mode)
   Ctrl+Shift+C    MFD touchscreen opened on its Checklist page (Output mode)
 
@@ -84,6 +84,9 @@ Inside the EFB window (a web page: read it in browse mode, H moves by heading):
 Inside the CAS window and the synoptic reader:
   Up/Down         Read the rows; the list refreshes in place
   Page combo      (synoptic reader) select a synoptic or the checklist
+  On the map      (synoptic reader) the Flight Plan Text inset, one line per leg: name, course,
+                  distance, altitude, fuel, time, arrival; the active leg is marked. Turn the
+                  inset on from the MFD touchscreen: Home, Map, Inset Window tab, Flight Plan Text.
   F5 / Escape     Re-read / close
 
 Inside the Autopilot window (Ctrl+P): the flight mode annunciator, then every GMC button with
