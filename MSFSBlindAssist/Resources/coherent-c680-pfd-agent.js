@@ -1,0 +1,144 @@
+// coherent-c680-pfd-agent.js — MSFSBA in-page agent for one Skyward Citation Sovereign+ PFD (WT G3000
+// PFD view): what the PFD screen shows beyond the PFD readout BA builds from SimVars (C680PfdReadout: the
+// FMA, autopilot, speed, altitude, vertical speed, heading, baro, minimums, VNAV and the deviation needles).
+// Read on demand (__MSFSBA_C680_PFD.extras()). Installed by CoherentDisplayClient, or added beside the CAS
+// agent on the pilot PFD's socket (one inspector socket per view, [C680-4]); it never replaces the
+// __MSFSBA_DISP another agent installed there.
+//
+// Measured 2026-12-11 on the live aircraft (MSFS 2020, WT G3000 1.2.4), classes from the WT G3000 v2 source
+// (PFD.js, garminsdk.js): the instruments are the children of .pfd-instrument-container; the bottom
+// strip .bottom-info holds .bottom-info-cell-a-slot-left (TAS, GS) and -right (the wind), .time-info (TMR,
+// UTC), .nav-status (the active leg, DIS, ETE), .nav-dme-info and the two .bottom-info-bearing-info-wrapper
+// (bearing pointers 1 and 2). A blank field is underscores; the C# side words those.
+// ES5 ONLY (Chromium 49). Returns "MSFSBA_DISP_INSTALLED".
+(function () {
+  "use strict";
+  var A = {}; A.VERSION = 1;
+  function cls(e) { return e ? " " + String(e.getAttribute("class") || "") + " " : ""; }
+  function hasCls(e, c) { return cls(e).indexOf(" " + c + " ") >= 0; }
+  function visible(e) {
+    if (!e) return false;
+    var r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false;
+    try { var cs = window.getComputedStyle(e); return cs.visibility !== "hidden" && cs.display !== "none"; } catch (x) { return true; }
+  }
+  // The text the pilot sees inside `el`: text nodes whose parents show, outside SVG drawings, in reading
+  // order (top to bottom, then left to right), lines joined with ", ".
+  function shownLines(el, skip) {
+    if (!el || !visible(el)) return "";
+    var items = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false), n;
+    while ((n = w.nextNode())) {
+      var p = n.parentNode, t = String(n.nodeValue || "").replace(/\s+/g, " ").trim();
+      if (!t || !p || p.nodeType !== 1 || !visible(p)) continue;
+      if (skip && skip(p)) continue;
+      var s = p, inSvg = false; while (s && s !== el) { if (String(s.tagName).toLowerCase() === "svg") { inSvg = true; break; } s = s.parentNode; }
+      if (inSvg) continue;
+      var r = p.getBoundingClientRect(); items.push({ t: t, x: r.left, y: r.top + r.height / 2 });
+    }
+    items.sort(function (a, b) { return (Math.abs(a.y - b.y) > 8 ? a.y - b.y : 0) || (a.x - b.x); });
+    var lines = [], cur = null, cy = -999;
+    for (var i = 0; i < items.length; i++) {
+      if (Math.abs(items[i].y - cy) > 8) { if (cur !== null) lines.push(cur); cur = items[i].t; cy = items[i].y; }
+      else cur += " " + items[i].t;
+    }
+    if (cur !== null) lines.push(cur);
+    return lines.join(", ").replace(/\s+°/g, "°");
+  }
+  function one(root, sel) { var e = root ? root.querySelector(sel) : null; return e && visible(e) ? shownLines(e) : ""; }
+  // The rotation in degrees of an element's own style.transform ("rotate3d(0, 0, 1, 40deg)"), or NaN.
+  function rotationOf(e) {
+    var m = e ? /(-?[\d.]+)deg\s*\)\s*$/.exec(String(e.style.transform || "")) : null;
+    return m ? parseFloat(m[1]) : NaN;
+  }
+  // The wind box (garminsdk WindDisplay): option 1 is headwind / crosswind with arrows (the bottom arrow
+  // shows for a headwind, the top one for a tailwind, the left one for wind from the right, the right one
+  // for wind from the left); option 2 a speed and an arrow turned to the wind relative to the nose;
+  // option 3 the direction the wind is from and its speed. NO WIND DATA is its own text.
+  function wind(slot) {
+    if (!slot || !visible(slot)) return "";
+    var nd = slot.querySelector(".wind-no-data"); if (nd && visible(nd)) return "Wind: " + shownLines(nd);
+    var o1 = slot.querySelector(".wind-option1");
+    if (o1 && visible(o1)) {
+      var parts = [], hw = one(o1, ".wind-option1-headwind"), xw = one(o1, ".wind-option1-crosswind");
+      function arrow(side) { var a = o1.querySelector(".wind-option1-arrow-" + side); return a && visible(a); }
+      if (hw) parts.push((arrow("top") ? "tailwind " : arrow("bottom") ? "headwind " : "headwind ") + hw);
+      if (xw) parts.push("crosswind " + xw + (arrow("left") ? " from the right" : arrow("right") ? " from the left" : ""));
+      return parts.length ? "Wind: " + parts.join(", ") : "";
+    }
+    var o2 = slot.querySelector(".wind-option2");
+    if (o2 && visible(o2)) {
+      var sp = one(o2, ".wind-option2-speed"), rot = rotationOf(o2.querySelector(".wind-option2-arrow"));
+      return "Wind: " + sp + (isNaN(rot) ? "" : ", arrow at " + Math.round(((rot % 360) + 360) % 360) + "° from the nose");
+    }
+    var o3 = slot.querySelector(".wind-option3");
+    if (o3 && visible(o3)) return "Wind: from " + one(o3, ".wind-option3-direction") + " at " + one(o3, ".wind-option3-speed");
+    return "";
+  }
+  // The blocks the PFD readout already says from SimVars, and the CAS list (its own window and
+  // announcements): never read here. Everything else on the screen is.
+  var SAID_ELSEWHERE = ["horizon-display", "fma", "full-cas-display-2", "airspeed", "altimeter", "vsi-container", "vdi", "aoa", "bottom-info"];
+  function saidElsewhere(e) { for (var i = 0; i < SAID_ELSEWHERE.length; i++) if (hasCls(e, SAID_ELSEWHERE[i])) return true; return false; }
+  // A block's name for its line, from its own first class ("traffic-annunc" is "Traffic annunc"), when the
+  // block's text does not name itself.
+  function blockName(e) {
+    var c = String(e.getAttribute("class") || "").split(/\s+/)[0] || "";
+    c = c.replace(/-/g, " "); return c.charAt(0).toUpperCase() + c.slice(1);
+  }
+  A.extras = function () {
+    try {
+      var root = document.querySelector(".pfd-instrument-container"), rows = [];
+      if (!root || !visible(root)) return JSON.stringify({ ok: true, rows: rows });
+      var kids = root.children;
+      for (var i = 0; i < kids.length; i++) {
+        var b = kids[i]; if (!visible(b) || saidElsewhere(b)) continue;
+        if (hasCls(b, "hsi")) {
+          // The HSI: its nav source and scale ("FMS", "TERM"), the heading-bug and course boxes ("HDG 360°",
+          // "DTK 158°"), and its other labels; the rose's own heading readout is the readout's heading.
+          var src = one(b, ".hsi-rose-nav-source"), sens = one(b, ".hsi-rose-nav-sensitivity"), boxes = [];
+          var bx = b.querySelectorAll(".hsi-hdgcrs-box");
+          for (var k = 0; k < bx.length; k++) { var t = shownLines(bx[k]); if (t) boxes.push(t); }
+          if (src) rows.push("Nav source: " + src + (sens ? ", " + sens : ""));
+          if (boxes.length) rows.push(boxes.join(", "));
+          var rest = shownLines(b, function (p) {
+            var q = p; while (q && q !== b) { if (hasCls(q, "hsi-hdgcrs-box") || hasCls(q, "hsi-rose-nav-source") || hasCls(q, "hsi-rose-nav-sensitivity") || hasCls(q, "hsi-rose-hdg-box") || hasCls(q, "hsi-compass")) return true; q = q.parentNode; }
+            return false;
+          });
+          if (rest) rows.push("HSI: " + rest);
+          continue;
+        }
+        if (hasCls(b, "inset-map-container")) { rows.push("Inset map shown"); continue; }
+        var text = shownLines(b);
+        if (!text) continue;
+        // A block whose text starts with its own caption ("COM 1 …", "RA 5", "TA ONLY") reads as is.
+        rows.push(/^[A-Z]/.test(text) ? text : blockName(b) + ": " + text);
+      }
+      var bottom = root.querySelector(".bottom-info");
+      if (bottom && visible(bottom)) {
+        var speeds = one(bottom, ".bottom-info-cell-a-slot-left"); if (speeds) rows.push(speeds);
+        var w = wind(bottom.querySelector(".bottom-info-cell-a-slot-right")); if (w) rows.push(w);
+        var leg = bottom.querySelector(".nav-status-leg");
+        if (leg && visible(leg)) {
+          var from = one(leg, ".nav-status-leg-from .nav-status-leg-text"), to = one(leg, ".nav-status-leg-to .nav-status-leg-text");
+          // Each field slot ("DIS 4.9 NM", "ETE __:__") is its own item; side by side they would run together.
+          var slots = bottom.querySelectorAll(".nav-status-field-slot"), fl = [];
+          for (var f = 0; f < slots.length; f++) { var st = shownLines(slots[f]); if (st) fl.push(st); }
+          var fields = fl.length ? fl.join(", ") : one(bottom, ".nav-status-fields");
+          if (from || to) rows.push("Active leg: " + (from ? from + " to " : "to ") + to + (fields ? ", " + fields : ""));
+        }
+        var alert = one(bottom, ".nav-status-alert-text"); if (alert) rows.push(alert);
+        var dme = bottom.querySelector(".nav-dme-info");
+        if (dme && visible(dme) && !/NaN/.test(shownLines(dme))) rows.push("NAV DME: " + shownLines(dme));
+        var brgs = bottom.querySelectorAll(".bottom-info-bearing-info-wrapper");
+        for (var j = 0; j < brgs.length; j++) {
+          var bi = shownLines(brgs[j]);
+          if (bi && /[A-Za-z0-9]/.test(bi.replace(/NM|°/g, ""))) rows.push("Bearing " + (j + 1) + ": " + bi);
+        }
+        var time = one(bottom, ".time-info"); if (time) rows.push(time);
+      }
+      return JSON.stringify({ ok: true, rows: rows });
+    } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
+  };
+  window.__MSFSBA_C680_PFD = A;
+  // The pilot PFD's socket already runs the CAS agent's __MSFSBA_DISP; the copilot PFD's client polls this one.
+  if (!window.__MSFSBA_DISP) window.__MSFSBA_DISP = { scrape: function () { return JSON.stringify({ ok: true, rows: [] }); } };
+  return "MSFSBA_DISP_INSTALLED";
+})();

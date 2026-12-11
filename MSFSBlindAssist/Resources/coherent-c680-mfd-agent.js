@@ -434,6 +434,59 @@
     }
     return res;
   }
+  // A map's labels as lines (measured 2026-12-11, MSFS 2020: the navigation, Traffic and Connext Weather
+  // maps): .map-orientation ("HDG UP"), the other texts of the .map-indicator-group-* corners, each its
+  // own line ("TCAS: TA ONLY", "ADS-B: AIRB", "UNRESTRICTED"), and the range rings' .map-range-display
+  // labels ("1 NM", "2 NM"), smallest first. The compass rose's "N" and the picture are not read.
+  function mapRows(map, rows) {
+    var o = map.querySelector(".map-orientation");
+    if (o && visible(o) && shownText(o)) rows.push("Orientation: " + shownText(o));
+    var groups = map.querySelectorAll("[class*='map-indicator-group']");
+    for (var i = 0; i < groups.length; i++) {
+      var kids = groups[i].children;
+      for (var k = 0; k < kids.length; k++) {
+        if (hasCls(kids[k], "map-orientation")) continue;
+        var t = shownText(kids[k]); if (t) rows.push(t);
+      }
+    }
+    var ranges = [], rs = map.querySelectorAll(".map-range-display");
+    for (var r = 0; r < rs.length; r++) { var rt = shownText(rs[r]); if (rt) ranges.push({ t: rt, v: parseFloat(rt) }); }
+    ranges.sort(function (a, b) { return a.v - b.v; });
+    var names = []; for (var n = 0; n < ranges.length; n++) names.push(ranges[n].t);
+    if (names.length) rows.push((names.length > 1 ? "Range rings: " : "Range: ") + names.join(", "));
+  }
+  // The part of the map pane a touchscreen page can scroll: the shown inset's class camel-cased
+  // ("flight-plan-text-inset" is "FlightPlanTextInset"), which the GTC agent looks up as the page's
+  // isControlling<Part> subject (coherent-gtc-agent.js, openController). "" with no inset shown.
+  function insetPart(map) {
+    var box = map.querySelector(".nav-map-pane-inset-container"); if (!box) return "";
+    var kids = box.children;
+    for (var i = 0; i < kids.length; i++) {
+      if (!visible(kids[i])) continue;
+      var names = String(kids[i].getAttribute("class") || "").split(/\s+/);
+      for (var k = 0; k < names.length; k++)
+        if (/-inset$/.test(names[k])) return names[k].replace(/(^|-)([a-z])/g, function (m, d, c) { return c.toUpperCase(); });
+    }
+    return "";
+  }
+  // The MFD's top strip, the navigation data bar (measured 2026-12-11): .nav-data-bar holds eight
+  // .nav-data-field, each a .nav-data-field-title ("GS", "DTK", "ETA") and its value's text pieces ("0" "KT",
+  // "303" "°", "__" ": __" "UTC"). Returned as the screen shows them; the C# side words them.
+  A.navBar = function () {
+    try {
+      var bar = document.querySelector(".nav-data-bar"), out = [];
+      if (!bar || !visible(bar)) return JSON.stringify({ ok: true, fields: out });
+      var fs = bar.querySelectorAll(".nav-data-field");
+      for (var i = 0; i < fs.length; i++) {
+        if (!visible(fs[i])) continue;
+        var t = fs[i].querySelector(".nav-data-field-title"), title = t ? shownText(t) : "";
+        var pieces = [], kids = fs[i].children;
+        for (var k = 0; k < kids.length; k++) if (kids[k] !== t) { var s = shownText(kids[k]); if (s) pieces.push(s); }
+        out.push({ title: title, value: pieces.join(" ") });
+      }
+      return JSON.stringify({ ok: true, fields: out });
+    } catch (e) { return JSON.stringify({ ok: false, error: String(e), fields: [] }); }
+  };
   A.pane = function (side) {
     try {
       var pane = document.querySelector(".display-pane.display-pane-" + (side === "right" ? "right" : "left"));
@@ -464,12 +517,16 @@
         }
         return JSON.stringify({ ok: true, rows: rows });
       }
-      // The navigation map: the map itself is a picture ([C680-15]); its Flight Plan Text inset is read.
+      // The navigation map: the map itself is a picture ([C680-15]); its labels and its Flight Plan Text
+      // inset are read. `scroll` names the inset a touchscreen page can scroll (see insetPart).
       var map = content.querySelector(".nav-map-pane");
-      if (map && visible(map)) return JSON.stringify({ ok: true, rows: rows, fpl: fplText(map) });
+      if (map && visible(map)) { mapRows(map, rows); return JSON.stringify({ ok: true, rows: rows, fpl: fplText(map), scroll: insetPart(map) }); }
       if (g(content, "Electrical")) { synElectrical(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
       if (g(content, "Fuel")) { synFuel(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
       if (g(content, "Hydraulic")) { synHydraulic(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
+      // Any other map (Traffic, Connext Weather): its labels, never its picture.
+      var other = content.querySelector(".common-map");
+      if (other && visible(other)) { mapRows(other, rows); return JSON.stringify({ ok: true, rows: rows }); }
       var items = []; var els = content.querySelectorAll("*");
       for (var i = 0; i < els.length; i++) {
         var e = els[i]; if (e.children.length || !visible(e)) continue;
@@ -480,7 +537,7 @@
       var cur = null; var cy = -999;
       for (var j = 0; j < items.length; j++) {
         if (Math.abs(items[j].y - cy) > 10) { if (cur !== null) rows.push(cur); cur = items[j].t; cy = items[j].y; }
-        else cur += " | " + items[j].t;
+        else cur += " " + items[j].t;
       }
       if (cur !== null) rows.push(cur);
       return JSON.stringify({ ok: true, rows: rows });

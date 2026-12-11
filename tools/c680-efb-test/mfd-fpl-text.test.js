@@ -115,4 +115,9 @@ test('offroute is read from the panel', () => {
 test('another inset, or none, reads as off', () => {
   const r = pane(mapPane({ inset: false, rows: ROWS }));
   assert.deepStrictEqual(r.fpl, { inset: false, cum: false, offroute: false, rows: [] });
+  assert.strictEqual(r.scroll, '', 'no inset shown: nothing to scroll');
+});
+
+test('the shown inset names the part a touchscreen page scrolls, its class camel-cased', () => {
+  assert.strictEqual(pane(mapPane({ inset: true, rows: ROWS })).scroll, 'FlightPlanTextInset');
 });

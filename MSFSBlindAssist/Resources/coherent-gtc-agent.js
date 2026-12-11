@@ -745,56 +745,114 @@
     return typeof v === "number" ? "volume " + Math.round(v) + "%" : "";
   };
   A.knob = function (name) { var ev = "H:AS3000_TSC_Vertical_" + gtcIndex() + "_" + name; SimVar.SetSimVarValue(ev, "number", 1); return ev; };
-  // The MFD pane selectors this touchscreen holds, read from the WT component tree rather than the
-  // DOM: a GtcDesignatedPaneButton (MFD Home's Map / Traffic / Weather / Checklist, the vendor's
-  // Aircraft Systems synoptics) draws exactly as a page button does, so only its component tells
-  // it apart. Read from the WT G3000 v2 source (GTC.js GtcService.registeredViews / renderView,
-  // GtcDesignatedPaneButton; msfssdk buildComponent keeps each component's rendered tree in
-  // vnode.children; checked 2026-12-11): each view entry's wrapperRef.instance holds the page's
-  // VNode in props.children, and a pane selector is a component with props.selectedPaneViewKeys.
-  // Its props.label is the UNSELECTED label ("Map"; the screen shows "Map Settings" while the map
-  // is the pane's view), isSelected says the pane shows it. Only views rendered now are read: MFD
-  // Home is Static (always), the vendor's Aircraft Systems Transient (only while open). The view
-  // stack is the one for the pane this touchscreen controls (thisGtcSelectedPane).
+  // ---- The display this touchscreen controls (the window's Display stop) -------------------------
+  // Read from the WT G3000 v2 source (GTC.js GtcService, GtcFlightPlanPage, GtcList, the GTC button bar;
+  // wtg3000common.js DisplayPaneIndex, GtcViewKeys; checked 2026-12-11) and on the live aircraft:
+  // - thisGtcSelectedPane is the display pane this touchscreen drives, an index the page's own
+  //   DisplayPaneIndex enum names (LeftMfd, RightMfd, LeftPfd …).
+  // - A touchscreen page that drives part of that pane while it is open carries a subject named
+  //   isControlling<Part> (GtcFlightPlanPage.isControllingFlightPlanTextInset: the map's Flight Plan Text
+  //   inset follows the page's list while it is open on the pane's touchscreen in MFD mode). <Part> is the
+  //   display element's class camel-cased (.flight-plan-text-inset), which the MFD agent reports.
+  // - That page's list moves a page at a time with the button bar's own arrows (.up-button /
+  //   .down-button, touch-button-disabled at either end; the waypoint-arrow pair belongs to other pages).
+  // - Its view is opened from the control mode's home page, by the button whose press handler names it
+  //   (changePageTo(GtcViewKeys.FlightPlan), or the key quoted): the button the pilot presses.
+  // Each function answers a short word the window acts on.
   function labelText(l) {
     if (l && typeof l.get === "function") l = l.get();
     return clean(String(l == null ? "" : l).replace(/<br\s*\/?>/gi, " ").replace(/\n/g, " "));
   }
-  function subjectValue(v, dflt) { if (v && typeof v.get === "function") v = v.get(); return v === undefined ? dflt : v; }
-  A.paneButtons = function () {
+  function gtcService() { var host = document.querySelector("wtg3000-gtc"), inst = host && (host.fsInstrument || host.instrument); return inst && inst.gtcService; }
+  function subjectGet(s, dflt) { return s && typeof s.get === "function" ? s.get() : dflt; }
+  function wtCommon() { return window.wtg3000common || window.msfsWtg3000Common || {}; }
+  function activeMode(svc) { return String(subjectGet(svc.activeControlMode, "") || ""); }
+  function modeViews(svc, mode) {
+    var pane = subjectGet(svc.thisGtcSelectedPane, -1);
+    var key = svc.constructor && svc.constructor.getViewStackKey ? svc.constructor.getViewStackKey(mode, false, pane) : null;
+    return key && svc.registeredViews ? svc.registeredViews.get(key) : null;
+  }
+  function homeKey(svc, mode) { return svc.controlModeHomePages ? String(svc.controlModeHomePages[mode] || "") : ""; }
+  A.displayPane = function () {
     try {
-      var host = document.querySelector("wtg3000-gtc"), inst = host && (host.fsInstrument || host.instrument), svc = inst && inst.gtcService;
-      if (!svc || !svc.registeredViews) return JSON.stringify({ ok: false, error: "no gtcService", buttons: [] });
-      var pane = svc.thisGtcSelectedPane && typeof svc.thisGtcSelectedPane.get === "function" ? svc.thisGtcSelectedPane.get() : -1;
-      var stackKey = svc.constructor && svc.constructor.getViewStackKey ? svc.constructor.getViewStackKey("MFD", false, pane) : null;
-      var views = stackKey ? svc.registeredViews.get(stackKey) : null;
-      if (!views) return JSON.stringify({ ok: false, error: "no MFD view stack for pane " + pane, buttons: [] });
-      var out = [];
-      views.forEach(function (entry, key) {
-        var wrapper = entry && entry.wrapperRef && entry.wrapperRef.getOrDefault ? entry.wrapperRef.getOrDefault() : null;
-        if (!wrapper || !wrapper.props) return;
-        var page = entry.ref && entry.ref._title ? labelText(entry.ref._title) : "";
-        var stack = [].concat(wrapper.props.children || []), seen = 0;
-        while (stack.length && seen++ < 20000) {
-          var n = stack.pop(); if (!n) continue;
-          if (n instanceof Array) { for (var a = n.length - 1; a >= 0; a--) stack.push(n[a]); continue; }
-          var c = n.instance, p = c && c.props;
-          if (p && p.selectedPaneViewKeys) {
-            out.push({
-              view: String(key), page: page, label: labelText(p.label),
-              selected: !!(c.isSelected && typeof c.isSelected.get === "function" && c.isSelected.get()),
-              enabled: !!subjectValue(p.isEnabled, true)
-            });
-            continue;   // its own children are its label and icons
-          }
-          if (n.children) for (var k = n.children.length - 1; k >= 0; k--) stack.push(n.children[k]);
-        }
-      });
-      // home: the MFD home page's view key; active: the view on top now (GtcService.activeView).
-      var home = svc.controlModeHomePages ? String(svc.controlModeHomePages.MFD || "") : "";
-      var av = svc.activeView && typeof svc.activeView.get === "function" ? svc.activeView.get() : null;
-      return JSON.stringify({ ok: true, pane: pane, home: home, active: av && av.key ? String(av.key) : "", buttons: out });
-    } catch (e) { return JSON.stringify({ ok: false, error: String(e), buttons: [] }); }
+      var svc = gtcService(); if (!svc) return JSON.stringify({ ok: false, error: "no gtcService" });
+      var p = subjectGet(svc.thisGtcSelectedPane, -1), names = wtCommon().DisplayPaneIndex;
+      return JSON.stringify({ ok: true, index: p, pane: names && typeof names[p] === "string" ? names[p] : String(p), mode: activeMode(svc) });
+    } catch (e) { return JSON.stringify({ ok: false, error: String(e) }); }
+  };
+  // The page (view entry) that drives `part` in the current control mode, or null.
+  function controllerOf(svc, part) {
+    var views = modeViews(svc, activeMode(svc)), found = null, prop = "isControlling" + part;
+    if (!views) return null;
+    views.forEach(function (entry, key) {
+      var inst = entry && entry.ref;
+      if (!found && inst && inst[prop] && typeof inst[prop].get === "function") found = { key: String(key), inst: inst, prop: prop };
+    });
+    return found;
+  }
+  // The home page's button that opens `viewKey`: its label, or "".
+  function homeButtonFor(svc, viewKey) {
+    var mode = activeMode(svc), views = modeViews(svc, mode), entry = views && views.get(homeKey(svc, mode));
+    var w = entry && entry.wrapperRef && entry.wrapperRef.getOrDefault ? entry.wrapperRef.getOrDefault() : null;
+    if (!w || !w.props) return "";
+    var keys = wtCommon().GtcViewKeys || {}, stack = [].concat(w.props.children || []), seen = 0;
+    while (stack.length && seen++ < 20000) {
+      var n = stack.pop(); if (!n) continue;
+      if (n instanceof Array) { for (var a = n.length - 1; a >= 0; a--) stack.push(n[a]); continue; }
+      var p = n.instance && n.instance.props;
+      if (p && typeof p.onPressed === "function") {
+        var src = String(p.onPressed), m, re = /GtcViewKeys\.(\w+)/g;
+        var hit = src.indexOf("'" + viewKey + "'") >= 0 || src.indexOf('"' + viewKey + '"') >= 0;
+        while (!hit && (m = re.exec(src))) hit = keys[m[1]] === viewKey;
+        if (hit) return labelText(p.label);
+      }
+      if (n.children) for (var k = n.children.length - 1; k >= 0; k--) stack.push(n.children[k]);
+    }
+    return "";
+  }
+  // One step toward the page that drives `part`: "open" (it is open and drives it), "home" (Home pressed:
+  // call again once it shows), "pressed" (its home button pressed: call again), "none" (no page drives
+  // it in this mode), "nobutton" (no button reaches it).
+  A.openController = function (part) {
+    try {
+      var svc = gtcService(); if (!svc) return "none";
+      var c = controllerOf(svc, part); if (!c) return "none";
+      if (c.inst[c.prop].get()) return "open";
+      var av = subjectGet(svc.activeView, null);
+      if (!av || String(av.key) !== homeKey(svc, activeMode(svc))) return pressOnce("Home") === "ok" ? "home" : "nobutton";
+      var label = homeButtonFor(svc, c.key);
+      return label && pressOnce(label) === "ok" ? "pressed" : "nobutton";
+    } catch (e) { return "none"; }
+  };
+  // The driving page's title ("Active Flight Plan"), for what the window says.
+  A.controllerTitle = function (part) {
+    try { var svc = gtcService(), c = svc && controllerOf(svc, part); return c && c.inst._title ? labelText(c.inst._title) : ""; } catch (e) { return ""; }
+  };
+  // The button bar's arrow: "ok" pressed, "end" shown but disabled (the list is at that end), "none".
+  A.scrollArrow = function (dir) {
+    A._top = findTopPopup();
+    var bs = document.querySelectorAll(dir < 0 ? ".up-button" : ".down-button");
+    for (var i = 0; i < bs.length; i++) {
+      var b = bs[i]; if (hasClass(b, "waypoint-arrow-button") || isHidden(b)) continue;
+      if (isDisabled(b)) return "end";
+      clickEl(b); return "ok";
+    }
+    return "none";
+  };
+  // Press the driving page's row for a display line (an airway): the line's own text, as the list
+  // labels it. "ok", or "none" when the page has no such row.
+  A.pressRow = function (text) { return pressOnce(clean(text)); };
+  // In the options the row opened: its Expand option, or Collapse when it is expanded already (never the
+  // "… All" ones, which act on every airway). The label pressed, or "" after closing the options.
+  A.pressExpand = function () {
+    var bs = A.buttons(), pick = null, words = ["Expand ", "Collapse "];
+    for (var w = 0; w < words.length && !pick; w++)
+      for (var i = 0; i < bs.length; i++) {
+        var l = bs[i].base || bs[i].label || "";
+        if (bs[i].enabled && l.indexOf(words[w]) === 0 && !/\bAll$/.test(l)) { pick = bs[i]; break; }
+      }
+    if (!pick) { pressOnce("Back"); return ""; }
+    clickEl(pick.el); return pick.base || pick.label;
   };
   A.state = function () { return JSON.stringify({ title: A.title(), knobs: A.knobLabel(), gtc: gtcIndex() }); };
 
