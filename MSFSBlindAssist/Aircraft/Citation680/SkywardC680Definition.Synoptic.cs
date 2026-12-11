@@ -2,6 +2,7 @@ using System.Text.Json;
 using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Hotkeys;
 using MSFSBlindAssist.SimConnect;
+using MSFSBlindAssist.Utils.Logging;
 
 namespace MSFSBlindAssist.Aircraft.Citation680;
 
@@ -44,27 +45,102 @@ public partial class SkywardC680Definition
         catch { return new List<string>(); }
     }
 
-    /// <summary>Press the seat's MFD touchscreen to the named page; returns what to tell the pilot when it could not.</summary>
-    public async Task<string> SelectMfdPageAsync(string page)
+    // ---- The Page list: the touchscreen's own pane selectors (C680MfdPages) ----------------------
+    // The one fixed name (agreed with the user 2026-12-11): the MFD Home button whose page holds the
+    // vendor's synoptic selectors. That page is Transient, so its selectors are in WT's component tree
+    // only while it is open; every listed entry and its label come from the touchscreen.
+    private const string SynopticsPageButton = "Aircraft Systems";
+    private List<C680MfdPages.Button> _mfdSelectors = new();
+    private string _mfdHomeView = "";
+    private readonly object _mfdSelectorsLock = new();
+
+    public override void OnSwitchedAway()
     {
-        string gtcId = "MFD" + (int)CurrentSeat;
-        if (_windows.TryGetValue(gtcId, out var open) && !open.IsDisposed)
-            return "Close the MFD touchscreen window first; it holds the touchscreen.";
-        int index = C680Seat.GtcIndexFor(CurrentSeat, isMfd: true);
-        using var gtc = new CoherentDisplayClient($"WTG3000_GTC_{index}", 5000, "coherent-gtc-agent.js");
+        lock (_mfdSelectorsLock) { _mfdSelectors = new(); _mfdHomeView = ""; }
+        base.OnSwitchedAway();
+    }
+
+    private bool MfdTouchscreenWindowOpen()
+        => _windows.TryGetValue("MFD" + (int)CurrentSeat, out var open) && !open.IsDisposed;
+
+    private CoherentDisplayClient OpenMfdTouchscreen()
+    {
+        var gtc = new CoherentDisplayClient($"WTG3000_GTC_{C680Seat.GtcIndexFor(CurrentSeat, isMfd: true)}", 5000, "coherent-gtc-agent.js");
         gtc.SetActive(false);
         gtc.Start();
+        return gtc;
+    }
+
+    /// <summary>Reads the touchscreen's pane selectors and folds them into what the session has seen.</summary>
+    private async Task<C680MfdPages.Read?> LearnMfdSelectorsAsync(CoherentDisplayClient gtc)
+    {
+        var read = C680MfdPages.Parse(await gtc.InvokeAsync("__MSFSBA_GTC.paneButtons ? __MSFSBA_GTC.paneButtons() : ''"));
+        if (read == null) return null;
+        lock (_mfdSelectorsLock)
+        {
+            _mfdSelectors = C680MfdPages.Merge(_mfdSelectors, read.Buttons);
+            if (read.Home.Length > 0) _mfdHomeView = read.Home;
+        }
+        return read;
+    }
+
+    private List<C680MfdPages.Page> KnownMfdPages()
+    {
+        lock (_mfdSelectorsLock) return C680MfdPages.Pages(_mfdSelectors, _mfdHomeView);
+    }
+
+    /// <summary>
+    /// The Alt+S Page list. Reads the selectors without a press; when the synoptics page's selectors are
+    /// not known yet and the touchscreen already shows MFD Home, walks Home, that page, Home once to read
+    /// them. Never walks from another page (the pilot may be using it) nor while the touchscreen window
+    /// holds the touchscreen; then it lists what is known and tries again the next time.
+    /// </summary>
+    public async Task<List<C680MfdPages.Page>> ListMfdPagesAsync()
+    {
+        if (MfdTouchscreenWindowOpen()) return KnownMfdPages();
+        try
+        {
+            using var gtc = OpenMfdTouchscreen();
+            var read = await LearnMfdSelectorsAsync(gtc);
+            bool knowsOther;
+            lock (_mfdSelectorsLock) knowsOther = _mfdSelectors.Any(b => b.View != _mfdHomeView);
+            if (read is { OnHome: true } && !knowsOther)
+            {
+                if (await gtc.InvokeAsync($"__MSFSBA_GTC.press('{SynopticsPageButton}')") == "ok")
+                {
+                    await Task.Delay(400);
+                    await LearnMfdSelectorsAsync(gtc);
+                    await gtc.InvokeAsync("__MSFSBA_GTC.press('Home')");
+                }
+            }
+        }
+        catch (Exception ex) { Log.Warn("C680", $"MFD page list: {ex.Message}"); }
+        return KnownMfdPages();
+    }
+
+    /// <summary>Press the seat's MFD touchscreen to the given pane page; returns what to tell the pilot when it could not.</summary>
+    public async Task<string> SelectMfdPageAsync(C680MfdPages.Page page)
+    {
+        if (MfdTouchscreenWindowOpen())
+            return "Close the MFD touchscreen window first; it holds the touchscreen.";
+        using var gtc = OpenMfdTouchscreen();
         string r = await gtc.InvokeAsync("__MSFSBA_GTC.press('Home')");
         if (r.Length == 0) return "The MFD touchscreen did not answer.";
         await Task.Delay(400);
-        if (page != "Checklist")
+        if (page.Via != null)
         {
-            r = await gtc.InvokeAsync("__MSFSBA_GTC.press('Aircraft Systems')");
-            if (r != "ok") return "Aircraft Systems is not on the touchscreen's home page.";
+            r = await gtc.InvokeAsync($"__MSFSBA_GTC.press('{page.Via.Replace("'", "\\'")}')");
+            if (r != "ok") return $"{page.Via} is not on the touchscreen's home page.";
             await Task.Delay(400);
         }
-        r = await gtc.InvokeAsync($"__MSFSBA_GTC.press('{page.Replace("'", "\\'")}')");
-        if (r != "ok") return $"{page} is not available on the touchscreen.";
+        // A selector already selected opens its settings when pressed (Map, then Map Settings): press
+        // only when the pane does not show it yet.
+        var read = await LearnMfdSelectorsAsync(gtc);
+        if (read == null || !C680MfdPages.IsShown(read.Buttons, page.Label))
+        {
+            r = await gtc.InvokeAsync($"__MSFSBA_GTC.press('{page.Label.Replace("'", "\\'")}')");
+            if (r != "ok") return $"{page.Label} is not available on the touchscreen.";
+        }
         // Leave the touchscreen on MFD Home, not on Aircraft Systems where the selection walked it:
         // the pilot's next Alt+M opens there (the user's choice, 2026-12-03). The MFD pane keeps
         // the page just selected; Home on the touchscreen does not change it.
@@ -78,7 +154,7 @@ public partial class SkywardC680Definition
         if (action != HotkeyAction.ReadDisplayLowerECAM) return false;   // Alt+S
         hk.ExitOutputHotkeyMode();
         string side = CurrentSeat == C680Seat.Side.Copilot ? "right" : "left";
-        ShowWindow("synoptic", () => new Forms.Citation680.C680SynopticForm(side, ScrapeMfdPaneAsync, SelectMfdPageAsync, ann));
+        ShowWindow("synoptic", () => new Forms.Citation680.C680SynopticForm(side, ScrapeMfdPaneAsync, ListMfdPagesAsync, SelectMfdPageAsync, ann));
         return true;
     }
 }
