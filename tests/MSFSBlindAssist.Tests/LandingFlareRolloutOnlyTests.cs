@@ -125,8 +125,7 @@ public class LandingFlareRolloutOnlyTests
     }
 
     // Visual guidance still on at touchdown holds the sentence in every mode, the manual landing assist's flare
-    // mode included: said at once it would cut off visual guidance's "Touchdown", and it belongs after
-    // "Visual guidance off".
+    // mode included: said at once it would cut off visual guidance's "Touchdown".
     [Fact]
     public void The_rollout_guidance_sentence_waits_for_visual_guidance_to_switch_off()
     {

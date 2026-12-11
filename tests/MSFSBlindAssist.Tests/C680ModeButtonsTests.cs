@@ -234,4 +234,45 @@ public sealed class C680ModeButtonsTests
     [InlineData(90, "90 (>K:HEADING_BUG_SET)")]
     public void TheTypedTargetsWriteThroughC680Commands(double value, string code)
         => Assert.Equal(code, C680Commands.For(value > 1000 ? "C680_AP_ALT_SET" : "C680_AP_HDG_SET", value, C680Sim.Fs2020).Single().Code);
+
+    // AP pressed in Ctrl+P and the window closed at once (2026-12-11): the AP changed 1.5 s later, unread. BA says it
+    // when the row lands, inside MainForm's echo window, in the row's own words; after the window the row speaks itself.
+    [Theory]
+    [InlineData(1000, 1.0, "Wait")]       // not landed yet
+    [InlineData(1500, 0.0, "Speak")]      // landed on the press's value
+    [InlineData(3050, 0.0, "Speak")]      // the last look inside the window
+    [InlineData(3100, 0.0, "Drop")]       // past the echo window: the row spoke itself
+    [InlineData(3100, 1.0, "Drop")]
+    public void AnUnreadPressSpeaksWhenItsRowLands(long sincePressMs, double row, string step)
+    {
+        var press = new C680FocusedPress("C680_AP_MASTER", 0, null, 0);
+        Assert.Equal(step, C680FocusedPress.Step(press, row, sincePressMs).ToString());
+    }
+
+    [Fact]
+    public void AnUnreadRowNotReadYetWaits()
+        => Assert.Equal(C680UnreadPressStep.Wait, C680FocusedPress.Step(new C680FocusedPress("C680_AP_YD", 1, null, 0), null, 500));
+
+    [Theory]
+    [InlineData("C680_AP_MASTER", 0, "AP Button: Off")]
+    [InlineData("C680_AP_MASTER", 1, "AP Button: Engaged")]
+    [InlineData("C680_AP_YD", 1, "YD Button: On")]
+    public void AnUnreadPressIsSaidInItsRowsWords(string row, double value, string line)
+    {
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+            Assert.Equal(line, C680FocusedPress.Line(Vars[row], value));
+        }
+        finally { CultureInfo.CurrentCulture = saved; }
+    }
+
+    [Fact]
+    public void TheAutothrottlesUnreadPressIsSaidInItsStatusWords()
+    {
+        // The AT button arms from Off or Disconnected (status 1, its row's own word).
+        var row = Vars["C680_AT_STATUS"];
+        Assert.Equal($"{row.DisplayName}: {row.ValueDescriptions[1]}", C680FocusedPress.Line(row, 1));
+    }
 }

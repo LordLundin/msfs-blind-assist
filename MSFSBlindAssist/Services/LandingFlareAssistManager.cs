@@ -1009,7 +1009,7 @@ public class LandingFlareAssistManager : IDisposable
     /// <summary>
     /// Speaks or drops a held "Rollout guidance" sentence once the planner has had the touchdown and visual
     /// guidance is off (<see cref="ResolveDeferredRolloutGuidance"/>). Spoken without interrupting, so a
-    /// sentence still being read ("Runway not identified…", "Visual guidance off") finishes first.
+    /// sentence still being read ("Runway not identified…", "Touchdown") finishes first.
     /// </summary>
     private void ServiceDeferredRolloutGuidance(TaxiGuidanceManager.RolloutCueState taxi)
     {
@@ -1255,7 +1255,7 @@ public class LandingFlareAssistManager : IDisposable
     /// SIM_ON_GROUND sample plus a position read) and may then speak — its touchdown sentence, which says
     /// guidance has started, or "Runway not identified" for a plan made for another airport — and an immediate
     /// sentence of ours would be cut off by it. With visual guidance still on, deferred in every mode: it would
-    /// cut off visual guidance's "Touchdown", and it belongs after "Visual guidance off". Pure —
+    /// cut off visual guidance's "Touchdown". Pure —
     /// <c>LandingFlareRolloutOnlyTests</c>.
     /// </summary>
     internal static RolloutGuidanceSpeech DecideRolloutGuidanceSpeech(bool flareEnabled, bool exitPlanExists,

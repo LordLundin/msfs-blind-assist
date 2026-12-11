@@ -120,6 +120,10 @@ public partial class SkywardC680Definition
         Speak(v, "C680_ELEV_DISC");
         AddFlag(v, "C680_SHAKER_L", "SW_SOV_HANDLING_STICKSHAKER_L", "Left Stick Shaker", "Off", "Active");
         AddFlag(v, "C680_SHAKER_R", "SW_SOV_HANDLING_STICKSHAKER_R", "Right Stick Shaker", "Off", "Active");
+        // The aircraft's own stall warning: the shakers and their sound (sound.xml's "shaker" on these L:vars) follow
+        // the vendor's stall-warning computers (SovereignMfdPlugins.js). Spoken by AnnounceStallWarning, read every frame
+        // the value changes: the warning can last half a second, which the 1 Hz batch misses.
+        foreach (var shaker in StallWarningKeys) ReadEveryFrame(v, shaker);
         AddFlag(v, "C680_OVERSPEED", "SW_SOV_OVERSPEED", "Overspeed", "No", "Yes");
 
         // ---- Yoke

@@ -3169,8 +3169,8 @@ Before touchdown (during cruise or descent), the pilot picks a runway-exit taxiw
   (`ExitGuidanceOwnsRolloutTone`) and comes back after a downfield retarget; until exit
   guidance's first tone frame after entry or a retarget the cue keeps the tone
   (`RolloutExitGate.ToneModeAtRolloutEntry`). Visual guidance holds the tone and "Rollout guidance" the same way
-  while its tones sound ([ROL-33]): it hands the runway over on its own touchdown frame, after "Touchdown" and
-  "Visual guidance off", and takes the tone back for a bounce ([VG-11]). During a landing
+  while its tones sound ([ROL-33]): it hands the runway over on its own touchdown frame, after "Touchdown",
+  and takes the tone back for a bounce ([VG-11]). During a landing
   rollout only a stop (silently) or exit guidance's takeover ends it, so the old 55 kt
   handover, and the 55-50 kt silence and heading-only cue it left, are gone for the manual
   landing assist too. With no landing rollout it ends below 40 kt or once laterally clear of
