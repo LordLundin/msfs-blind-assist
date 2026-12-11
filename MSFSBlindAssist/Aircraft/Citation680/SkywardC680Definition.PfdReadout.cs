@@ -4,9 +4,10 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.Citation680;
 
 /// <summary>
-/// Output Alt+P: the PFD readout window, as the Fenix, PMDG 737, 757 and DA40 open on that key. Its rows are the FMA
-/// (<see cref="FmaStateRows"/>), the AP / YD / FD line from their button rows, then the crew seat's PFD needles for its
-/// active nav source (<see cref="C680PfdReadout"/>). The needles' variables are on-request reads, never batched: the
+/// The PFD readout, the first rows of the PFD touchscreen window's Display stop (output Alt+P opens it there, as the
+/// Fenix, PMDG 737, 757 and DA40 open their PFD windows on that key). Its rows are the FMA (<see cref="FmaStateRows"/>),
+/// the AP / YD / FD line from their button rows, then that seat's PFD needles for its active nav source
+/// (<see cref="C680PfdReadout"/>). The needles' variables are on-request reads, never batched: the
 /// window asks for the ones its source needs each time it reads (VAR-7).
 /// </summary>
 public partial class SkywardC680Definition
@@ -76,13 +77,13 @@ public partial class SkywardC680Definition
     /// <summary>How long one on-request read may take before its row says "not available".</summary>
     private const int PfdReadTimeoutMs = 1500;
 
-    /// <summary>The readout's rows now: the needles' variables read fresh for the crew seat's PFD and its source.</summary>
-    internal async Task<IReadOnlyList<string>> PfdReadoutRowsAsync(SimConnectManager sc)
+    /// <summary>The readout's rows now: the needles' variables read fresh for that seat's PFD and its source.</summary>
+    internal async Task<IReadOnlyList<string>> PfdReadoutRowsAsync(SimConnectManager sc, C680Seat.Side seat)
     {
         Task<double?> Read(string key) => sc.ReadFreshAsync(key, PfdReadTimeoutMs);
         static bool? Flag(double? v) => v == null ? null : v.Value > 0.5;
 
-        int pfd = C680Seat.PfdIndex(CurrentSeat);
+        int pfd = C680Seat.PfdIndex(seat);
         double? source = await Read(NavSourceKeyPrefix + pfd);
         C680NavNeedles needles;
         if (source is { } s && Math.Round(s) is 0 or 1)
@@ -148,8 +149,4 @@ public partial class SkywardC680Definition
         ann.AnnounceImmediate(C680PfdReadout.TopOfDescent(reads[0].Result is { } p ? p > 0.5 : null, reads[1].Result, reads[2].Result));
     }
 
-    /// <summary>Output Alt+P: the PFD readout window, reused while open. Its needles follow the Crew Seat's PFD at each read.</summary>
-    private void ShowPfdReadout(SimConnectManager sc)
-        => ShowWindow("pfdReadout", () => new Forms.Citation680.C680PfdReadoutForm(
-            "Citation Sovereign+ PFD readout", () => PfdReadoutRowsAsync(sc)));
 }

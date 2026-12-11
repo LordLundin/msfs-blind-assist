@@ -19,9 +19,29 @@ namespace MSFSBlindAssist.Forms.Citation680;
 /// press Home / Back / MSG; Ctrl+R hides or shows the two persistent bars (radios, XPDR / Back /
 /// Home / MSG) every page carries; F2 speaks the page title and its text; F5 re-reads; Escape closes. The Side combo swaps the window
 /// to the other seat's unit (PFD GTC 1 or 4, MFD GTC 2 or 3).
+/// The Display stop reads, live, the display this touchscreen drives: the MFD half it controls (the pane the
+/// touchscreen itself names, <see cref="C680DisplayText.MfdSide"/>) or its seat's PFD; on an MFD touchscreen the Top
+/// strip stop reads the MFD's navigation data bar. In Display, Page Up / Page Down scroll what the display shows
+/// that a touchscreen page scrolls, by that page's own arrows (opening the page first), Enter on a segment line
+/// (an airway) presses its Expand option, and the display is read as it then stands; F5 re-reads.
 /// </summary>
 public sealed class C680GtcForm : Form
 {
+    /// <summary>Where the Display stop reads from (the seat, and for an MFD touchscreen the half it drives) and,
+    /// for an MFD touchscreen, the top strip.</summary>
+    public sealed record DisplayFeed(Func<C680Seat.Side, string, Task<C680DisplayText.Read>> Read, Func<Task<List<string>>>? TopStrip);
+
+    private readonly DisplayFeed _feed;
+    private readonly DisplayListBox _display;
+    private readonly DisplayListBox? _topStrip;
+    private readonly System.Windows.Forms.Timer _displayTimer = new() { Interval = DisplayRefreshMs };
+    private C680DisplayText.Read _displayRead = C680DisplayText.Read.Empty;
+    private bool _displayBusy;
+    private bool _focusDisplayOnShow;
+    private const int DisplayRefreshMs = 1500;
+    // The Flight Plan page sends the inset its new top row 500 ms after its list moves (GtcFlightPlanPage
+    // sendFlightPlanTextDataDebounced); the inset then redraws. Read after that, and once more if unchanged.
+    private const int InsetSettleMs = 900;
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
 
@@ -70,17 +90,17 @@ public sealed class C680GtcForm : Form
     // Ctrl+R's choice, saved: a window opened later starts with it (the user's ask, 2026-12-07).
     private bool _hideBars = MSFSBlindAssist.Settings.SettingsManager.Current.C680TouchscreenBarsHidden;
 
-    public C680GtcForm(bool isMfd, C680Seat.Side seat, ScreenReaderAnnouncer announcer, Action<C680Seat.Side> seatChanged)
+    public C680GtcForm(bool isMfd, C680Seat.Side seat, ScreenReaderAnnouncer announcer, Action<C680Seat.Side> seatChanged, DisplayFeed feed)
     {
-        _isMfd = isMfd; _seat = seat; _announcer = announcer; _seatChanged = seatChanged;
+        _isMfd = isMfd; _seat = seat; _announcer = announcer; _seatChanged = seatChanged; _feed = feed;
         _previousWindow = GetForegroundWindow();
         Text = WindowTitle();
-        Size = new Size(560, 620);
+        Size = new Size(1000, 620);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
 
         var sideLabel = new Label { Text = "Side", AutoSize = true, Location = new Point(12, 14) };
-        _side = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(60, 10), Width = 140, AccessibleName = "Side", TabIndex = 1 };
+        _side = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(60, 10), Width = 140, AccessibleName = "Side", TabIndex = 3 };
         _side.Items.AddRange(new object[] { "Pilot", "Copilot" });
         _side.SelectedIndex = seat == C680Seat.Side.Copilot ? 1 : 0;
         _side.SelectedIndexChanged += (_, _) =>
@@ -90,22 +110,227 @@ public sealed class C680GtcForm : Form
             _seat = s; Text = WindowTitle(); _lastTitle = ""; _everConnected = false;
             Connect();
             _seatChanged(s);
+            _ = RefreshDisplayAsync();
         };
 
         _list = new DisplayListBox
         {
-            Location = new Point(12, 44), Size = new Size(520, 520), Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            Location = new Point(12, 44), Size = new Size(520, 520), Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left,
             AccessibleName = "Touchscreen", SuppressTypeAhead = true, TabIndex = 0
         };
-        Controls.Add(sideLabel); Controls.Add(_side); Controls.Add(_list);
+        _display = new DisplayListBox
+        {
+            Location = new Point(544, 44), Size = new Size(430, isMfd ? 380 : 520),
+            Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            AccessibleName = "Display", Name = "Display", TabIndex = 1, SelectFirstOnPopulate = true
+        };
+        _display.SetText($"Reading the {(isMfd ? "MFD" : "PFD")}…");
+        Controls.Add(sideLabel); Controls.Add(_side); Controls.Add(_list); Controls.Add(_display);
+        if (isMfd && feed.TopStrip != null)
+        {
+            _topStrip = new DisplayListBox
+            {
+                Location = new Point(544, 436), Size = new Size(430, 128),
+                Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+                AccessibleName = "Top strip", Name = "Top strip", TabIndex = 2, SelectFirstOnPopulate = true
+            };
+            _topStrip.SetText("Reading the MFD…");
+            Controls.Add(_topStrip);
+        }
         ShowStatus("connecting");
 
-        Shown += (_, _) => { _list.Focus(); Connect(); };
+        _displayTimer.Tick += async (_, _) => await RefreshDisplayAsync();
+        Shown += async (_, _) =>
+        {
+            if (_focusDisplayOnShow) _display.Focus(); else _list.Focus();
+            Connect();
+            await RefreshDisplayAsync();
+            _displayTimer.Start();
+        };
         FormClosing += (_, _) =>
         {
+            _displayTimer.Stop();
             _client?.Dispose(); _client = null;
             if (_previousWindow != IntPtr.Zero) SetForegroundWindow(_previousWindow);
         };
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _displayTimer.Dispose();
+        base.Dispose(disposing);
+    }
+
+    /// <summary>Puts the cursor on the Display stop: now if the window shows, else as it opens (Alt+S, output Alt+P).</summary>
+    public void FocusDisplay()
+    {
+        _focusDisplayOnShow = true;
+        if (Visible && IsHandleCreated) _display.Focus();
+    }
+
+    /// <summary>The MFD half this touchscreen drives now ("left", "right"), as it names it; its seat's half if it does not say.</summary>
+    private async Task<string> MfdSideAsync()
+    {
+        string fallback = _seat == C680Seat.Side.Copilot ? "right" : "left";
+        var client = _client;
+        if (!_isMfd || client == null) return fallback;
+        return C680DisplayText.MfdSide(await client.InvokeAsync("__MSFSBA_GTC.displayPane ? __MSFSBA_GTC.displayPane() : ''")) ?? fallback;
+    }
+
+    private async Task<C680DisplayText.Read> ReadDisplayNowAsync()
+    {
+        try { return await _feed.Read(_seat, await MfdSideAsync()); }
+        catch (Exception ex) { Log.Warn("C680 GTC", $"{Text}: display read: {ex.Message}"); return C680DisplayText.Read.Empty; }
+    }
+
+    private void ApplyDisplay(C680DisplayText.Read read)
+    {
+        _displayRead = read;
+        if (read.Rows.Count == 0) { _display.SetText($"The {(_isMfd ? "MFD" : "PFD")} is not answering (dark, or still connecting)."); return; }
+        _display.SetLines(read.Rows);
+    }
+
+    /// <summary>The Display and Top strip stops read again: every 1.5 s, on F5, and after a scroll. A read in progress is not doubled.</summary>
+    private async Task RefreshDisplayAsync()
+    {
+        if (_displayBusy || IsDisposed) return;
+        _displayBusy = true;
+        try
+        {
+            var read = await ReadDisplayNowAsync();
+            if (IsDisposed) return;
+            ApplyDisplay(read);
+            if (_topStrip != null && _feed.TopStrip != null)
+            {
+                List<string> strip;
+                try { strip = await _feed.TopStrip(); } catch { strip = new List<string>(); }
+                if (IsDisposed) return;
+                if (strip.Count == 0) _topStrip.SetText("The MFD is not answering (dark, or still connecting).");
+                else _topStrip.SetLines(strip);
+            }
+        }
+        finally { _displayBusy = false; }
+    }
+
+    /// <summary>
+    /// Opens, on this touchscreen, the page that drives <paramref name="part"/> of the display (Home, then the page's own
+    /// Home button), as a pilot would. Null when it drives it now; else what to tell the pilot.
+    /// </summary>
+    private async Task<string?> OpenControllerAsync(CoherentDisplayClient client, string part)
+    {
+        string r = "";
+        for (int step = 0; step < 4; step++)
+        {
+            r = await client.InvokeAsync($"__MSFSBA_GTC.openController({Js(part)})");
+            if (Gone(client)) return "";
+            if (r == "open") return null;
+            if (r is not ("home" or "pressed")) break;
+            await Task.Delay(PressSettleMs);
+            if (Gone(client)) return "";
+        }
+        if (r == "none") return C680DisplayText.NothingScrolls;
+        if (r.Length == 0) return "The touchscreen did not answer";
+        string title = await client.InvokeAsync($"__MSFSBA_GTC.controllerTitle({Js(part)})");
+        return $"The {(title.Length > 0 ? title : "touchscreen")} page could not be opened from this touchscreen";
+    }
+
+    /// <summary>After the touchscreen moved under a display action: its list re-read, its new title taken as already said.</summary>
+    private async Task ResyncTouchscreen(CoherentDisplayClient client)
+    {
+        var rows = await client.ScrapeNowAsync();
+        if (Gone(client)) return;
+        ApplyRows(rows);
+        _lastTitle = C680GtcRows.TitleOf(_rows);
+    }
+
+    /// <summary>Reads the display until its scrolling part changes from <paramref name="before"/> (twice at most).</summary>
+    private async Task<C680DisplayText.Read> ReadAfterChangeAsync(IReadOnlyList<string> before)
+    {
+        var read = C680DisplayText.Read.Empty;
+        for (int i = 0; i < 2; i++)
+        {
+            await Task.Delay(InsetSettleMs);
+            if (IsDisposed) return read;
+            read = await ReadDisplayNowAsync();
+            if (!read.ScrollRows.SequenceEqual(before)) break;
+        }
+        return read;
+    }
+
+    /// <summary>
+    /// Page Up / Page Down in the Display stop: the touchscreen page that drives the display's scrolling part is opened
+    /// if it is not (that alone shows its list from its top), its own arrow is pressed, and the part is read as it now
+    /// stands. Says so when nothing on the display scrolls, or the list is at that end.
+    /// </summary>
+    private async Task ScrollDisplay(int dir)
+    {
+        var client = _client;
+        if (client == null || _displayBusy) return;
+        _displayBusy = true; _acting = true;
+        try
+        {
+            var before = await ReadDisplayNowAsync();
+            if (IsDisposed) return;
+            if (before.ScrollPart.Length == 0) { _announcer.AnnounceImmediate(C680DisplayText.NothingScrolls); return; }
+            string? refused = await OpenControllerAsync(client, before.ScrollPart);
+            if (Gone(client)) return;
+            if (refused != null) { if (refused.Length > 0) _announcer.AnnounceImmediate(refused); return; }
+            string r = await client.InvokeAsync($"__MSFSBA_GTC.scrollArrow({dir})");
+            if (Gone(client)) return;
+            var after = await ReadAfterChangeAsync(before.ScrollRows);
+            if (IsDisposed) return;
+            ApplyDisplay(after);
+            await ResyncTouchscreen(client);
+            bool changed = !after.ScrollRows.SequenceEqual(before.ScrollRows);
+            // Opening the page can move the part by itself (it then shows the page's list from its top): that is a change too.
+            if (changed) SayResult(string.Join(". ", after.ScrollRows));
+            else if (r is "ok" or "end") _announcer.AnnounceImmediate(C680DisplayText.AtEnd(dir));
+            else _announcer.AnnounceImmediate("The touchscreen shows no scroll arrows");
+        }
+        finally { _acting = false; _displayBusy = false; }
+    }
+
+    /// <summary>
+    /// Enter in the Display stop on a line the touchscreen page lists as a segment (an airway): that page is opened if
+    /// it is not, the segment's row pressed, its Expand option pressed (Collapse when expanded), and the display's
+    /// scrolling part read as it now stands.
+    /// </summary>
+    private async Task ExpandDisplayLine()
+    {
+        var client = _client;
+        if (client == null || _displayBusy) return;
+        int i = _display.SelectedIndex;
+        string line = i >= 0 && i < _display.Items.Count ? _display.Items[i]?.ToString() ?? "" : "";
+        var read = _displayRead;
+        if (!read.Expandable.Contains(line) || read.ScrollPart.Length == 0) { _announcer.AnnounceImmediate("Nothing to expand on this line"); return; }
+        _displayBusy = true; _acting = true;
+        try
+        {
+            string? refused = await OpenControllerAsync(client, read.ScrollPart);
+            if (Gone(client)) return;
+            if (refused != null) { if (refused.Length > 0) _announcer.AnnounceImmediate(refused); return; }
+            if (await client.InvokeAsync($"__MSFSBA_GTC.pressRow({Js(line)})") != "ok")
+            {
+                if (!Gone(client)) { await ResyncTouchscreen(client); _announcer.AnnounceImmediate($"{line} is not on the touchscreen page"); }
+                return;
+            }
+            await Task.Delay(PressSettleMs);
+            if (Gone(client)) return;
+            string pressed = await client.InvokeAsync("__MSFSBA_GTC.pressExpand()");
+            if (Gone(client)) return;
+            if (pressed.Length == 0)
+            {
+                await Task.Delay(PressSettleMs);
+                if (!Gone(client)) { await ResyncTouchscreen(client); _announcer.AnnounceImmediate("This line has no Expand option"); }
+                return;
+            }
+            var after = await ReadAfterChangeAsync(read.ScrollRows);
+            if (IsDisposed) return;
+            ApplyDisplay(after);
+            await ResyncTouchscreen(client);
+            SayResult(pressed + ". " + string.Join(". ", after.ScrollRows));
+        }
+        finally { _acting = false; _displayBusy = false; }
     }
 
     /// <summary>
@@ -273,6 +498,20 @@ public sealed class C680GtcForm : Form
         _lastUsed = this;
         if (_client == null) { base.OnKeyDown(e); return; }
         if (e.KeyData == Keys.Escape) { e.Handled = true; Close(); return; }
+        // The Display and Top strip stops take their own keys only: typed keys there never press the touchscreen.
+        if (_display.Focused || _topStrip?.Focused == true)
+        {
+            if (e.KeyData == Keys.F5) { e.Handled = true; e.SuppressKeyPress = true; await RefreshDisplayAsync(); return; }
+            if (_display.Focused && e.KeyData is Keys.PageUp or Keys.PageDown)
+            {
+                e.Handled = true; e.SuppressKeyPress = true;
+                await ScrollDisplay(e.KeyData == Keys.PageUp ? -1 : 1);
+                return;
+            }
+            if (_display.Focused && e.KeyData == Keys.Enter) { e.Handled = true; e.SuppressKeyPress = true; await ExpandDisplayLine(); return; }
+            base.OnKeyDown(e);
+            return;
+        }
         if (e.KeyData == Keys.F5) { e.Handled = true; ApplyRows(await _client.ScrapeNowAsync()); return; }
         if (e.KeyData == Keys.F2)
         {

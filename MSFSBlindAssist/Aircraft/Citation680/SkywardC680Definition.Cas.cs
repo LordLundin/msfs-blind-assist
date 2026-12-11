@@ -90,6 +90,7 @@ public partial class SkywardC680Definition
         _casMonitor?.Dispose(); _casMonitor = null;
         _fmaMonitor?.Dispose(); _fmaMonitor = null;
         _mfdClient?.Dispose(); _mfdClient = null;
+        DisposePfdClients();
     }
 
     /// <summary>How often the MFD client polls the FMA, in milliseconds.</summary>
