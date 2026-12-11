@@ -402,9 +402,19 @@ fuel flow is on F and Shift+F with the fuel, in pounds and kilograms per hour), 
 descent from the WT VNAV's `L:WTAP_VNav_Distance_To_TOD` with the time at the ground speed (the
 VNAV page's figure, measured equal in cruise 2026-12-07; "not shown yet" while
 `L:WTAP_VNav_Path_Available` is 0, when the page is blank), Shift+1 and
-Shift+4 the speeds set in the touchscreen's Takeoff and Landing Data (`L:SW_SOV_TOLD_V1`, `_VR`,
-`_V2`, `_VREF`, `_VAPP`, knots, 0 until set; until then "not set" and the weight-scaled table,
-flagged as an estimate), Shift+2, 3, 5, 6 the limits and stall speeds, B the crew seat's altimeter,
+Shift+4 the V-speeds the PFD draws, read from the G3000's own V-speed settings on the MFD view
+(`coherent-c680-mfd-agent.js` `speeds()`: per speed the user value, else the FMS value set when
+Takeoff or Landing Data is accepted, as WT's `VSpeedBug`; labels and order from the groups). Never
+the vendor's `L:SW_SOV_TOLD_*`: its TOLD calculator rewrites them on every recalculation, accepted
+or not (2026-12-11: 101/108 read against the accepted 104/111). With none set: "not set" and the
+panel's defaults scaled by weight, flagged as an estimate, the weight in the avionics' unit
+(garminsdk `UnitsUserSettings` `unitsWeight`; pounds when not read). Shift+5 reads the PFD's own
+low-speed bands (`coherent-c680-cas-agent.js` `speedBands()`, over the CAS monitor's PFD 1 socket,
+[C680-4]): the PANEL.XML colour bands resolved against the PFD instrument pane's AoA data provider as
+the tape does, "Low speed: amber N, red N" (the yellow and red tops); on the ground the PFD draws no
+AoA band and BA says so; never an estimate. Shift+A/H/S/V say the target, then its FMA row from
+`C680FmaReading` ("Heading bug 270 degrees. Lateral: FMS, LOC armed"; Shift+S the speed source and
+the autothrottle row). Shift+2, 3, 6 the limits, B the crew seat's altimeter,
 Shift+G the gear with its three positions, D the FMS distance and time, Ctrl+B sets all three
 altimeters, both PFDs and the standby, from one entry, or standard from its Standard button (Alt+S, or `std`).
 
