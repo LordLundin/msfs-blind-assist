@@ -50,12 +50,6 @@ public sealed class C680CasMonitor : IDisposable
         _client.Start();
     }
 
-    /// <summary>
-    /// Runs one expression on the pilot PFD over this monitor's socket, the view's only one ([C680-4]): the touchscreen
-    /// window's PFD Display stop reads the rest of the screen this way. "" when the PFD does not answer.
-    /// </summary>
-    public Task<string> InvokeAsync(string expression) => _client?.InvokeAsync(expression) ?? Task.FromResult("");
-
     private void OnRows(List<string> rows)
     {
         var next = rows.Select(C680CasDiff.ParseRow).ToList();
@@ -134,7 +128,8 @@ public sealed class C680CasMonitor : IDisposable
 
     /// <summary>
     /// Runs <paramref name="expression"/> on the pilot PFD's view over this monitor's socket, the one the view allows
-    /// ([C680-4]); "" when not connected or on failure. Shift+5's speed bands are read this way.
+    /// ([C680-4]); "" when not connected or on failure. Shift+5's speed bands are read this way, and the pilot PFD
+    /// touchscreen window's Display stop reads the rest of the PFD screen this way.
     /// </summary>
     public async Task<string> InvokeAsync(string expression)
     {
