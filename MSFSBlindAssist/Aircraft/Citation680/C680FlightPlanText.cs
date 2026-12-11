@@ -69,6 +69,20 @@ public static class C680FlightPlanText
         return lines;
     }
 
+    /// <summary>
+    /// The inset's lines Enter may expand or collapse: its segment rows (an airway, "Airway – V611.CIM (collapsed)";
+    /// Enroute), as <see cref="RowLine"/> words them. The touchscreen's Flight Plan page lists the same segment by
+    /// the same text, and pressing it opens its options; whether those hold an Expand option is the options' own
+    /// answer (an airway's do, Enroute's do not).
+    /// </summary>
+    public static List<string> ExpandableLines(Inset? fpl)
+    {
+        if (fpl == null || !fpl.inset) return new List<string>();
+        return (fpl.rows ?? new List<Row>())
+            .Where(r => r.kind == "segment")
+            .Select(r => RowLine(r, fpl.cum)).Where(s => s.Length > 0).ToList();
+    }
+
     /// <summary>"KEKAD, active leg: course 214°, distance 12.3 NM, altitude at 5000 feet, fuel 2300 LB, time 04:12, arrival 14:05".</summary>
     public static string RowLine(Row row, bool cumulative)
     {

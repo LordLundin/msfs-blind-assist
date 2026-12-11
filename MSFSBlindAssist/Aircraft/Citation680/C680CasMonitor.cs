@@ -137,7 +137,8 @@ public sealed class C680CasMonitor : IDisposable
 
     /// <summary>
     /// Runs <paramref name="expression"/> on the pilot PFD's view over this monitor's socket, the one the view allows
-    /// ([C680-4]); "" when not connected or on failure. Shift+5's speed bands are read this way.
+    /// ([C680-4]); "" when not connected or on failure. Shift+5's speed bands are read this way, and the pilot PFD
+    /// touchscreen window's Display stop reads the rest of the PFD screen this way.
     /// </summary>
     public async Task<string> InvokeAsync(string expression)
     {

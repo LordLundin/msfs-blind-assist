@@ -7,11 +7,11 @@ using MSFSBlindAssist.Utils.Logging;
 namespace MSFSBlindAssist.Aircraft.Citation680;
 
 /// <summary>
-/// The MFD synoptic and checklist reader (Alt+S). Reads the crew seat's MFD half through the
-/// definition's one MFD client; selects a page by pressing the seat's MFD touchscreen (GTC 2
-/// or 3) through a short-lived client — Home, Aircraft Systems, the page (Checklist sits on
-/// Home). The touchscreen has one inspector socket: while its own window is open the
-/// selection is refused out loud rather than fought over.
+/// What the touchscreen windows' Display and Top strip stops read: an MFD half (the map and its Flight Plan
+/// Text inset, a synoptic, the checklist, Traffic, Weather) and the MFD's navigation data bar over the
+/// definition's one MFD client, and a PFD's screen over that PFD's socket (the CAS monitor's for the pilot PFD,
+/// one of the definition's own for the copilot PFD; [C680-4]). Alt+S opens the Crew Seat's MFD touchscreen
+/// window on its Display stop.
 /// </summary>
 public partial class SkywardC680Definition
 {
@@ -23,138 +23,104 @@ public partial class SkywardC680Definition
         public List<string>? rows { get; set; }
         /// <summary>Set when the pane is the navigation map: its Flight Plan Text inset.</summary>
         public C680FlightPlanText.Inset? fpl { get; set; }
+        /// <summary>The inset a touchscreen page can scroll ("FlightPlanTextInset"), "" with none.</summary>
+        public string? scroll { get; set; }
     }
 
     /// <summary>
-    /// The crew seat's MFD half: "Pane: Electrical" then the pane's lines; empty when the MFD does not
-    /// answer. On the navigation map the lines are its Flight Plan Text inset (<see cref="C680FlightPlanText"/>).
+    /// One MFD half ("left" or "right"): "Pane: Navigation Map" then the pane's lines; empty when the MFD does not
+    /// answer. On the navigation map the lines end with its Flight Plan Text inset (<see cref="C680FlightPlanText"/>),
+    /// which is the part a touchscreen page scrolls.
     /// </summary>
-    public async Task<List<string>> ScrapeMfdPaneAsync()
+    internal async Task<C680DisplayText.Read> ReadMfdPaneAsync(string side)
     {
-        string side = CurrentSeat == C680Seat.Side.Copilot ? "right" : "left";
-        string raw = await MfdClient.InvokeAsync($"__MSFSBA_C680_EIS ? __MSFSBA_C680_EIS.pane('{side}') : ''");
-        if (string.IsNullOrEmpty(raw)) return new List<string>();
+        string raw = await MfdClient.InvokeAsync($"__MSFSBA_C680_EIS ? __MSFSBA_C680_EIS.pane('{(side == "right" ? "right" : "left")}') : ''");
+        if (string.IsNullOrEmpty(raw)) return C680DisplayText.Read.Empty;
         try
         {
             var r = JsonSerializer.Deserialize<PaneResult>(raw, PaneJson);
-            if (r?.ok != true) return new List<string>();
-            var rows = r.rows ?? new List<string>();
-            if (r.fpl != null) rows.AddRange(C680FlightPlanText.Compose(r.fpl));
-            return rows;
+            if (r?.ok != true) return C680DisplayText.Read.Empty;
+            var rows = (r.rows ?? new List<string>()).Select(C680DisplayText.Clean).Where(s => s.Length > 0).ToList();
+            var scrollRows = new List<string>();
+            var expandable = new List<string>();
+            if (r.fpl != null)
+            {
+                var fpl = C680FlightPlanText.Compose(r.fpl);
+                rows.AddRange(fpl);
+                scrollRows = fpl.Skip(1).ToList();
+                expandable = C680FlightPlanText.ExpandableLines(r.fpl);
+            }
+            return new C680DisplayText.Read(rows, r.fpl is { inset: true } ? r.scroll ?? "" : "", scrollRows, expandable);
         }
-        catch { return new List<string>(); }
+        catch (JsonException) { return C680DisplayText.Read.Empty; }
     }
 
-    // ---- The Page list: the touchscreen's own pane selectors (C680MfdPages) ----------------------
-    // The one fixed name (agreed with the user 2026-12-11): the MFD Home button whose page holds the
-    // vendor's synoptic selectors. That page is Transient, so its selectors are in WT's component tree
-    // only while it is open; every listed entry and its label come from the touchscreen.
-    private const string SynopticsPageButton = "Aircraft Systems";
-    private List<C680MfdPages.Button> _mfdSelectors = new();
-    private string _mfdHomeView = "";
-    private readonly object _mfdSelectorsLock = new();
+    /// <summary>The MFD's top strip, the navigation data bar: "GS: 0 KT", "DTK: none". Empty when the MFD does not answer.</summary>
+    internal async Task<List<string>> ReadMfdTopStripAsync()
+        => C680DisplayText.TopStrip(await MfdClient.InvokeAsync("__MSFSBA_C680_EIS && __MSFSBA_C680_EIS.navBar ? __MSFSBA_C680_EIS.navBar() : ''"));
 
-    public override void OnSwitchedAway()
+    // ---- The PFDs -------------------------------------------------------------------------------------------
+    private const string PfdAgentFile = "coherent-c680-pfd-agent.js";
+    private CoherentDisplayClient? _pfd2Client;
+    private string? _pfdAgentJs;
+    private bool _pfd1AgentInstalled;
+
+    /// <summary>
+    /// One expression on PFD <paramref name="pfd"/> (1 the pilot's, 2 the copilot's). The pilot PFD's only socket
+    /// is the CAS monitor's, where the PFD agent is added beside the CAS agent; the copilot PFD has a client of
+    /// the definition's own, on demand only, released with the CAS monitor.
+    /// </summary>
+    private async Task<string> InvokePfdAsync(int pfd, string expression)
     {
-        lock (_mfdSelectorsLock) { _mfdSelectors = new(); _mfdHomeView = ""; }
-        base.OnSwitchedAway();
-    }
-
-    private bool MfdTouchscreenWindowOpen()
-        => _windows.TryGetValue("MFD" + (int)CurrentSeat, out var open) && !open.IsDisposed;
-
-    private CoherentDisplayClient OpenMfdTouchscreen()
-    {
-        var gtc = new CoherentDisplayClient($"WTG3000_GTC_{C680Seat.GtcIndexFor(CurrentSeat, isMfd: true)}", 5000, "coherent-gtc-agent.js");
-        gtc.SetActive(false);
-        gtc.Start();
-        return gtc;
-    }
-
-    /// <summary>Reads the touchscreen's pane selectors and folds them into what the session has seen.</summary>
-    private async Task<C680MfdPages.Read?> LearnMfdSelectorsAsync(CoherentDisplayClient gtc)
-    {
-        var read = C680MfdPages.Parse(await gtc.InvokeAsync("__MSFSBA_GTC.paneButtons ? __MSFSBA_GTC.paneButtons() : ''"));
-        if (read == null) return null;
-        lock (_mfdSelectorsLock)
+        if (pfd != 1)
         {
-            _mfdSelectors = C680MfdPages.Merge(_mfdSelectors, read.Buttons);
-            if (read.Home.Length > 0) _mfdHomeView = read.Home;
+            if (_pfd2Client == null)
+            {
+                _pfd2Client = new CoherentDisplayClient("WTG3000_PFD_2", 5000, PfdAgentFile);
+                _pfd2Client.SetActive(false);   // on demand: its poll has nothing to read
+                _pfd2Client.Start();
+            }
+            return await _pfd2Client.InvokeAsync(expression);
         }
-        return read;
-    }
-
-    private List<C680MfdPages.Page> KnownMfdPages()
-    {
-        lock (_mfdSelectorsLock) return C680MfdPages.Pages(_mfdSelectors, _mfdHomeView);
+        if (_casMonitor == null) return "";
+        // Installed once per BA session (a page keeps an earlier session's agent, which may be older code), and again
+        // whenever the page lost it (a panel reload).
+        if (!_pfd1AgentInstalled || await _casMonitor.InvokeAsync("window.__MSFSBA_C680_PFD ? 'y' : 'n'") == "n")
+        {
+            _pfd1AgentInstalled = true;
+            try { _pfdAgentJs ??= File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Resources", PfdAgentFile)); }
+            catch (Exception ex) { Log.Warn("C680", $"PFD agent: {ex.Message}"); return ""; }
+            await _casMonitor.InvokeAsync(_pfdAgentJs);
+        }
+        return await _casMonitor.InvokeAsync(expression);
     }
 
     /// <summary>
-    /// The Alt+S Page list. Reads the selectors without a press; when the synoptics page's selectors are
-    /// not known yet and the touchscreen already shows MFD Home, walks Home, that page, Home once to read
-    /// them. Never walks from another page (the pilot may be using it) nor while the touchscreen window
-    /// holds the touchscreen; then it lists what is known and tries again the next time.
+    /// A seat's PFD Display stop: the PFD readout's rows (<see cref="PfdReadoutRowsAsync"/>), then what that PFD
+    /// screen shows beyond them (the active leg, the HSI's source and boxes, bearing pointers, wind, TAS and GS,
+    /// radios, timers, annunciations). Nothing on a PFD scrolls (no touchscreen page drives part of it, measured
+    /// 2026-12-11), so the read names no scroll part.
     /// </summary>
-    public async Task<List<C680MfdPages.Page>> ListMfdPagesAsync()
+    internal async Task<C680DisplayText.Read> ReadPfdDisplayAsync(SimConnectManager sc, C680Seat.Side seat)
     {
-        if (MfdTouchscreenWindowOpen()) return KnownMfdPages();
-        try
-        {
-            using var gtc = OpenMfdTouchscreen();
-            var read = await LearnMfdSelectorsAsync(gtc);
-            bool knowsOther;
-            lock (_mfdSelectorsLock) knowsOther = _mfdSelectors.Any(b => b.View != _mfdHomeView);
-            if (read is { OnHome: true } && !knowsOther)
-            {
-                if (await gtc.InvokeAsync($"__MSFSBA_GTC.press('{SynopticsPageButton}')") == "ok")
-                {
-                    await Task.Delay(400);
-                    await LearnMfdSelectorsAsync(gtc);
-                    await gtc.InvokeAsync("__MSFSBA_GTC.press('Home')");
-                }
-            }
-        }
-        catch (Exception ex) { Log.Warn("C680", $"MFD page list: {ex.Message}"); }
-        return KnownMfdPages();
+        var rows = new List<string>(await PfdReadoutRowsAsync(sc, seat));
+        rows.AddRange(C680DisplayText.PfdExtras(await InvokePfdAsync(C680Seat.PfdIndex(seat),
+            "window.__MSFSBA_C680_PFD ? __MSFSBA_C680_PFD.extras() : ''")));
+        return new C680DisplayText.Read(rows, "", new List<string>(), new List<string>());
     }
 
-    /// <summary>Press the seat's MFD touchscreen to the given pane page; returns what to tell the pilot when it could not.</summary>
-    public async Task<string> SelectMfdPageAsync(C680MfdPages.Page page)
+    private void DisposePfdClients()
     {
-        if (MfdTouchscreenWindowOpen())
-            return "Close the MFD touchscreen window first; it holds the touchscreen.";
-        using var gtc = OpenMfdTouchscreen();
-        string r = await gtc.InvokeAsync("__MSFSBA_GTC.press('Home')");
-        if (r.Length == 0) return "The MFD touchscreen did not answer.";
-        await Task.Delay(400);
-        if (page.Via != null)
-        {
-            r = await gtc.InvokeAsync($"__MSFSBA_GTC.press('{page.Via.Replace("'", "\\'")}')");
-            if (r != "ok") return $"{page.Via} is not on the touchscreen's home page.";
-            await Task.Delay(400);
-        }
-        // A selector already selected opens its settings when pressed (Map, then Map Settings): press
-        // only when the pane does not show it yet.
-        var read = await LearnMfdSelectorsAsync(gtc);
-        if (read == null || !C680MfdPages.IsShown(read.Buttons, page.Label))
-        {
-            r = await gtc.InvokeAsync($"__MSFSBA_GTC.press('{page.Label.Replace("'", "\\'")}')");
-            if (r != "ok") return $"{page.Label} is not available on the touchscreen.";
-        }
-        // Leave the touchscreen on MFD Home, not on Aircraft Systems where the selection walked it:
-        // the pilot's next Alt+M opens there (the user's choice, 2026-12-03). The MFD pane keeps
-        // the page just selected; Home on the touchscreen does not change it.
-        await Task.Delay(400);
-        await gtc.InvokeAsync("__MSFSBA_GTC.press('Home')");
-        return "";
+        try { _pfd2Client?.Dispose(); } catch { }
+        _pfd2Client = null;
+        _pfd1AgentInstalled = false;
     }
 
-    private bool HandleSynopticHotkey(HotkeyAction action, ScreenReaderAnnouncer ann, HotkeyManager hk)
+    private bool HandleSynopticHotkey(HotkeyAction action, SimConnectManager sc, ScreenReaderAnnouncer ann, HotkeyManager hk)
     {
         if (action != HotkeyAction.ReadDisplayLowerECAM) return false;   // Alt+S
         hk.ExitOutputHotkeyMode();
-        string side = CurrentSeat == C680Seat.Side.Copilot ? "right" : "left";
-        ShowWindow("synoptic", () => new Forms.Citation680.C680SynopticForm(side, ScrapeMfdPaneAsync, ListMfdPagesAsync, SelectMfdPageAsync, ann));
+        ShowGtc(isMfd: true, CurrentSeat, sc, ann, focusDisplay: true);
         return true;
     }
 }
