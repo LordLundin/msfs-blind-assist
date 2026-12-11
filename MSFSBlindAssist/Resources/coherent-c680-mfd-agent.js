@@ -157,40 +157,184 @@
     }
     return null;
   }
+  // ---- The engine indication strip (Alt+E) ------------------------------------------------------
+  // Read block by block in the strip's own order: the vendor's renderEis (SovereignMfdPlugins.js, Skyward 1.0.7, read
+  // 2026-12-11) builds .eis from these blocks, several of them without a title (engine gauges with the T/R and FADEC
+  // boxes, secondary data, spoiler panels, gear, temperatures, cabin), which a title-only walk never read.
+  // Colours are said as words where the page paints a limit: "red" for the vendor's warning classes
+  // (sovereign-eis-warning-text, arc-gauge-redline, the needle's .warning), "amber" for its caution classes.
+  function hasClass(e, c) { return !!e && (" " + String(e.getAttribute("class") || "") + " ").replace(/\s+/g, " ").indexOf(" " + c + " ") >= 0; }
+  function limitColour(e) {
+    if (!e) return "";
+    var c = " " + String(e.getAttribute("class") || "") + " ";
+    if (/ sovereign-eis-warning-text | arc-gauge-redline | warning /.test(c)) return "red";
+    if (/ sovereign-eis-caution-text(-only)? | caution /.test(c)) return "amber";
+    return "";
+  }
+  // Values side by side, left engine first: "85.2 85.3"; once one carries a word, comma-separated ("104.0 red, 85.3").
+  function pair(parts) {
+    for (var i = 0; i < parts.length; i++) if (/\s/.test(parts[i])) return parts.join(", ");
+    return parts.join(" ");
+  }
+  function minus(s) { return String(s).replace(/−/g, "-"); }
+  // The MFD plugin that renders the strip, for the values the strip draws only as a pointer (N1 target and max bugs,
+  // aileron and rudder trim): its eisDataProvider is what renderEis hands the strip.
+  function eisData() {
+    try {
+      var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument), ps = inst && inst.pluginSystem;
+      var list = ps && ps.plugins ? ps.plugins : [];
+      for (var i = 0; i < list.length; i++) if (list[i] && list[i].eisDataProvider) return list[i].eisDataProvider;
+    } catch (x) { }
+    return null;
+  }
+  function subjGet(s) { try { return s && typeof s.get === "function" ? s.get() : null; } catch (x) { return null; } }
+  function arcValue(g) {
+    var reads = g.querySelectorAll(".arc-gauge-digital-readout");
+    for (var k = 0; k < reads.length; k++) { var rv = txt(reads[k]); if (rv) return minus(rv); }
+    return "--";
+  }
+  function arcColour(g) {
+    var c = limitColour(g); if (c) return c;
+    var needle = g.querySelector(".arc-gauge-needle"); return limitColour(needle);
+  }
+  // A bug tick the gauge draws (hidden while its value is off the scale).
+  function tickShown(g, cls) { var t = g.querySelector("." + cls); return !!t && !hasClass(t, "hidden"); }
+  function fixed1(v) { return typeof v === "number" && isFinite(v) ? v.toFixed(1) : null; }
+  function engineGauges(block, rows, data) {
+    // Their titles ("N1%", "ITT°C") are separate .gauge-title elements in the strip, paired with the arcs by kind.
+    var titles = {}, tl = document.querySelectorAll(".gauge-title");
+    for (var q = 0; q < tl.length; q++) { var tt = txt(tl[q]); if (/^N1/i.test(tt)) titles.n1 = tt; else if (/^ITT/i.test(tt)) titles.itt = tt; }
+    var byKind = {}, order = [], arcsOf = {}, arcs = block.querySelectorAll(".arc-gauge");
+    for (var i = 0; i < arcs.length; i++) {
+      var g = arcs[i], c = String(g.className);
+      var kind = /n1-gauge/.test(c) ? "n1" : /itt-gauge/.test(c) ? "itt" : c.replace(/\s+/g, " ").trim();
+      var col = arcColour(g);
+      if (!byKind[kind]) { byKind[kind] = []; arcsOf[kind] = []; order.push(kind); }
+      byKind[kind].push(arcValue(g) + (col ? " " + col : ""));
+      arcsOf[kind].push(g);
+    }
+    for (var o = 0; o < order.length; o++) rows.push((titles[order[o]] || order[o].toUpperCase()) + " " + pair(byKind[order[o]]));
+    // T/R ARMED / UNLOCK / DEPLOY per engine (updateTrIndication); nothing drawn while stowed and unarmed.
+    var tr = block.querySelector(".thrust-reversers");
+    if (tr) {
+      var l = tr.querySelector(".left"), r = tr.querySelector(".right"), lt = l ? txt(l) : "", rt = r ? txt(r) : "";
+      if (lt || rt) rows.push("T/R: left " + (lt || "none") + ", right " + (rt || "none"));
+    }
+    // FADEC mode per engine (.fadec-mode-1/-2, coloured by fadec-mode-<colour>) with the N1 target (T bug) and max (V bug).
+    var fd = data ? subjGet(data.fadecData) : null, sides = [];
+    for (var e = 1; e <= 2; e++) {
+      var box = block.querySelector(".fadec-mode-" + e), mode = box ? txt(box.querySelector(".fadec-mode-main") || box) : "";
+      var colour = ""; if (box) { var m = /fadec-mode-(cyan|green|magenta|amber)\b/.exec(String(box.className)); if (m) colour = m[1]; }
+      var parts = [mode ? mode + (colour ? " " + colour : "") : "no mode"];
+      var n1 = arcsOf.n1 ? arcsOf.n1[e - 1] : null;
+      if (fd && n1) {
+        var tgt = fixed1(fd["fadec_target_n1_" + e]), max = fixed1(fd["fadec_max_n1_" + e]);
+        if (tgt !== null && tickShown(n1, "n1-tla-bug")) parts.push("target " + tgt);
+        if (max !== null && tickShown(n1, "n1-bug")) parts.push("max " + max);
+      }
+      sides.push((e === 1 ? "left " : "right ") + parts.join(", "));
+    }
+    if (block.querySelector(".fadec-modes")) rows.push("FADEC: " + sides.join("; "));
+  }
+  function secondaryData(block, rows) {
+    var secs = block.querySelectorAll(".sec-eng-data-row");
+    for (var s = 0; s < secs.length; s++) {
+      var row = secs[s]; if (!visible(row)) continue;
+      var st = row.querySelector(".sec-eng-data-title"), sn = st ? txt(st) : "", sv = [];
+      for (var side = 1; side <= 2; side++) {
+        var v = row.querySelector(".sec-eng-data-value-" + side);
+        if (!v || !visible(v)) continue;
+        var col = limitColour(v), ign = row.querySelector(".sec-eng-data-ignition-" + side);
+        sv.push(minus(txt(v)) + (col ? " " + col : "") + (ign && visible(ign) && !hasClass(ign, "hidden") ? " " + txt(ign) : ""));
+      }
+      if (sn || sv.length) rows.push((sn ? sn + " " : "") + pair(sv));
+    }
+  }
+  // The spoiler panels: one white rect per panel, shown while that panel is up (SPD_BRK_*_IBD / MID / OBD pins).
+  // The fixed outline has no class; a panel rect carries "" or "hidden". Its side is where it sits in the picture.
+  function spoilers(block, rows) {
+    var svg = block.querySelector("svg"); if (!svg) return;
+    var vb = String(svg.getAttribute("viewBox") || "").split(/\s+/), mid = vb.length === 4 ? parseFloat(vb[0]) + parseFloat(vb[2]) / 2 : parseFloat(svg.getAttribute("width") || 0) / 2;
+    var rects = svg.querySelectorAll("rect"), n = { l: 0, r: 0 }, up = { l: 0, r: 0 };
+    for (var i = 0; i < rects.length; i++) {
+      if (!rects[i].hasAttribute("class")) continue;
+      var side = parseFloat(rects[i].getAttribute("x") || 0) < mid ? "l" : "r";
+      n[side]++; if (!hasClass(rects[i], "hidden")) up[side]++;
+    }
+    if (!n.l && !n.r) return;
+    rows.push("SPOILER PANELS: " + (up.l + up.r === 0 ? "all down" : "left " + up.l + " of " + n.l + " up, right " + up.r + " of " + n.r + " up"));
+  }
+  // The gear: one box per leg, "DN", "UP" or empty while in transit; all replaced by "UP" 30 s after retraction.
+  // The nose box sits above .main-gear, whose two boxes are the left and right legs, by position.
+  function gear(group) {
+    var upText = group.querySelector(".gear-up");
+    if (upText && !hasClass(upText, "hidden") && visible(upText)) return txt(upText);
+    var boxes = group.querySelectorAll(".gear-template"), nose = [], mains = [];
+    for (var i = 0; i < boxes.length; i++) {
+      if (hasClass(boxes[i], "hidden")) continue;
+      var t = txt(boxes[i]) || "in transit";
+      var inMain = boxes[i].parentElement && hasClass(boxes[i].parentElement, "main-gear");
+      if (inMain) mains.push({ t: t, x: boxes[i].getBoundingClientRect().left }); else nose.push(t);
+    }
+    mains.sort(function (a, b) { return a.x - b.x; });
+    var out = [];
+    if (nose.length) out.push("nose " + nose[0]);
+    if (mains.length === 2) out.push("left " + mains[0].t, "right " + mains[1].t);
+    else for (var m = 0; m < mains.length; m++) out.push(mains[m].t);
+    return out.join(", ");
+  }
+  // RAT, SAT and ΔISA: each .temp-row is a label and a value.
+  function temperatures(block, rows) {
+    var trs = block.querySelectorAll(".temp-row"), out = [];
+    for (var i = 0; i < trs.length; i++) if (visible(trs[i])) out.push(minus(textPieces(trs[i], null).join(" ")));
+    if (out.length) rows.push(out.join(", "));
+  }
+  // The cabin block: a grid of label, value and unit spans read in order; a unit ends a phrase. The landing
+  // elevation or selected altitude says whether the FMS (fms-set-value) or the pilot (man-set-value) set it.
+  function cabin(block, rows) {
+    var grid = block.querySelector(".cabinalt-grid") || block, spans = grid.children, phrases = [], cur = [];
+    for (var i = 0; i < spans.length; i++) {
+      var s = spans[i]; if (!visible(s)) continue;
+      var t = minus(txt(s)); if (!t) continue;
+      var c = " " + String(s.className) + " ";
+      if (/ cabinalt-grid-span /.test(c) && cur.length) { phrases.push(cur.join(" ")); cur = []; }
+      if (/ fms-set-value /.test(c)) t += " FMS"; else if (/ man-set-value /.test(c)) t += " manual";
+      var col = limitColour(s); if (col) t += " " + col;
+      cur.push(t);
+      if (/ data-label /.test(c)) { phrases.push(cur.join(" ")); cur = []; }
+    }
+    if (cur.length) phrases.push(cur.join(" "));
+    if (phrases.length) rows.push("CABIN: " + phrases.join(", "));
+  }
+  function titledGroups(block, rows) {
+    var titles = block.querySelectorAll(".eis-title-text");
+    for (var t = 0; t < titles.length; t++) {
+      var el = titles[t]; if (!visible(el)) continue;
+      var group = el.parentElement; if (!group) continue;
+      var special = hasClass(group, "gear-section") ? gear(group) : eisGroup(group);
+      rows.push(txt(el) + ": " + (special !== null ? special : leavesInReadingOrder(group, txt(el))));
+    }
+    return titles.length;
+  }
   A.eis = function () {
     try {
-      var rows = [];
-      // The primary arcs come in pairs (left engine, right engine) per kind; their titles ("N1%",
-      // "ITT°C") are separate .gauge-title elements in the strip, so pair them by kind.
-      var titles = {}; var tl = document.querySelectorAll(".gauge-title");
-      for (var q = 0; q < tl.length; q++) { var tt = txt(tl[q]); if (/^N1/i.test(tt)) titles.n1 = tt; else if (/^ITT/i.test(tt)) titles.itt = tt; }
-      var byKind = {}; var order = [];
-      var arcs = document.querySelectorAll(".arc-gauge");
-      for (var i = 0; i < arcs.length; i++) {
-        var g = arcs[i]; var c = String(g.className);
-        var kind = /n1-gauge/.test(c) ? "n1" : /itt-gauge/.test(c) ? "itt" : c.replace(/\s+/g, " ").trim();
-        var reads = g.querySelectorAll(".arc-gauge-digital-readout"); var val = "";
-        for (var k = 0; k < reads.length; k++) { var rv = txt(reads[k]); if (rv) { val = rv; break; } }
-        if (!byKind[kind]) { byKind[kind] = []; order.push(kind); }
-        byKind[kind].push(val || "--");
+      var rows = [], strip = document.querySelector(".eis");
+      if (!strip) return JSON.stringify({ ok: false, error: "no .eis", rows: [] });
+      var data = eisData(), blocks = strip.children;
+      for (var b = 0; b < blocks.length; b++) {
+        var block = blocks[b];
+        if (hasClass(block, "engine-gauges")) engineGauges(block, rows, data);
+        else if (hasClass(block, "secondary-engine-data")) secondaryData(block, rows);
+        else if (hasClass(block, "flightcontrols-section")) spoilers(block, rows);
+        else if (hasClass(block, "temperature-section")) temperatures(block, rows);
+        else if (hasClass(block, "cabinalt-section")) cabin(block, rows);
+        else if (hasClass(block, "apu-section") && !one(block, ".eis-title-text")) { var off = one(block, ".apu-off"); if (off) rows.push(off); }
+        else titledGroups(block, rows);
       }
-      for (var o = 0; o < order.length; o++) rows.push((titles[order[o]] || order[o].toUpperCase()) + " " + byKind[order[o]].join(" "));
-      var secs = document.querySelectorAll(".sec-eng-data-row");
-      for (var s = 0; s < secs.length; s++) {
-        var row = secs[s]; if (!visible(row)) continue;
-        var st = row.querySelector(".sec-eng-data-title"); var sn = st ? txt(st) : "";
-        var sv = []; var svs = row.querySelectorAll(".sec-eng-data-value");
-        for (var v = 0; v < svs.length; v++) if (visible(svs[v])) sv.push(txt(svs[v]));
-        if (sn || sv.length) rows.push((sn ? sn + " " : "") + sv.join(" "));
-      }
-      var titles = document.querySelectorAll(".eis-title-text");
-      for (var t = 0; t < titles.length; t++) {
-        var el = titles[t]; if (!visible(el)) continue;
-        var group = el.parentElement; if (!group) continue;
-        var special = eisGroup(group);
-        rows.push(txt(el) + ": " + (special !== null ? special : leavesInReadingOrder(group, txt(el))));
-      }
-      return JSON.stringify({ ok: true, rows: rows });
+      // The trim pointers in the page's own values, for MSFSBA to word as the TRIM row ([C680-49]).
+      var sd = data ? subjGet(data.surfacesData) : null, trim = null;
+      if (sd && typeof sd.elevator_trim_angle === "number") trim = { stab: sd.elevator_trim_angle, ail: sd.aileron_trim_pct, rud: sd.rudder_trim_pct };
+      return JSON.stringify({ ok: true, rows: rows, trim: trim });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
   };
   // ---- The autopilot's flight mode annunciator (FMA) --------------------------------------------

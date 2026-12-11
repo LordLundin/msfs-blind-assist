@@ -211,15 +211,28 @@ statements rather than diagram fragments: "Left generator: online, 28 V, 45 A", 
 L AVN, …", "Crossfeed valve: closed", "Electric hydraulic pump: off", "Landing Gear: DOWN; VERIFY
 3 GREEN, not done, current item". Temp, Propulsion, Cabin Pressure, Systems Test, Cabin
 Management and Exterior Lights are touchscreen pages, not synoptics — read them in Shift+M.
-The Alt+E engine strip reads "TRIM: stabilizer 0.0", "FUEL QTY: total 9900 LBS, left 4940, right
-4940 …", "FLAPS: 1" ("between 1 and 2, selected 2" while the flaps travel), "APU: RPM% 100,
-EGT°C 412", "HYDRAULICS: pressure 3000 PSI, volume 260 CU IN" and "ELECTRICAL: BATT V left 28,
-right 28; …; APU 120 A, 28 V" (the last part only while the APU generator is on).
+The Alt+E engine strip reads the vendor's renderEis block by block, in its order: "N1% 92.0 92.1" and
+"ITT°C 700 702" (a limit colour as a word: "N1% 104.0 red, 92.1"), "T/R: left T/R ARMED, right none"
+(only while a reverser shows a box), "FADEC: left TO, target 92.4, max 95.1; right TO, …" (the mode
+box with its colour when not white, and the N1 target and max bugs from the plugin's eisDataProvider
+while the gauge draws them), the secondary rows with IGN and colours ("N2% 30.2 IGN, 85.0"), "TRIM:
+stabilizer 4.0 nose up, takeoff band; aileron 0.0, takeoff band; rudder 0.0, takeoff band" (worded
+by `C680Trim.EisRow` from the plugin's values, "amber" for a pointer outside its band on the
+ground), "FUEL QTY: …", "FLAPS: 1" ("between 1 and 2, selected 2" while the flaps travel), "GEAR:
+nose DN, left DN, right in transit" (legs named by where their box sits; "UP" 30 s after
+retraction), "SPOILER PANELS: left 3 of 5 up, right 3 of 5 up" or "all down", "APU: RPM% 100,
+EGT°C 412" or "APU OFF", "HYDRAULICS: …", "RAT°C 5, SAT°C -12, ΔISA°C 3", "ELECTRICAL: BATT V
+left 28, right 28; …; APU 120 A, 28 V" and "CABIN: CABIN ALT 8000 FT, 500 FPM, ΔP 8.8 PSI, LDG
+ELEV 400 FMS FT" (FMS or manual, HI ELEV when shown). ITT digits are given always, also where the
+gauge shows only its needle (the number is the blind pilot's needle).
 
 ## Announcements
 
-- **CAS**: a monitor over the pilot PFD's list speaks each posted and cleared message with its
-  severity ("Caution: FUEL IMBALANCE", "Advisory cleared: NO TAKEOFF"). Baseline-first: the
+- **CAS** ([C680-51]): a monitor over the pilot PFD's CAS system (every message, also those
+  scrolled out of the 12 lines on screen) speaks each posted and cleared message with its
+  severity ("Caution: FUEL IMBALANCE", "Advisory cleared: NO TAKEOFF"); a side change is one line
+  ("Caution: A/I RATE FAIL R"); the takeoff and landing inhibits say nothing, and what really changed
+  under them is said once they end. Alt+E ends an unacknowledged warning or caution ", new". Baseline-first: the
   first read, and the first after a power loss, say only their warnings and cautions, once (a
   caution standing at power-up such as PRI STAB TRIM FAIL); a reconnect never re-reads the list. Queued, Ctrl+E toggles it, and Ctrl+M carries one row per
   severity (CAS Warnings / Cautions / Advisories / Status Messages). A list that empties at once waits

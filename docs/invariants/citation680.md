@@ -32,10 +32,6 @@ Each section is the complete text of one rule. Its one-line form, under the same
 
 - **Output D (destination distance)**: the G3000 publishes none — `GPS FLIGHT PLAN TOTAL DISTANCE` reads 0 and the stock GPS waypoint list is empty (measured in flight). `coherent-c680-mfd-agent.js` `dest()` reads the live FMS on the MFD view (`wtg3000-mfd` element → `.fms` → `getPrimaryFlightPlan()`): last leg's `calculated.cumulativeDistanceWithTransitions` minus the active leg's (METRES), plus `GPS WP DISTANCE`. The time is `GPS ETE`, which does track the destination. `C680Destination.Compose` builds the sentence and never invents a distance. → [citation680.md](../citation680.md)
 
-## C680-14
-
-- **CAS, baseline-first.** The monitor over the pilot PFD's list speaks each posted and cleared message with its severity. Its first read, and the first non-empty read after a power loss, are the baseline: they say only their warnings and cautions, once, warnings first (`C680CasDiff.BaselineAlerts`, through the Ctrl+E switch and the Ctrl+M severity mutes); their advisories and status lines are the state the aircraft woke in and stay silent. Until 2026-12-10 the baseline was silent, so a caution standing at power-up (PRI STAB TRIM FAIL) was only ever heard as "cleared" (live flight 2026-12-10). A reconnect keeps the baseline and never re-reads the list as new messages (it would speak every standing message again); messages are queued, never interrupting each other. What the pilot hears and the Ctrl+E / Ctrl+M controls are described in [citation680.md](../citation680.md) (Announcements). → [citation680.md](../citation680.md)
-
 ## C680-15
 
 - Cabin animation toys (seat swivels, armrests, tables, galley and lavatory drawers, window shades, sunvisors, curtains, storage doors, the novelty clickspots): plain L:var toggles no pilot needs.
