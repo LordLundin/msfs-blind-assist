@@ -156,6 +156,25 @@ public partial class SkywardC680Definition
         return copy;
     }
 
+    /// <summary>
+    /// The Alt+E window's buttons: the glareshield's acknowledge buttons, so a "new" message is acknowledged without
+    /// leaving the CAS (user 2026-12-11). Alt+C and Alt+W; the window has no other access key.
+    /// </summary>
+    internal static readonly IReadOnlyList<(string label, string controlKey)> CasWindowButtons = new[]
+    {
+        ("Acknowledge &caution", "C680_MASTER_CAUT_ACK"),
+        ("Acknowledge &warning", "C680_MASTER_WARN_ACK"),
+    };
+
+    /// <summary>A window button's press: the panel's own press of that control (<see cref="HandleUIVariableSet"/>),
+    /// the same write ([C680-1]) and the same feedback as the glareshield button.</summary>
+    private void PressFromCasWindow(string controlKey)
+    {
+        if (_mirrorTarget is not { IsConnected: true } sc || _backgroundAnnouncer is not { } ann) return;
+        if (!GetVariables().TryGetValue(controlKey, out var def)) return;
+        HandleUIVariableSet(controlKey, 1, def, sc, ann);
+    }
+
     private bool HandleCasHotkey(HotkeyAction action, ScreenReaderAnnouncer ann, HotkeyManager hk)
     {
         switch (action)
@@ -163,7 +182,7 @@ public partial class SkywardC680Definition
             case HotkeyAction.ReadDisplayUpperECAM:   // Alt+E: the CAS and engine window
                 hk.ExitOutputHotkeyMode();
                 if (_casMonitor == null) { ann.AnnounceImmediate("CAS not available."); return true; }
-                ShowWindow("cas", () => new Forms.Citation680.C680CasForm(_casMonitor, ScrapeEngineStripAsync));
+                ShowWindow("cas", () => new Forms.Citation680.C680CasForm(_casMonitor, ScrapeEngineStripAsync, CasWindowButtons, PressFromCasWindow));
                 return true;
             case HotkeyAction.ToggleECAMMonitoring:   // Ctrl+E: the call-outs
                 hk.ExitOutputHotkeyMode();
