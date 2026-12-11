@@ -442,6 +442,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         if (IsCasPseudoVariable(varName)) return true;   // the Ctrl+M rows carry mutes only; the CAS monitor speaks
         if (IsFmaPseudoVariable(varName)) return true;   // likewise the FMA monitor
         if (IsAnnouncePseudoVariable(varName)) return true;   // likewise the gear line's mute row
+        if (AnnounceStallWarning(varName, announcer)) return true;   // the shakers: the aircraft's own stall warning
         if (StageAnnouncement(varName, value, announcer)) return true;   // a settled reading or a gear leg ([C680-45], [C680-46])
         if (IsSilentCachedReadout(varName)) return true;
         if (SpokenByUs(varName, DateTime.UtcNow)) return true;   // BA's own line just said it (the Speed Source a typed speed switched)

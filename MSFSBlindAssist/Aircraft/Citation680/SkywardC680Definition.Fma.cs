@@ -108,6 +108,7 @@ public partial class SkywardC680Definition
     {
         base.ResetAnnouncementBaselines();
         _modeRowBaseline.Clear();
+        _stallWarningSaid = false;
     }
 
     internal const string GsArmedKey = "C680_AP_GS_ARMED", GsActiveKey = "C680_AP_GS";

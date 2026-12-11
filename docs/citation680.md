@@ -355,6 +355,18 @@ right 28; …; APU 120 A, 28 V" (the last part only while the APU generator is o
   confirms its window presses once they settle ([MD11-11]). AP (the AP button row, stock `AUTOPILOT MASTER`, also the disconnect), YD and the
   autothrottle's on/off ("Autothrottle: On", `L:SW_SOV_Autothrottle_Status`, which now speaks) are
   their own rows and never in the FMA line ([C680-20]).
+- **Stall warning** (2026-12-11): BA says "Stall warning", interrupting, when either stick shaker
+  starts, and "Stall warning off" once both have stopped (`AnnounceStallWarning`). The aircraft's
+  own warning is its shakers and their sound: sound.xml plays "shaker" on
+  `L:SW_SOV_HANDLING_STICKSHAKER_L`/`_R` and has no other stall aural; SovereignMfdPlugins.js sets
+  them from its two stall-warning computers (on 2020 their output, on 2024 the SHAKER circuits they
+  switch), which follow the SDK's `StallWarningPublisher` at 0.8: angle of attack at or above 80% of
+  `STALL ALPHA` for 500 ms, airborne. The sim's own `STALL WARNING` is not it (it came on at alpha
+  7.1 in the clean test at FL250, below the shakers' 8.1). Both L:vars are read on their own
+  per-frame subscription (`HighFrequency`): the user's stall at FL170 had half a second of warning,
+  which the 1 Hz batch misses; their panel rows read "--" until the first change. The Systems
+  Test's Stall Warn result is only on the touchscreen's event bus (its Systems Test page shows it;
+  the test runs on the ground) and does not gate the shakers.
 - **Autopilot mode buttons** read what the WT G3000 itself writes: HDG `AUTOPILOT HEADING LOCK`,
   NAV `L:WTAP_Garmin_Nav_Mode_On` and APR `L:WTAP_Garmin_Approach_Mode_On` (mode on, armed or
   active; a press toggles on the same flag), BC `AUTOPILOT BACKCOURSE HOLD`, ALT `AUTOPILOT
