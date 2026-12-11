@@ -181,7 +181,21 @@ public class C680AuditFixTests
 
     [Fact]
     public void StandbyBaroSetIsTheIndexedKohlsmanSet()
-        => Assert.Equal("3 16208 (>K:2:KOHLSMAN_SET)", C680Commands.For("C680_SAI_BARO_SET", 1013, C680Sim.Fs2024).Single().Code);
+        => Assert.Equal("0 (>A:KOHLSMAN SETTING STD:3, Bool) 3 16208 (>K:2:KOHLSMAN_SET)", C680Commands.For("C680_SAI_BARO_SET", 1013, C680Sim.Fs2024).Single().Code);
+
+    // 2026-12-11: after the transition altitude's STD, a typed standby baro set the value under STD and the standby
+    // still read standard. Off STD first, before the set, on both simulators, as Ctrl+B.
+    [Fact]
+    public void StandbyBaroSetLeavesStandardBeforeItSets()
+    {
+        foreach (var sim in new[] { C680Sim.Fs2020, C680Sim.Fs2024 })
+        {
+            string code = C680Commands.For("C680_SAI_BARO_SET", 1011, sim).Single().Code;
+            int off = code.IndexOf("0 (>A:KOHLSMAN SETTING STD:3, Bool)", System.StringComparison.Ordinal);
+            int set = code.IndexOf("(>K:2:KOHLSMAN_SET)", System.StringComparison.Ordinal);
+            Assert.True(off >= 0 && off < set, code);
+        }
+    }
 
     [Fact]
     public void StandbyKnobIsTheModelsKnob()

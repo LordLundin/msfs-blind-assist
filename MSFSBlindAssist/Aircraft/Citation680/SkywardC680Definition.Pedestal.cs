@@ -52,7 +52,8 @@ public partial class SkywardC680Definition
         // ---- Flaps, Speedbrakes and Trim (stock flap lever, 0 Up / 1 / 2 / 3 Full; the speedbrake lever is the vendor's percent L:var)
         AddSimState(v, "C680_FLAPS", "FLAPS HANDLE INDEX", "Flap Selector",
             new Dictionary<double, string> { [0] = "Up", [1] = "1", [2] = "2", [3] = "Full" });
-        AddKnob(v, "C680_SPEEDBRAKE", "SW_SOV_HANDLING_SPOILER_LEVER", "SPEEDBRAKE Lever");
+        // The slider speaks only its number, so the unit is in the name, as "APU RPM Percent" has it.
+        AddKnob(v, "C680_SPEEDBRAKE", "SW_SOV_HANDLING_SPOILER_LEVER", "SPEEDBRAKE Lever Percent");
         AddButton(v, "C680_FLAPS_RESET", "Flaps Reset Button (hold)");
         AddButton(v, "C680_TRIM_NU", "Pitch Trim Nose Up");
         AddButton(v, "C680_TRIM_ND", "Pitch Trim Nose Down");
