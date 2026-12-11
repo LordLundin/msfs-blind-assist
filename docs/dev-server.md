@@ -60,6 +60,11 @@ Things a check needed that no route gives yet, with the workaround used. Each is
 - **Reading or writing an L:var in a unit** (2026-11-04). The app reads an on-request L:var raw (as "number"), so neither `/var` nor `eval` can show what the sim converts a value to, and nothing writes a test value. Workaround: `tools/coherent-eval.ps1 -Title A380X_Clock -ExprFile <file>` with `SimVar.GetSimVarValue/SetSimVarValue` (a view MSFSBA does not hold; pass the JS as a file, `-Expr` quoting breaks under Windows PowerShell). A write reads back on the next call, not the same one.
 - **A virtual-mode list view** (2026-11-05, Location Info). `/form?items=1` throws on a `ListView` with `VirtualMode` (its item collection cannot be enumerated). Workaround: `/msaa?control=<list>` for the rows, or `eval` with the list's `Items[i]` indexer.
 - **Control names with spaces** (2026-11-05). `control=Show filters and search` in a `/ui` URL fails silently: encode the spaces (`Show%20filters%20and%20search`).
+- **Seeing and touching the sim as a sighted pilot does** (2026-12-11, owner's request, from the C680 G5000 comparison: what the avionics show could only be worked out from the WT source, never seen). Three routes, built on what the app already has:
+  - *Camera*: read and set the view (cockpit, instrument views, panning), through the camera code the AI display reads use (`InstrumentViewSwitcher`, `SimConnectManager.Camera.cs`, `CameraHome`), and always able to put the pilot's view back.
+  - *Screenshot*: return a PNG of the sim window or one region of it, through `ScreenshotService` (today only taken on demand by a pilot's display read, never by a developer).
+  - *Mouse*: click, double-click, right-click, hold, drag and scroll wheel at a point in the sim window (client coordinates, as in the screenshot), so a cockpit or display control can be operated as a sighted pilot clicks it.
+  Workaround today: none for pictures; Coherent views read through `tools/coherent-eval.ps1` or an aircraft's agent, and controls only through their variables or events. To agree before building: whether the mouse may move while the pilot flies (it takes the real cursor), and how a route makes sure the camera ends where it started.
 
 ## Typical session
 
