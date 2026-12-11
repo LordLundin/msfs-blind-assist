@@ -68,6 +68,12 @@ internal sealed class C680FmaAnnouncer
         _pressed.Add((label, nowMs));
     }
 
+    /// <summary>
+    /// The press of <paramref name="label"/> was never read by the screen reader after all (the Ctrl+P window closed
+    /// before its button showed the new state): the FMA line says that mode in full again.
+    /// </summary>
+    public void ForgetPress(string label) => _pressed.RemoveAll(p => p.label == label);
+
     private void Forget()
     {
         _baseline = null;

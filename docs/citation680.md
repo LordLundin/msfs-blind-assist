@@ -345,7 +345,14 @@ right 28; …; APU 120 A, 28 V" (the last part only while the APU generator is o
   3 s, only the part that repeats that mode by the button's name ("ROL" when HDG goes off, or
   another slot changing, still speaks). A mode picked in the panel's combo is the same: the screen
   reader reads the pick and the FMA adds only the rest (the definition's `HandleUIVariableSet` notes
-  every set of a mode row). A hotkey press has no reader, so the FMA line confirms it. AP (the AP button row, stock `AUTOPILOT MASTER`, also the disconnect), YD and the
+  every set of a mode row). A hotkey press has no reader, so the FMA line confirms it. The window
+  closed before the pressed button showed its new name (the aircraft takes about 1.5 s; flight of
+  2026-12-11, AP pressed and the window closed at once): nothing read it, so on closing the window
+  hands the press to `ConfirmUnreadPresses`. A mode the FMA speaks is said in full by the FMA line
+  (`C680FmaAnnouncer.ForgetPress`); a row the echo window holds back (AP, YD, AT, a mode row with
+  the FMA muted) is said by BA in the row's own words ("AP Button: Off") when it lands, until the
+  3 s echo window ends and the row speaks for itself (`C680FocusedPress.Step`). As the MD-11
+  confirms its window presses once they settle ([MD11-11]). AP (the AP button row, stock `AUTOPILOT MASTER`, also the disconnect), YD and the
   autothrottle's on/off ("Autothrottle: On", `L:SW_SOV_Autothrottle_Status`, which now speaks) are
   their own rows and never in the FMA line ([C680-20]).
 - **Autopilot mode buttons** read what the WT G3000 itself writes: HDG `AUTOPILOT HEADING LOCK`,
