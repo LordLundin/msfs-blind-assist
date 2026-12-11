@@ -53,7 +53,7 @@ const SCREEN =
   '<div class="nav-status-leg-to"><div class="nav-status-leg-text">SAF</div></div></div>' +
   '<div class="nav-status-fields"><div class="nav-status-field-slot" data-x="1"><span>DIS</span><span>4.9</span><span>NM</span></div>' +
   '<div class="nav-status-field-slot" data-x="5"><span>ETE</span><span>__:__</span></div></div></div>' +
-  '<div class="nav-dme-info"><span>NaN NM</span></div>' +
+  '<div class="nav-dme-info"><span class="gone">NaN NM</span></div>' +
   '<div class="bottom-info-bearing-info-wrapper">________._ NM___°</div>' +
   '<div class="bottom-info-bearing-info-wrapper"><span data-x="1">NAV1</span><span data-x="2">SAF</span><span data-x="3">4.9 NM</span><span data-x="4">158°</span></div>' +
   '</div>';

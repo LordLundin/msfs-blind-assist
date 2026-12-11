@@ -243,6 +243,24 @@ public sealed class C680GtcForm : Form
         _lastTitle = C680GtcRows.TitleOf(_rows);
     }
 
+    private bool _displayActing;   // a scroll or expand runs: a second key waits for nothing and is dropped
+
+    /// <summary>
+    /// Takes the Display for a scroll or expand: false when one already runs. A background read in progress is waited
+    /// out (it takes well under a second), never a reason to drop the key: a Page Up that met the 1.5 s refresh was
+    /// silently lost (live check 2026-12-11).
+    /// </summary>
+    private async Task<bool> TakeDisplayAsync()
+    {
+        if (_displayActing) return false;
+        _displayActing = true;
+        for (int i = 0; _displayBusy && i < 60 && !IsDisposed; i++) await Task.Delay(50);
+        _displayBusy = true; _acting = true;
+        return true;
+    }
+
+    private void ReleaseDisplay() { _acting = false; _displayBusy = false; _displayActing = false; }
+
     /// <summary>Reads the display until its scrolling part changes from <paramref name="before"/> (twice at most).</summary>
     private async Task<C680DisplayText.Read> ReadAfterChangeAsync(IReadOnlyList<string> before)
     {
@@ -265,8 +283,7 @@ public sealed class C680GtcForm : Form
     private async Task ScrollDisplay(int dir)
     {
         var client = _client;
-        if (client == null || _displayBusy) return;
-        _displayBusy = true; _acting = true;
+        if (client == null || !await TakeDisplayAsync()) return;
         try
         {
             var before = await ReadDisplayNowAsync();
@@ -287,7 +304,7 @@ public sealed class C680GtcForm : Form
             else if (r is "ok" or "end") _announcer.AnnounceImmediate(C680DisplayText.AtEnd(dir));
             else _announcer.AnnounceImmediate("The touchscreen shows no scroll arrows");
         }
-        finally { _acting = false; _displayBusy = false; }
+        finally { ReleaseDisplay(); }
     }
 
     /// <summary>
@@ -298,12 +315,12 @@ public sealed class C680GtcForm : Form
     private async Task ExpandDisplayLine()
     {
         var client = _client;
-        if (client == null || _displayBusy) return;
+        if (client == null) return;
         int i = _display.SelectedIndex;
         string line = i >= 0 && i < _display.Items.Count ? _display.Items[i]?.ToString() ?? "" : "";
         var read = _displayRead;
         if (!read.Expandable.Contains(line) || read.ScrollPart.Length == 0) { _announcer.AnnounceImmediate("Nothing to expand on this line"); return; }
-        _displayBusy = true; _acting = true;
+        if (!await TakeDisplayAsync()) return;
         try
         {
             string? refused = await OpenControllerAsync(client, read.ScrollPart);
@@ -330,7 +347,7 @@ public sealed class C680GtcForm : Form
             await ResyncTouchscreen(client);
             SayResult(pressed + ". " + string.Join(". ", after.ScrollRows));
         }
-        finally { _acting = false; _displayBusy = false; }
+        finally { ReleaseDisplay(); }
     }
 
     /// <summary>

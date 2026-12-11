@@ -439,8 +439,8 @@
   // own line ("TCAS: TA ONLY", "ADS-B: AIRB", "UNRESTRICTED"), and the range rings' .map-range-display
   // labels ("1 NM", "2 NM"), smallest first. The compass rose's "N" and the picture are not read.
   function mapRows(map, rows) {
-    var o = map.querySelector(".map-orientation");
-    if (o && visible(o) && shownText(o)) rows.push("Orientation: " + shownText(o));
+    var os = map.querySelectorAll(".map-orientation");
+    for (var oi = 0; oi < os.length; oi++) if (shownText(os[oi])) { rows.push("Orientation: " + shownText(os[oi])); break; }
     var groups = map.querySelectorAll("[class*='map-indicator-group']");
     for (var i = 0; i < groups.length; i++) {
       var kids = groups[i].children;
@@ -524,9 +524,12 @@
       if (g(content, "Electrical")) { synElectrical(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
       if (g(content, "Fuel")) { synFuel(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
       if (g(content, "Hydraulic")) { synHydraulic(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
-      // Any other map (Traffic, Connext Weather): its labels, never its picture.
-      var other = content.querySelector(".common-map");
-      if (other && visible(other)) { mapRows(other, rows); return JSON.stringify({ ok: true, rows: rows }); }
+      // Any other map (Traffic, Connext Weather): its labels, never its picture. Told by its map labels, not a
+      // root class: the Connext map is .common-map, the Traffic map only .traffic-map, and a pane keeps the maps it
+      // is not showing, their labels hidden (measured 2026-12-11). mapRows reads only what shows.
+      var labels = content.querySelectorAll(".map-orientation, [class*='map-indicator-group']");
+      for (var li = 0; li < labels.length; li++)
+        if (visible(labels[li])) { mapRows(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
       var items = []; var els = content.querySelectorAll("*");
       for (var i = 0; i < els.length; i++) {
         var e = els[i]; if (e.children.length || !visible(e)) continue;

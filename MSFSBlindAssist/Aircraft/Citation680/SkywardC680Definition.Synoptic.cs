@@ -63,6 +63,7 @@ public partial class SkywardC680Definition
     private const string PfdAgentFile = "coherent-c680-pfd-agent.js";
     private CoherentDisplayClient? _pfd2Client;
     private string? _pfdAgentJs;
+    private bool _pfd1AgentInstalled;
 
     /// <summary>
     /// One expression on PFD <paramref name="pfd"/> (1 the pilot's, 2 the copilot's). The pilot PFD's only socket
@@ -82,8 +83,11 @@ public partial class SkywardC680Definition
             return await _pfd2Client.InvokeAsync(expression);
         }
         if (_casMonitor == null) return "";
-        if (await _casMonitor.InvokeAsync("window.__MSFSBA_C680_PFD ? 'y' : 'n'") == "n")
+        // Installed once per BA session (a page keeps an earlier session's agent, which may be older code), and again
+        // whenever the page lost it (a panel reload).
+        if (!_pfd1AgentInstalled || await _casMonitor.InvokeAsync("window.__MSFSBA_C680_PFD ? 'y' : 'n'") == "n")
         {
+            _pfd1AgentInstalled = true;
             try { _pfdAgentJs ??= File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Resources", PfdAgentFile)); }
             catch (Exception ex) { Log.Warn("C680", $"PFD agent: {ex.Message}"); return ""; }
             await _casMonitor.InvokeAsync(_pfdAgentJs);
@@ -109,6 +113,7 @@ public partial class SkywardC680Definition
     {
         try { _pfd2Client?.Dispose(); } catch { }
         _pfd2Client = null;
+        _pfd1AgentInstalled = false;
     }
 
     private bool HandleSynopticHotkey(HotkeyAction action, SimConnectManager sc, ScreenReaderAnnouncer ann, HotkeyManager hk)

@@ -41,7 +41,8 @@ test('the top strip is each field\'s title and its value as the screen shows it'
 
 test('a traffic map reads its labels, ranges smallest first, never the compass letter or the picture', () => {
   const A = load('<div class="display-pane display-pane-left"><div class="display-pane-title-text">Traffic Map</div><div class="display-pane-content">' +
-    '<div class="traffic-map common-map"><div><div class="map-range-display"><div><span>2</span><span>NM</span></div></div></div>' +
+    '<div class="hide"><div class="map-indicator-group-top-left"><div class="map-orientation">NORTH UP</div></div></div>' +
+    '<div class="traffic-map"><div><div class="map-range-display"><div><span>2</span><span>NM</span></div></div></div>' +
     '<div><div class="map-range-display"><div><span>1</span><span>NM</span></div></div></div>' +
     '<div class="map-minicompass"><div>N</div></div>' +
     '<div class="map-indicator-group-top-left"><div class="map-orientation">HDG UP</div></div>' +

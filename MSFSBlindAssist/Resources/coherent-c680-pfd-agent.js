@@ -126,7 +126,8 @@
         }
         var alert = one(bottom, ".nav-status-alert-text"); if (alert) rows.push(alert);
         var dme = bottom.querySelector(".nav-dme-info");
-        if (dme && visible(dme) && !/NaN/.test(shownLines(dme))) rows.push("NAV DME: " + shownLines(dme));
+        var dmeText = dme && visible(dme) ? shownLines(dme) : "";
+        if (dmeText && !/NaN/.test(dmeText)) rows.push("NAV DME: " + dmeText);
         var brgs = bottom.querySelectorAll(".bottom-info-bearing-info-wrapper");
         for (var j = 0; j < brgs.length; j++) {
           var bi = shownLines(brgs[j]);
