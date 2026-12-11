@@ -122,7 +122,7 @@ Access, Services, Payload and Settings tabs, in the EFB window (Shift+T).
 | Ctrl+A / H / S / V (input) | The typed target and the GMC mode buttons that go with it (`C680ModeButtons.ForTargetWindow`: ALT/FLC/VS/VNAV, HDG/NAV/APR/BC, FLC/Speed Source/Speed Units, VS/ALT), as the DA40 and the Boeings. The window stays open; an Alt letter first sets a typed value not yet set (`ValueInputForm.ApplyTypedValueBeforeButtons`), except Speed Units (`ToggleButtonDef.AppliesTypedValueFirst` false): it changes what the box accepts, so a value refused for its units must not block it (2026-12-10, Alt+U repeated "change Speed Units first"); the value stays in the box for Enter. A press with the button focused is read by the screen reader, so it marks the echo and tells the FMA; a press by Alt letter is read by nothing, so it does neither and the FMA line (or the row) says the result (`PressAutopilotButton`). |
 | Alt+P (output) | The PFD readout, top to bottom as the PFD: the FMA rows, "Autopilot: AP, YD, FD", the speed tape (airspeed, Mach from the panel's own `mach-threshold`, read from the package's PANEL.XML by `C680PanelFile`; the speed target in use and its source), the altitude tape (altitude for that PFD's altimeter, preselect, vertical speed, the VS target while VS holds one), heading and bug, then the crew seat's PFD course and glideslope or glidepath pointer in dots for its active nav source, the baro (the G3000's own STD flag, `L:XMLVAR_Baro{n}_ForcedToSTD`), the minimums (`L:WT_MINIMUMS_MODE` with `DECISION ALTITUDE MSL` / `DECISION HEIGHT`, msfssdk MinimumsSimVarPublisher) and the WT VNAV's target altitude, required vertical speed and top of descent (`C680PfdReadout`), read on request each second and on F5. The scaling is the WT G3000's own (NAV CDI / 127, -GS error / 0.7, two dots to full scale, held at 1.25); an FMS source reads the GPS SimVars the G3000 MFD's GpsSynchronizer writes, unmeasured on this aircraft. |
 | Alt+E (output) | The CAS list (warnings first) above the engine strip, live. |
-| Alt+S (output) | The crew seat's MFD half — a synoptic or the checklist — with a Page combo that selects it through the touchscreen. |
+| Alt+S (output) | The crew seat's MFD half — a synoptic, the checklist, or on the navigation map its Flight Plan Text inset — with a Page combo of the pane selectors the touchscreen itself offers (Map, Traffic, Weather, Charts, the synoptics), selected through the touchscreen. |
 
 The Crew Seat setting (Simulation section, saved) decides which units the seat keys open and
 which altimeter B reads. Its row is never read from the simulator (`UpdateFrequency.Never`): the
@@ -211,6 +211,36 @@ statements rather than diagram fragments: "Left generator: online, 28 V, 45 A", 
 L AVN, …", "Crossfeed valve: closed", "Electric hydraulic pump: off", "Landing Gear: DOWN; VERIFY
 3 GREEN, not done, current item". Temp, Propulsion, Cabin Pressure, Systems Test, Cabin
 Management and Exterior Lights are touchscreen pages, not synoptics — read them in Shift+M.
+**The Page combo** lists the MFD pane selectors the touchscreen itself holds, never a fixed list
+(`C680MfdPages`, the GTC agent's `paneButtons`). A pane selector (WT `GtcDesignatedPaneButton`) is
+drawn exactly like a page button, so it is read from WT's component tree: `GtcService.registeredViews`
+for the pane this touchscreen controls (`thisGtcSelectedPane`), each view's `wrapperRef` holding the
+page's VNode tree, a selector being a component with `props.selectedPaneViewKeys`. Its `props.label` is
+the unselected label ("Map", while the screen shows "Map Settings"), `isSelected` says the pane shows
+it, so a selected one is never pressed (a second press opens its settings). Measured 2026-12-11 on
+MSFS 2020, touchscreen 2 (pane 2): MFD Home holds Map, Traffic, Weather, Charts; the vendor's Aircraft
+Systems page holds Summary, Hydraulics, Fuel, Electrical, but only while it is open (the vendor
+registers it Transient). MFD Home's Checklist is the vendor's disabled plain button on 2020, so it is
+not listed there (the old fixed list offered it and the press failed). So the list reads Home without a
+press; while the synoptics are not known, opening Alt+S with the touchscreen ON MFD HOME walks Home,
+Aircraft Systems, Home once to read them ("Aircraft Systems" is the one fixed name, agreed with the
+user 2026-12-11), and never walks from another page or while the touchscreen window holds the
+touchscreen; any read that finds Aircraft Systems open learns them too. Known selectors are kept for
+the session and cleared when the aircraft is switched away.
+On the navigation map the map itself is a picture ([C680-15]); Alt+S reads its **Flight Plan Text
+inset** instead (`fplText` in the MFD agent, worded by `C680FlightPlanText`). The C680 runs WT
+G3000 with advanced VNAV (PANEL.XML `<VNAV advanced="true">`), so the touchscreen's Flight Plan
+page shows FPA and speed boxes rather than DTK and DIS: the inset is where course and distance are.
+One line per row in the screen's columns: "ARS, active leg: course 192°, distance 12.3 NM, altitude
+at or above 5000 feet, fuel 4210 LB, time 03:41, arrival 14:05 LCL" ("total distance"/"total time"
+when the inset is cumulative). Segment and approach rows read their name only, as the screen shows
+no data on them or on the plan's first leg; a half pane hides fuel and ETA. The inset follows the
+touchscreen Flight Plan page's scroll (five rows). Read from the WT G3000 v2 source
+(wtg3000common.js `NavigationMapPaneView`, `FlightPlanTextPanel`, `FlightPlanTextRow`; 2026-12-11):
+the map root `.nav-map-pane` carries `nav-map-pane-inset-fpl` while the inset is Flight Plan Text;
+any other inset reads "Flight Plan Text is off" and how to turn it on (MFD touchscreen: Home, Map Settings,
+which MFD Home shows in place of Map while the map is on the pane, Inset Window tab, Flight Plan Text). Pinned in
+`tools/c680-efb-test/mfd-fpl-text.test.js` and `C680FlightPlanTextTests`.
 The Alt+E engine strip reads the vendor's renderEis block by block, in its order: "N1% 92.0 92.1" and
 "ITT°C 700 702" (a limit colour as a word: "N1% 104.0 red, 92.1"), "T/R: left T/R ARMED, right none"
 (only while a reverser shows a box), "FADEC: left TO, target 92.4, max 95.1; right TO, …" (the mode
@@ -385,9 +415,19 @@ fuel flow is on F and Shift+F with the fuel, in pounds and kilograms per hour), 
 descent from the WT VNAV's `L:WTAP_VNav_Distance_To_TOD` with the time at the ground speed (the
 VNAV page's figure, measured equal in cruise 2026-12-07; "not shown yet" while
 `L:WTAP_VNav_Path_Available` is 0, when the page is blank), Shift+1 and
-Shift+4 the speeds set in the touchscreen's Takeoff and Landing Data (`L:SW_SOV_TOLD_V1`, `_VR`,
-`_V2`, `_VREF`, `_VAPP`, knots, 0 until set; until then "not set" and the weight-scaled table,
-flagged as an estimate), Shift+2, 3, 5, 6 the limits and stall speeds, B the crew seat's altimeter,
+Shift+4 the V-speeds the PFD draws, read from the G3000's own V-speed settings on the MFD view
+(`coherent-c680-mfd-agent.js` `speeds()`: per speed the user value, else the FMS value set when
+Takeoff or Landing Data is accepted, as WT's `VSpeedBug`; labels and order from the groups). Never
+the vendor's `L:SW_SOV_TOLD_*`: its TOLD calculator rewrites them on every recalculation, accepted
+or not (2026-12-11: 101/108 read against the accepted 104/111). With none set: "not set" and the
+panel's defaults scaled by weight, flagged as an estimate, the weight in the avionics' unit
+(garminsdk `UnitsUserSettings` `unitsWeight`; pounds when not read). Shift+5 reads the PFD's own
+low-speed bands (`coherent-c680-cas-agent.js` `speedBands()`, over the CAS monitor's PFD 1 socket,
+[C680-4]): the PANEL.XML colour bands resolved against the PFD instrument pane's AoA data provider as
+the tape does, "Low speed: amber N, red N" (the yellow and red tops); on the ground the PFD draws no
+AoA band and BA says so; never an estimate. Shift+A/H/S/V say the target, then its FMA row from
+`C680FmaReading` ("Heading bug 270 degrees. Lateral: FMS, LOC armed"; Shift+S the speed source and
+the autothrottle row). Shift+2, 3, 6 the limits, B the crew seat's altimeter,
 Shift+G the gear with its three positions, D the FMS distance and time, Ctrl+B sets all three
 altimeters, both PFDs and the standby, from one entry, or standard from its Standard button (Alt+S, or `std`).
 

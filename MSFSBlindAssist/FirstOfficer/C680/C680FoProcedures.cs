@@ -277,9 +277,10 @@ internal static class C680FoProcedures
             .Set("LU_ANTI_COLL", "Anti-collision lights: on", "C680_ANTI_COLL", 1, L(P, "ANTI COL"))
             .Sequence("LU_SEAT_BELTS", "Seat belt sign: recycle, on", new[] { ("C680_SEAT_BELTS", 0), ("C680_SEAT_BELTS", 1) }, L(P, "SEAT BELT SIGN"))
             .Run("LU_RADAR", "Radar: WX", C680AvionicsSettings.RadarKey, RadarWeather, null, null, L(P, "RADAR / TERRAIN"))
-            // TA/RA is the touchscreen's Auto: the transponder at Altitude, then the traffic mode (a mode other than
-            // Altitude would put the traffic mode back to Standby).
-            .Sequence("LU_XPDR", "Transponder: TA/RA", new[] { ("C680_FO_XPDR_MODE", XpdrAltitude), (C680AvionicsSettings.TrafficModeKey, TrafficAuto) }, L(P, "XPNDR"))
+            // The transponder at Altitude, then the traffic mode to the touchscreen's Auto, which is TA/RA (a
+            // transponder mode other than Altitude would put the traffic mode back to Standby). TA/RA is a traffic
+            // mode on the G5000, not a transponder mode, so the line names each as the touchscreen does.
+            .Sequence("LU_XPDR", "Transponder: ALT, traffic: Auto (TA/RA)",new[] { ("C680_FO_XPDR_MODE", XpdrAltitude), (C680AvionicsSettings.TrafficModeKey, TrafficAuto) }, L(P, "XPNDR"))
             .YawDamperOff("LU_YD", manageYd)
             .Check("LU_SPEEDBRAKE", "Speedbrakes retracted", E.SpeedbrakeRetractedField, On, 3)
             .Check("LU_STAB_TRIM", "Stabilizer trim in the takeoff band", E.StabInBandField, On, 3)

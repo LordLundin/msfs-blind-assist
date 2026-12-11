@@ -745,6 +745,57 @@
     return typeof v === "number" ? "volume " + Math.round(v) + "%" : "";
   };
   A.knob = function (name) { var ev = "H:AS3000_TSC_Vertical_" + gtcIndex() + "_" + name; SimVar.SetSimVarValue(ev, "number", 1); return ev; };
+  // The MFD pane selectors this touchscreen holds, read from the WT component tree rather than the
+  // DOM: a GtcDesignatedPaneButton (MFD Home's Map / Traffic / Weather / Checklist, the vendor's
+  // Aircraft Systems synoptics) draws exactly as a page button does, so only its component tells
+  // it apart. Read from the WT G3000 v2 source (GTC.js GtcService.registeredViews / renderView,
+  // GtcDesignatedPaneButton; msfssdk buildComponent keeps each component's rendered tree in
+  // vnode.children; checked 2026-12-11): each view entry's wrapperRef.instance holds the page's
+  // VNode in props.children, and a pane selector is a component with props.selectedPaneViewKeys.
+  // Its props.label is the UNSELECTED label ("Map"; the screen shows "Map Settings" while the map
+  // is the pane's view), isSelected says the pane shows it. Only views rendered now are read: MFD
+  // Home is Static (always), the vendor's Aircraft Systems Transient (only while open). The view
+  // stack is the one for the pane this touchscreen controls (thisGtcSelectedPane).
+  function labelText(l) {
+    if (l && typeof l.get === "function") l = l.get();
+    return clean(String(l == null ? "" : l).replace(/<br\s*\/?>/gi, " ").replace(/\n/g, " "));
+  }
+  function subjectValue(v, dflt) { if (v && typeof v.get === "function") v = v.get(); return v === undefined ? dflt : v; }
+  A.paneButtons = function () {
+    try {
+      var host = document.querySelector("wtg3000-gtc"), inst = host && (host.fsInstrument || host.instrument), svc = inst && inst.gtcService;
+      if (!svc || !svc.registeredViews) return JSON.stringify({ ok: false, error: "no gtcService", buttons: [] });
+      var pane = svc.thisGtcSelectedPane && typeof svc.thisGtcSelectedPane.get === "function" ? svc.thisGtcSelectedPane.get() : -1;
+      var stackKey = svc.constructor && svc.constructor.getViewStackKey ? svc.constructor.getViewStackKey("MFD", false, pane) : null;
+      var views = stackKey ? svc.registeredViews.get(stackKey) : null;
+      if (!views) return JSON.stringify({ ok: false, error: "no MFD view stack for pane " + pane, buttons: [] });
+      var out = [];
+      views.forEach(function (entry, key) {
+        var wrapper = entry && entry.wrapperRef && entry.wrapperRef.getOrDefault ? entry.wrapperRef.getOrDefault() : null;
+        if (!wrapper || !wrapper.props) return;
+        var page = entry.ref && entry.ref._title ? labelText(entry.ref._title) : "";
+        var stack = [].concat(wrapper.props.children || []), seen = 0;
+        while (stack.length && seen++ < 20000) {
+          var n = stack.pop(); if (!n) continue;
+          if (n instanceof Array) { for (var a = n.length - 1; a >= 0; a--) stack.push(n[a]); continue; }
+          var c = n.instance, p = c && c.props;
+          if (p && p.selectedPaneViewKeys) {
+            out.push({
+              view: String(key), page: page, label: labelText(p.label),
+              selected: !!(c.isSelected && typeof c.isSelected.get === "function" && c.isSelected.get()),
+              enabled: !!subjectValue(p.isEnabled, true)
+            });
+            continue;   // its own children are its label and icons
+          }
+          if (n.children) for (var k = n.children.length - 1; k >= 0; k--) stack.push(n.children[k]);
+        }
+      });
+      // home: the MFD home page's view key; active: the view on top now (GtcService.activeView).
+      var home = svc.controlModeHomePages ? String(svc.controlModeHomePages.MFD || "") : "";
+      var av = svc.activeView && typeof svc.activeView.get === "function" ? svc.activeView.get() : null;
+      return JSON.stringify({ ok: true, pane: pane, home: home, active: av && av.key ? String(av.key) : "", buttons: out });
+    } catch (e) { return JSON.stringify({ ok: false, error: String(e), buttons: [] }); }
+  };
   A.state = function () { return JSON.stringify({ title: A.title(), knobs: A.knobLabel(), gtc: gtcIndex() }); };
 
   window.__MSFSBA_GTC = A; window.__MSFSBA_DISP = A;

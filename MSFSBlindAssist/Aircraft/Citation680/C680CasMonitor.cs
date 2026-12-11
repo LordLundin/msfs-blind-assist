@@ -135,6 +135,17 @@ public sealed class C680CasMonitor : IDisposable
 
     public List<string> Lines() => C680CasDiff.Lines(_shown);
 
+    /// <summary>
+    /// Runs <paramref name="expression"/> on the pilot PFD's view over this monitor's socket, the one the view allows
+    /// ([C680-4]); "" when not connected or on failure. Shift+5's speed bands are read this way.
+    /// </summary>
+    public async Task<string> InvokeAsync(string expression)
+    {
+        if (_client is not { IsConnected: true } client) return "";
+        try { return await client.InvokeAsync(expression); }
+        catch (Exception) { return ""; }
+    }
+
     public void Dispose()
     {
         if (_client != null) { _client.RowsUpdated -= OnRows; _client.Dispose(); _client = null; }

@@ -93,11 +93,16 @@ public static class C680PfdReadout
             ? $"Airspeed: {Whole(Math.Max(ias, 0))} knots" + (f.Mach is { } m && double.IsFinite(m) && (machThreshold == null || m >= machThreshold)
                 ? ", Mach " + m.ToString("0.00", Inv) : "")
             : "Airspeed: not yet read";
-        string source = f.SpeedManual switch { true => ", Manual", false => ", FMS", null => "" };
-        string target = f.TargetIsMach == true && f.MachTarget is { } mt && double.IsFinite(mt) ? $"Speed target: Mach {mt.ToString("0.00", Inv)}{source}"
-            : f.TargetIsMach == false && f.SpeedTarget is { } st && double.IsFinite(st) ? $"Speed target: {Whole(st)} knots{source}"
+        return new[] { speed, SpeedTarget(f.TargetIsMach, f.MachTarget, f.SpeedTarget, f.SpeedManual) };
+    }
+
+    /// <summary>"Speed target: 250 knots, Manual" or "Speed target: Mach 0.72, FMS": the target in use with its source (also Shift+S).</summary>
+    public static string SpeedTarget(bool? targetIsMach, double? machTarget, double? speedTarget, bool? speedManual)
+    {
+        string source = speedManual switch { true => ", Manual", false => ", FMS", null => "" };
+        return targetIsMach == true && machTarget is { } mt && double.IsFinite(mt) ? $"Speed target: Mach {mt.ToString("0.00", Inv)}{source}"
+            : targetIsMach == false && speedTarget is { } st && double.IsFinite(st) ? $"Speed target: {Whole(st)} knots{source}"
             : "Speed target: not yet read";
-        return new[] { speed, target };
     }
 
     /// <summary>

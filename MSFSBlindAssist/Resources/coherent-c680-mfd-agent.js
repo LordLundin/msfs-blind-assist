@@ -528,6 +528,56 @@
     if (list) { var names = []; var lt = list.querySelectorAll("text"); for (var k = 0; k < lt.length; k++) { var n = (lt[k].textContent || "").trim(); if (n) names.push(n); } if (names.length) rows.push("Hydraulic users: " + names.join(", ")); }
   }
 
+  // ---- The map pane's Flight Plan Text inset ----------------------------------------------------
+  // Read from the WT G3000 v2 source (wtg3000common.js: NavigationMapPaneView, FlightPlanTextPanel,
+  // FlightPlanTextRow, AltitudeConstraintDisplay; checked 2026-12-11): the map pane's root
+  // .nav-map-pane carries nav-map-pane-inset-fpl while Flight Plan Text is the inset; the panel's
+  // .column-headers .distance first line is LEG or CUM (the cumulative setting); direct-to-random on
+  // the panel is the "Offroute D→" line above the first row. Five .flight-plan-text-row, "hidden"
+  // when empty, carry leg / segment / approach, active-leg and hdg (a heading leg) classes and the
+  // data fields .name .dtk .distance .altitude .fuel .ete .eta; CSS hides every data field of a
+  // segment row and of the plan's first leg, and fuel and ETA on a half pane. Values are the screen's
+  // own text (blank fields are underscores); the C# side (C680FlightPlanText) words them.
+  function cls(e) { return e ? " " + String(e.getAttribute("class") || "") + " " : ""; }
+  function hasCls(e, c) { return cls(e).indexOf(" " + c + " ") >= 0; }
+  // The text the pilot sees inside `el`: its text nodes whose parent shows, space-joined.
+  function shownText(el) {
+    if (!el || !visible(el)) return "";
+    var pieces = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false), n;
+    while ((n = w.nextNode())) {
+      var p = n.parentNode; if (p && p.nodeType === 1 && p !== el && !visible(p)) continue;
+      var t = String(n.nodeValue || "").replace(/\s+/g, " ").trim(); if (t) pieces.push(t);
+    }
+    return pieces.join(" ").replace(/\s+°/g, "°").trim();
+  }
+  var ALT_KINDS = ["at", "atorabove", "atorbelow", "between", "unused"];
+  function fplText(map) {
+    var res = { inset: hasCls(map, "nav-map-pane-inset-fpl"), cum: false, offroute: false, rows: [] };
+    var panel = res.inset ? map.querySelector(".flight-plan-text-panel") : null;
+    if (!panel || !visible(panel)) { res.inset = false; return res; }
+    var head = panel.querySelector(".column-headers .distance");
+    res.cum = !!head && /^CUM/i.test(txt(head.firstElementChild || head));
+    res.offroute = hasCls(panel, "direct-to-random");
+    var rows = panel.querySelectorAll(".flight-plan-text-row");
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i]; if (hasCls(row, "hidden") || !visible(row)) continue;
+      var o = {
+        kind: hasCls(row, "leg") ? "leg" : hasCls(row, "approach") ? "approach" : "segment",
+        name: shownText(row.querySelector(".name")), active: hasCls(row, "active-leg"), heading: hasCls(row, "hdg"),
+        dtk: shownText(row.querySelector(".dtk")), dis: shownText(row.querySelector(".distance")),
+        fuel: shownText(row.querySelector(".fuel")), ete: shownText(row.querySelector(".ete")), eta: shownText(row.querySelector(".eta")), alt: null
+      };
+      var altBox = row.querySelector(".altitude");
+      var disp = altBox && visible(altBox) ? altBox.querySelector(".altitude-constraint-display") : null;
+      if (disp) {
+        var kind = ""; for (var k = 0; k < ALT_KINDS.length; k++) if (hasCls(disp, "altitude-constraint-display-" + ALT_KINDS[k])) kind = ALT_KINDS[k];
+        var l1 = disp.querySelector(".line-1 .line-inner"), l2 = disp.querySelector(".line-2 .line-inner");
+        o.alt = { kind: kind, l1: l1 ? txt(l1) : "", l2: l2 ? txt(l2) : "", cyan: hasCls(disp, "altitude-constraint-display-cyan"), edited: hasCls(disp, "edited"), invalid: hasCls(disp, "invalid") };
+      }
+      if (o.name || o.dtk || o.dis) res.rows.push(o);
+    }
+    return res;
+  }
   A.pane = function (side) {
     try {
       var pane = document.querySelector(".display-pane.display-pane-" + (side === "right" ? "right" : "left"));
@@ -558,6 +608,9 @@
         }
         return JSON.stringify({ ok: true, rows: rows });
       }
+      // The navigation map: the map itself is a picture ([C680-15]); its Flight Plan Text inset is read.
+      var map = content.querySelector(".nav-map-pane");
+      if (map && visible(map)) return JSON.stringify({ ok: true, rows: rows, fpl: fplText(map) });
       if (g(content, "Electrical")) { synElectrical(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
       if (g(content, "Fuel")) { synFuel(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
       if (g(content, "Hydraulic")) { synHydraulic(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
@@ -576,6 +629,38 @@
       if (cur !== null) rows.push(cur);
       return JSON.stringify({ ok: true, rows: rows });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
+  };
+  // ---- Reference V-speeds and the weight unit (Shift+1 to Shift+6) ---------------------------------
+  // The V-speed bugs the PFD draws are G3000 user settings, synced across the displays (WT
+  // wtg3000common.js VSpeedUserSettingManager): per speed vSpeedDefaultValue_<name> (the panel's own
+  // VSpeeds value), vSpeedUserValue_<name> (typed on the touchscreen's Speed Bugs page) and
+  // vSpeedFmsValue_<name> (set when the pilot accepts Takeoff or Landing Data, MFD.js FmsVSpeedManager);
+  // -1 is "none". The bug shows the user value, else the FMS value, else the default (garminsdk.js
+  // VSpeedBug value). Each group is read from the instrument's own manager, names and labels ("V1",
+  // "Vr", "Vfto") included. The weight unit is the avionics' own units setting (garminsdk
+  // UnitsUserSettings 'unitsWeight': "pounds" or "kilograms"), the one the touchscreen's Units page sets.
+  // Measured 2026-12-11 on MSFS 2020 at the gate: groups Takeoff (1, r, 2, fto), Landing (app, ref),
+  // Configuration (f1, gr, f2, ff); unit "kilograms".
+  A.speeds = function () {
+    try {
+      var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument);
+      var res = { ok: true, unit: "", groups: [] };
+      if (!inst) return JSON.stringify({ ok: false, error: "no wtg3000-mfd" });
+      try { res.unit = String(window.garminsdk.UnitsUserSettings.getManager(inst.bus).getSetting("unitsWeight").value || ""); } catch (x) { }
+      var m = inst.vSpeedSettingManager;
+      if (!m || !m.vSpeedGroups) { res.error = "no V-speed settings"; return JSON.stringify(res); }
+      function val(prefix, name) { var s = m.tryGetSetting(prefix + name); return s ? Number(s.value) : -1; }
+      m.vSpeedGroups.forEach(function (group) {
+        var speeds = [];
+        for (var i = 0; i < group.vSpeedDefinitions.length; i++) {
+          var d = group.vSpeedDefinitions[i];
+          speeds.push({ name: String(d.name), label: String(d.label || d.name), def: val("vSpeedDefaultValue_", d.name),
+            user: val("vSpeedUserValue_", d.name), fms: val("vSpeedFmsValue_", d.name) });
+        }
+        res.groups.push({ type: String(group.type), speeds: speeds });
+      });
+      return JSON.stringify(res);
+    } catch (e) { return JSON.stringify({ ok: false, error: String(e) }); }
   };
   window.__MSFSBA_C680_EIS = A; window.__MSFSBA_DISP = A;
   return "MSFSBA_DISP_INSTALLED";

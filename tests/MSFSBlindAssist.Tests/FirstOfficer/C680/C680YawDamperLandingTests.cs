@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using MSFSBlindAssist.FirstOfficer.C680;
 using Xunit;
 
@@ -71,6 +73,25 @@ public class C680YawDamperLandingTests
         Assert.False(yd.Feed(false, 2000, 1500, false, true, true));   // climbed away, autopilot back on
         Assert.False(yd.Feed(false, 1000, -700, true, true, true));
         Assert.True(yd.Feed(false, 900, -700, true, true, false));
+    }
+
+    // Measured 2026-12-11 at FL430: the yaw damper off with the autopilot on drops the autopilot too ([FOC-5]).
+    // The flows' four yaw damper steps are left alone unless the autopilot reads definitely off.
+    [Theory]
+    [InlineData(1.0, true)]          // engaged: left alone
+    [InlineData(double.NaN, true)]   // unread: left alone
+    [InlineData(0.0, false)]         // off: the step may write
+    public void A_flows_yaw_damper_step_never_switches_it_off_under_an_engaged_or_unread_autopilot(double ap, bool leftAlone)
+    {
+        var state = new C680FoStateEvaluator();
+        var seed = new List<(string, double)> { ("C680_AP_YD", 1) };
+        if (!double.IsNaN(ap)) seed.Add(("C680_AP_MASTER", ap));
+        state.SetSimConnect(SeededSimConnectCache.With(seed.ToArray()));
+        var steps = C680FoTestData.Phases(manageYawDamper: true).SelectMany(p => p.Steps)
+            .Where(s => s.EventName == "C680_AP_YD").ToList();
+        Assert.Equal(4, steps.Count);
+        Assert.All(steps, s => Assert.Equal((int?)0, s.TargetValue));
+        Assert.All(steps, s => Assert.Equal(leftAlone, s.LeaveAloneWhen!(state)));
     }
 
     [Fact]

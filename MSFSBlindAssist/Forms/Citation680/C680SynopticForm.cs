@@ -1,29 +1,26 @@
 using System.Runtime.InteropServices;
 using MSFSBlindAssist.Accessibility;
+using MSFSBlindAssist.Aircraft.Citation680;
 
 namespace MSFSBlindAssist.Forms.Citation680;
 
 /// <summary>
 /// The Alt+S window: one MFD half (the crew seat's) as a list — the pane's title then its
-/// content in reading order — refreshed in place every 1.5 s. The Page combo selects a
-/// synoptic (or the checklist) by pressing the MFD touchscreen's own buttons: Home,
-/// Aircraft Systems, then the page. F5 re-reads, Escape closes.
+/// content in reading order — refreshed in place every 1.5 s. The Page combo lists the pane
+/// selectors the MFD touchscreen itself holds (read as the window opens, <see cref="C680MfdPages"/>:
+/// MFD Home's Map, Traffic, Weather, the Aircraft Systems synoptics) and selects one by pressing
+/// the touchscreen's own buttons. F5 re-reads, Escape closes.
 /// </summary>
 public sealed class C680SynopticForm : Form
 {
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
 
-    /// <summary>
-    /// The MFD touchscreen's Aircraft Systems SYNOPTICS plus the Home page's Checklist. The same page's
-    /// "Controls" buttons (Systems Test, Cabin Management, Exterior Lights, Temp, Propulsion, Cabin
-    /// Pressure) open TOUCHSCREEN pages and leave the MFD pane on the previous synoptic (measured
-    /// 2026-09-15), so they are not listed here: they are read in the touchscreen window.
-    /// </summary>
-    public static readonly string[] Pages = { "Summary", "Hydraulics", "Fuel", "Electrical", "Checklist" };
-
     private readonly Func<Task<List<string>>> _paneRows;
-    private readonly Func<string, Task<string>> _selectPage;
+    private readonly Func<Task<List<C680MfdPages.Page>>> _listPages;
+    private readonly Func<C680MfdPages.Page, Task<string>> _selectPage;
+    private List<C680MfdPages.Page> _pages = new();
+    private bool _filling;
     private readonly ScreenReaderAnnouncer _announcer;
     private readonly DisplayListBox _box;
     private readonly ComboBox _page;
@@ -31,9 +28,10 @@ public sealed class C680SynopticForm : Form
     private readonly IntPtr _previousWindow;
     private bool _busy;
 
-    public C680SynopticForm(string sideName, Func<Task<List<string>>> paneRows, Func<string, Task<string>> selectPage, ScreenReaderAnnouncer announcer)
+    public C680SynopticForm(string sideName, Func<Task<List<string>>> paneRows, Func<Task<List<C680MfdPages.Page>>> listPages,
+        Func<C680MfdPages.Page, Task<string>> selectPage, ScreenReaderAnnouncer announcer)
     {
-        _paneRows = paneRows; _selectPage = selectPage; _announcer = announcer;
+        _paneRows = paneRows; _listPages = listPages; _selectPage = selectPage; _announcer = announcer;
         _previousWindow = GetForegroundWindow();
         Text = $"Citation Sovereign+ MFD, {sideName} pane";
         Size = new Size(600, 520);
@@ -44,9 +42,12 @@ public sealed class C680SynopticForm : Form
         var label = new Label { Text = "Page", AutoSize = true, Location = new Point(12, 14) };
         _page = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(60, 10), Width = 200, AccessibleName = "Page", TabIndex = 1 };
         _page.Items.Add("(as shown)");
-        _page.Items.AddRange(Pages);
         _page.SelectedIndex = 0;
-        _page.SelectedIndexChanged += async (_, _) => { if (_page.SelectedIndex > 0) await SelectAsync((string)_page.SelectedItem!); };
+        _page.SelectedIndexChanged += async (_, _) =>
+        {
+            if (_filling || _page.SelectedIndex <= 0 || _page.SelectedIndex > _pages.Count) return;
+            await SelectAsync(_pages[_page.SelectedIndex - 1]);
+        };
 
         _box = new DisplayListBox
         {
@@ -62,11 +63,31 @@ public sealed class C680SynopticForm : Form
             if (e.KeyCode == Keys.Escape) { e.Handled = true; Close(); }
             else if (e.KeyCode == Keys.F5) { e.Handled = true; await RefreshAsync(); }
         };
-        Shown += async (_, _) => { _box.Focus(); await RefreshAsync(); _timer.Start(); };
+        Shown += async (_, _) => { _box.Focus(); await RefreshAsync(); _timer.Start(); await FillPagesAsync(); };
         FormClosing += (_, _) => { _timer.Stop(); _timer.Dispose(); if (_previousWindow != IntPtr.Zero) SetForegroundWindow(_previousWindow); };
     }
 
-    private async Task SelectAsync(string page)
+    /// <summary>The Page combo from the touchscreen's own selectors; "(as shown)" stays first and selected.</summary>
+    private async Task FillPagesAsync()
+    {
+        List<C680MfdPages.Page> pages;
+        _busy = true;   // the list may walk the touchscreen: no pane read or selection meanwhile
+        try { pages = await _listPages(); } catch { pages = new(); }
+        finally { _busy = false; }
+        if (IsDisposed) return;
+        _filling = true;
+        try
+        {
+            _pages = pages;
+            _page.Items.Clear();
+            _page.Items.Add("(as shown)");
+            foreach (var p in pages) _page.Items.Add(p.Label);
+            _page.SelectedIndex = 0;
+        }
+        finally { _filling = false; }
+    }
+
+    private async Task SelectAsync(C680MfdPages.Page page)
     {
         if (_busy) return;
         _busy = true;
