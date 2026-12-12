@@ -74,6 +74,13 @@ public partial class SimConnectManager
             return;
         }
 
+        // The developer server's unit read, likewise on its own id from a small range (395-398).
+        if (_unitReads.Owns((int)data.dwRequestID))
+        {
+            CompleteUnitRead((int)data.dwRequestID, (SingleValue)data.dwData[0]);
+            return;
+        }
+
         switch ((DATA_REQUESTS)data.dwRequestID)
         {
                 

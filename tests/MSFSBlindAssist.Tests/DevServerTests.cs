@@ -180,3 +180,75 @@ public class DevFormInspectorTests
         Assert.Equal(new[] { "KJFK | Kennedy" }, DevFormInspector.ListViewRows(lv, 10));
     }
 }
+
+/// <summary>The developer server's variable routes: parsing and wording, under a comma-decimal culture too.</summary>
+public class DevVarTextTests
+{
+    private static T UnderCulture<T>(string name, Func<T> f)
+    {
+        var saved = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(name);
+        try { return f(); }
+        finally { System.Globalization.CultureInfo.CurrentCulture = saved; }
+    }
+
+    [Theory]
+    [InlineData("A32NX_FOO", "L:A32NX_FOO")]
+    [InlineData("L:A32NX_FOO", "L:A32NX_FOO")]
+    [InlineData("l:A32NX_FOO", "L:A32NX_FOO")]
+    [InlineData(" L:1:A32NX_FOO ", "L:1:A32NX_FOO")]
+    [InlineData("B787_IRS_Knob_State:1", "L:B787_IRS_Knob_State:1")]
+    public void An_lvar_name_gets_one_L_prefix(string given, string expected) =>
+        Assert.Equal(expected, DevVarText.LVarName(given));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("L:")]
+    public void An_empty_name_is_refused(string? given) => Assert.Null(DevVarText.LVarName(given));
+
+    [Fact]
+    public void The_calculator_write_is_invariant_and_fixed_point_under_a_comma_culture()
+    {
+        Assert.Equal("0.5 (>L:X, percent over 100)", UnderCulture("sv-SE", () => DevVarText.CalcWrite("L:X", 0.5, "percent over 100")));
+        Assert.Equal("0.00001 (>L:X, number)", UnderCulture("de-DE", () => DevVarText.CalcWrite("L:X", 1e-5, "number")));
+        Assert.Equal("-1013.25 (>L:1:X, millibars)", DevVarText.CalcWrite("L:1:X", -1013.25, "millibars"));
+    }
+
+    [Fact]
+    public void Values_print_and_parse_invariant_under_a_comma_culture()
+    {
+        Assert.Equal("29.92", UnderCulture("sv-SE", () => DevVarText.Number(29.92)));
+        Assert.Equal("(no value)", DevVarText.Number(null));
+        Assert.True(UnderCulture("de-DE", () => DevVarText.TryValue("29.92", out double v) && v == 29.92));
+        Assert.False(DevVarText.TryValue(null, out _));
+    }
+
+    [Theory]
+    [InlineData(null, DevVarText.DefaultWaitMs)]
+    [InlineData("junk", DevVarText.DefaultWaitMs)]
+    [InlineData("500", 500)]
+    [InlineData("-5", 0)]
+    [InlineData("999999", DevVarText.MaxWaitMs)]
+    public void Wait_defaults_and_clamps(string? q, int expected) => Assert.Equal(expected, DevVarText.Wait(q));
+
+    [Theory]
+    [InlineData(null, "Calc", true)]
+    [InlineData("calc", "Calc", true)]
+    [InlineData("DEF", "DataDef", true)]
+    [InlineData("app", "App", true)]
+    [InlineData("mcp", "Calc", false)]
+    public void Via_names_the_write_path(string? via, string expected, bool ok)
+    {
+        Assert.Equal(ok, DevVarText.TryVia(via, out var w));
+        Assert.Equal(expected, w.ToString());
+    }
+
+    [Fact]
+    public void The_refresh_line_says_plainly_when_no_answer_came()
+    {
+        Assert.Equal("  refresh: fresh value 1.5 after 40 ms", UnderCulture("sv-SE", () => DevVarText.RefreshLine(1.5, 40, 2000)));
+        Assert.Contains("NO answer within 2000 ms", DevVarText.RefreshLine(null, 2001, 2000));
+        Assert.Contains("old cached", DevVarText.RefreshLine(null, 2001, 2000));
+    }
+}

@@ -75,7 +75,51 @@ public partial class MainForm : IDevHost
 
     double? IDevHost.CachedValue(string key) => simConnectManager?.GetCachedVariableValue(key);
 
-    void IDevHost.RequestVariable(string key) => simConnectManager?.RequestVariable(key, forceUpdate: true);
+    Task<double?> IDevHost.ReadFreshAsync(string key, int timeoutMs) =>
+        simConnectManager?.ReadFreshAsync(key, timeoutMs) ?? Task.FromResult<double?>(null);
+
+    string? IDevHost.PanelText(string key, SimConnect.SimVarDefinition def, double value) =>
+        currentAircraft == null ? null : FormatPanelDisplayValue(key, def, value);
+
+    IReadOnlyList<string> IDevHost.PanelsShowing(string key) =>
+        currentAircraft == null ? Array.Empty<string>()
+            : GetPanelDisplayVarsCached().Where(kv => kv.Value.Contains(key)).Select(kv => kv.Key)
+                .OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+
+    string? IDevHost.ShowDisplayPanel(string panel)
+    {
+        if (currentAircraft == null || simConnectManager == null) return "no aircraft or no SimConnect";
+        var displays = GetPanelDisplayVarsCached();
+        string? match = displays.Keys.FirstOrDefault(k => k.Equals(panel, StringComparison.OrdinalIgnoreCase));
+        if (match == null) return "no display panel named " + panel + "; display panels: " + string.Join(", ", displays.Keys);
+        currentAircraft.OnDisplayPanelShown(match, simConnectManager);
+        return null;
+    }
+
+    Task<double?> IDevHost.ReadInUnitAsync(string simVarName, string unit, int timeoutMs) =>
+        simConnectManager?.ReadInUnitAsync(simVarName, unit, timeoutMs) ?? Task.FromResult<double?>(null);
+
+    string? IDevHost.WriteLVar(string lvarName, double value, string unit, DevLVarWrite via)
+    {
+        var sim = simConnectManager;
+        if (sim == null || !sim.IsConnected) return "not connected to the simulator";
+        switch (via)
+        {
+            case DevLVarWrite.Calc:
+                if (!sim.CanExecuteCalculatorCode) return "no MobiFlight calculator path; try via=def";
+                // Unique per call: MobiFlight drops a string identical to the one before ([SIM-17]),
+                // and writing the same test value twice is a normal check.
+                sim.ExecuteCalculatorCodeUnique(DevVarText.CalcWrite(lvarName, value, unit));
+                return null;
+            case DevLVarWrite.DataDef:
+                sim.SetSimVar(lvarName, value, unit);
+                return null;
+            default:
+                // SetLVar adds the L: itself and writes in "number".
+                sim.SetLVar(lvarName[2..], value);
+                return null;
+        }
+    }
 
     void IDevHost.TriggerHotkey(HotkeyAction action) =>
         OnHotkeyTriggered(hotkeyManager, new HotkeyEventArgs { Action = action });
