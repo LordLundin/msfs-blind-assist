@@ -42,6 +42,8 @@ Two settings are worth a look before the first flight:
 - **Crew Seat**, in the Simulation section: Pilot or Copilot. It decides which touchscreens your window keys open and which altimeter Output B reads. It is saved between sessions.
 - **The cover alerts** on the aircraft's EFB: the pitot, angle-of-attack and wheel chock covers are fitted on a cold aircraft. Remove them on the EFB's Home page, or on Services, Ground, before flight (see [The EFB](#c680-efb)).
 
+**On MSFS 2020, never use external power.** It breaks the aircraft's whole electrical system for the rest of the flight. Start the APU on the batteries instead (see [Cold and dark to the APU](#c680-panels-cold-dark)).
+
 ## How the panels are organised {#c680-panels}
 
 Press Ctrl+1 for the Sections list and Ctrl+2 for the Panels list. The panels follow the cockpit, and the controls are named in the words of the aircraft's own checklist.
@@ -309,6 +311,8 @@ APU Start and Engine Start stop unless the batteries are on, After Takeoff unles
 - **Manage yaw damper** (Settings, First Officer, on by default) is this aircraft's own setting. The flows switch the yaw damper off for taxi and takeoff. On an approach it is switched off once you have disengaged the autopilot, and at touchdown if it is still on; you hear *"Yaw damper off."*. It is never switched off in the air while the autopilot is engaged. Turn the setting off to leave the yaw damper to yourself.
 
 ## MSFS 2020 and MSFS 2024 {#c680-sims}
+
+**On MSFS 2020, never connect external power.** It breaks the whole electrical system for the rest of the flight. Power up on the batteries and the APU. The First Officer's Preparation flow says so too.
 
 BA works on both simulators and picks the right controls for the one you run. The MSFS 2020 aircraft has fewer working parts, so BA leaves out what does nothing there:
 
