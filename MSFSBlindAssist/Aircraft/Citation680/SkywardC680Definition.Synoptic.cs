@@ -25,12 +25,15 @@ public partial class SkywardC680Definition
         public C680FlightPlanText.Inset? fpl { get; set; }
         /// <summary>The inset a touchscreen page can scroll ("FlightPlanTextInset"), "" with none.</summary>
         public string? scroll { get; set; }
+        /// <summary>Set when the pane is the Traffic Map: the intruders it draws.</summary>
+        public C680TrafficText.Traffic? traffic { get; set; }
     }
 
     /// <summary>
     /// One MFD half ("left" or "right"): "Pane: Navigation Map" then the pane's lines; empty when the MFD does not
     /// answer. On the navigation map the lines end with its Flight Plan Text inset (<see cref="C680FlightPlanText"/>),
-    /// which is the part a touchscreen page scrolls.
+    /// which is the part a touchscreen page scrolls. On the Traffic Map they end with the intruders it draws
+    /// (<see cref="C680TrafficText"/>).
     /// </summary>
     internal async Task<C680DisplayText.Read> ReadMfdPaneAsync(string side)
     {
@@ -41,6 +44,7 @@ public partial class SkywardC680Definition
             var r = JsonSerializer.Deserialize<PaneResult>(raw, PaneJson);
             if (r?.ok != true) return C680DisplayText.Read.Empty;
             var rows = (r.rows ?? new List<string>()).Select(C680DisplayText.Clean).Where(s => s.Length > 0).ToList();
+            rows.AddRange(C680TrafficText.Compose(r.traffic));
             var scrollRows = new List<string>();
             var expandable = new List<string>();
             if (r.fpl != null)

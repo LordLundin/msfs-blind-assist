@@ -650,6 +650,68 @@
       key = key.replace(/-/g, " "); return key.charAt(0).toUpperCase() + key.slice(1);
     } catch (x) { return ""; }
   }
+  // ---- The Traffic Map pane's intruders ----------------------------------------------------------------
+  // The intruders are drawn on a canvas, so they are read from the map that draws them (WT G3000 v2 source, 2026-12-12):
+  // the MFD instrument's displayPaneContainerRef holds each pane (leftPaneRef / rightPaneRef), whose activeViewEntry is
+  // the shown view; on DisplayPaneViewKeys.TrafficMap that is a TrafficMapPaneView, whose compiledMap.context carries the
+  // traffic layer (msfssdk MapSystemTrafficLayer, key MapSystemKeys.Traffic) and the modules it draws from. The layer
+  // draws, per MapSystemTrafficLayer.DRAW_GROUPS group the module's alertLevelVisibility flags allow, each icon of
+  // intruderIcons[alertLevel]; the Garmin icon (garminsdk MapTrafficIntruderIcon.drawIcon) skips an off-scale icon
+  // unless its options draw off-scale TAs and RAs, and skips an other or proximate intruder outside the module's
+  // altitudeRestrictionAbove / Below band. The layer is hidden outside TA ONLY, TA/RA and TEST (updateVisibility):
+  // shown false. Per drawn intruder: its alert level by the TcasAlertLevel enum's name, the distance from the own
+  // airplane, the angle on the screen from the airplane's nose (the heading-up map's projected positions), the altitude
+  // label as drawIconAltitudeLabel draws it (hundreds of feet, relative or absolute) and the vertical speed arrow
+  // (drawIconVSArrow: |vertical speed| at least VERTICAL_SPEED_THRESHOLD). null when the pane is not the Traffic Map
+  // or its map cannot be reached.
+  function trafficRead(side) {
+    try {
+      var S = window.msfssdk, G = window.garminsdk, C = window.wtg3000common;
+      var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument);
+      var cont = inst.displayPaneContainerRef.instance;
+      var pane = (side === "right" ? cont.rightPaneRef : cont.leftPaneRef).instance;
+      var entry = pane.activeViewEntry.get();
+      if (!entry || entry.key !== C.DisplayPaneViewKeys.TrafficMap || !entry.view || !entry.view.compiledMap) return null;
+      var ctx = entry.view.compiledMap.context;
+      var layer = ctx.getLayer(S.MapSystemKeys.Traffic);
+      var tm = ctx.model.getModule(S.MapSystemKeys.Traffic), own = ctx.model.getModule(S.MapSystemKeys.OwnAirplaneProps);
+      var gm = G.GarminMapKeys ? ctx.model.getModule(G.GarminMapKeys.Traffic) : null;
+      if (!layer || !layer.intruderIcons || !tm || !own) return null;
+      var res = { shown: !!layer.isVisible(), labels: gm ? !!gm.showIntruderLabel.get() : true, relative: !!tm.isAltitudeRelative.get(), intruders: [] };
+      if (!res.shown) return res;
+      var U = S.UnitType, L = S.TcasAlertLevel;
+      var flags = tm.alertLevelVisibility.get(), groups = (S.MapSystemTrafficLayer || layer.constructor).DRAW_GROUPS;
+      var above = tm.altitudeRestrictionAbove.get().asUnit(U.METER), below = tm.altitudeRestrictionBelow.get().asUnit(U.METER);
+      var vsMin = G.MapTrafficIntruderIcon.VERTICAL_SPEED_THRESHOLD.asUnit(U.MPS);
+      var ownPos = own.position.get(), ownPx = ctx.projection.project(ownPos, new Float64Array(2));
+      for (var gi = 0; gi < groups.length; gi++) {
+        var grp = groups[gi];
+        if ((flags & grp.alertLevelVisFlag) !== grp.alertLevelVisFlag) continue;
+        layer.intruderIcons[grp.alertLevel].forEach(function (icon) {
+          var it = icon.intruder, level = it.alertLevel.get();
+          if (!it.isPredictionValid) return;   // no position: nothing drawn
+          var tara = level === L.TrafficAdvisory || level === L.ResolutionAdvisory;
+          if (icon.isOffScale && (!(icon.options && icon.options.drawOffScale) || !tara)) return;
+          var dz = it.relativePositionVec[2];
+          if (!tara && (dz > above || dz < -below)) return;
+          var p = icon.projectedPos;
+          if (!isFinite(p[0]) || !isFinite(p[1])) return;
+          if (ctx.projection.isInProjectedBounds && !ctx.projection.isInProjectedBounds(p)) return;
+          var feet = res.relative ? U.METER.convertTo(dz, U.FOOT) : it.altitude.asUnit(U.FOOT);
+          var vs = it.velocityVec[2];
+          res.intruders.push({
+            level: String(L[level]),
+            nm: U.GA_RADIAN.convertTo(it.position.distance(ownPos), U.NMILE),
+            deg: Math.atan2(p[0] - ownPx[0], ownPx[1] - p[1]) * 180 / Math.PI,
+            alt: Math.round(feet / 100),
+            trend: Math.abs(vs) >= vsMin ? (vs > 0 ? 1 : -1) : 0,
+            offScale: !!icon.isOffScale
+          });
+        });
+      }
+      return res;
+    } catch (x) { return null; }
+  }
   // ---- The weather radar pane ------------------------------------------------------------------------
   // Read from the WT G3000 v2 source (wtg3000common.js WeatherRadarPaneView, garminsdk.js WeatherRadar; measured on
   // the ground 2026-12-12): .weather-radar-indicator-mode is the mode (Off, Standby, Weather, Fail), the
@@ -808,7 +870,12 @@
       // Preview carries only its range label (2026-12-12). mapRows reads only what shows.
       var labels = content.querySelectorAll(".map-orientation, [class*='map-indicator-group'], .map-range-display");
       for (var li = 0; li < labels.length; li++)
-        if (visible(labels[li])) { mapRows(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
+        if (visible(labels[li])) {
+          mapRows(content, rows);
+          // The Traffic Map's intruders, which the pane draws on a canvas (trafficRead); the C# side words them.
+          var traffic = trafficRead(side);
+          return JSON.stringify(traffic ? { ok: true, rows: rows, traffic: traffic } : { ok: true, rows: rows });
+        }
       var items = []; var els = content.querySelectorAll("*");
       for (var i = 0; i < els.length; i++) {
         var e = els[i]; if (e.children.length || !visible(e)) continue;
