@@ -29,11 +29,11 @@ public class C680TrafficTextTests
     {
         Assert.Equal(new[]
         {
-            "resolution advisory, 1.5 NM ahead, +0, climbing",
-            "traffic advisory, 3.0 NM, 38° right, +5, descending",
-            "traffic advisory, off scale, 8.2 NM, 120° left, +2",
-            "proximate traffic, 4.0 NM, 90° left, +10",
-            "other traffic, 5.0 NM behind, -20",
+            "resolution advisory, 12 o'clock, 1.5 NM, +0, climbing",
+            "traffic advisory, 1 o'clock, 3.0 NM, +5, descending",
+            "traffic advisory, off scale, 8 o'clock, 8.2 NM, +2",
+            "proximate traffic, 9 o'clock, 4.0 NM, +10",
+            "other traffic, 6 o'clock, 5.0 NM, -20",
         }, C680TrafficText.Compose(Parse(Mixed)));
     }
 
@@ -54,7 +54,7 @@ public class C680TrafficTextTests
         var lines = C680TrafficText.Compose(Parse("""
             {"shown":true,"labels":false,"intruders":[{"level":"TrafficAdvisory","nm":2,"deg":90,"alt":5,"trend":1}]}
             """));
-        Assert.Equal(new[] { "traffic advisory, 2.0 NM, 90° right" }, lines);
+        Assert.Equal(new[] { "traffic advisory, 3 o'clock, 2.0 NM" }, lines);
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public class C680TrafficTextTests
             CultureInfo.CurrentCulture = new CultureInfo(culture);
             CultureInfo.CurrentUICulture = new CultureInfo(culture);
             var lines = C680TrafficText.Compose(Parse(Mixed));
-            Assert.Equal("traffic advisory, 3.0 NM, 38° right, +5, descending", lines[1]);
+            Assert.Equal("traffic advisory, 1 o'clock, 3.0 NM, +5, descending", lines[1]);
             Assert.Equal("altitude -15", C680TrafficText.AltitudeLabel(-15, relative: false));
         }
         finally { CultureInfo.CurrentCulture = before; CultureInfo.CurrentUICulture = before; }

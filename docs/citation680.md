@@ -220,8 +220,10 @@ view's `compiledMap.context` traffic layer (`MapSystemTrafficLayer.intruderIcons
 module's `alertLevelVisibility` allows) and the Garmin icon's own skips (off-scale unless a TA/RA with `drawOffScale`;
 an other or proximate intruder outside `altitudeRestrictionAbove`/`Below`, which the altitude setting sets; outside
 the projected bounds); hidden outside TA ONLY, TA/RA and TEST. Each is worded by `C680TrafficText`, highest alert
-then nearest: "traffic advisory, 3.0 NM, 38° right, +5, descending" (the label as `drawIconAltitudeLabel` draws it,
-unpadded; the arrow at `VERTICAL_SPEED_THRESHOLD`; the angle from the projected positions on the heading-up map),
+then nearest: "traffic advisory, 1 o'clock, 3.0 NM, +5, descending" (the label as `drawIconAltitudeLabel` draws it,
+unpadded; the arrow at `VERTICAL_SPEED_THRESHOLD`; the clock position from the projected positions on the heading-up
+map, `RelativeDirection.ClockPosition`: the user's decision 2026-12-12, a pilot reads a traffic display by clock, never
+in degrees),
 "off scale" for an advisory beyond the outer ring, "No traffic shown" with none. The traffic map's alert-level mode is
 always All (garminsdk `trafficMapInit`), so "other" traffic always shows there. Procedure Preview, Waypoint Info and Nearest leave their title bar
 blank and are named by the pane's view setting (`viewName`, "Pane: Procedure preview"). Read live 2026-12-12 at KICT
