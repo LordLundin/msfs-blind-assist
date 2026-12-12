@@ -9,6 +9,7 @@ paths:
   - "MSFSBlindAssist/SimConnect/SimVarDefinitions.cs"
   - "MSFSBlindAssist/SimConnect/DeliveryLogPolicy.cs"
   - "MSFSBlindAssist/SimConnect/CameraReadWaiters.cs"
+  - "MSFSBlindAssist/SimConnect/RequestIdRangeWaiters.cs"
   - "MSFSBlindAssist/SimConnect/MobiFlightWasmModule.cs"
   - "tests/MSFSBlindAssist.Tests/**/*FreshRead*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*UiThreadGate*.cs"
@@ -26,7 +27,7 @@ Loaded when Claude reads matching code. Background: docs/architecture.md. Full t
 - [SIM-3] Watch `registration.log`'s `approxTotalDefs`; never let a new var push a connection's total definitions near/over 1000 without splitting to a second SimConnect connection. Full: docs/invariants/simconnect-data.md#sim-3
 - [SIM-4] `RequestVariable(key, forceUpdate:true)` must also work for batch-covered vars: `ProcessContinuousBatch` must consult `forceUpdateVariables`, or a forced re-read of an unchanged batch value silently no-ops. Full: docs/invariants/simconnect-data.md#sim-4
 - [SIM-5] `SimConnectManager.RequestVariable` must stay safe from ANY thread: off the UI thread it POSTS itself there (`UiThreadGate`; a post refused at shutdown is dropped, never run inline). Never read `continuousVariableIndexMap` or issue `RequestDataOnSimObject` from a pool thread directly. Full: docs/invariants/simconnect-data.md#sim-5
-- [SIM-6] Request ids 341–348 (camera reads), 505–508 (guidance frames) and 600–607 (ground-traffic sweeps) are reserved: never assign one elsewhere, and grep for raw `(DATA_REQUESTS)` casts before choosing a new id, because a reused id REPLACES the existing request. Pinned by `GroundTrafficRequestIdTests` and `CameraReadWaitersTests`. Full: docs/invariants/simconnect-data.md#sim-6
+- [SIM-6] Request ids 341–348 (camera reads), 395–398 (dev unit reads), 505–508 (guidance frames), 600–607 (traffic sweeps) are reserved; grep raw `(DATA_REQUESTS)` casts before picking a new id: a reused id REPLACES the request under it. Pinned by `GroundTrafficRequestIdTests`, `CameraReadWaitersTests`, `UnitReadRequestIdTests`. Full: docs/invariants/simconnect-data.md#sim-6
 - [SIM-7] A delivered value is a CHANGE only past its `SimVarDefinition.ChangeTolerance` (else the shared 0.001), through the one `SimConnectManager.IsValueChange`; never widen it for a var whose reader acts on a small cumulative change, or one `Md11SeedGate` counts. Full: docs/invariants/simconnect-data.md#sim-7
 - [SIM-19] A SIM_FRAME + CHANGED own subscription is seeded by a ONCE on `FreshReadPolicy.SeedRequestId` (def id + 900000, no map) only once `OnRecvSimobjectData` is attached (`SeedSimFrameSubscriptions` after `SetupEvents`, after re-registration): `SetupDataDefinitions`' `DoEvents` drains earlier answers. A seed answers no fresh-read waiter. Full: docs/invariants/simconnect-data.md#sim-19
 - [DCK-34] A SimConnect heading (`PLANE HEADING DEGREES TRUE`/`MAGNETIC`) arrives in the unit its `AddToDataDefinition` asks for: degrees in the position, AI-traffic, visual-guidance and flare definitions, radians in the hotkey, take-off and hand-fly ones, converted once on receipt. Never convert `AircraftPosition.HeadingMagnetic` again. Full: docs/invariants/simconnect-data.md#dck-34

@@ -1479,80 +1479,7 @@ public partial class MainForm
                     if (displayValues.ContainsKey(varKey))
                     {
                         double value = displayValues[varKey];
-                        string displayValue;
-
-                        // Aircraft-specific decode for non-presentable raw values
-                        // (e.g. ARINC429 baro/minimums words on the A380, which would
-                        // otherwise render as a ~14-billion raw double).
-                        if (currentAircraft.TryGetDisplayOverride(varKey, value, out string overrideText))
-                        {
-                            displayValue = overrideText;
-                        }
-                        // Generic ARINC429 auto-decode (after the ad-hoc override so baro/minimums/
-                        // rudder etc. keep their custom logic; covers any IsArinc429 var with just
-                        // value+unit, so a raw ~14-billion word never reaches a panel field).
-                        else if (currentAircraft is BaseAircraftDefinition arincDef &&
-                                 arincDef.TryDecodeArinc429(varKey, value, out string arincText))
-                        {
-                            displayValue = arincText;
-                        }
-                        // ARINC429 ENUM decode (mirrors the FBW ProcessSimVarUpdate announce
-                        // guard): some announced FBW discretes (e.g. APU low fuel pressure)
-                        // arrive as a huge SSM-encoded word (12884901888 = 0x3_00000000) that
-                        // matches no 0/1 ValueDescription, so they'd render as a raw ~13-billion
-                        // number. Decode to the 0/1 payload and map via ValueDescriptions.
-                        else if (varDef.ValueDescriptions is { Count: > 0 } && value >= 4294967296.0
-                                 && varDef.ValueDescriptions.TryGetValue(
-                                        System.Math.Round(new SimConnect.Arinc429Word(value).ValueOr(0f)), out string? arincEnumDesc))
-                        {
-                            displayValue = arincEnumDesc;
-                        }
-                        // Check if we have value descriptions (like Off/Aligning/Aligned)
-                        else if (varDef.ValueDescriptions != null && varDef.ValueDescriptions.ContainsKey(value))
-                        {
-                            displayValue = varDef.ValueDescriptions[value];
-                        }
-                        // A cleared sentinel (SimVarDefinition.NotSetBelow — the FBW V-speeds' -1/0)
-                        // reads "not set" here as it is spoken; the numeric branch showed "V1: -1".
-                        else if (varDef.IsNotSet(value))
-                        {
-                            displayValue = "not set";
-                        }
-                        else
-                        {
-                            // Use numeric formatting for values without descriptions
-                            string unit = "";
-                            string formattedValue = "";
-
-                            switch (varDef.Units)
-                            {
-                                case "volts":
-                                    formattedValue = $"{value:F1}";
-                                    unit = "V";
-                                    break;
-                                case "millibars":
-                                    formattedValue = $"{value:F2}";
-                                    unit = " hPa";
-                                    break;
-                                case "inHg":
-                                    formattedValue = $"{value:F2}";
-                                    unit = " inHg";
-                                    break;
-                                case "kHz":
-                                    // Convert kHz to MHz for display (better precision)
-                                    double freqMHz = value / 1000.0;
-                                    formattedValue = $"{freqMHz:F3}";
-                                    unit = " MHz";
-                                    break;
-                                default:
-                                    formattedValue = $"{value:F0}";
-                                    break;
-                            }
-
-                            displayValue = $"{formattedValue}{unit}";
-                        }
-
-                        values.Add($"{varDef.DisplayName}: {displayValue}");
+                        values.Add($"{varDef.DisplayName}: {FormatPanelDisplayValue(varKey, varDef, value)}");
                     }
                     else
                     {
@@ -1571,6 +1498,79 @@ public partial class MainForm
                 lines.AddRange((v ?? "").Split(new[] { "\r\n", "\n" }, StringSplitOptions.None));
             Forms.DisplayList.UpdateInPlace(displayBox, lines);
         }
+    }
+
+    /// <summary>
+    /// The text a panel's status row shows for <paramref name="value"/> after "DisplayName: ":
+    /// the definition's display override first, then the generic ARINC429 decode ([ARINC-3]), the
+    /// ARINC enum decode, value descriptions, "not set", and the numeric format by unit. The one
+    /// formatter for the status list (<see cref="UpdateDisplayText"/>) and the developer server's
+    /// <c>/var</c>, so the two cannot disagree.
+    /// </summary>
+    internal string FormatPanelDisplayValue(string varKey, SimVarDefinition varDef, double value)
+    {
+        // Aircraft-specific decode for non-presentable raw values
+        // (e.g. ARINC429 baro/minimums words on the A380, which would
+        // otherwise render as a ~14-billion raw double).
+        if (currentAircraft.TryGetDisplayOverride(varKey, value, out string overrideText))
+            return overrideText;
+
+        // Generic ARINC429 auto-decode (after the ad-hoc override so baro/minimums/
+        // rudder etc. keep their custom logic; covers any IsArinc429 var with just
+        // value+unit, so a raw ~14-billion word never reaches a panel field).
+        if (currentAircraft is BaseAircraftDefinition arincDef &&
+            arincDef.TryDecodeArinc429(varKey, value, out string arincText))
+            return arincText;
+
+        // ARINC429 ENUM decode (mirrors the FBW ProcessSimVarUpdate announce
+        // guard): some announced FBW discretes (e.g. APU low fuel pressure)
+        // arrive as a huge SSM-encoded word (12884901888 = 0x3_00000000) that
+        // matches no 0/1 ValueDescription, so they'd render as a raw ~13-billion
+        // number. Decode to the 0/1 payload and map via ValueDescriptions.
+        if (varDef.ValueDescriptions is { Count: > 0 } && value >= 4294967296.0
+            && varDef.ValueDescriptions.TryGetValue(
+                   System.Math.Round(new SimConnect.Arinc429Word(value).ValueOr(0f)), out string? arincEnumDesc))
+            return arincEnumDesc;
+
+        // Check if we have value descriptions (like Off/Aligning/Aligned)
+        if (varDef.ValueDescriptions != null && varDef.ValueDescriptions.ContainsKey(value))
+            return varDef.ValueDescriptions[value];
+
+        // A cleared sentinel (SimVarDefinition.NotSetBelow — the FBW V-speeds' -1/0)
+        // reads "not set" here as it is spoken; the numeric branch showed "V1: -1".
+        if (varDef.IsNotSet(value))
+            return "not set";
+
+        // Use numeric formatting for values without descriptions
+        string unit = "";
+        string formattedValue = "";
+
+        switch (varDef.Units)
+        {
+            case "volts":
+                formattedValue = $"{value:F1}";
+                unit = "V";
+                break;
+            case "millibars":
+                formattedValue = $"{value:F2}";
+                unit = " hPa";
+                break;
+            case "inHg":
+                formattedValue = $"{value:F2}";
+                unit = " inHg";
+                break;
+            case "kHz":
+                // Convert kHz to MHz for display (better precision)
+                double freqMHz = value / 1000.0;
+                formattedValue = $"{freqMHz:F3}";
+                unit = " MHz";
+                break;
+            default:
+                formattedValue = $"{value:F0}";
+                break;
+        }
+
+        return $"{formattedValue}{unit}";
     }
 
     /// <summary>

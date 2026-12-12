@@ -23,7 +23,23 @@ internal interface IDevHost
 
     double? CachedValue(string key);
 
-    void RequestVariable(string key);
+    /// <summary>Force-reads a variable and completes on the sim's answer; null when none came within the time.</summary>
+    Task<double?> ReadFreshAsync(string key, int timeoutMs);
+
+    /// <summary>What a panel's status row shows for this value (the definition's display override and all), or null with no aircraft.</summary>
+    string? PanelText(string key, SimConnect.SimVarDefinition def, double value);
+
+    /// <summary>The display panels whose status list includes this variable.</summary>
+    IReadOnlyList<string> PanelsShowing(string key);
+
+    /// <summary>Does what showing a display panel does (OnDisplayPanelShown); an error text, or null when done.</summary>
+    string? ShowDisplayPanel(string panel);
+
+    /// <summary>Reads a SimVar or L:var (an L: name) in a unit, once; null when no answer came.</summary>
+    Task<double?> ReadInUnitAsync(string simVarName, string unit, int timeoutMs);
+
+    /// <summary>Writes an L:var (an L: name) in a unit; an error text, or null when sent.</summary>
+    string? WriteLVar(string lvarName, double value, string unit, DevLVarWrite via);
 
     /// <summary>Runs a hotkey action exactly as if its key had been pressed.</summary>
     void TriggerHotkey(HotkeyAction action);
@@ -59,11 +75,13 @@ internal sealed class DevServer
     private readonly string _token;
     private readonly DevEval _eval;
     private readonly DevCamera _camera = new();
+    private readonly DevVars _vars;
     private DevHttpServer? _http;
 
     private DevServer(IDevHost host)
     {
         _host = host;
+        _vars = new DevVars(host);
         _token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         _eval = new DevEval(host);
     }
@@ -143,8 +161,9 @@ internal sealed class DevServer
                 ? f.GetType().Name + ": " + DevFormInspector.DescribeOne(c, r.Flag("items")) : f.GetType().Name + ": nothing focused"));
             case "/msaa": return Msaa(r);
             case "/ui": return Ui(r);
-            case "/vars": return OnUi(() => Vars(r));
-            case "/var": return OnUi(() => Var(r));
+            case "/vars": return OnUi(() => _vars.List(r));
+            case "/var": return OnUiAsync(() => _vars.OneAsync(r));
+            case "/lvar": return OnUiAsync(() => _vars.LVarAsync(r, r.Method.Equals("POST", StringComparison.Ordinal)));
             case "/hotkeys": return DevResponse.Ok(string.Join("\n", Enum.GetNames<HotkeyAction>()
                 .Where(n => r.Q("filter") is not { } f || n.Contains(f, StringComparison.OrdinalIgnoreCase))));
             case "/hotkey": return Hotkey(r);
@@ -170,8 +189,17 @@ internal sealed class DevServer
                                               the accessibility tree a screen reader is handed
         POST /ui?form=F&control=C&do=A&value=V
                                               A = focus | click | select | settext | type | key
-        GET  /vars?filter=S&max=N             variables of the current aircraft with cached values
-        GET  /var?key=K&refresh=1             one variable; refresh asks the sim again
+        GET  /vars?filter=S&max=N             variables of the current aircraft: cached value and
+                                              what a panel row shows for it
+        GET  /var?key=K&refresh=1&wait=MS&panel=P
+                                              one variable; refresh asks the sim and waits (up to
+                                              MS, default 2000) for the fresh value; panel= first
+                                              does what showing display panel P does
+        GET  /lvar?name=X&unit=U&wait=MS      read an L:var once, in unit U (default number)
+        POST /lvar?name=X&unit=U&value=V&via=calc|def|app
+                                              write an L:var in unit U (calc: MobiFlight, the
+                                              default; def: data definition; app: the app's
+                                              SetLVar), then read it back
         GET  /hotkeys?filter=S                hotkey action names
         POST /hotkey?action=A                 run a hotkey action as if pressed
         POST /eval                            body = C# run in the app (state kept between calls;
@@ -245,41 +273,6 @@ internal sealed class DevServer
             DevFormInspector.FindControl(f, r.Q("control")) is { } c
                 ? DevFormInspector.Act(f, c, action, value)
                 : "error: no such control"));
-    }
-
-    private string Vars(DevRequest r)
-    {
-        string? filter = r.Q("filter");
-        int max = int.TryParse(r.Q("max"), out int m) ? m : 500;
-        var sb = new StringBuilder();
-        int n = 0;
-        foreach (var (key, def) in _host.Variables.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
-        {
-            if (filter != null && !key.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                && !def.DisplayName.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                && !def.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
-            if (n++ >= max) { sb.Append("# more; raise max=\n"); break; }
-            sb.Append(VarLine(key, def)).Append('\n');
-        }
-        return n == 0 ? "no variables match\n" : sb.ToString();
-    }
-
-    private string Var(DevRequest r)
-    {
-        string? key = r.Q("key");
-        if (key == null || !_host.Variables.TryGetValue(key, out var def)) return "error: no variable with that key\n";
-        if (r.Flag("refresh")) _host.RequestVariable(key);
-        return VarLine(key, def) + "\n  sim name: " + def.Name + "  type: " + def.Type + "  units: " + def.Units
-            + "  update: " + def.UpdateFrequency + (def.IsAnnounced ? "  announced" : "")
-            + (r.Flag("refresh") ? "\n  (refresh requested; read again for the answer)" : "") + "\n";
-    }
-
-    private string VarLine(string key, SimConnect.SimVarDefinition def)
-    {
-        double? v = _host.CachedValue(key);
-        string value = v is { } x ? x.ToString("R", CultureInfo.InvariantCulture) : "(no value)";
-        string desc = v is { } y && def.ValueDescriptions.TryGetValue(y, out var d) ? $" \"{d}\"" : "";
-        return $"{key} = {value}{desc}  ({def.DisplayName})";
     }
 
     private DevResponse Hotkey(DevRequest r)
