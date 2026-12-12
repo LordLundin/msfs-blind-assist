@@ -409,6 +409,9 @@ public class ScreenshotService
         return hwnd != IntPtr.Zero && IsIconic(hwnd);
     }
 
+    /// <summary>The simulator's main window, or zero when no simulator is running.</summary>
+    public IntPtr MsfsWindowHandle() => FindMsfsWindow();
+
     /// <summary>
     /// Checks if the MSFS window is currently available.
     /// </summary>

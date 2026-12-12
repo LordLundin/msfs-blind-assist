@@ -151,6 +151,7 @@ internal sealed class DevServer
             case "/eval": return Eval(r);
             case "/screenshot": return Screenshot(r);
             case "/camera": return Camera(r);
+            case "/mouse": return Mouse(r);
             default: return DevResponse.Error(404, $"no route {r.Path}; GET /help lists them");
         }
     }
@@ -182,6 +183,10 @@ internal sealed class DevServer
         POST /camera?type=T&index=I           move the camera (type 1 pilot views, 2 instrument
                                               views, 3 quickviews); the first move saves home
         POST /camera?restore=1                put the camera back on the saved home
+        POST /mouse?do=A&x=X&y=Y              real mouse in the sim, at screenshot pixels. A = move,
+                                              click, double, right, hold (ms=), wheel (n=, minus is
+                                              down), drag or rdrag (to x2=,y2=). Takes the real
+                                              pointer and the sim's focus, then gives both back
         F =an index from /forms, a type name, part of a title, or "active" (default).
         C = a control's Name, AccessibleName or text, or "focused" (default).
         """;
@@ -298,7 +303,13 @@ internal sealed class DevServer
     {
         // The service captures on its own thread with its own timeout; this pool thread just waits.
         var service = new ScreenshotService();
-        if (service.IsMsfsWindowMinimized()) return DevResponse.Error(409, "the simulator window is minimized: restore it first");
+        if (service.IsMsfsWindowMinimized())
+        {
+            // A minimized window has no picture: restore it without taking focus from the pilot.
+            ShowWindowAsync(service.MsfsWindowHandle(), SW_SHOWNOACTIVATE);
+            Thread.Sleep(1500);
+            if (service.IsMsfsWindowMinimized()) return DevResponse.Error(409, "the simulator window is minimized and did not restore");
+        }
         byte[]? png = service.CaptureAsync().GetAwaiter().GetResult();
         if (png == null) return DevResponse.Error(503, "no picture: the simulator window was not found, or the capture timed out");
         if (r.Q("x") == null && r.Q("y") == null && r.Q("w") == null && r.Q("h") == null) return DevResponse.Binary(png, "image/png");
@@ -313,6 +324,22 @@ internal sealed class DevServer
         using var ms = new MemoryStream();
         part.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
         return DevResponse.Binary(ms.ToArray(), "image/png");
+    }
+
+    private const int SW_SHOWNOACTIVATE = 4;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ShowWindowAsync(IntPtr hwnd, int cmd);
+
+    private static DevResponse Mouse(DevRequest r)
+    {
+        if (!r.Method.Equals("POST", StringComparison.Ordinal)) return DevResponse.Error(400, "POST /mouse?do=A&x=X&y=Y");
+        if (r.Q("x") == null || r.Q("y") == null) return DevResponse.Error(400, "x= and y= are required (pixels of a /screenshot picture)");
+        int? x2 = r.Q("x2") != null ? IntQ(r, "x2", 0) : null;
+        int? y2 = r.Q("y2") != null ? IntQ(r, "y2", 0) : null;
+        string text = DevMouse.Act(new ScreenshotService().MsfsWindowHandle(), (r.Q("do") ?? "click").ToLowerInvariant(),
+            IntQ(r, "x", 0), IntQ(r, "y", 0), x2, y2, IntQ(r, "n", 1), IntQ(r, "ms", 500));
+        return text.StartsWith("error: ", StringComparison.Ordinal) ? DevResponse.Error(409, text[7..]) : DevResponse.Ok(text);
     }
 
     private static int IntQ(DevRequest r, string name, int fallback) =>
