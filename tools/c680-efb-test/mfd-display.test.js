@@ -59,3 +59,91 @@ test('a map with one range reads it as the range', () => {
     '<div class="map-indicator-group-top-left"><div class="map-orientation">HDG UP</div></div></div></div></div>');
   assert.deepStrictEqual(JSON.parse(A.pane('right')).rows, ['Pane: Connext Weather', 'Orientation: HDG UP', 'Range: 2.5 NM']);
 });
+
+// The display pane settings a blank title is named from (wtg3000common DisplayPanesUserSettings, DisplayPaneIndex).
+function withPaneViews(views) {
+  global.window.wtg3000common = {
+    DisplayPaneIndex: { LeftPfd: 0, LeftMfd: 1, RightMfd: 2, RightPfd: 3 },
+    DisplayPanesUserSettings: { getDisplayPaneManager: (bus, i) => ({ getSetting: () => ({ value: views[i] }) }) },
+  };
+  const el = global.document.createElement('wtg3000-mfd'); el.fsInstrument = { bus: {} }; global.document.body.appendChild(el);
+}
+
+test('a pane with a blank title is named by its view; a map with only a range reads it (measured 2026-12-12, KICT)', () => {
+  const A = load('<div class="display-pane display-pane-left"><div class="display-pane-title-text"></div><div class="display-pane-content">' +
+    '<div class="procedure-preview-map"><div class="map-minicompass"><div>N</div></div>' +
+    '<div class="map-range-display"><div><span>250</span><span>FT</span></div></div></div></div></div>');
+  withPaneViews({ 1: 'procedure-preview' });
+  assert.deepStrictEqual(JSON.parse(A.pane('left')).rows, ['Pane: Procedure preview', 'Range: 250 FT']);
+});
+
+test('the weather radar reads its mode, banner, range rings and settings, never the picture (measured 2026-12-12)', () => {
+  const pane = (mode, banner, scaleHidden) => '<div class="display-pane display-pane-right"><div class="display-pane-title-text">Weather Radar</div>' +
+    '<div class="display-pane-content"><div class="weather-radar-pane"><div class="weather-radar-bing-container"><img src=""></div>' +
+    '<div class="weather-radar-range-label weather-radar-range-label-4"><span>20</span><span>NM</span></div>' +
+    '<div class="weather-radar-range-label"><span>5</span><span>NM</span></div><div class="weather-radar-range-label"><span>15</span><span>NM</span></div>' +
+    '<div class="weather-radar-range-label"><span>10</span><span>NM</span></div>' +
+    '<div class="weather-radar-vertical-range-label hide"><span>20</span><span>NM</span></div>' +
+    '<div class="weather-radar-indicator weather-radar-indicator-mode">' + mode + '</div>' +
+    '<div class="weather-radar-indicator weather-radar-indicator-scale' + (scaleHidden ? ' hidden hide' : '') + '"><div class="weather-radar-indicator-scale-title">Scale</div>' +
+    '<div class="weather-radar-indicator-scale-label weather-radar-indicator-scale-label-heavy">Heavy</div><div class="weather-radar-indicator-scale-label weather-radar-indicator-scale-label-light">Light</div></div>' +
+    '<div class="weather-radar-indicator weather-radar-indicator-info">' +
+    '<div class="weather-radar-indicator-info-row"><div class="weather-radar-indicator-info-title">Tilt</div><div class="weather-radar-indicator-info-value">UP 0.00°</div></div>' +
+    '<div class="weather-radar-indicator-info-row"><div class="weather-radar-indicator-info-title">BRG</div><div class="weather-radar-indicator-info-value">L 0°</div></div>' +
+    '<div class="weather-radar-indicator-info-row"><div class="weather-radar-indicator-info-title">Gain</div><div class="weather-radar-indicator-info-value">Calibrated</div></div></div>' +
+    '<div class="weather-radar-banner' + (banner ? '' : ' hidden hide') + '">' + banner + '</div></div></div></div>';
+  let A = load(pane('Off', 'OFF', true));
+  let r = JSON.parse(A.pane('right'));
+  assert.deepStrictEqual(r.rows, ['Pane: Weather Radar', 'Weather radar: Off', 'Range: 20 NM, rings 5 NM, 10 NM, 15 NM, 20 NM',
+    'Tilt: UP 0.00°', 'BRG: L 0°', 'Gain: Calibrated']);
+  assert.strictEqual(r.radar, true);
+  A = load(pane('Fail', 'RADAR FAIL', true));
+  assert.deepStrictEqual(JSON.parse(A.pane('right')).rows.slice(1, 3), ['Weather radar: Fail', 'RADAR FAIL']);
+  A = load(pane('Weather', '', false));
+  r = JSON.parse(A.pane('right')).rows;
+  assert.ok(r.includes('Range: 20 NM, rings 5 NM, 10 NM, 15 NM, 20 NM, horizontal scan'), r.join(' | '));
+  assert.ok(r.includes('Scale: Heavy to Light'));
+});
+
+test('the Summary synoptic reads each block as statements, columns and colours named (vendor 1.0.7 render)', () => {
+  const A = load('<div class="display-pane display-pane-right"><div class="display-pane-title-text">Summary</div><div class="display-pane-content">' +
+    '<div class="summary-synoptic-container">' +
+    '<div class="summary-o2-container"><div class="summary-block-title">O2 PRESSURE</div><div class="summary-o2-row-dual">' +
+    '<div class="o2-pressure-component"><svg><rect></rect></svg><div class="o2-pressure-label"><div class="o2-pressure-value">1800</div><div>PSI</div></div></div>' +
+    '<div class="o2-pressure-component"><svg><rect></rect></svg><div class="o2-pressure-label"><div class="o2-pressure-value">1700</div><div>PSI</div></div></div></div></div>' +
+    '<div class="summary-lights-container"><div class="summary-block-title">LIGHTS</div><div class="summary-two-col-grid">' +
+    '<span class="title">SYSTEM</span><span class="title">STATUS</span><span>NAV</span><span class="syn-value-display-green">ON</span>' +
+    '<span>BEACON</span><span class="syn-value-display-white">OFF</span></div></div>' +
+    '<div class="summary-no-takeoff-container"><div class="summary-block-title">NO TAKEOFF</div><div class="summary-three-col-grid">' +
+    '<span class="title">MESSAGE<br>INPUT</span><span class="title"><br>CURRENT<br>STATUS</span><span class="title">ACTIVE ON<br>PREVIOUS<br>TAKEOFF</span>' +
+    '<span>CABIN DOOR</span><span class="syn-value-display-green">OK</span><span class="syn-value-display-green"></span>' +
+    '<span>STABILIZER TRIM</span><span class="syn-value-display-warning">CHECK</span><span class="syn-value-display-warning"></span>' +
+    '</div></div></div></div></div>');
+  assert.deepStrictEqual(JSON.parse(A.pane('right')).rows, ['Pane: Summary', 'O2 PRESSURE: left 1800 PSI, right 1700 PSI',
+    'LIGHTS', 'NAV: ON', 'BEACON: OFF',
+    'NO TAKEOFF', 'CABIN DOOR: OK', 'STABILIZER TRIM: CHECK amber, active on previous takeoff: amber']);
+});
+
+test('the GPS Status pane reads its tables as rows and the satellites as one line (WT GpsStatusPane)', () => {
+  const sat = (prn, d) => '<div class="gps-status-bargraph-item"><div class="gps-status-bargraph-prn">' + prn + '</div>' +
+    '<div class="gps-status-bargraph-bar inverse"><span class="hide">D</span></div><div class="gps-status-bargraph-bar"><span' + (d ? '' : ' class="hide"') + '>D</span></div></div>';
+  const A = load('<div class="display-pane display-pane-right"><div class="display-pane-title-text">GPS1 Status</div><div class="display-pane-content">' +
+    '<div class="gps-status-pane"><div class="gps-status-leftcol"><div class="gps-status-sigstrength gps-status-box"><h2>GPS SIGNAL STRENGTH</h2>' +
+    '<div class="gps-status-satellites">' + sat('002', false) + sat('005', true) + sat('011', true) + '</div></div></div>' +
+    '<div class="gps-status-rightcol"><div class="gps-status-constellation gps-status-box"><h2>CONSTELLATION</h2><canvas></canvas></div>' +
+    '<div class="gps-status-satstatus gps-status-box"><h2>SATELLITE STATUS</h2><table>' +
+    '<tr><td>EPU</td><td><span>0.4</span><span>NM</span></td></tr><tr><td>HDOP</td><td>0.6</td></tr></table>' +
+    '<table><tr><td>Time</td><td><span>19</span><span>:</span><span>51</span><span>UTC</span></td></tr></table></div>' +
+    '<div class="gps-status-gpsstatus gps-status-box"><h2>GPS STATUS</h2><table><tr><td>PILOT</td><td>GPS1</td></tr></table></div></div></div></div></div>');
+  assert.deepStrictEqual(JSON.parse(A.pane('right')).rows, ['Pane: GPS1 Status',
+    'GPS SIGNAL STRENGTH: 3 satellites, 2 with differential corrections (002, 005, 011)',
+    'SATELLITE STATUS', 'EPU: 0.4 NM', 'HDOP: 0.6', 'Time: 19 : 51 UTC', 'GPS STATUS', 'PILOT: GPS1']);
+});
+
+test('the destination reads no plan while the FMS plan has no legs (power-up, measured 2026-12-12)', () => {
+  const A = load('');
+  const el = global.document.createElement('wtg3000-mfd');
+  el.fsInstrument = { fms: { hasPrimaryFlightPlan: () => true, getPrimaryFlightPlan: () => ({ length: 0 }) } };
+  global.document.body.appendChild(el);
+  assert.deepStrictEqual(JSON.parse(A.dest()), { ok: true, plan: false });
+});

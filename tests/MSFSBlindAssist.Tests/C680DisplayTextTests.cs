@@ -57,6 +57,34 @@ public class C680DisplayTextTests
             C680DisplayText.PfdExtras("""{"ok":true,"rows":["Active leg: KSAF to SAF, DIS 4.9 NM, ETE __:__","TMR 0:00:00, UTC 15 :51",""]}"""));
     }
 
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("sv-SE")]
+    public void APreselectThePfdShowsAsDashesReadsNotSet(string culture)
+    {
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            var readout = new[] { "Altitude: 1326 feet", "Altitude preselect: 0 feet", "Vertical speed: level" };
+            Assert.Equal(new[] { "Altitude: 1326 feet", C680PfdReadout.PreselectNotSet, "Vertical speed: level", "AOA 0.35", "RA 5" },
+                C680DisplayText.PfdDisplay(readout, """{"ok":true,"rows":["AOA 0.35","RA 5"],"preselectSet":false}"""));
+            // Shown (or not known): the readout's own figure stands.
+            Assert.Equal(readout.Append("RA 5"), C680DisplayText.PfdDisplay(readout, """{"ok":true,"rows":["RA 5"],"preselectSet":true}"""));
+            Assert.Equal(readout.Append("RA 5"), C680DisplayText.PfdDisplay(readout, """{"ok":true,"rows":["RA 5"],"preselectSet":null}"""));
+            Assert.Equal(readout, C680DisplayText.PfdDisplay(readout, null));
+        }
+        finally { CultureInfo.CurrentCulture = saved; }
+    }
+
+    [Fact]
+    public void TheHeadingBugAtNorthReads360AsThePfdDraws()
+    {
+        var f = new C680PfdFlight(Heading: 0.2, HeadingBug: 0);
+        Assert.Equal("Heading: 360, bug 360", C680PfdReadout.HeadingRow(f));
+        Assert.Equal("Heading: 005, bug 270", C680PfdReadout.HeadingRow(new C680PfdFlight(Heading: 5, HeadingBug: 270)));
+    }
+
     [Fact]
     public void TheSlashedZeroReadsAsAPlainZero()
         => Assert.Equal("RW01L", C680DisplayText.Clean("RW0̸1L"));

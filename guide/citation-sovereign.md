@@ -134,18 +134,20 @@ A PFD touchscreen's Display starts with the PFD itself, top to bottom:
 
 - The flight mode annunciator, one line per slot, for example *"Lateral: HDG, LOC armed"*, then which of AP, YD and FD are on.
 - The speed tape: airspeed (with Mach as the PFD shows it), and the speed target with its source, for example *"Speed target: 250 knots, Manual"*.
-- The altitude tape: altitude, the altitude preselect, the vertical speed, and the vertical speed target while VS holds one.
-- Heading and the heading bug.
+- The altitude tape: altitude, the altitude preselect (*"not set"* while the PFD shows dashes, until the preselect is first turned after power-up), the vertical speed, and the vertical speed target while VS holds one.
+- Heading and the heading bug, north as 360 as the PFD shows it.
 - The course pointer for the PFD's nav source, and the glideslope or glidepath pointer, in dots as the PFD draws them, for example *"Glideslope: pointer 1.2 dots above"*. A pointer above means the glideslope is above you: fly up.
 - The baro, the minimums, and while VNAV has a path its target altitude, required vertical speed and the top of descent.
 
-After those come the rest of the PFD screen: the active leg, the HSI's nav source and its boxes, the bearing pointers when they are on, the wind, true airspeed and ground speed, the radios, the timer and the clock.
+After those come the rest of the PFD screen: the angle-of-attack gauge (*"AOA 0.35"*, with amber or red when the gauge shows it), the VSPEEDS flag while not every V-speed bug is shown, the active leg, the HSI's nav source and its boxes, the bearing pointers when they are on, the wind, true airspeed and ground speed, the radios, the timer and the clock.
 
 ### The MFD {#c680-displays-mfd}
 
 An MFD touchscreen drives one half of the MFD, and its Display reads that half: a systems synoptic, the checklist, the labels of the Traffic or Weather page, or the navigation map's labels and its Flight Plan Text inset. Choose what the half shows on the touchscreen itself, as in the cockpit: MFD Home's Map, Traffic, Weather and Charts, or Aircraft Systems for the synoptics.
 
-- **Synoptics** read as sentences, for example *"Crossfeed valve: closed"*.
+- **Synoptics** read as sentences, for example *"Crossfeed valve: closed"*, with a figure's colour when it is amber or red (*"Right tank: 240 LBS amber"*). The Summary page reads each table row as one line, for example *"STABILIZER TRIM: CHECK amber"*.
+- **GPS Status** reads its tables one row per line (*"EPU: 0.4 NM"*) and the satellites as one line.
+- **Weather Radar** reads its mode, range, tilt, bearing line, gain and any banner such as *"RADAR FAIL"*.
 - **The map** is a picture, so BA reads its labels and its **Flight Plan Text** inset: one line per leg with its course, distance, altitude, fuel, time and arrival. To turn the inset on, on the MFD touchscreen press Home, Map Settings, the Inset Window tab, then Flight Plan Text.
 - **Page Up** and **Page Down** scroll the Flight Plan Text inset: BA opens the touchscreen's Flight Plan page if it is not open, presses its own arrows, and reads the new lines. Where nothing scrolls, you hear *"Nothing on this display scrolls"*.
 - **Enter** on an airway line expands it (or collapses it) and reads it again.

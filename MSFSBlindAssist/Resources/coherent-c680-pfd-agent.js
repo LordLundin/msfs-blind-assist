@@ -74,7 +74,8 @@
     return "";
   }
   // The blocks the PFD readout already says from SimVars, and the CAS list (its own window and
-  // announcements): never read here. Everything else on the screen is.
+  // announcements): never read here, except the AOA gauge and the speed tape's VSPEEDS box, which the readout
+  // does not say (read by A.extras before this list applies). Everything else on the screen is.
   var SAID_ELSEWHERE = ["horizon-display", "fma", "full-cas-display-2", "airspeed", "altimeter", "vsi-container", "vdi", "aoa", "bottom-info"];
   function saidElsewhere(e) { for (var i = 0; i < SAID_ELSEWHERE.length; i++) if (hasCls(e, SAID_ELSEWHERE[i])) return true; return false; }
   // A block's name for its line, from its own first class ("traffic-annunc" is "Traffic annunc"), when the
@@ -83,13 +84,41 @@
     var c = String(e.getAttribute("class") || "").split(/\s+/)[0] || "";
     c = c.replace(/-/g, " "); return c.charAt(0).toUpperCase() + c.slice(1);
   }
+  // The AOA gauge (garminsdk AoaIndicator): the digital readout when the gauge has one, else the needle's rotation
+  // turned back into the normalized angle of attack the gauge draws: the advanced gauge (.aoa-advanced) turns from 0
+  // degrees at 0.2 to -180 at 1.0, the simple one from 0 at 0 to 90 at 1.0. aoa-caution / aoa-warning colour it.
+  function aoa(block) {
+    var ro = block.querySelector(".aoa-readout"), value = ro && visible(ro) ? shownLines(ro) : "";
+    if (!value) {
+      var rot = rotationOf(block.querySelector(".aoa-gauge-needle"));
+      if (isNaN(rot)) return "";
+      var adv = hasCls(block, "aoa-advanced"), min = adv ? 0.2 : 0, max = adv ? -180 : 90;
+      var n = min + (rot / max) * (1 - min); n = Math.max(0, Math.min(1, n));
+      value = n.toFixed(2);
+    }
+    var col = hasCls(block, "aoa-warning") ? " red" : hasCls(block, "aoa-caution") ? " amber" : "";
+    return "AOA " + value + col;
+  }
   A.extras = function () {
     try {
       var root = document.querySelector(".pfd-instrument-container"), rows = [];
       if (!root || !visible(root)) return JSON.stringify({ ok: true, rows: rows });
+      // The preselect box shows dashes until the preselect is first moved (msfssdk AltitudeSelectManager initOnInput:
+      // 'alt_select_is_initialized'); the SimVar then still reads 0, so the readout is told (measured 2026-12-12).
+      var dashes = root.querySelector(".altimeter-selectedalt-default"), selText = root.querySelector(".altimeter-selectedalt-text");
+      var preselectSet = dashes && visible(dashes) ? false : (selText && visible(selText) ? true : null);
       var kids = root.children;
       for (var i = 0; i < kids.length; i++) {
-        var b = kids[i]; if (!visible(b) || saidElsewhere(b)) continue;
+        var b = kids[i]; if (!visible(b)) continue;
+        if (hasCls(b, "aoa")) { var ao = aoa(b); if (ao) rows.push(ao); continue; }
+        if (hasCls(b, "airspeed")) {
+          // The speed tape's VSPEEDS box (garminsdk AirspeedVSpeedAnnunciation): shown while not every takeoff V-speed
+          // bug is on (-takeoff) or, on an approach, not every landing one (-landing).
+          var vsa = b.querySelector(".airspeed-vspeed-annunciation");
+          if (vsa && visible(vsa)) rows.push("VSPEEDS flag: " + (hasCls(vsa, "airspeed-vspeed-annunciation-landing") ? "landing" : "takeoff") + " speed bugs not all shown");
+          continue;
+        }
+        if (saidElsewhere(b)) continue;
         if (hasCls(b, "hsi")) {
           // The HSI: its nav source and scale ("FMS", "TERM"), the heading-bug and course boxes ("HDG 360°",
           // "DTK 158°"), and its other labels; the rose's own heading readout is the readout's heading.
@@ -135,7 +164,7 @@
         }
         var time = one(bottom, ".time-info"); if (time) rows.push(time);
       }
-      return JSON.stringify({ ok: true, rows: rows });
+      return JSON.stringify({ ok: true, rows: rows, preselectSet: preselectSet });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
   };
   window.__MSFSBA_C680_PFD = A;
