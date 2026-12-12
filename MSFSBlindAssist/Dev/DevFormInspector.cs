@@ -149,8 +149,13 @@ internal static class DevFormInspector
                 return $"selected=[{lb.SelectedIndex}] \"{(lb.SelectedIndex >= 0 ? lb.GetItemText(lb.SelectedItem) : "")}\" of {lb.Items.Count}"
                     + (withItems ? ItemList(lb.Items.Cast<object>().Select(lb.GetItemText)) : "");
             case ListView lv:
-                return $"{lv.Items.Count} item(s), selected={string.Join(",", lv.SelectedIndices.Cast<int>())}"
-                    + (withItems ? ItemList(lv.Items.Cast<ListViewItem>().Select(it => string.Join(" | ", it.SubItems.Cast<ListViewItem.ListViewSubItem>().Select(s => s.Text)))) : "");
+            {
+                string head = $"{lv.Items.Count} item(s){(lv.VirtualMode ? " (virtual)" : "")}, selected={string.Join(",", lv.SelectedIndices.Cast<int>())}";
+                if (!withItems) return head;
+                var rows = ListViewRows(lv, MaxListViewRows);
+                return head + ItemList(rows)
+                    + (lv.Items.Count > rows.Count ? $"\n        … {lv.Items.Count - rows.Count} more row(s) not listed (the first {MaxListViewRows} are)" : "");
+            }
             case CheckBox chk:
                 return $"checked={chk.CheckState}";
             case RadioButton rb:
@@ -171,6 +176,34 @@ internal static class DevFormInspector
             return $"web source=\"{src}\" (read its content with /msaa)";
         }
         return null;
+    }
+
+    internal const int MaxListViewRows = 2000;
+
+    /// <summary>
+    /// A list view's rows, sub-items joined with " | ", at most <paramref name="max"/>. Read by
+    /// index through <c>Items[i]</c>, never by enumerating: a <see cref="ListView.VirtualMode"/>
+    /// list cannot be enumerated (it throws), while its indexer raises RetrieveVirtualItem for
+    /// the row as the list itself does when drawing it. A row its owner fails to supply reads
+    /// "(unreadable: …)" rather than failing the whole read.
+    /// </summary>
+    internal static List<string> ListViewRows(ListView lv, int max)
+    {
+        int count = Math.Min(lv.Items.Count, Math.Max(0, max));
+        var rows = new List<string>(count);
+        for (int i = 0; i < count; i++)
+        {
+            try
+            {
+                var it = lv.Items[i];
+                rows.Add(string.Join(" | ", it.SubItems.Cast<ListViewItem.ListViewSubItem>().Select(s => s.Text)));
+            }
+            catch (Exception ex)
+            {
+                rows.Add($"(unreadable: {ex.GetType().Name}: {ex.Message})");
+            }
+        }
+        return rows;
     }
 
     private static IEnumerable<string> TreeLines(TreeNodeCollection nodes, int depth)
@@ -234,9 +267,11 @@ internal static class DevFormInspector
 
             case "type":
                 // WM_CHAR per character: the control's KeyPress/TextChanged run as if typed.
+                // A KeyPress handler may read Control.ModifierKeys, so clear a stale one first.
+                string typeNote = ClearStaleModifierState();
                 foreach (char ch in value ?? "")
                     SendMessage(c.Handle, WM_CHAR, (IntPtr)ch, IntPtr.Zero);
-                return "typed into " + DescribeOne(c);
+                return "typed into " + DescribeOne(c) + typeNote;
 
             case "key":
                 return Key(c, value);
@@ -299,10 +334,69 @@ internal static class DevFormInspector
         if (!Enum.TryParse(value, ignoreCase: true, out Keys key) || (key & Keys.Modifiers) != 0)
             return $"unknown key \"{value}\" (a Keys name without modifiers; a global hotkey goes through /hotkey)";
         // Posted to the control's own queue, so WinForms runs its normal key processing
-        // (ProcessCmdKey, KeyDown, IsInputKey) for it. Modifier state cannot be faked this way.
+        // (ProcessCmdKey, KeyDown, IsInputKey) for it.
+        string note = ClearStaleModifierState();
         PostMessage(c.Handle, WM_KEYDOWN, (IntPtr)(int)key, (IntPtr)1);
         PostMessage(c.Handle, WM_KEYUP, (IntPtr)(int)key, unchecked((IntPtr)(int)0xC0000001));
-        return $"posted {key} to {DescribeOne(c)}";
+        return $"posted {key} to {DescribeOne(c)}{note}";
+    }
+
+    /// <summary>
+    /// WinForms adds the modifiers from the UI thread's key state (Control.ModifierKeys reads
+    /// GetKeyState, and TranslateMessage reads the same state), which keeps a Ctrl whose release
+    /// went to another window: a posted Enter then arrives as Ctrl+Enter (2026-12-11, C680
+    /// touchscreen). So clear every modifier the thread's state holds but the real keyboard
+    /// (GetAsyncKeyState) does not, on the UI thread, before posting. Not restored afterwards:
+    /// the cleared bit was already wrong, and the thread's next real input rewrites the state.
+    /// A modifier really held is left alone and reported. Returns a note for the answer, or "".
+    /// </summary>
+    private static string ClearStaleModifierState()
+    {
+        var state = new byte[256];
+        if (!GetKeyboardState(state)) return " (warning: could not read the window's key state; a stale modifier may arrive with the key)";
+        string note = "";
+        var cleared = ClearStaleModifiers(state, vk => (GetAsyncKeyState(vk) & 0x8000) != 0);
+        if (cleared.Count > 0)
+            note = SetKeyboardState(state)
+                ? $" (cleared stale {ModifierNames(cleared)} from the window's key state)"
+                : $" (warning: stale {ModifierNames(cleared)} in the window's key state, and clearing it failed: the key may arrive with it)";
+        var held = ModifierVks.Where(vk => (state[vk] & 0x80) != 0).ToList();
+        if (held.Count > 0)
+            note += $" (note: {ModifierNames(held)} is held on the real keyboard, so the window reads it with the key)";
+        return note;
+    }
+
+    /// <summary>Shift, Ctrl, Alt (each generic, left and right) and both Windows keys.</summary>
+    internal static readonly int[] ModifierVks = [0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C];
+
+    /// <summary>
+    /// Clears, in a GetKeyboardState buffer, the down bit (0x80) of every modifier that
+    /// <paramref name="physicallyHeld"/> says is not held on the real keyboard, keeping its toggle
+    /// bit. Returns the virtual keys it cleared.
+    /// </summary>
+    internal static List<int> ClearStaleModifiers(byte[] state, Func<int, bool> physicallyHeld)
+    {
+        var cleared = new List<int>();
+        foreach (int vk in ModifierVks)
+        {
+            if ((state[vk] & 0x80) == 0 || physicallyHeld(vk)) continue;
+            state[vk] = (byte)(state[vk] & 0x7F);
+            cleared.Add(vk);
+        }
+        return cleared;
+    }
+
+    /// <summary>"Ctrl", "Shift+Alt"…: the distinct modifiers among virtual keys, in a fixed order.</summary>
+    internal static string ModifierNames(IEnumerable<int> vks)
+    {
+        var set = vks.Select(vk => vk switch
+        {
+            0x10 or 0xA0 or 0xA1 => "Shift",
+            0x11 or 0xA2 or 0xA3 => "Ctrl",
+            0x12 or 0xA4 or 0xA5 => "Alt",
+            _ => "Win",
+        }).ToHashSet();
+        return string.Join("+", new[] { "Ctrl", "Shift", "Alt", "Win" }.Where(set.Contains));
     }
 
     private static void ActivateForm(Form form)
@@ -321,4 +415,7 @@ internal static class DevFormInspector
 
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool GetKeyboardState(byte[] state);
+    [DllImport("user32.dll")] private static extern bool SetKeyboardState(byte[] state);
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vk);
 }

@@ -80,6 +80,22 @@ public partial class MainForm : IDevHost
     void IDevHost.TriggerHotkey(HotkeyAction action) =>
         OnHotkeyTriggered(hotkeyManager, new HotkeyEventArgs { Action = action });
 
+    /// <summary>
+    /// Why a /ui action sent now would be lost, or null when the main form's panel is ready.
+    /// Opening a panel (PanelsListBox_SelectedIndexChanged) only starts <c>_panelLoadTimer</c>
+    /// (the panel-list debounce); its tick builds the new controls in a BeginInvoke with
+    /// <c>_buildingPanel</c> set, and clears that flag on a one-shot timer after the build. Until
+    /// then the window still shows the old panel's controls, and every panel combo's
+    /// SelectionChangeCommitted handler returns early on <c>_buildingPanel</c>: the combo shows
+    /// the pick, nothing reaches the sim.
+    /// </summary>
+    string? IDevHost.UiNotReady =>
+        _pendingPanelLoad != null || _panelLoadTimer?.Enabled == true
+            ? string.Create(CultureInfo.InvariantCulture, $"the \"{_pendingPanelLoad ?? currentPanel}\" panel waits out the {_panelLoadTimer?.Interval ?? 0} ms panel-list debounce; its controls are not built yet")
+            : _buildingPanel
+                ? $"the \"{currentPanel}\" panel is still building; its combos ignore changes until the build settles"
+                : null;
+
     Services.ICameraViewIo? IDevHost.Camera => simConnectManager?.IsConnected == true ? simConnectManager : null;
 
     object IDevHost.EvalGlobals =>
