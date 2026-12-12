@@ -24,95 +24,14 @@ namespace MSFSBlindAssist.SimConnect;
 /// it were still on its way back eight reads later — a request SimConnect has not yet answered is
 /// simply replaced by the re-issue under the same id.
 ///
-/// Thread-safe. Completions arrive on the dispatch (UI) thread; continuations run asynchronously
-/// so the dispatch never runs the display read's code inline.
+/// The mechanics live in <see cref="RequestIdRangeWaiters{T}"/>, shared with the developer
+/// server's unit reads (<see cref="SimConnectManager.ReadInUnitAsync"/>).
 /// </summary>
-internal sealed class CameraReadWaiters
+internal sealed class CameraReadWaiters : RequestIdRangeWaiters<CameraViewReading>
 {
-    /// <summary>The id <see cref="Begin"/> hands out when every id in the range is still awaited.</summary>
-    public const int NoRequestId = -1;
-
-    private readonly object _lock = new();
-    private readonly Dictionary<int, TaskCompletionSource<CameraViewReading?>> _pending = new();
-    private readonly int _firstRequestId;
-    private readonly int _count;
-    private int _nextOffset;
-
     /// <param name="firstRequestId">The first id of the range.</param>
     /// <param name="count">How many ids the range holds, counting up from <paramref name="firstRequestId"/>.</param>
-    public CameraReadWaiters(int firstRequestId, int count)
+    public CameraReadWaiters(int firstRequestId, int count) : base(firstRequestId, count)
     {
-        if (count < 1) throw new ArgumentOutOfRangeException(nameof(count), count, "The range needs at least one id.");
-        _firstRequestId = firstRequestId;
-        _count = count;
-    }
-
-    /// <summary>True for an id inside the range — the dispatch's test for "this answer is a camera read".</summary>
-    public bool Owns(int requestId) => requestId >= _firstRequestId && requestId < _firstRequestId + _count;
-
-    /// <summary>
-    /// Registers a read under the next free id in the range (rotating, skipping any id still
-    /// awaited) and returns that id — issue the request under it — and the task its answer
-    /// completes. When every id is still awaited: <see cref="NoRequestId"/> and a task already
-    /// completed with null, and the caller issues nothing.
-    /// </summary>
-    public (int RequestId, Task<CameraViewReading?> Result) Begin()
-    {
-        lock (_lock)
-        {
-            for (int tried = 0; tried < _count; tried++)
-            {
-                int requestId = _firstRequestId + _nextOffset;
-                _nextOffset = (_nextOffset + 1) % _count;
-                if (_pending.ContainsKey(requestId)) continue;
-
-                var tcs = new TaskCompletionSource<CameraViewReading?>(TaskCreationOptions.RunContinuationsAsynchronously);
-                _pending[requestId] = tcs;
-                return (requestId, tcs.Task);
-            }
-        }
-        return (NoRequestId, Task.FromResult<CameraViewReading?>(null));
-    }
-
-    /// <summary>
-    /// Completes the read registered under <paramref name="requestId"/> with
-    /// <paramref name="reading"/>. False when no read is waiting on that id — it was abandoned
-    /// (timed out, or its request failed), already answered, or never handed out — and the answer
-    /// then completes nothing.
-    /// </summary>
-    public bool Complete(int requestId, CameraViewReading reading)
-    {
-        TaskCompletionSource<CameraViewReading?>? tcs;
-        lock (_lock)
-        {
-            if (!_pending.Remove(requestId, out tcs)) return false;
-        }
-        return tcs.TrySetResult(reading);
-    }
-
-    /// <summary>
-    /// Forgets the read registered under <paramref name="requestId"/> — its caller gave up — and
-    /// releases its task with null. Its late answer then completes nothing.
-    /// </summary>
-    public void Abandon(int requestId)
-    {
-        TaskCompletionSource<CameraViewReading?>? tcs;
-        lock (_lock)
-        {
-            if (!_pending.Remove(requestId, out tcs)) return;
-        }
-        tcs.TrySetResult(null);
-    }
-
-    /// <summary>Releases every waiting read with null — a disconnect or aircraft switch means no answer is coming.</summary>
-    public void FailAll()
-    {
-        List<TaskCompletionSource<CameraViewReading?>> waiting;
-        lock (_lock)
-        {
-            waiting = new List<TaskCompletionSource<CameraViewReading?>>(_pending.Values);
-            _pending.Clear();
-        }
-        foreach (var tcs in waiting) tcs.TrySetResult(null);
     }
 }

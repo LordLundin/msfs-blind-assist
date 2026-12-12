@@ -942,6 +942,7 @@ public partial class SimConnectManager
         _cacheOnlyPolls.Clear();
         _freshReads.FailAll();
         FailCameraViewRead();
+        FailUnitReads(connectionClosed: false);
 
         // Reset ID counter to avoid accumulating stale ID ranges over multiple switches
         nextDataDefinitionId = 1000;

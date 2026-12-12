@@ -51,6 +51,10 @@ search for a named enum member. From low to high:
   enum at all: the dispatcher matches 370 (waypoint info) and 371/372 (hand fly's heading and
   vertical speed, issued in `SimConnectManager.Monitoring.cs`) by raw `(DATA_REQUESTS)` casts in
   `SimConnectManager.Dispatch.cs`.
+- **395–398** — the developer server's unit reads (`REQUEST_UNIT_READ` = 395,
+  `SimConnectManager.UnitReadIdCount` = 4, `SimConnectManager.UnitReads.cs`): a SimVar or L:var
+  read once in a unit `/lvar` names, over ONE definition (`DEF_UNIT_READ` = 395) re-filled per
+  read, each read on its own id through `RequestIdRangeWaiters<T>` like the camera reads.
 - **500** — `REQUEST_AI_TRAFFIC`, TCAS's own ~150 nm sweep (`RequestAiTrafficData`).
 - **505–508** — the hand-numbered guidance frames, matched by the dispatcher via a raw
   `(DATA_REQUESTS)` cast rather than a named enum member: 505 visual guidance, 506 takeoff
