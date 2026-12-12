@@ -22,12 +22,16 @@ public partial class SkywardC680Definition
 
     internal const string StallWarningOnLine = "Stall warning", StallWarningOffLine = "Stall warning off";
 
+    /// <summary>The one Ctrl+M row "Stall Warning": never fed by the sim, it carries the line's mute, like the Gear row.</summary>
+    internal const string StallWarningMuteKey = "C680_STALL_WARNING";
+
     // Whether the stall warning was last said as on.
     private bool _stallWarningSaid;
 
     /// <summary>
-    /// A flag read on its own subscription every frame it changes (SIM_FRAME with the CHANGED flag), so a half-second
-    /// warning is never missed between two 1 Hz batches. Its panel row reads "--" until its first change.
+    /// A shaker flag read on its own subscription every frame it changes (SIM_FRAME with the CHANGED flag), so a
+    /// half-second warning is never missed between two 1 Hz batches. Its panel row reads "--" until its first change.
+    /// No Ctrl+M row of its own: both shakers speak one line, muted by the "Stall Warning" row (VAR-9).
     /// </summary>
     private static void ReadEveryFrame(Dictionary<string, SimVarDefinition> v, string key)
     {
@@ -35,17 +39,19 @@ public partial class SkywardC680Definition
         v[key].IsAnnounced = true;
         v[key].ExcludeFromBatch = true;
         v[key].HighFrequency = true;
+        v[key].ExcludeFromMonitorManager = true;
     }
 
     /// <summary>
     /// Says the stall warning starting and ending, interrupting, as the warning it is: one line for either shaker
-    /// starting, "off" once both have stopped. Inside MainForm's mute wrap: Ctrl+M's shaker row mutes its own changes.
+    /// starting, "off" once both have stopped. The immediate line passes MainForm's mute wrap, so it checks the
+    /// "Stall Warning" row itself; a muted change still moves the state, so unmuting says only what follows.
     /// </summary>
     private bool AnnounceStallWarning(string key, ScreenReaderAnnouncer announcer)
     {
         if (Array.IndexOf(StallWarningKeys, key) < 0) return false;
         bool on = StallWarningKeys.Any(k => Live(k) >= 0.5);
-        if (StallWarningLine(_stallWarningSaid, on) is { } line) announcer.AnnounceImmediate(line);
+        if (StallWarningLine(_stallWarningSaid, on) is { } line && !IsMuted(StallWarningMuteKey)) announcer.AnnounceImmediate(line);
         _stallWarningSaid = on;
         return true;
     }
