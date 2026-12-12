@@ -93,11 +93,16 @@ public static class C680PfdReadout
             ? $"Airspeed: {Whole(Math.Max(ias, 0))} knots" + (f.Mach is { } m && double.IsFinite(m) && (machThreshold == null || m >= machThreshold)
                 ? ", Mach " + m.ToString("0.00", Inv) : "")
             : "Airspeed: not yet read";
-        string source = f.SpeedManual switch { true => ", Manual", false => ", FMS", null => "" };
-        string target = f.TargetIsMach == true && f.MachTarget is { } mt && double.IsFinite(mt) ? $"Speed target: Mach {mt.ToString("0.00", Inv)}{source}"
-            : f.TargetIsMach == false && f.SpeedTarget is { } st && double.IsFinite(st) ? $"Speed target: {Whole(st)} knots{source}"
+        return new[] { speed, SpeedTarget(f.TargetIsMach, f.MachTarget, f.SpeedTarget, f.SpeedManual) };
+    }
+
+    /// <summary>"Speed target: 250 knots, Manual" or "Speed target: Mach 0.72, FMS": the target in use with its source (also Shift+S).</summary>
+    public static string SpeedTarget(bool? targetIsMach, double? machTarget, double? speedTarget, bool? speedManual)
+    {
+        string source = speedManual switch { true => ", Manual", false => ", FMS", null => "" };
+        return targetIsMach == true && machTarget is { } mt && double.IsFinite(mt) ? $"Speed target: Mach {mt.ToString("0.00", Inv)}{source}"
+            : targetIsMach == false && speedTarget is { } st && double.IsFinite(st) ? $"Speed target: {Whole(st)} knots{source}"
             : "Speed target: not yet read";
-        return new[] { speed, target };
     }
 
     /// <summary>
@@ -115,13 +120,26 @@ public static class C680PfdReadout
         return new[] { altitude, preselect, vs };
     }
 
+    /// <summary>The preselect row while the PFD draws dashes in its box (no preselect set since power-up).</summary>
+    public const string PreselectNotSet = "Altitude preselect: not set";
+
+    /// <summary>Whether <paramref name="row"/> is the readout's preselect row (<see cref="AltitudeRows"/>).</summary>
+    public static bool IsPreselectRow(string row) => row.StartsWith("Altitude preselect:", StringComparison.Ordinal);
+
     /// <summary>Below this many feet per minute either way the vertical speed reads "level".</summary>
     public const double LevelFpm = 50;
 
-    /// <summary>"Heading: 095, bug 100", in the PFD's three digits.</summary>
+    /// <summary>
+    /// "Heading: 095, bug 100", in the PFD's three digits; north is 360, as the PFD's heading and HDG boxes draw it
+    /// (garminsdk BearingDisplay: "HDG 360°", seen 2026-12-12).
+    /// </summary>
     public static string HeadingRow(C680PfdFlight f)
     {
-        static string Deg(double d) => ((int)Math.Round((((d % 360) + 360) % 360))).ToString("000", Inv).Replace("360", "000");
+        static string Deg(double d)
+        {
+            int whole = (int)Math.Round((((d % 360) + 360) % 360));
+            return (whole == 0 ? 360 : whole).ToString("000", Inv);
+        }
         if (f.Heading is not { } h || !double.IsFinite(h)) return "Heading: not yet read";
         return $"Heading: {Deg(h)}" + (f.HeadingBug is { } b && double.IsFinite(b) ? $", bug {Deg(b)}" : "");
     }

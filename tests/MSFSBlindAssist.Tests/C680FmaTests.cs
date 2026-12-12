@@ -273,6 +273,18 @@ public class C680FmaTests
         Assert.Equal("VS", a.Sample(R(lat: "HEADING", vert: "VS"), "s1", 2000 + C680FmaAnnouncer.PressEchoMs + 400, false));   // expired
     }
 
+    // The Ctrl+P window closed before the HDG button showed "HDG: On": the reader never read it, so the FMA says it.
+    [Fact]
+    public void AForgottenPressIsSaidInFull()
+    {
+        var a = new C680FmaAnnouncer();
+        a.Sample(R(lat: "ROLL"), "s1", 0, false);
+        a.NotePress("HDG", 100);
+        a.ForgetPress("HDG");
+        a.Sample(R(lat: "HEADING"), "s1", 600, false);
+        Assert.Equal("HDG", a.Sample(R(lat: "HEADING"), "s1", 900, false));
+    }
+
     [Fact]
     public void TwoQuickPressesEachLeaveOutTheirOwnEcho()
     {

@@ -396,6 +396,22 @@ public class ScreenshotService
         }
     }
 
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    /// <summary>
+    /// True when the MSFS window is minimized: Windows then holds only a title-bar-sized window
+    /// parked off screen, so a capture is a picture of the title bar.
+    /// </summary>
+    public bool IsMsfsWindowMinimized()
+    {
+        IntPtr hwnd = FindMsfsWindow();
+        return hwnd != IntPtr.Zero && IsIconic(hwnd);
+    }
+
+    /// <summary>The simulator's main window, or zero when no simulator is running.</summary>
+    public IntPtr MsfsWindowHandle() => FindMsfsWindow();
+
     /// <summary>
     /// Checks if the MSFS window is currently available.
     /// </summary>

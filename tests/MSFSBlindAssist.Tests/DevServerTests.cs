@@ -1,3 +1,4 @@
+using System.Windows.Forms;
 using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Dev;
 using Xunit;
@@ -107,4 +108,149 @@ public class DevAccessTests
     [Fact]
     public void An_ipv6_loopback_host_passes() =>
         Assert.Null(DevAccess.Check(Req("Host: [::1]:8790", "X-Dev-Token: secret"), "secret", true));
+}
+
+public class DevFormInspectorTests
+{
+    private const int VK_CONTROL = 0x11, VK_LCONTROL = 0xA2, VK_SHIFT = 0x10, VK_LSHIFT = 0xA0, VK_CAPITAL = 0x14;
+
+    [Fact]
+    public void A_stale_ctrl_is_cleared_and_its_toggle_bit_kept()
+    {
+        var state = new byte[256];
+        state[VK_CONTROL] = 0x81;     // down + toggled
+        state[VK_LCONTROL] = 0x80;
+        state[VK_CAPITAL] = 0x81;     // not a modifier: left alone
+
+        var cleared = DevFormInspector.ClearStaleModifiers(state, _ => false);
+
+        Assert.Equal(new[] { VK_CONTROL, VK_LCONTROL }, cleared);
+        Assert.Equal(0x01, state[VK_CONTROL]);
+        Assert.Equal(0x00, state[VK_LCONTROL]);
+        Assert.Equal(0x81, state[VK_CAPITAL]);
+        Assert.Equal("Ctrl", DevFormInspector.ModifierNames(cleared));
+    }
+
+    [Fact]
+    public void A_modifier_held_on_the_real_keyboard_is_kept()
+    {
+        var state = new byte[256];
+        state[VK_SHIFT] = 0x80;
+        state[VK_LSHIFT] = 0x80;
+        state[VK_CONTROL] = 0x80;
+
+        var cleared = DevFormInspector.ClearStaleModifiers(state, vk => vk is VK_SHIFT or VK_LSHIFT);
+
+        Assert.Equal(new[] { VK_CONTROL }, cleared);
+        Assert.Equal(0x80, state[VK_SHIFT]);
+        Assert.Equal(0x00, state[VK_CONTROL]);
+    }
+
+    [Fact]
+    public void Modifier_names_are_distinct_and_in_a_fixed_order() =>
+        Assert.Equal("Ctrl+Shift+Win", DevFormInspector.ModifierNames(new[] { 0x5B, 0xA1, 0x10, 0xA3, 0x11 }));
+
+    [Fact]
+    public void A_virtual_list_view_is_read_by_index_and_capped()
+    {
+        using var lv = new ListView { VirtualMode = true, View = View.Details, VirtualListSize = 5 };
+        lv.RetrieveVirtualItem += (_, e) =>
+        {
+            if (e.ItemIndex == 2) throw new InvalidOperationException("no row");
+            e.Item = new ListViewItem(new[] { "Row " + e.ItemIndex, "detail" });
+        };
+
+        var rows = DevFormInspector.ListViewRows(lv, max: 4);
+
+        Assert.Equal(4, rows.Count);
+        Assert.Equal("Row 0 | detail", rows[0]);
+        Assert.StartsWith("(unreadable: InvalidOperationException: no row", rows[2]);
+        Assert.Equal("Row 3 | detail", rows[3]);
+        // The describe path that used to throw on a virtual list.
+        string described = DevFormInspector.DescribeOne(lv, withItems: true);
+        Assert.Contains("5 item(s) (virtual)", described);
+        Assert.Contains("[4] Row 4 | detail", described);
+    }
+
+    [Fact]
+    public void An_ordinary_list_view_reads_the_same_way()
+    {
+        using var lv = new ListView();
+        lv.Items.Add(new ListViewItem(new[] { "KJFK", "Kennedy" }));
+        Assert.Equal(new[] { "KJFK | Kennedy" }, DevFormInspector.ListViewRows(lv, 10));
+    }
+}
+
+/// <summary>The developer server's variable routes: parsing and wording, under a comma-decimal culture too.</summary>
+public class DevVarTextTests
+{
+    private static T UnderCulture<T>(string name, Func<T> f)
+    {
+        var saved = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(name);
+        try { return f(); }
+        finally { System.Globalization.CultureInfo.CurrentCulture = saved; }
+    }
+
+    [Theory]
+    [InlineData("A32NX_FOO", "L:A32NX_FOO")]
+    [InlineData("L:A32NX_FOO", "L:A32NX_FOO")]
+    [InlineData("l:A32NX_FOO", "L:A32NX_FOO")]
+    [InlineData(" L:1:A32NX_FOO ", "L:1:A32NX_FOO")]
+    [InlineData("B787_IRS_Knob_State:1", "L:B787_IRS_Knob_State:1")]
+    [InlineData("A:PLANE ALTITUDE", "A:PLANE ALTITUDE")]
+    [InlineData("a:PLANE ALTITUDE", "A:PLANE ALTITUDE")]
+    public void An_lvar_name_gets_one_L_prefix(string given, string expected) =>
+        Assert.Equal(expected, DevVarText.LVarName(given));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("L:")]
+    public void An_empty_name_is_refused(string? given) => Assert.Null(DevVarText.LVarName(given));
+
+    [Fact]
+    public void The_calculator_write_is_invariant_and_fixed_point_under_a_comma_culture()
+    {
+        Assert.Equal("0.5 (>L:X, percent over 100)", UnderCulture("sv-SE", () => DevVarText.CalcWrite("L:X", 0.5, "percent over 100")));
+        Assert.Equal("0.00001 (>L:X, number)", UnderCulture("de-DE", () => DevVarText.CalcWrite("L:X", 1e-5, "number")));
+        Assert.Equal("-1013.25 (>L:1:X, millibars)", DevVarText.CalcWrite("L:1:X", -1013.25, "millibars"));
+    }
+
+    [Fact]
+    public void Values_print_and_parse_invariant_under_a_comma_culture()
+    {
+        Assert.Equal("29.92", UnderCulture("sv-SE", () => DevVarText.Number(29.92)));
+        Assert.Equal("(no value)", DevVarText.Number(null));
+        Assert.True(UnderCulture("de-DE", () => DevVarText.TryValue("29.92", out double v) && v == 29.92));
+        Assert.False(DevVarText.TryValue(null, out _));
+    }
+
+    [Theory]
+    [InlineData(null, DevVarText.DefaultWaitMs)]
+    [InlineData("junk", DevVarText.DefaultWaitMs)]
+    [InlineData("500", 500)]
+    [InlineData("-5", 0)]
+    [InlineData("999999", DevVarText.MaxWaitMs)]
+    public void Wait_defaults_and_clamps(string? q, int expected) => Assert.Equal(expected, DevVarText.Wait(q));
+
+    [Theory]
+    [InlineData(null, "Calc", true)]
+    [InlineData("calc", "Calc", true)]
+    [InlineData("DEF", "DataDef", true)]
+    [InlineData("app", "App", true)]
+    [InlineData("mcp", "Calc", false)]
+    public void Via_names_the_write_path(string? via, string expected, bool ok)
+    {
+        Assert.Equal(ok, DevVarText.TryVia(via, out var w));
+        Assert.Equal(expected, w.ToString());
+    }
+
+    [Fact]
+    public void The_refresh_line_says_plainly_when_no_answer_came()
+    {
+        Assert.Equal("  refresh: fresh value 1.5 after 40 ms", UnderCulture("sv-SE", () => DevVarText.RefreshLine(1.5, 40, 2000)));
+        Assert.Contains("NO answer within 2000 ms", DevVarText.RefreshLine(null, 2001, 2000));
+        Assert.Contains("old cached", DevVarText.RefreshLine(null, 2001, 2000));
+    }
 }

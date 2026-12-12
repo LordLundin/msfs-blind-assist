@@ -157,6 +157,33 @@ public sealed class C680FoActionExecutor : IFoActionExecutor
     /// <summary>Write one control by its definition key (a checklist tick, an automation). Never tracked as a start.</summary>
     public Task<bool> Set(string varKey, int value) => DispatchAsync(varKey, value, null);
 
+    /// <summary>
+    /// All three altimeters (both PFDs and the standby) to standard, through the definition's own Ctrl+B Standard
+    /// write, which also marks their rows said. Paced and gated like every other write.
+    /// </summary>
+    public Task<bool> AltimetersStandard() => AltimetersWrite(standard: true);
+
+    /// <summary>All three altimeters off standard, each back to the pressure it held (the transition level), through the
+    /// definition's own write. Paced and gated like every other write.</summary>
+    public Task<bool> AltimetersOffStandard() => AltimetersWrite(standard: false);
+
+    private async Task<bool> AltimetersWrite(bool standard)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (!IsAvailable) return false;
+            await PaceAsync();
+            var sc = _sc;
+            if (sc is not { IsConnected: true } || _def == null) return false;
+            if (standard) _def.ApplyAltimetersStandard(sc);
+            else _def.ApplyAltimetersOffStandard(sc);
+            _lastWriteUtc = DateTime.UtcNow;
+            return true;
+        }
+        finally { _gate.Release(); }
+    }
+
     private async Task<bool> DispatchAsync(string name, int? target, CancellationToken? run)
     {
         await _gate.WaitAsync();

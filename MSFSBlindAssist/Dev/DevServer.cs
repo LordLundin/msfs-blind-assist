@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Hotkeys;
+using MSFSBlindAssist.Services;
 using MSFSBlindAssist.Utils;
 using MSFSBlindAssist.Utils.Logging;
 
@@ -22,13 +23,38 @@ internal interface IDevHost
 
     double? CachedValue(string key);
 
-    void RequestVariable(string key);
+    /// <summary>Force-reads a variable and completes on the sim's answer; null when none came within the time.</summary>
+    Task<double?> ReadFreshAsync(string key, int timeoutMs);
+
+    /// <summary>What a panel's status row shows for this value (the definition's display override and all), or null with no aircraft.</summary>
+    string? PanelText(string key, SimConnect.SimVarDefinition def, double value);
+
+    /// <summary>The display panels whose status list includes this variable.</summary>
+    IReadOnlyList<string> PanelsShowing(string key);
+
+    /// <summary>Does what showing a display panel does (OnDisplayPanelShown); an error text, or null when done.</summary>
+    string? ShowDisplayPanel(string panel);
+
+    /// <summary>Reads a SimVar or L:var (an L: name) in a unit, once; null when no answer came.</summary>
+    Task<double?> ReadInUnitAsync(string simVarName, string unit, int timeoutMs);
+
+    /// <summary>Writes an L:var (an L: name) in a unit; an error text, or null when sent.</summary>
+    string? WriteLVar(string lvarName, double value, string unit, DevLVarWrite via);
 
     /// <summary>Runs a hotkey action exactly as if its key had been pressed.</summary>
     void TriggerHotkey(HotkeyAction action);
 
     /// <summary>The object scripts sent to /eval see as their globals.</summary>
     object EvalGlobals { get; }
+
+    /// <summary>
+    /// Why a /ui action sent now would be lost (a panel still opening), or null when ready.
+    /// Read on the UI thread.
+    /// </summary>
+    string? UiNotReady { get; }
+
+    /// <summary>The simulator camera, or null with no SimConnect connection.</summary>
+    Services.ICameraViewIo? Camera { get; }
 }
 
 /// <summary>
@@ -54,14 +80,20 @@ internal sealed class DevServer
     private readonly DevSpeechLog _speech = new();
     private readonly string _token;
     private readonly DevEval _eval;
+    private readonly DevCamera _camera = new();
+    private readonly DevVars _vars;
     private DevHttpServer? _http;
 
     private DevServer(IDevHost host)
     {
         _host = host;
+        _vars = new DevVars(host);
         _token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         _eval = new DevEval(host);
     }
+
+    /// <summary>True once the server has started (a Debug build without MSFSBA_DEV=0).</summary>
+    public static bool IsRunning => _instance != null;
 
     /// <summary>%APPDATA%\MSFSBlindAssist\dev, beside the logs folder.</summary>
     public static string Folder => Path.Combine(Path.GetDirectoryName(AppLogs.Dir)!, "dev");
@@ -135,12 +167,17 @@ internal sealed class DevServer
                 ? f.GetType().Name + ": " + DevFormInspector.DescribeOne(c, r.Flag("items")) : f.GetType().Name + ": nothing focused"));
             case "/msaa": return Msaa(r);
             case "/ui": return Ui(r);
-            case "/vars": return OnUi(() => Vars(r));
-            case "/var": return OnUi(() => Var(r));
+            case "/vars": return OnUi(() => _vars.List(r));
+            case "/var": return OnUiAsync(() => _vars.OneAsync(r));
+            case "/lvar": return OnUiAsync(() => _vars.LVarAsync(r, r.Method.Equals("POST", StringComparison.Ordinal)));
             case "/hotkeys": return DevResponse.Ok(string.Join("\n", Enum.GetNames<HotkeyAction>()
                 .Where(n => r.Q("filter") is not { } f || n.Contains(f, StringComparison.OrdinalIgnoreCase))));
             case "/hotkey": return Hotkey(r);
             case "/eval": return Eval(r);
+            case "/screenshot": return Screenshot(r);
+            case "/camera": return Camera(r);
+            case "/mouse": return Mouse(r);
+            case "/web": return Web(r);
             default: return DevResponse.Error(404, $"no route {r.Path}; GET /help lists them");
         }
     }
@@ -158,15 +195,40 @@ internal sealed class DevServer
         GET  /msaa?form=F&control=C&depth=D&max=N&invisible=1
                                               the accessibility tree a screen reader is handed
         POST /ui?form=F&control=C&do=A&value=V
-                                              A = focus | click | select | settext | type | key
-        GET  /vars?filter=S&max=N             variables of the current aircraft with cached values
-        GET  /var?key=K&refresh=1             one variable; refresh asks the sim again
+                                              A = focus | click | select | settext | type | key.
+                                              Waits (up to 5 s) for a panel still opening; key
+                                              and type clear a stale Ctrl/Shift/Alt/Win first
+        GET  /vars?filter=S&max=N             variables of the current aircraft: cached value and
+                                              what a panel row shows for it
+        GET  /var?key=K&refresh=1&wait=MS&panel=P
+                                              one variable; refresh asks the sim and waits (up to
+                                              MS, default 2000) for the fresh value; panel= first
+                                              does what showing display panel P does
+        GET  /lvar?name=X&unit=U&wait=MS      read an L:var once, in unit U (default number)
+        POST /lvar?name=X&unit=U&value=V&via=calc|def|app
+                                              write an L:var in unit U (calc: MobiFlight, the
+                                              default; def: data definition; app: the app's
+                                              SetLVar), then read it back
         GET  /hotkeys?filter=S                hotkey action names
         POST /hotkey?action=A                 run a hotkey action as if pressed
         POST /eval                            body = C# run in the app (state kept between calls;
                                               ?reset=1 starts over). Globals: Main, Sim, Aircraft,
                                               Announcer, Get(obj,"member"), Call(obj,"method",args)
-        F = an index from /forms, a type name, part of a title, or "active" (default).
+        GET  /screenshot?x=X&y=Y&w=W&h=H      PNG of the sim window; x/y/w/h crop it, in the
+                                              full picture's pixels (window frame included)
+        GET  /camera                          camera state, view type and index, and the saved home
+        POST /camera?type=T&index=I           move the camera (type 1 pilot views, 2 instrument
+                                              views, 3 quickviews); the first move saves home
+        POST /camera?restore=1                put the camera back on the saved home
+        GET  /web?form=F&control=C&tree=1     a window's web page: the focused element as the screen
+                                              reader gets it; tree=1 the page in reading order
+        POST /web?form=F&key=K&n=N&shift=1    keys into the page as a keyboard user (Tab, Enter,
+        POST /web?form=F&type=TEXT            Space, arrows...); answers the new focus and what BA said
+        POST /mouse?do=A&x=X&y=Y             real mouse in the sim, at screenshot pixels. A = move,
+                                              click, double, right, hold (ms=), wheel (n=, minus is
+                                              down), drag or rdrag (to x2=,y2=). Takes the real
+                                              pointer and the sim's focus, then gives both back
+        F =an index from /forms, a type name, part of a title, or "active" (default).
         C = a control's Name, AccessibleName or text, or "focused" (default).
         """;
 
@@ -220,46 +282,39 @@ internal sealed class DevServer
         string? action = r.Q("do");
         if (string.IsNullOrEmpty(action)) return DevResponse.Error(400, "do= is required (focus, click, select, settext, type, key)");
         string? value = r.Q("value") ?? (r.Body.Length > 0 ? r.Body : null);
-        return OnUi(() => WithForm(r, f =>
-            DevFormInspector.FindControl(f, r.Q("control")) is { } c
-                ? DevFormInspector.Act(f, c, action, value)
-                : "error: no such control"));
-    }
+        string? spec = r.Q("control");
 
-    private string Vars(DevRequest r)
-    {
-        string? filter = r.Q("filter");
-        int max = int.TryParse(r.Q("max"), out int m) ? m : 500;
-        var sb = new StringBuilder();
-        int n = 0;
-        foreach (var (key, def) in _host.Variables.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
+        // A panel the main form is still opening would swallow the action (IDevHost.UiNotReady
+        // says how), so wait for it, checked and acted on in the SAME UI-thread call, so no new
+        // build can start between the check and the action. A panel never ready is an error.
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        bool didWait = false;
+        while (true)
         {
-            if (filter != null && !key.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                && !def.DisplayName.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                && !def.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
-            if (n++ >= max) { sb.Append("# more; raise max=\n"); break; }
-            sb.Append(VarLine(key, def)).Append('\n');
+            string? busy = null;
+            var res = OnUi(() =>
+            {
+                busy = _host.UiNotReady;
+                if (busy != null) return "";
+                return WithForm(r, f =>
+                    DevFormInspector.FindControl(f, spec) is { } c
+                        ? DevFormInspector.Act(f, c, action, value)
+                        : $"error: no control \"{spec ?? "focused"}\" in {f.GetType().Name} \"{f.Text}\" (matched on Name, AccessibleName or text; GET /form lists them)");
+            });
+            if (res.Status != 200) return res;
+            if (busy == null)
+            {
+                if (res.Body.StartsWith("error: ", StringComparison.Ordinal)) return DevResponse.Error(404, res.Body[7..].TrimEnd('\n'));
+                return didWait ? DevResponse.Ok($"(waited {waited.ElapsedMilliseconds} ms for the panel to finish opening)\n{res.Body}") : res;
+            }
+            if (waited.ElapsedMilliseconds >= UiReadyTimeoutMs)
+                return DevResponse.Error(409, $"nothing done: {busy} (still so after {waited.ElapsedMilliseconds} ms)");
+            didWait = true;
+            Thread.Sleep(UiPollMs);
         }
-        return n == 0 ? "no variables match\n" : sb.ToString();
     }
 
-    private string Var(DevRequest r)
-    {
-        string? key = r.Q("key");
-        if (key == null || !_host.Variables.TryGetValue(key, out var def)) return "error: no variable with that key\n";
-        if (r.Flag("refresh")) _host.RequestVariable(key);
-        return VarLine(key, def) + "\n  sim name: " + def.Name + "  type: " + def.Type + "  units: " + def.Units
-            + "  update: " + def.UpdateFrequency + (def.IsAnnounced ? "  announced" : "")
-            + (r.Flag("refresh") ? "\n  (refresh requested; read again for the answer)" : "") + "\n";
-    }
-
-    private string VarLine(string key, SimConnect.SimVarDefinition def)
-    {
-        double? v = _host.CachedValue(key);
-        string value = v is { } x ? x.ToString("R", CultureInfo.InvariantCulture) : "(no value)";
-        string desc = v is { } y && def.ValueDescriptions.TryGetValue(y, out var d) ? $" \"{d}\"" : "";
-        return $"{key} = {value}{desc}  ({def.DisplayName})";
-    }
+    private const int UiPollMs = 25, UiReadyTimeoutMs = 5000;
 
     private DevResponse Hotkey(DevRequest r)
     {
@@ -276,6 +331,94 @@ internal sealed class DevServer
         if (string.IsNullOrWhiteSpace(r.Body)) return DevResponse.Ok(r.Flag("reset") ? "reset" : "empty body");
         var task = OnUiAsync(() => _eval.RunAsync(r.Body));
         return task;
+    }
+
+    private static DevResponse Screenshot(DevRequest r)
+    {
+        // The service captures on its own thread with its own timeout; this pool thread just waits.
+        var service = new ScreenshotService();
+        if (service.IsMsfsWindowMinimized())
+        {
+            // A minimized window has no picture: restore it without taking focus from the pilot.
+            ShowWindowAsync(service.MsfsWindowHandle(), SW_SHOWNOACTIVATE);
+            Thread.Sleep(1500);
+            if (service.IsMsfsWindowMinimized()) return DevResponse.Error(409, "the simulator window is minimized and did not restore");
+        }
+        byte[]? png = service.CaptureAsync().GetAwaiter().GetResult();
+        if (png == null) return DevResponse.Error(503, "no picture: the simulator window was not found, or the capture timed out");
+        if (r.Q("x") == null && r.Q("y") == null && r.Q("w") == null && r.Q("h") == null) return DevResponse.Binary(png, "image/png");
+
+        using var full = new System.Drawing.Bitmap(new MemoryStream(png));
+        int x = IntQ(r, "x", 0), y = IntQ(r, "y", 0);
+        int w = IntQ(r, "w", full.Width - x), h = IntQ(r, "h", full.Height - y);
+        var area = System.Drawing.Rectangle.Intersect(new System.Drawing.Rectangle(x, y, w, h), new System.Drawing.Rectangle(0, 0, full.Width, full.Height));
+        if (area.Width <= 0 || area.Height <= 0)
+            return DevResponse.Error(400, string.Create(CultureInfo.InvariantCulture, $"the area is outside the {full.Width}x{full.Height} picture"));
+        using var part = full.Clone(area, full.PixelFormat);
+        using var ms = new MemoryStream();
+        part.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+        return DevResponse.Binary(ms.ToArray(), "image/png");
+    }
+
+    private DevResponse Web(DevRequest r)
+    {
+        bool post = r.Method.Equals("POST", StringComparison.Ordinal);
+        int waitMs = Math.Clamp(IntQ(r, "wait", 300), 0, 10000);
+        int modifiers = (r.Flag("alt") ? 1 : 0) | (r.Flag("ctrl") ? 2 : 0) | (r.Flag("shift") ? 8 : 0);
+        long since = _speech.Next;
+        return OnUiAsync(async () =>
+        {
+            var form = DevFormInspector.FindForm(r.Q("form"));
+            if (form == null) return "error: no such form (GET /forms lists them)";
+            var web = DevWeb.Find(form, r.Q("control"));
+            if (web == null) return "error: " + form.GetType().Name + " has no web page" + (r.Q("control") is { } c ? $" named \"{c}\"" : "");
+            if (!post) return r.Flag("tree") ? await DevWeb.TreeAsync(web, Math.Clamp(IntQ(r, "max", 400), 1, 20000)) : await DevWeb.FocusedAsync(web);
+
+            if (r.Q("key") is { } key)
+                for (int i = 0, n = Math.Clamp(IntQ(r, "n", 1), 1, 200); i < n; i++) await DevWeb.KeyAsync(web, key, modifiers);
+            else if ((r.Q("type") ?? (r.Body.Length > 0 ? r.Body : null)) is { } text)
+                await DevWeb.TypeAsync(web, text);
+            else
+                return "error: POST needs key= (with n=, shift=1, ctrl=1, alt=1) or type= (or the text as the body)";
+
+            await Task.Delay(waitMs);
+            string said = _speech.Render(since, out _);
+            return await DevWeb.FocusedAsync(web) + (said.Length > 0 ? "\nsaid:\n" + said.TrimEnd('\n') : "");
+        });
+    }
+
+    private const int SW_SHOWNOACTIVATE = 4;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ShowWindowAsync(IntPtr hwnd, int cmd);
+
+    private static DevResponse Mouse(DevRequest r)
+    {
+        if (!r.Method.Equals("POST", StringComparison.Ordinal)) return DevResponse.Error(400, "POST /mouse?do=A&x=X&y=Y");
+        if (r.Q("x") == null || r.Q("y") == null) return DevResponse.Error(400, "x= and y= are required (pixels of a /screenshot picture)");
+        int? x2 = r.Q("x2") != null ? IntQ(r, "x2", 0) : null;
+        int? y2 = r.Q("y2") != null ? IntQ(r, "y2", 0) : null;
+        string text = DevMouse.Act(new ScreenshotService().MsfsWindowHandle(), (r.Q("do") ?? "click").ToLowerInvariant(),
+            IntQ(r, "x", 0), IntQ(r, "y", 0), x2, y2, IntQ(r, "n", 1), IntQ(r, "ms", 500));
+        return text.StartsWith("error: ", StringComparison.Ordinal) ? DevResponse.Error(409, text[7..]) : DevResponse.Ok(text);
+    }
+
+    private static int IntQ(DevRequest r, string name, int fallback) =>
+        int.TryParse(r.Q(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : fallback;
+
+    private DevResponse Camera(DevRequest r)
+    {
+        bool post = r.Method.Equals("POST", StringComparison.Ordinal);
+        return OnUiAsync(async () =>
+        {
+            if (_host.Camera is not { } cam) return "error: not connected to the simulator";
+            if (!post) return await _camera.ReadAsync(cam);
+            if (r.Flag("restore")) return await _camera.RestoreAsync(cam);
+            if (!int.TryParse(r.Q("type"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int type)
+                || !int.TryParse(r.Q("index"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int index))
+                return "error: POST needs type= and index=, or restore=1";
+            return await _camera.MoveAsync(cam, type, index);
+        });
     }
 
     // ---- UI thread -------------------------------------------------------------------------

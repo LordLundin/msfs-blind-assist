@@ -90,6 +90,7 @@ public partial class SkywardC680Definition
         _casMonitor?.Dispose(); _casMonitor = null;
         _fmaMonitor?.Dispose(); _fmaMonitor = null;
         _mfdClient?.Dispose(); _mfdClient = null;
+        DisposePfdClients();
     }
 
     /// <summary>How often the MFD client polls the FMA, in milliseconds.</summary>
@@ -126,7 +127,8 @@ public partial class SkywardC680Definition
                 using var doc = System.Text.Json.JsonDocument.Parse(raw);
                 if (doc.RootElement.TryGetProperty("ok", out var ok) && ok.ValueKind == System.Text.Json.JsonValueKind.True
                     && doc.RootElement.TryGetProperty("rows", out var rows) && rows.ValueKind == System.Text.Json.JsonValueKind.Array)
-                    _engineStrip = rows.EnumerateArray().Select(r => r.GetString() ?? "").ToList();
+                    _engineStrip = WithTrimRow(rows.EnumerateArray().Select(r => r.GetString() ?? "").ToList(),
+                        doc.RootElement.TryGetProperty("trim", out var trim) ? TrimValues(trim) : null, OnGround);
             }
             catch (System.Text.Json.JsonException) { }
         }
@@ -135,6 +137,45 @@ public partial class SkywardC680Definition
 
     private List<string> _engineStrip = new();
 
+    /// <summary>The strip's trim values (stabilizer degrees, aileron and rudder percent), or null when it sent none.</summary>
+    private static (double stab, double ail, double rud)? TrimValues(System.Text.Json.JsonElement trim)
+    {
+        if (trim.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+        double? Num(string name) => trim.TryGetProperty(name, out var p) && p.ValueKind == System.Text.Json.JsonValueKind.Number ? p.GetDouble() : null;
+        return Num("stab") is { } s && Num("ail") is { } a && Num("rud") is { } r ? (s, a, r) : null;
+    }
+
+    /// <summary>The strip with its TRIM row in the call-outs' words (<see cref="C680Trim.EisRow"/>, [C680-49]) where the
+    /// strip sent the trim values; otherwise as the page wrote it. Pure.</summary>
+    internal static List<string> WithTrimRow(List<string> rows, (double stab, double ail, double rud)? trim, bool onGround)
+    {
+        if (trim is not { } t) return rows;
+        string row = C680Trim.EisRow(t.stab, t.ail, t.rud, onGround);
+        int i = rows.FindIndex(r => r.StartsWith("TRIM:", StringComparison.Ordinal));
+        var copy = new List<string>(rows);
+        if (i >= 0) copy[i] = row; else copy.Add(row);
+        return copy;
+    }
+
+    /// <summary>
+    /// The Alt+E window's buttons: the glareshield's acknowledge buttons, so a "new" message is acknowledged without
+    /// leaving the CAS (user 2026-12-11). Alt+C and Alt+W; the window has no other access key.
+    /// </summary>
+    internal static readonly IReadOnlyList<(string label, string controlKey)> CasWindowButtons = new[]
+    {
+        ("Acknowledge &caution", "C680_MASTER_CAUT_ACK"),
+        ("Acknowledge &warning", "C680_MASTER_WARN_ACK"),
+    };
+
+    /// <summary>A window button's press: the panel's own press of that control (<see cref="HandleUIVariableSet"/>),
+    /// the same write ([C680-1]) and the same feedback as the glareshield button.</summary>
+    private void PressFromCasWindow(string controlKey)
+    {
+        if (_mirrorTarget is not { IsConnected: true } sc || _backgroundAnnouncer is not { } ann) return;
+        if (!GetVariables().TryGetValue(controlKey, out var def)) return;
+        HandleUIVariableSet(controlKey, 1, def, sc, ann);
+    }
+
     private bool HandleCasHotkey(HotkeyAction action, ScreenReaderAnnouncer ann, HotkeyManager hk)
     {
         switch (action)
@@ -142,7 +183,7 @@ public partial class SkywardC680Definition
             case HotkeyAction.ReadDisplayUpperECAM:   // Alt+E: the CAS and engine window
                 hk.ExitOutputHotkeyMode();
                 if (_casMonitor == null) { ann.AnnounceImmediate("CAS not available."); return true; }
-                ShowWindow("cas", () => new Forms.Citation680.C680CasForm(_casMonitor, ScrapeEngineStripAsync));
+                ShowWindow("cas", () => new Forms.Citation680.C680CasForm(_casMonitor, ScrapeEngineStripAsync, CasWindowButtons, PressFromCasWindow));
                 return true;
             case HotkeyAction.ToggleECAMMonitoring:   // Ctrl+E: the call-outs
                 hk.ExitOutputHotkeyMode();

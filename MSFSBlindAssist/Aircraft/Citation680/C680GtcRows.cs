@@ -313,6 +313,19 @@ public static class C680GtcRows
     /// ("inc2", "dec2"); Ctrl+Enter pushes ("push"), Ctrl+Shift+Enter holds ("hold"); Alt+arrows pan
     /// the map ("up", "down", "left", "right"). The agent maps a command to the knob's own event.
     /// </summary>
+    /// <summary>
+    /// The key with only the modifiers physically held: a modifier WinForms added from a stale key state (a Ctrl whose
+    /// release went to another window) is dropped, so a plain Enter never pushes a knob (2026-12-11 13:26:50: "COM2 Freq,
+    /// push 1–2, hold swap" with no knob touched). Pure.
+    /// </summary>
+    public static Keys WithHeldModifiers(Keys key, bool ctrlHeld, bool shiftHeld, bool altHeld)
+    {
+        if (!ctrlHeld) key &= ~Keys.Control;
+        if (!shiftHeld) key &= ~Keys.Shift;
+        if (!altHeld) key &= ~Keys.Alt;
+        return key;
+    }
+
     public static string? KeyToKnobCommand(Keys key)
     {
         bool ctrl = (key & Keys.Control) != 0, shift = (key & Keys.Shift) != 0, alt = (key & Keys.Alt) != 0;

@@ -179,7 +179,7 @@ internal static class C680FoProcedures
             .LeaveAlone(s => !s.IsPosition(E.PowerSourceField, 0), "A power source is on line: interior left on.")
             .Set("AP_APU_ON", "APU: on", "C680_APU_KNOB", KnobOn, "C680_APU_KNOB", v => v > 0.5)
             .LeaveAlone(ExtPowerOn, ExtPower)
-            .Wait("AP_APU_SETTLE", FormattableString.Invariant($"Waiting {ApuOnSettleSeconds} seconds for the APU"), ApuOnSettleSeconds)
+            .Wait("AP_APU_SETTLE", "APU to settle", ApuOnSettleSeconds)
             .RunOnlyIfSent("AP_APU_ON")
             .Run("AP_APU_START", "APU: start", "C680_APU_KNOB", KnobStart, E.ApuRunningField, On, L(P, "APU"))
             .LeaveAlone(ExtPowerOn, ExtPower)
@@ -277,9 +277,10 @@ internal static class C680FoProcedures
             .Set("LU_ANTI_COLL", "Anti-collision lights: on", "C680_ANTI_COLL", 1, L(P, "ANTI COL"))
             .Sequence("LU_SEAT_BELTS", "Seat belt sign: recycle, on", new[] { ("C680_SEAT_BELTS", 0), ("C680_SEAT_BELTS", 1) }, L(P, "SEAT BELT SIGN"))
             .Run("LU_RADAR", "Radar: WX", C680AvionicsSettings.RadarKey, RadarWeather, null, null, L(P, "RADAR / TERRAIN"))
-            // TA/RA is the touchscreen's Auto: the transponder at Altitude, then the traffic mode (a mode other than
-            // Altitude would put the traffic mode back to Standby).
-            .Sequence("LU_XPDR", "Transponder: TA/RA", new[] { ("C680_FO_XPDR_MODE", XpdrAltitude), (C680AvionicsSettings.TrafficModeKey, TrafficAuto) }, L(P, "XPNDR"))
+            // The transponder at Altitude, then the traffic mode to the touchscreen's Auto, which is TA/RA (a
+            // transponder mode other than Altitude would put the traffic mode back to Standby). TA/RA is a traffic
+            // mode on the G5000, not a transponder mode, so the line names each as the touchscreen does.
+            .Sequence("LU_XPDR", "Transponder: ALT, traffic: Auto (TA/RA)",new[] { ("C680_FO_XPDR_MODE", XpdrAltitude), (C680AvionicsSettings.TrafficModeKey, TrafficAuto) }, L(P, "XPNDR"))
             .YawDamperOff("LU_YD", manageYd)
             .Check("LU_SPEEDBRAKE", "Speedbrakes retracted", E.SpeedbrakeRetractedField, On, 3)
             .Check("LU_STAB_TRIM", "Stabilizer trim in the takeoff band", E.StabInBandField, On, 3)
@@ -428,7 +429,7 @@ internal static class C680FoProcedures
             .Multi("SD_LIGHTS", "Exterior lights: off",
                 new[] { ("C680_LDG_L", 0), ("C680_LDG_R", 0), ("C680_TAXI", 0), ("C680_RECOG", 0), ("C680_PULSE", 0), ("C680_ANTI_COLL", 0), ("C680_WING_LT", 0), ("C680_TAIL_FLOOD", 0) },
                 E.ExteriorLightsOffField, On)
-            .Wait("SD_WAIT", FormattableString.Invariant($"Waiting {BatteriesOffDelaySeconds} seconds before the batteries"), BatteriesOffDelaySeconds)
+            .Wait("SD_WAIT", "Before the batteries go off", BatteriesOffDelaySeconds)
             .Multi("SD_BATT", "Batteries 1 and 2: off", new[] { ("C680_BATT_L", 0), ("C680_BATT_R", 0) }, E.BattsOffField, On, L(P, "BAT 1+2"))
             .LeaveAlone(s => !s.IsOn(E.ParkedField), "Not parked with the engines stopped: batteries left on.");
     }

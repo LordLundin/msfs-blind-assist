@@ -132,7 +132,7 @@ public sealed class C680PfdReadoutTests
             "Autothrottle: SPD", "Lateral: HDG, LOC armed", "Vertical: ALT, GS armed", "Autopilot: AP, YD, FD",
             "Airspeed: 245 knots, Mach 0.62", "Speed target: 250 knots, Manual",
             "Altitude: 12340 feet", "Altitude preselect: 15000 feet", "Vertical speed: 1512 feet per minute up, target 1500",
-            "Heading: 095, bug 000",
+            "Heading: 095, bug 360",
             "Localizer, LOC1: pointer centred", "Glideslope: pointer centred",
             "Baro: 1013, 29.92", "Minimums: baro 1200 feet",
             "VNAV: target altitude 10000 feet, required vertical speed -1800 feet per minute",

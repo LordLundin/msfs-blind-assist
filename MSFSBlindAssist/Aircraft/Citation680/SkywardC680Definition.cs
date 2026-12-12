@@ -389,17 +389,37 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     // Readouts — the FCU-style dialogs speak the cached targets; derived rows render here.
     // ==================================================================================
 
+    // Shift+A, H, S, V: the target, then the FMA row it belongs to, as the PFD shows it (C680FmaSpeech.WithMode): the
+    // altitude preselect and vertical speed with the vertical modes (ALTS armed, ALT captured), the heading bug with
+    // the lateral modes (HDG, or FMS / LOC when the bug is not flown), the speed target with its source and the
+    // autothrottle's modes. The targets are on-request rows: read fresh, never a cache the batch does not keep.
     public override void RequestFCUAltitude(SimConnectManager sc, ScreenReaderAnnouncer a)
-        => a.AnnounceImmediate(Compose("Altitude preselect", ReadNow(sc, "C680_AP_ALT_SEL"), "feet"));
+        => _ = SpeakTargetAsync(sc, a, async () => Compose("Altitude preselect", await ReadCurrentAsync(sc, "C680_AP_ALT_SEL"), "feet"), C680FmaSpeech.VerticalRow);
     public override void RequestFCUHeading(SimConnectManager sc, ScreenReaderAnnouncer a)
-        => a.AnnounceImmediate(Compose("Heading bug", ReadNow(sc, "C680_AP_HDG_BUG"), "degrees"));
+        => _ = SpeakTargetAsync(sc, a, async () => Compose("Heading bug", await ReadCurrentAsync(sc, "C680_AP_HDG_BUG"), "degrees"), C680FmaSpeech.LateralRow);
     public override void RequestFCUSpeed(SimConnectManager sc, ScreenReaderAnnouncer a)
-        => a.AnnounceImmediate((ReadNow(sc, "C680_AP_SPD_IS_MACH") ?? 0) > 0.5
-            ? $"Mach target {N(ReadNow(sc, "C680_AP_MACH_TGT"), "0.00")}"
-            : Compose("Speed target", ReadNow(sc, "C680_AP_SPD_TGT"), "knots"));
+        => _ = SpeakTargetAsync(sc, a, async () =>
+        {
+            var reads = new[] { "C680_AP_SPD_IS_MACH", "C680_AP_MACH_TGT", "C680_AP_SPD_TGT", SpeedSourceKey }.Select(k => ReadCurrentAsync(sc, k)).ToArray();
+            await Task.WhenAll(reads);
+            return C680PfdReadout.SpeedTarget(reads[0].Result is { } m ? m > 0.5 : null, reads[1].Result, reads[2].Result,
+                reads[3].Result is { } s ? s > 0.5 : null);
+        }, C680FmaSpeech.AutothrottleRow);
     public override void RequestFCUVerticalSpeed(SimConnectManager sc, ScreenReaderAnnouncer a)
-        => a.AnnounceImmediate(Compose("Vertical speed target", ReadNow(sc, "C680_AP_VS_TGT"), "feet per minute"));
-    private static string Compose(string what, double? value, string units) => value == null ? $"{what} not yet read" : $"{what} {value:0} {units}";
+        => _ = SpeakTargetAsync(sc, a, async () => Compose("Vertical speed target", await ReadCurrentAsync(sc, "C680_AP_VS_TGT"), "feet per minute"), C680FmaSpeech.VerticalRow);
+    private static string Compose(string what, double? value, string units)
+        => value is { } v && double.IsFinite(v) ? FormattableString.Invariant($"{what} {Math.Round(v, MidpointRounding.AwayFromZero):0} {units}") : $"{what} not yet read";
+
+    private async Task SpeakTargetAsync(SimConnectManager sc, ScreenReaderAnnouncer a, Func<Task<string>> target, Func<C680FmaReading, string> row)
+    {
+        try { a.AnnounceImmediate(C680FmaSpeech.WithMode(await target(), _fmaMonitor?.Reading, row)); }
+        catch (Exception ex) { Log.Warn("C680", $"Target readout failed: {ex.Message}"); }
+    }
+
+    /// <summary>A row now: from the cache when the batch keeps it current, else read fresh.</summary>
+    private Task<double?> ReadCurrentAsync(SimConnectManager sc, string key)
+        => GetVariables().TryGetValue(key, out var d) && d.UpdateFrequency == UpdateFrequency.Continuous
+            ? Task.FromResult(ReadNow(sc, key)) : sc.ReadFreshAsync(key, PfdReadTimeoutMs);
 
     public override bool TryGetDisplayOverride(string varKey, double value, out string displayText)
     {
@@ -437,14 +457,17 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     public override bool ProcessSimVarUpdate(string varName, double value, ScreenReaderAnnouncer announcer)
     {
         _live[varName] = value;
+        double? modeRowBefore = TakeModeRowBaseline(varName, value);
         if (!C680ElectricalSources.IsShownIn(varName, Sim)) return true;   // the other simulator's control: a wrong reading here ([C680-37])
         if (IsCasPseudoVariable(varName)) return true;   // the Ctrl+M rows carry mutes only; the CAS monitor speaks
         if (IsFmaPseudoVariable(varName)) return true;   // likewise the FMA monitor
         if (IsAnnouncePseudoVariable(varName)) return true;   // likewise the gear line's mute row
+        if (AnnounceStallWarning(varName, announcer)) return true;   // the shakers: the aircraft's own stall warning
         if (StageAnnouncement(varName, value, announcer)) return true;   // a settled reading or a gear leg ([C680-45], [C680-46])
         if (IsSilentCachedReadout(varName)) return true;
         if (SpokenByUs(varName, DateTime.UtcNow)) return true;   // BA's own line just said it (the Speed Source a typed speed switched)
         if (FmaSpeaksFor(varName)) return true;          // a mode row: the FMA line says it, once (CORE-7)
+        if (AnnounceModeRow(varName, modeRowBefore, value, announcer)) return true;   // the FMA muted or unread: the row says it
         if (AnnounceCasVoicedLamp(varName, value, announcer)) return true;   // a light the CAS has a message for: said once between them ([C680-47])
         return base.ProcessSimVarUpdate(varName, value, announcer);
     }
@@ -458,7 +481,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     {
         if (HandleC680Hotkey(action, simConnect, announcer, parentForm, hotkeyManager)) return true;
         if (HandleCasHotkey(action, announcer, hotkeyManager)) return true;
-        if (HandleSynopticHotkey(action, announcer, hotkeyManager)) return true;
+        if (HandleSynopticHotkey(action, simConnect, announcer, hotkeyManager)) return true;
         if (action == HotkeyAction.MonitorManager)
         {
             (parentForm as MainForm)?.ShowC680MonitorManagerDialog();

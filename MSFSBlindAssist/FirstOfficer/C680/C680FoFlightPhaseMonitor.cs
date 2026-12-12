@@ -9,9 +9,9 @@ namespace MSFSBlindAssist.FirstOfficer.C680;
 /// 10,300 the recognition and taxi lights go off, descending through 9,700 they come back on.
 ///
 /// Transition altitude and level (SimBrief only, no default; FO-23): climbing through the transition altitude both
-/// PFD altimeters are set to standard (the aircraft's own BARO STD press); descending through the transition level
-/// the First Officer says to set the local pressure. It never sets a QNH itself: the local pressure is the
-/// Captain's to give.
+/// altimeters are set to standard (the aircraft's own BARO STD press); descending through the transition level it
+/// takes them out of standard again only if that climb set them, and says to set the local pressure
+/// (<see cref="C680TransitionStd"/>). It never sets a QNH value itself: the local pressure is the Captain's to give.
 ///
 /// Seat belt sign (<see cref="SeatbeltAutomation"/>): the SEAT BELTS button, at 10,000 ft or at top of climb and
 /// top of descent, as the setting says.
@@ -21,6 +21,7 @@ public sealed class C680FoFlightPhaseMonitor : IFoPhaseMonitor
     private readonly C680FoActionExecutor _executor;
     private readonly ScreenReaderAnnouncer _announcer;
     private readonly TransitionCrossingDetector _trans = new();
+    private readonly C680TransitionStd _std = new();
     private readonly SeatbeltAutomation _seatbelt;
 
     private const int LightsThresholdFt = 10_000;
@@ -54,6 +55,7 @@ public sealed class C680FoFlightPhaseMonitor : IFoPhaseMonitor
     {
         _prevAbove10k = null;
         _trans.Reset();
+        _std.Reset();
         _noTransReminderFired = false;
         _seatbelt.Reset();
     }
@@ -104,6 +106,8 @@ public sealed class C680FoFlightPhaseMonitor : IFoPhaseMonitor
         else if (nowBelow) _prevAbove10k = false;
     }
 
+    internal const string TransitionStandardWords = "Transition altitude. All three altimeters set to standard.";
+
     private void CheckTransitionCrossing(double alt, bool climbing, bool descending)
     {
         var crossing = _trans.Update(alt, climbing, descending);
@@ -116,11 +120,15 @@ public sealed class C680FoFlightPhaseMonitor : IFoPhaseMonitor
         switch (crossing)
         {
             case TransitionCrossingDetector.Crossing.ClimbToStd:
-                _ = _executor.Set("C680_BARO_STD", 1);
-                _announcer.Announce("Transition altitude. Both altimeters set to standard.");
+                // All three, the standby too, as Ctrl+B's Standard: "both" (the PFDs only) left the standby on QNH.
+                _ = _executor.AltimetersStandard();
+                _std.OnClimbSetStandard();
+                _announcer.Announce(TransitionStandardWords);
                 break;
             case TransitionCrossingDetector.Crossing.DescendToQnh:
-                _announcer.Announce(TransitionAltimeters.LevelReminder);
+                var (takeOut, speech) = _std.OnDescent();
+                if (takeOut) _ = _executor.AltimetersOffStandard();
+                _announcer.Announce(speech);
                 break;
         }
     }

@@ -219,8 +219,11 @@ public static class C680Commands
             case "C680_BOTTLE_L": return HeldPush("1 (>L:SAFETY_Push_Extinguisher_Arm_1)", "SAFETY_Push_Extinguisher_Arm_1");
             case "C680_BOTTLE_R": return HeldPush("1 (>L:SAFETY_Push_Extinguisher_Arm_2)", "SAFETY_Push_Extinguisher_Arm_2");
             // Standby instrument (GH3900): the baro knob turns the baro, or moves the menu selection while the menu is open.
+            // A typed baro takes the standby out of standard first, as Ctrl+B does: in STD the standby shows STD and the
+            // setting reads standard whatever is set under it (the 2026-12-11 flight: two sets of 1011 after the transition
+            // altitude's STD, the standby still 1013.24).
             case "C680_SAI_BARO_SET":
-                return One($"3 {Math.Round(Math.Clamp(value, AltimeterMinHpa, AltimeterMaxHpa) * 16).ToString("0", CultureInfo.InvariantCulture)} (>K:2:KOHLSMAN_SET)");
+                return One($"{StandbyStdTo(false)} {StandbyAltimeter} {Math.Round(Math.Clamp(value, AltimeterMinHpa, AltimeterMaxHpa) * 16).ToString("0", CultureInfo.InvariantCulture)} (>K:2:KOHLSMAN_SET)");
             case "C680_SAI_KNOB_INC": return One("(L:LW_SAI_MOD_MENU_OPEN, Bool) 0 == if{ 3 (>K:KOHLSMAN_INC) } els{ 1 (>L:LW_SAI_MOD_SELECTION) }");
             case "C680_SAI_KNOB_DEC": return One("(L:LW_SAI_MOD_MENU_OPEN, Bool) 0 == if{ 3 (>K:KOHLSMAN_DEC) } els{ -1 (>L:LW_SAI_MOD_SELECTION) }");
             case "C680_SAI_KNOB_PUSH":
@@ -368,12 +371,17 @@ public static class C680Commands
             // Ctrl+B: every altimeter, the two PFDs and the standby (GH3900), from one entry or the Standard button.
             case AltimetersSetKey: return One(AltimetersSet(value));
             case AltimetersStdKey: return One(AltimetersStd());
+            // The First Officer's descent through the transition level: standard off on all three, no setting typed, so
+            // each shows the pressure it held before standard (the G3000 restores its preselect), as the cockpit pushes.
+            case AltimetersOffStdKey: return One(AltimetersOffStd());
         }
         return null;
     }
 
-    /// <summary>Ctrl+B's writes: a typed setting, and standard, on all three altimeters (not panel rows).</summary>
-    public const string AltimetersSetKey = "C680_ALTIMETERS_SET", AltimetersStdKey = "C680_ALTIMETERS_STD";
+    /// <summary>Ctrl+B's writes: a typed setting, and standard, on all three altimeters (not panel rows); and the
+    /// First Officer's standard off on all three.</summary>
+    public const string AltimetersSetKey = "C680_ALTIMETERS_SET", AltimetersStdKey = "C680_ALTIMETERS_STD",
+        AltimetersOffStdKey = "C680_ALTIMETERS_OFF_STD";
 
     /// <summary>The stock altimeter indices: the two PFDs (the G3000's baro knobs) and the standby's own.</summary>
     public static readonly IReadOnlyList<int> PfdAltimeters = new[] { 1, 2 };
@@ -410,6 +418,9 @@ public static class C680Commands
 
     private static string AltimetersStd()
         => string.Join(" ", PfdAltimeters.Select(i => PfdStdTo(i, true)).Append(StandbyStdTo(true)));
+
+    private static string AltimetersOffStd()
+        => string.Join(" ", PfdAltimeters.Select(i => PfdStdTo(i, false)).Append(StandbyStdTo(false)));
 
     /// <summary>The panel's "Both Baros": the PFDs only, as <see cref="AltimetersSet"/> does them.</summary>
     private static string PfdsSet(double typed) => SetOn(typed, withStandby: false);

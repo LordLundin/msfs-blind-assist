@@ -10,7 +10,8 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// The Sovereign's hotkeys on the house layout. Input mode: Alt+M (or Shift+M) the MFD touchscreen
 /// and Alt+P (or Ctrl+Shift+R) the PFD touchscreen, both on the Crew Seat; Alt+Shift+M (or
 /// Ctrl+Shift+M) and Alt+Shift+P (or Alt+Shift+R) the other seat's; Shift+T the vendor EFB; Ctrl+P the autopilot window; Ctrl+A/H/S/V/B the
-/// target dialogs. Output mode: Ctrl+Shift+C opens the MFD touchscreen on its Checklist page, Alt+P the PFD readout;
+/// target dialogs. Output mode: Ctrl+Shift+C opens the MFD touchscreen on its Checklist page; Alt+P and Alt+S the PFD and
+/// MFD touchscreens on their Display stop;
 /// the readouts speak from the definition's cached rows (a row not yet delivered says so).
 /// </summary>
 public partial class SkywardC680Definition
@@ -21,16 +22,17 @@ public partial class SkywardC680Definition
         {
             // ---- windows
             case HotkeyAction.ShowFenixMCDU:
-            case HotkeyAction.ShowC680MfdTouchscreen: hk.ExitInputHotkeyMode(); ShowGtc(isMfd: true, CurrentSeat, ann); return true;
+            case HotkeyAction.ShowC680MfdTouchscreen: hk.ExitInputHotkeyMode(); ShowGtc(isMfd: true, CurrentSeat, sc, ann); return true;
             case HotkeyAction.ShowRMP:
-            case HotkeyAction.ShowC680PfdTouchscreen: hk.ExitInputHotkeyMode(); ShowGtc(isMfd: false, CurrentSeat, ann); return true;
-            case HotkeyAction.ShowC680OtherMfdTouchscreen: hk.ExitInputHotkeyMode(); ShowGtc(isMfd: true, C680Seat.Other(CurrentSeat), ann); return true;
-            case HotkeyAction.ShowC680OtherPfdTouchscreen: hk.ExitInputHotkeyMode(); ShowGtc(isMfd: false, C680Seat.Other(CurrentSeat), ann); return true;
-            case HotkeyAction.ShowChecklistECL: hk.ExitOutputHotkeyMode(); ShowGtc(isMfd: true, CurrentSeat, ann, openPage: "Checklist"); return true;
+            case HotkeyAction.ShowC680PfdTouchscreen: hk.ExitInputHotkeyMode(); ShowGtc(isMfd: false, CurrentSeat, sc, ann); return true;
+            case HotkeyAction.ShowC680OtherMfdTouchscreen: hk.ExitInputHotkeyMode(); ShowGtc(isMfd: true, C680Seat.Other(CurrentSeat), sc, ann); return true;
+            case HotkeyAction.ShowC680OtherPfdTouchscreen: hk.ExitInputHotkeyMode(); ShowGtc(isMfd: false, C680Seat.Other(CurrentSeat), sc, ann); return true;
+            case HotkeyAction.ShowChecklistECL: hk.ExitOutputHotkeyMode(); ShowGtc(isMfd: true, CurrentSeat, sc, ann, openPage: "Checklist"); return true;
             case HotkeyAction.FCUSetAutopilot: hk.ExitInputHotkeyMode(); ShowAutopilotWindow(sc, ann, parent); return true;
             case HotkeyAction.ShowPMDGEFB: hk.ExitInputHotkeyMode(); ShowEfb(ann); return true;   // Shift+T: the vendor EFB
-            // Output Alt+P: the PFD readout (FMA, AP / YD / FD, needles), the key the Fenix, 737, 757 and DA40 open theirs on.
-            case HotkeyAction.ReadDisplayPFD: hk.ExitOutputHotkeyMode(); ShowPfdReadout(sc); return true;
+            // Output Alt+P: the Crew Seat's PFD touchscreen window on its Display stop (the PFD readout, then the rest of
+            // that PFD screen), the key the Fenix, 737, 757 and DA40 open their PFD windows on.
+            case HotkeyAction.ReadDisplayPFD: hk.ExitOutputHotkeyMode(); ShowGtc(isMfd: false, CurrentSeat, sc, ann, focusDisplay: true); return true;
 
             // ---- output: autopilot targets
             case HotkeyAction.ReadAltitude: RequestFCUAltitude(sc, ann); return true;
@@ -39,17 +41,21 @@ public partial class SkywardC680Definition
             case HotkeyAction.ReadFCUVerticalSpeedFPA: RequestFCUVerticalSpeed(sc, ann); return true;
 
             // ---- output: speeds
+            // Shift+1 and Shift+4: the V-speeds the PFD draws, from the G3000's own settings on the MFD view. Never the
+            // vendor's SW_SOV_TOLD_* L:vars: its calculator rewrites them on every recalculation, accepted or not (live
+            // 2026-12-11: they read 101/108 against the accepted 104/111).
             case HotkeyAction.ReadSpeedGD:
-                ann.AnnounceImmediate(C680Speeds.ComposeTakeoff(ReadNow(sc, "C680_GROSS_WEIGHT"),
-                    ReadNow(sc, "C680_TOLD_V1"), ReadNow(sc, "C680_TOLD_VR"), ReadNow(sc, "C680_TOLD_V2")));
+                _ = SpeakSpeedsAsync(sc, ann, C680Speeds.ComposeTakeoff);
                 return true;
             case HotkeyAction.ReadSpeedS: ann.AnnounceImmediate(C680Speeds.ComposeLimits()); return true;
             case HotkeyAction.ReadSpeedF: ann.AnnounceImmediate(C680Speeds.ComposeFlapLimits()); return true;
             case HotkeyAction.ReadSpeedVLS:
-                ann.AnnounceImmediate(C680Speeds.ComposeLanding(ReadNow(sc, "C680_GROSS_WEIGHT"),
-                    ReadNow(sc, "C680_TOLD_VREF"), ReadNow(sc, "C680_TOLD_VAPP")));
+                _ = SpeakSpeedsAsync(sc, ann, C680Speeds.ComposeLanding);
                 return true;
-            case HotkeyAction.ReadSpeedVS: ann.AnnounceImmediate(C680Speeds.ComposeStall(ReadNow(sc, "C680_GROSS_WEIGHT"))); return true;
+            // Shift+5: the PFD's own low-speed bands, read from the pilot PFD's view.
+            case HotkeyAction.ReadSpeedVS:
+                _ = SpeakSpeedBandsAsync(ann);
+                return true;
             case HotkeyAction.ReadSpeedVFE: ann.AnnounceImmediate(C680Speeds.ComposeVfto()); return true;
 
             // ---- output: engines
@@ -309,6 +315,20 @@ public partial class SkywardC680Definition
             : GpsWaypointSequencer.ComposeReadout(GpsWaypointSequencer.Read(last.Value, null, leg)));
     }
 
+    private async Task SpeakSpeedsAsync(SimConnectManager sc, ScreenReaderAnnouncer ann, Func<C680SpeedsReading?, double?, string> compose)
+    {
+        string raw;
+        try { raw = await MfdClient.InvokeAsync("__MSFSBA_C680_EIS && __MSFSBA_C680_EIS.speeds ? __MSFSBA_C680_EIS.speeds() : ''"); }
+        catch (Exception) { raw = ""; }
+        ann.AnnounceImmediate(compose(C680SpeedsReading.Parse(raw), ReadNow(sc, "C680_GROSS_WEIGHT")));
+    }
+
+    private async Task SpeakSpeedBandsAsync(ScreenReaderAnnouncer ann)
+    {
+        string raw = _casMonitor == null ? "" : await _casMonitor.InvokeAsync("__MSFSBA_C680_CAS && __MSFSBA_C680_CAS.speedBands ? __MSFSBA_C680_CAS.speedBands() : ''");
+        ann.AnnounceImmediate(C680SpeedBands.Compose(raw));
+    }
+
     private async Task<string> ReadFmsReplyAsync()
     {
         try { return await MfdClient.InvokeAsync("__MSFSBA_C680_EIS && __MSFSBA_C680_EIS.dest ? __MSFSBA_C680_EIS.dest() : ''"); }
@@ -397,17 +417,37 @@ public partial class SkywardC680Definition
     }
 
     /// <summary>Sets all three altimeters to standard and marks their rows said. Returns the words.</summary>
-    private string ApplyAltimetersStandard(SimConnectManager sc)
+    internal string ApplyAltimetersStandard(SimConnectManager sc)
     {
         RunCommands(C680Commands.AltimetersStdKey, 1, sc);
         MarkAltimetersSpoken();
         return StandardWords;
     }
 
-    private void ShowGtc(bool isMfd, C680Seat.Side seat, ScreenReaderAnnouncer ann, string? openPage = null)
+    /// <summary>The First Officer's transition level: standard off on all three, each back to the pressure it held, and
+    /// their rows marked said (the First Officer speaks its own line).</summary>
+    internal void ApplyAltimetersOffStandard(SimConnectManager sc)
+    {
+        RunCommands(C680Commands.AltimetersOffStdKey, 0, sc);
+        MarkAltimetersSpoken();
+    }
+
+    /// <summary>
+    /// A touchscreen window, reused while open. Its Display stop reads the display that touchscreen drives: an MFD
+    /// half for an MFD touchscreen, the seat's PFD for a PFD touchscreen (and the MFD's top strip on an MFD one).
+    /// <paramref name="focusDisplay"/>: Alt+S and output Alt+P put the cursor there.
+    /// </summary>
+    private void ShowGtc(bool isMfd, C680Seat.Side seat, SimConnectManager sc, ScreenReaderAnnouncer ann, string? openPage = null, bool focusDisplay = false)
     {
         string id = (isMfd ? "MFD" : "PFD") + (int)seat;
-        ShowWindow(id, () => new Forms.Citation680.C680GtcForm(isMfd, seat, ann, _ => { }));
-        if (openPage != null && _windows.TryGetValue(id, out var w) && w is Forms.Citation680.C680GtcForm f) f.OpenPageWhenReady(openPage);
+        var feed = isMfd
+            ? new Forms.Citation680.C680GtcForm.DisplayFeed((_, side) => ReadMfdPaneAsync(side), ReadMfdTopStripAsync)
+            : new Forms.Citation680.C680GtcForm.DisplayFeed((s, _) => ReadPfdDisplayAsync(sc, s), null);
+        ShowWindow(id, () => new Forms.Citation680.C680GtcForm(isMfd, seat, ann, _ => { }, feed));
+        if (_windows.TryGetValue(id, out var w) && w is Forms.Citation680.C680GtcForm f)
+        {
+            if (openPage != null) f.OpenPageWhenReady(openPage);
+            if (focusDisplay) f.FocusDisplay();
+        }
     }
 }

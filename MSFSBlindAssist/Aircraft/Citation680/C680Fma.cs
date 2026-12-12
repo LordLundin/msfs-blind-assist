@@ -246,21 +246,33 @@ public static class C680FmaSpeech
     /// </summary>
     public static IReadOnlyList<string> Rows(C680FmaReading r)
     {
-        static string Slot(string label, string active, params string[] armed)
-        {
-            var bits = new List<string> { active.Length > 0 ? Spoken(active) : None };
-            bits.AddRange(armed.Where(a => a.Length > 0).Select(a => Spoken(a) + " armed"));
-            return $"{label}: {string.Join(", ", bits)}";
-        }
-        var rows = new List<string>
-        {
-            Slot("Autothrottle", r.AtActive, r.AtArmed),
-            Slot("Lateral", r.LateralActive, r.LateralArmed),
-            Slot("Vertical", r.VerticalActive, r.VerticalArmed, r.ApproachArmed),
-        };
+        var rows = new List<string> { AutothrottleRow(r), LateralRow(r), VerticalRow(r) };
         if (r.Cws) rows.Add("CWS");
         return rows;
     }
+
+    /// <summary>"Autothrottle: SPD": the autothrottle slot, as in <see cref="Rows"/>.</summary>
+    public static string AutothrottleRow(C680FmaReading r) => Slot("Autothrottle", r.AtActive, r.AtArmed);
+
+    /// <summary>"Lateral: FMS, LOC armed": the lateral slots, as in <see cref="Rows"/>.</summary>
+    public static string LateralRow(C680FmaReading r) => Slot("Lateral", r.LateralActive, r.LateralArmed);
+
+    /// <summary>"Vertical: VPATH, ALTV armed": the vertical slots, approach included, as in <see cref="Rows"/>.</summary>
+    public static string VerticalRow(C680FmaReading r) => Slot("Vertical", r.VerticalActive, r.VerticalArmed, r.ApproachArmed);
+
+    private static string Slot(string label, string active, params string[] armed)
+    {
+        var bits = new List<string> { active.Length > 0 ? Spoken(active) : None };
+        bits.AddRange(armed.Where(a => a.Length > 0).Select(a => Spoken(a) + " armed"));
+        return $"{label}: {string.Join(", ", bits)}";
+    }
+
+    /// <summary>
+    /// A target readout (Shift+H, V, S, A) with the FMA row it belongs to, the PFD's own slot texts: "Heading bug 270
+    /// degrees. Lateral: FMS, LOC armed". <paramref name="fma"/> null (the FMA not read) says so instead. Pure.
+    /// </summary>
+    public static string WithMode(string target, C680FmaReading? fma, Func<C680FmaReading, string> row)
+        => $"{target}. {(fma is null ? "FMA not available" : row(fma))}";
 
     /// <summary>The rows as the panel's one readable row: sentences, as the 737's whole-FMA read joins its columns.</summary>
     public static string Line(C680FmaReading r) => string.Join(". ", Rows(r));

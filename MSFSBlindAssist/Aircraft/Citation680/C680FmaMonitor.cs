@@ -47,8 +47,14 @@ public sealed class C680FmaMonitor : IDisposable
     /// <summary>The FMA one row per slot, for the Ctrl+P window.</summary>
     public IReadOnlyList<string> StateRows => _feed.StateRows;
 
+    /// <summary>The settled FMA reading the line speaks from, or null while it is not read.</summary>
+    public C680FmaReading? Reading => _feed.Reading;
+
     /// <summary>A mode button pressed in the Ctrl+P window (see <see cref="C680FmaAnnouncer.NotePress"/>).</summary>
     public void NotePress(string label) => _feed.NotePress(label, _clock.ElapsedMilliseconds);
+
+    /// <summary>A noted press the reader never read (see <see cref="C680FmaAnnouncer.ForgetPress"/>).</summary>
+    public void ForgetPress(string label) => _feed.ForgetPress(label);
 
     private void OnRows(List<string> rows)
     {
@@ -89,9 +95,13 @@ internal sealed class C680FmaFeed
 
     public bool IsReading => _fma.Current is not null;
 
+    public C680FmaReading? Reading => _fma.Current;
+
     public IReadOnlyList<string> StateRows => _fma.Current is { } r ? C680FmaSpeech.Rows(r) : new[] { "FMA not available" };
 
     public void NotePress(string label, long nowMs) => _fma.NotePress(label, nowMs);
+
+    public void ForgetPress(string label) => _fma.ForgetPress(label);
 
     public void Rows(IReadOnlyList<string> rows)
     {

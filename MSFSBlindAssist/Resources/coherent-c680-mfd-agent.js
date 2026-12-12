@@ -157,40 +157,184 @@
     }
     return null;
   }
+  // ---- The engine indication strip (Alt+E) ------------------------------------------------------
+  // Read block by block in the strip's own order: the vendor's renderEis (SovereignMfdPlugins.js, Skyward 1.0.7, read
+  // 2026-12-11) builds .eis from these blocks, several of them without a title (engine gauges with the T/R and FADEC
+  // boxes, secondary data, spoiler panels, gear, temperatures, cabin), which a title-only walk never read.
+  // Colours are said as words where the page paints a limit: "red" for the vendor's warning classes
+  // (sovereign-eis-warning-text, arc-gauge-redline, the needle's .warning), "amber" for its caution classes.
+  function hasClass(e, c) { return !!e && (" " + String(e.getAttribute("class") || "") + " ").replace(/\s+/g, " ").indexOf(" " + c + " ") >= 0; }
+  function limitColour(e) {
+    if (!e) return "";
+    var c = " " + String(e.getAttribute("class") || "") + " ";
+    if (/ sovereign-eis-warning-text | arc-gauge-redline | warning /.test(c)) return "red";
+    if (/ sovereign-eis-caution-text(-only)? | caution /.test(c)) return "amber";
+    return "";
+  }
+  // Values side by side, left engine first: "85.2 85.3"; once one carries a word, comma-separated ("104.0 red, 85.3").
+  function pair(parts) {
+    for (var i = 0; i < parts.length; i++) if (/\s/.test(parts[i])) return parts.join(", ");
+    return parts.join(" ");
+  }
+  function minus(s) { return String(s).replace(/−/g, "-"); }
+  // The MFD plugin that renders the strip, for the values the strip draws only as a pointer (N1 target and max bugs,
+  // aileron and rudder trim): its eisDataProvider is what renderEis hands the strip.
+  function eisData() {
+    try {
+      var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument), ps = inst && inst.pluginSystem;
+      var list = ps && ps.plugins ? ps.plugins : [];
+      for (var i = 0; i < list.length; i++) if (list[i] && list[i].eisDataProvider) return list[i].eisDataProvider;
+    } catch (x) { }
+    return null;
+  }
+  function subjGet(s) { try { return s && typeof s.get === "function" ? s.get() : null; } catch (x) { return null; } }
+  function arcValue(g) {
+    var reads = g.querySelectorAll(".arc-gauge-digital-readout");
+    for (var k = 0; k < reads.length; k++) { var rv = txt(reads[k]); if (rv) return minus(rv); }
+    return "--";
+  }
+  function arcColour(g) {
+    var c = limitColour(g); if (c) return c;
+    var needle = g.querySelector(".arc-gauge-needle"); return limitColour(needle);
+  }
+  // A bug tick the gauge draws (hidden while its value is off the scale).
+  function tickShown(g, cls) { var t = g.querySelector("." + cls); return !!t && !hasClass(t, "hidden"); }
+  function fixed1(v) { return typeof v === "number" && isFinite(v) ? v.toFixed(1) : null; }
+  function engineGauges(block, rows, data) {
+    // Their titles ("N1%", "ITT°C") are separate .gauge-title elements in the strip, paired with the arcs by kind.
+    var titles = {}, tl = document.querySelectorAll(".gauge-title");
+    for (var q = 0; q < tl.length; q++) { var tt = txt(tl[q]); if (/^N1/i.test(tt)) titles.n1 = tt; else if (/^ITT/i.test(tt)) titles.itt = tt; }
+    var byKind = {}, order = [], arcsOf = {}, arcs = block.querySelectorAll(".arc-gauge");
+    for (var i = 0; i < arcs.length; i++) {
+      var g = arcs[i], c = String(g.className);
+      var kind = /n1-gauge/.test(c) ? "n1" : /itt-gauge/.test(c) ? "itt" : c.replace(/\s+/g, " ").trim();
+      var col = arcColour(g);
+      if (!byKind[kind]) { byKind[kind] = []; arcsOf[kind] = []; order.push(kind); }
+      byKind[kind].push(arcValue(g) + (col ? " " + col : ""));
+      arcsOf[kind].push(g);
+    }
+    for (var o = 0; o < order.length; o++) rows.push((titles[order[o]] || order[o].toUpperCase()) + " " + pair(byKind[order[o]]));
+    // T/R ARMED / UNLOCK / DEPLOY per engine (updateTrIndication); nothing drawn while stowed and unarmed.
+    var tr = block.querySelector(".thrust-reversers");
+    if (tr) {
+      var l = tr.querySelector(".left"), r = tr.querySelector(".right"), lt = l ? txt(l) : "", rt = r ? txt(r) : "";
+      if (lt || rt) rows.push("T/R: left " + (lt || "none") + ", right " + (rt || "none"));
+    }
+    // FADEC mode per engine (.fadec-mode-1/-2, coloured by fadec-mode-<colour>) with the N1 target (T bug) and max (V bug).
+    var fd = data ? subjGet(data.fadecData) : null, sides = [];
+    for (var e = 1; e <= 2; e++) {
+      var box = block.querySelector(".fadec-mode-" + e), mode = box ? txt(box.querySelector(".fadec-mode-main") || box) : "";
+      var colour = ""; if (box) { var m = /fadec-mode-(cyan|green|magenta|amber)\b/.exec(String(box.className)); if (m) colour = m[1]; }
+      var parts = [mode ? mode + (colour ? " " + colour : "") : "no mode"];
+      var n1 = arcsOf.n1 ? arcsOf.n1[e - 1] : null;
+      if (fd && n1) {
+        var tgt = fixed1(fd["fadec_target_n1_" + e]), max = fixed1(fd["fadec_max_n1_" + e]);
+        if (tgt !== null && tickShown(n1, "n1-tla-bug")) parts.push("target " + tgt);
+        if (max !== null && tickShown(n1, "n1-bug")) parts.push("max " + max);
+      }
+      sides.push((e === 1 ? "left " : "right ") + parts.join(", "));
+    }
+    if (block.querySelector(".fadec-modes")) rows.push("FADEC: " + sides.join("; "));
+  }
+  function secondaryData(block, rows) {
+    var secs = block.querySelectorAll(".sec-eng-data-row");
+    for (var s = 0; s < secs.length; s++) {
+      var row = secs[s]; if (!visible(row)) continue;
+      var st = row.querySelector(".sec-eng-data-title"), sn = st ? txt(st) : "", sv = [];
+      for (var side = 1; side <= 2; side++) {
+        var v = row.querySelector(".sec-eng-data-value-" + side);
+        if (!v || !visible(v)) continue;
+        var col = limitColour(v), ign = row.querySelector(".sec-eng-data-ignition-" + side);
+        sv.push(minus(txt(v)) + (col ? " " + col : "") + (ign && visible(ign) && !hasClass(ign, "hidden") ? " " + txt(ign) : ""));
+      }
+      if (sn || sv.length) rows.push((sn ? sn + " " : "") + pair(sv));
+    }
+  }
+  // The spoiler panels: one white rect per panel, shown while that panel is up (SPD_BRK_*_IBD / MID / OBD pins).
+  // The fixed outline has no class; a panel rect carries "" or "hidden". Its side is where it sits in the picture.
+  function spoilers(block, rows) {
+    var svg = block.querySelector("svg"); if (!svg) return;
+    var vb = String(svg.getAttribute("viewBox") || "").split(/\s+/), mid = vb.length === 4 ? parseFloat(vb[0]) + parseFloat(vb[2]) / 2 : parseFloat(svg.getAttribute("width") || 0) / 2;
+    var rects = svg.querySelectorAll("rect"), n = { l: 0, r: 0 }, up = { l: 0, r: 0 };
+    for (var i = 0; i < rects.length; i++) {
+      if (!rects[i].hasAttribute("class")) continue;
+      var side = parseFloat(rects[i].getAttribute("x") || 0) < mid ? "l" : "r";
+      n[side]++; if (!hasClass(rects[i], "hidden")) up[side]++;
+    }
+    if (!n.l && !n.r) return;
+    rows.push("SPOILER PANELS: " + (up.l + up.r === 0 ? "all down" : "left " + up.l + " of " + n.l + " up, right " + up.r + " of " + n.r + " up"));
+  }
+  // The gear: one box per leg, "DN", "UP" or empty while in transit; all replaced by "UP" 30 s after retraction.
+  // The nose box sits above .main-gear, whose two boxes are the left and right legs, by position.
+  function gear(group) {
+    var upText = group.querySelector(".gear-up");
+    if (upText && !hasClass(upText, "hidden") && visible(upText)) return txt(upText);
+    var boxes = group.querySelectorAll(".gear-template"), nose = [], mains = [];
+    for (var i = 0; i < boxes.length; i++) {
+      if (hasClass(boxes[i], "hidden")) continue;
+      var t = txt(boxes[i]) || "in transit";
+      var inMain = boxes[i].parentElement && hasClass(boxes[i].parentElement, "main-gear");
+      if (inMain) mains.push({ t: t, x: boxes[i].getBoundingClientRect().left }); else nose.push(t);
+    }
+    mains.sort(function (a, b) { return a.x - b.x; });
+    var out = [];
+    if (nose.length) out.push("nose " + nose[0]);
+    if (mains.length === 2) out.push("left " + mains[0].t, "right " + mains[1].t);
+    else for (var m = 0; m < mains.length; m++) out.push(mains[m].t);
+    return out.join(", ");
+  }
+  // RAT, SAT and ΔISA: each .temp-row is a label and a value.
+  function temperatures(block, rows) {
+    var trs = block.querySelectorAll(".temp-row"), out = [];
+    for (var i = 0; i < trs.length; i++) if (visible(trs[i])) out.push(minus(textPieces(trs[i], null).join(" ")));
+    if (out.length) rows.push(out.join(", "));
+  }
+  // The cabin block: a grid of label, value and unit spans read in order; a unit ends a phrase. The landing
+  // elevation or selected altitude says whether the FMS (fms-set-value) or the pilot (man-set-value) set it.
+  function cabin(block, rows) {
+    var grid = block.querySelector(".cabinalt-grid") || block, spans = grid.children, phrases = [], cur = [];
+    for (var i = 0; i < spans.length; i++) {
+      var s = spans[i]; if (!visible(s)) continue;
+      var t = minus(txt(s)); if (!t) continue;
+      var c = " " + String(s.className) + " ";
+      if (/ cabinalt-grid-span /.test(c) && cur.length) { phrases.push(cur.join(" ")); cur = []; }
+      if (/ fms-set-value /.test(c)) t += " FMS"; else if (/ man-set-value /.test(c)) t += " manual";
+      var col = limitColour(s); if (col) t += " " + col;
+      cur.push(t);
+      if (/ data-label /.test(c)) { phrases.push(cur.join(" ")); cur = []; }
+    }
+    if (cur.length) phrases.push(cur.join(" "));
+    if (phrases.length) rows.push("CABIN: " + phrases.join(", "));
+  }
+  function titledGroups(block, rows) {
+    var titles = block.querySelectorAll(".eis-title-text");
+    for (var t = 0; t < titles.length; t++) {
+      var el = titles[t]; if (!visible(el)) continue;
+      var group = el.parentElement; if (!group) continue;
+      var special = hasClass(group, "gear-section") ? gear(group) : eisGroup(group);
+      rows.push(txt(el) + ": " + (special !== null ? special : leavesInReadingOrder(group, txt(el))));
+    }
+    return titles.length;
+  }
   A.eis = function () {
     try {
-      var rows = [];
-      // The primary arcs come in pairs (left engine, right engine) per kind; their titles ("N1%",
-      // "ITT°C") are separate .gauge-title elements in the strip, so pair them by kind.
-      var titles = {}; var tl = document.querySelectorAll(".gauge-title");
-      for (var q = 0; q < tl.length; q++) { var tt = txt(tl[q]); if (/^N1/i.test(tt)) titles.n1 = tt; else if (/^ITT/i.test(tt)) titles.itt = tt; }
-      var byKind = {}; var order = [];
-      var arcs = document.querySelectorAll(".arc-gauge");
-      for (var i = 0; i < arcs.length; i++) {
-        var g = arcs[i]; var c = String(g.className);
-        var kind = /n1-gauge/.test(c) ? "n1" : /itt-gauge/.test(c) ? "itt" : c.replace(/\s+/g, " ").trim();
-        var reads = g.querySelectorAll(".arc-gauge-digital-readout"); var val = "";
-        for (var k = 0; k < reads.length; k++) { var rv = txt(reads[k]); if (rv) { val = rv; break; } }
-        if (!byKind[kind]) { byKind[kind] = []; order.push(kind); }
-        byKind[kind].push(val || "--");
+      var rows = [], strip = document.querySelector(".eis");
+      if (!strip) return JSON.stringify({ ok: false, error: "no .eis", rows: [] });
+      var data = eisData(), blocks = strip.children;
+      for (var b = 0; b < blocks.length; b++) {
+        var block = blocks[b];
+        if (hasClass(block, "engine-gauges")) engineGauges(block, rows, data);
+        else if (hasClass(block, "secondary-engine-data")) secondaryData(block, rows);
+        else if (hasClass(block, "flightcontrols-section")) spoilers(block, rows);
+        else if (hasClass(block, "temperature-section")) temperatures(block, rows);
+        else if (hasClass(block, "cabinalt-section")) cabin(block, rows);
+        else if (hasClass(block, "apu-section") && !one(block, ".eis-title-text")) { var off = one(block, ".apu-off"); if (off) rows.push(off); }
+        else titledGroups(block, rows);
       }
-      for (var o = 0; o < order.length; o++) rows.push((titles[order[o]] || order[o].toUpperCase()) + " " + byKind[order[o]].join(" "));
-      var secs = document.querySelectorAll(".sec-eng-data-row");
-      for (var s = 0; s < secs.length; s++) {
-        var row = secs[s]; if (!visible(row)) continue;
-        var st = row.querySelector(".sec-eng-data-title"); var sn = st ? txt(st) : "";
-        var sv = []; var svs = row.querySelectorAll(".sec-eng-data-value");
-        for (var v = 0; v < svs.length; v++) if (visible(svs[v])) sv.push(txt(svs[v]));
-        if (sn || sv.length) rows.push((sn ? sn + " " : "") + sv.join(" "));
-      }
-      var titles = document.querySelectorAll(".eis-title-text");
-      for (var t = 0; t < titles.length; t++) {
-        var el = titles[t]; if (!visible(el)) continue;
-        var group = el.parentElement; if (!group) continue;
-        var special = eisGroup(group);
-        rows.push(txt(el) + ": " + (special !== null ? special : leavesInReadingOrder(group, txt(el))));
-      }
-      return JSON.stringify({ ok: true, rows: rows });
+      // The trim pointers in the page's own values, for MSFSBA to word as the TRIM row ([C680-49]).
+      var sd = data ? subjGet(data.surfacesData) : null, trim = null;
+      if (sd && typeof sd.elevator_trim_angle === "number") trim = { stab: sd.elevator_trim_angle, ail: sd.aileron_trim_pct, rud: sd.rudder_trim_pct };
+      return JSON.stringify({ ok: true, rows: rows, trim: trim });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
   };
   // ---- The autopilot's flight mode annunciator (FMA) --------------------------------------------
@@ -259,7 +403,11 @@
     try {
       var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument), fms = inst && inst.fms;
       if (!fms || !fms.hasPrimaryFlightPlan || !fms.hasPrimaryFlightPlan()) return JSON.stringify({ ok: true, plan: false });
-      var plan = fms.getPrimaryFlightPlan(), destIcao = String(plan.destinationAirport || "").trim().split(/\s+/).pop() || "";
+      var plan = fms.getPrimaryFlightPlan();
+      // The FMS keeps a primary plan object with no legs after power-up; the PFD then draws no course deviation and no
+      // active leg (measured 2026-12-12, KICT cold start: length 0), so a plan counts only once it has a leg.
+      if (!(plan.length > 0)) return JSON.stringify({ ok: true, plan: false });
+      var destIcao = String(plan.destinationAirport || "").trim().split(/\s+/).pop() || "";
       var ai = plan.activeLateralLeg, act = plan.tryGetLeg(ai), last = plan.tryGetLeg(plan.length - 1);
       var nextNm = SimVar.GetSimVarValue("GPS WP DISTANCE", "nautical miles");
       var ca = act && act.calculated, cl = last && last.calculated;
@@ -326,6 +474,8 @@
     }
     return "";
   }
+  // The diagram's abbreviated states as words: "CLSD" is closed (the bus tie's box).
+  function statusWord(t) { return /^CLSD$/i.test(t) ? "closed" : /^OPEN$/i.test(t) ? "open" : t; }
   function onOff(c) { return c === "green" ? "on" : c === "white" ? "off" : c || "unknown"; }
   function synElectrical(root, rows) {
     function out(id, name) {
@@ -348,12 +498,14 @@
     var lw = g(root, "L-WSHLD"), rw = g(root, "R-WSHLD");
     if (lw || rw) rows.push("Windshield heat: left " + onOff(shapeColor(lw, "rect")) + ", right " + onOff(shapeColor(rw, "rect")));
     var ts = root.querySelectorAll("text");
-    for (var t = 0; t < ts.length; t++) { var tt = (ts[t].textContent || "").replace(/\s+/g, " ").trim(); if (/^BUS\s*TIE/.test(tt) && visible(ts[t])) rows.push("Bus tie: " + tt.replace(/^BUS\s*TIE\s*/, "")); }
+    for (var t = 0; t < ts.length; t++) { var tt = (ts[t].textContent || "").replace(/\s+/g, " ").trim(); if (/^BUS\s*TIE/.test(tt) && visible(ts[t])) rows.push("Bus tie: " + statusWord(tt.replace(/^BUS\s*TIE\s*/, ""))); }
   }
   function synFuel(root, rows) {
     function side(which) {
       var q = root.querySelector(".fuel-qty-display-value." + which), tmp = root.querySelector(".fuel-temp-display-value." + which);
-      if (q && visible(q)) rows.push((which === "left" ? "Left" : "Right") + " tank: " + txt(q) + " LBS" + (tmp ? ", " + txt(tmp) : ""));
+      // A figure the page paints amber or red (its caution / warning class: the low-fuel tank) says its colour.
+      var col = limitColour(q);
+      if (q && visible(q)) rows.push((which === "left" ? "Left" : "Right") + " tank: " + txt(q) + " LBS" + (col ? " " + col : "") + (tmp ? ", " + txt(tmp) : ""));
     }
     side("left"); side("right");
     function pump(id, name, onBox) {
@@ -384,12 +536,297 @@
     if (list) { var names = []; var lt = list.querySelectorAll("text"); for (var k = 0; k < lt.length; k++) { var n = (lt[k].textContent || "").trim(); if (n) names.push(n); } if (names.length) rows.push("Hydraulic users: " + names.join(", ")); }
   }
 
+  // ---- The map pane's Flight Plan Text inset ----------------------------------------------------
+  // Read from the WT G3000 v2 source (wtg3000common.js: NavigationMapPaneView, FlightPlanTextPanel,
+  // FlightPlanTextRow, AltitudeConstraintDisplay; checked 2026-12-11): the map pane's root
+  // .nav-map-pane carries nav-map-pane-inset-fpl while Flight Plan Text is the inset; the panel's
+  // .column-headers .distance first line is LEG or CUM (the cumulative setting); direct-to-random on
+  // the panel is the "Offroute D→" line above the first row. Five .flight-plan-text-row, "hidden"
+  // when empty, carry leg / segment / approach, active-leg and hdg (a heading leg) classes and the
+  // data fields .name .dtk .distance .altitude .fuel .ete .eta; CSS hides every data field of a
+  // segment row and of the plan's first leg, and fuel and ETA on a half pane. Values are the screen's
+  // own text (blank fields are underscores); the C# side (C680FlightPlanText) words them.
+  function cls(e) { return e ? " " + String(e.getAttribute("class") || "") + " " : ""; }
+  function hasCls(e, c) { return cls(e).indexOf(" " + c + " ") >= 0; }
+  // The text the pilot sees inside `el`: its text nodes whose parent shows, space-joined.
+  function shownText(el) {
+    if (!el || !visible(el)) return "";
+    var pieces = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false), n;
+    while ((n = w.nextNode())) {
+      var p = n.parentNode; if (p && p.nodeType === 1 && p !== el && !visible(p)) continue;
+      var t = String(n.nodeValue || "").replace(/\s+/g, " ").trim(); if (t) pieces.push(t);
+    }
+    return pieces.join(" ").replace(/\s+°/g, "°").trim();
+  }
+  var ALT_KINDS = ["at", "atorabove", "atorbelow", "between", "unused"];
+  function fplText(map) {
+    var res = { inset: hasCls(map, "nav-map-pane-inset-fpl"), cum: false, offroute: false, rows: [] };
+    var panel = res.inset ? map.querySelector(".flight-plan-text-panel") : null;
+    if (!panel || !visible(panel)) { res.inset = false; return res; }
+    var head = panel.querySelector(".column-headers .distance");
+    res.cum = !!head && /^CUM/i.test(txt(head.firstElementChild || head));
+    res.offroute = hasCls(panel, "direct-to-random");
+    var rows = panel.querySelectorAll(".flight-plan-text-row");
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i]; if (hasCls(row, "hidden") || !visible(row)) continue;
+      var o = {
+        kind: hasCls(row, "leg") ? "leg" : hasCls(row, "approach") ? "approach" : "segment",
+        name: shownText(row.querySelector(".name")), active: hasCls(row, "active-leg"), heading: hasCls(row, "hdg"),
+        dtk: shownText(row.querySelector(".dtk")), dis: shownText(row.querySelector(".distance")),
+        fuel: shownText(row.querySelector(".fuel")), ete: shownText(row.querySelector(".ete")), eta: shownText(row.querySelector(".eta")), alt: null
+      };
+      var altBox = row.querySelector(".altitude");
+      var disp = altBox && visible(altBox) ? altBox.querySelector(".altitude-constraint-display") : null;
+      if (disp) {
+        var kind = ""; for (var k = 0; k < ALT_KINDS.length; k++) if (hasCls(disp, "altitude-constraint-display-" + ALT_KINDS[k])) kind = ALT_KINDS[k];
+        var l1 = disp.querySelector(".line-1 .line-inner"), l2 = disp.querySelector(".line-2 .line-inner");
+        o.alt = { kind: kind, l1: l1 ? txt(l1) : "", l2: l2 ? txt(l2) : "", cyan: hasCls(disp, "altitude-constraint-display-cyan"), edited: hasCls(disp, "edited"), invalid: hasCls(disp, "invalid") };
+      }
+      if (o.name || o.dtk || o.dis) res.rows.push(o);
+    }
+    return res;
+  }
+  // A map's labels as lines (measured 2026-12-11, MSFS 2020: the navigation, Traffic and Connext Weather
+  // maps): .map-orientation ("HDG UP"), the other texts of the .map-indicator-group-* corners, each its
+  // own line ("TCAS: TA ONLY", "ADS-B: AIRB", "UNRESTRICTED"), and the range rings' .map-range-display
+  // labels ("1 NM", "2 NM"), smallest first. The compass rose's "N" and the picture are not read.
+  function mapRows(map, rows) {
+    var os = map.querySelectorAll(".map-orientation");
+    for (var oi = 0; oi < os.length; oi++) if (shownText(os[oi])) { rows.push("Orientation: " + shownText(os[oi])); break; }
+    var groups = map.querySelectorAll("[class*='map-indicator-group']");
+    for (var i = 0; i < groups.length; i++) {
+      var kids = groups[i].children;
+      for (var k = 0; k < kids.length; k++) {
+        if (hasCls(kids[k], "map-orientation")) continue;
+        var t = shownText(kids[k]); if (t) rows.push(t);
+      }
+    }
+    var ranges = [], rs = map.querySelectorAll(".map-range-display");
+    for (var r = 0; r < rs.length; r++) { var rt = shownText(rs[r]); if (rt) ranges.push({ t: rt, v: parseFloat(rt) }); }
+    ranges.sort(function (a, b) { return a.v - b.v; });
+    var names = []; for (var n = 0; n < ranges.length; n++) names.push(ranges[n].t);
+    if (names.length) rows.push((names.length > 1 ? "Range rings: " : "Range: ") + names.join(", "));
+  }
+  // The part of the map pane a touchscreen page can scroll: the shown inset's class camel-cased
+  // ("flight-plan-text-inset" is "FlightPlanTextInset"), which the GTC agent looks up as the page's
+  // isControlling<Part> subject (coherent-gtc-agent.js, openController). "" with no inset shown.
+  function insetPart(map) {
+    var box = map.querySelector(".nav-map-pane-inset-container"); if (!box) return "";
+    var kids = box.children;
+    for (var i = 0; i < kids.length; i++) {
+      if (!visible(kids[i])) continue;
+      var names = String(kids[i].getAttribute("class") || "").split(/\s+/);
+      for (var k = 0; k < names.length; k++)
+        if (/-inset$/.test(names[k])) return names[k].replace(/(^|-)([a-z])/g, function (m, d, c) { return c.toUpperCase(); });
+    }
+    return "";
+  }
+  // The MFD's top strip, the navigation data bar (measured 2026-12-11): .nav-data-bar holds eight
+  // .nav-data-field, each a .nav-data-field-title ("GS", "DTK", "ETA") and its value's text pieces ("0" "KT",
+  // "303" "°", "__" ": __" "UTC"). Returned as the screen shows them; the C# side words them.
+  A.navBar = function () {
+    try {
+      var bar = document.querySelector(".nav-data-bar"), out = [];
+      if (!bar || !visible(bar)) return JSON.stringify({ ok: true, fields: out });
+      var fs = bar.querySelectorAll(".nav-data-field");
+      for (var i = 0; i < fs.length; i++) {
+        if (!visible(fs[i])) continue;
+        var t = fs[i].querySelector(".nav-data-field-title"), title = t ? shownText(t) : "";
+        var pieces = [], kids = fs[i].children;
+        for (var k = 0; k < kids.length; k++) if (kids[k] !== t) { var s = shownText(kids[k]); if (s) pieces.push(s); }
+        out.push({ title: title, value: pieces.join(" ") });
+      }
+      return JSON.stringify({ ok: true, fields: out });
+    } catch (e) { return JSON.stringify({ ok: false, error: String(e), fields: [] }); }
+  };
+  // The view a pane shows, named from its key in the G3000's display pane settings (wtg3000common
+  // DisplayPanesUserSettings 'displayPaneView' of DisplayPaneIndex.LeftMfd / RightMfd): "procedure-preview" is
+  // "Procedure preview". "" when the settings cannot be read.
+  function viewName(side) {
+    try {
+      var C = window.wtg3000common, el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument);
+      var idx = C.DisplayPaneIndex[side === "right" ? "RightMfd" : "LeftMfd"];
+      var key = String(C.DisplayPanesUserSettings.getDisplayPaneManager(inst.bus, idx).getSetting("displayPaneView").value || "");
+      key = key.replace(/-/g, " "); return key.charAt(0).toUpperCase() + key.slice(1);
+    } catch (x) { return ""; }
+  }
+  // ---- The Traffic Map pane's intruders ----------------------------------------------------------------
+  // The intruders are drawn on a canvas, so they are read from the map that draws them (WT G3000 v2 source, 2026-12-12):
+  // the MFD instrument's displayPaneContainerRef holds each pane (leftPaneRef / rightPaneRef), whose activeViewEntry is
+  // the shown view; on DisplayPaneViewKeys.TrafficMap that is a TrafficMapPaneView, whose compiledMap.context carries the
+  // traffic layer (msfssdk MapSystemTrafficLayer, key MapSystemKeys.Traffic) and the modules it draws from. The layer
+  // draws, per MapSystemTrafficLayer.DRAW_GROUPS group the module's alertLevelVisibility flags allow, each icon of
+  // intruderIcons[alertLevel]; the Garmin icon (garminsdk MapTrafficIntruderIcon.drawIcon) skips an off-scale icon
+  // unless its options draw off-scale TAs and RAs, and skips an other or proximate intruder outside the module's
+  // altitudeRestrictionAbove / Below band. The layer is hidden outside TA ONLY, TA/RA and TEST (updateVisibility):
+  // shown false. Per drawn intruder: its alert level by the TcasAlertLevel enum's name, the distance from the own
+  // airplane, the angle on the screen from the airplane's nose (the heading-up map's projected positions), the altitude
+  // label as drawIconAltitudeLabel draws it (hundreds of feet, relative or absolute) and the vertical speed arrow
+  // (drawIconVSArrow: |vertical speed| at least VERTICAL_SPEED_THRESHOLD). null when the pane is not the Traffic Map
+  // or its map cannot be reached.
+  function trafficRead(side) {
+    try {
+      var S = window.msfssdk, G = window.garminsdk, C = window.wtg3000common;
+      var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument);
+      var cont = inst.displayPaneContainerRef.instance;
+      var pane = (side === "right" ? cont.rightPaneRef : cont.leftPaneRef).instance;
+      var entry = pane.activeViewEntry.get();
+      if (!entry || entry.key !== C.DisplayPaneViewKeys.TrafficMap || !entry.view || !entry.view.compiledMap) return null;
+      var ctx = entry.view.compiledMap.context;
+      var layer = ctx.getLayer(S.MapSystemKeys.Traffic);
+      var tm = ctx.model.getModule(S.MapSystemKeys.Traffic), own = ctx.model.getModule(S.MapSystemKeys.OwnAirplaneProps);
+      var gm = G.GarminMapKeys ? ctx.model.getModule(G.GarminMapKeys.Traffic) : null;
+      if (!layer || !layer.intruderIcons || !tm || !own) return null;
+      var res = { shown: !!layer.isVisible(), labels: gm ? !!gm.showIntruderLabel.get() : true, relative: !!tm.isAltitudeRelative.get(), intruders: [] };
+      if (!res.shown) return res;
+      var U = S.UnitType, L = S.TcasAlertLevel;
+      var flags = tm.alertLevelVisibility.get(), groups = (S.MapSystemTrafficLayer || layer.constructor).DRAW_GROUPS;
+      var above = tm.altitudeRestrictionAbove.get().asUnit(U.METER), below = tm.altitudeRestrictionBelow.get().asUnit(U.METER);
+      var vsMin = G.MapTrafficIntruderIcon.VERTICAL_SPEED_THRESHOLD.asUnit(U.MPS);
+      var ownPos = own.position.get(), ownPx = ctx.projection.project(ownPos, new Float64Array(2));
+      for (var gi = 0; gi < groups.length; gi++) {
+        var grp = groups[gi];
+        if ((flags & grp.alertLevelVisFlag) !== grp.alertLevelVisFlag) continue;
+        layer.intruderIcons[grp.alertLevel].forEach(function (icon) {
+          var it = icon.intruder, level = it.alertLevel.get();
+          if (!it.isPredictionValid) return;   // no position: nothing drawn
+          var tara = level === L.TrafficAdvisory || level === L.ResolutionAdvisory;
+          if (icon.isOffScale && (!(icon.options && icon.options.drawOffScale) || !tara)) return;
+          var dz = it.relativePositionVec[2];
+          if (!tara && (dz > above || dz < -below)) return;
+          var p = icon.projectedPos;
+          if (!isFinite(p[0]) || !isFinite(p[1])) return;
+          if (ctx.projection.isInProjectedBounds && !ctx.projection.isInProjectedBounds(p)) return;
+          var feet = res.relative ? U.METER.convertTo(dz, U.FOOT) : it.altitude.asUnit(U.FOOT);
+          var vs = it.velocityVec[2];
+          res.intruders.push({
+            level: String(L[level]),
+            nm: U.GA_RADIAN.convertTo(it.position.distance(ownPos), U.NMILE),
+            deg: Math.atan2(p[0] - ownPx[0], ownPx[1] - p[1]) * 180 / Math.PI,
+            alt: Math.round(feet / 100),
+            trend: Math.abs(vs) >= vsMin ? (vs > 0 ? 1 : -1) : 0,
+            offScale: !!icon.isOffScale
+          });
+        });
+      }
+      return res;
+    } catch (x) { return null; }
+  }
+  // ---- The weather radar pane ------------------------------------------------------------------------
+  // Read from the WT G3000 v2 source (wtg3000common.js WeatherRadarPaneView, garminsdk.js WeatherRadar; measured on
+  // the ground 2026-12-12): .weather-radar-indicator-mode is the mode (Off, Standby, Weather, Fail), the
+  // .weather-radar-banner the state across the picture (OFF, STANDBY, RADAR FAIL), the .weather-radar-range-label
+  // (horizontal scan) or .weather-radar-vertical-range-label (vertical) the range rings, and the info box its
+  // .weather-radar-indicator-info-row title and value pairs (Tilt "UP 0.00°", BRG "L 0°", Gain "Calibrated"). The
+  // returns are the sim's own picture, which the page cannot read (Coherent refuses getImageData).
+  function radarRows(radar, rows) {
+    var mode = shownText(radar.querySelector(".weather-radar-indicator-mode"));
+    rows.push("Weather radar: " + (mode || "unknown"));
+    var banner = shownText(radar.querySelector(".weather-radar-banner"));
+    if (banner && banner.toLowerCase() !== mode.toLowerCase()) rows.push(banner);
+    var vertical = radar.querySelectorAll(".weather-radar-vertical-range-label"), labels = radar.querySelectorAll(".weather-radar-range-label");
+    var rings = [], list = labels, scan = "horizontal";
+    var anyVert = false; for (var v = 0; v < vertical.length; v++) if (shownText(vertical[v])) { anyVert = true; break; }
+    if (anyVert) { list = vertical; scan = "vertical"; }
+    for (var i = 0; i < list.length; i++) { var t = shownText(list[i]); if (t) rings.push({ t: t, v: parseFloat(t) }); }
+    rings.sort(function (a, b) { return a.v - b.v; });
+    if (rings.length) {
+      var names = []; for (var r = 0; r < rings.length; r++) names.push(rings[r].t);
+      rows.push("Range: " + names[names.length - 1] + (names.length > 1 ? ", rings " + names.join(", ") : "") + (/^Weather$/i.test(mode) ? ", " + scan + " scan" : ""));
+    }
+    var info = radar.querySelectorAll(".weather-radar-indicator-info-row");
+    for (var k = 0; k < info.length; k++) {
+      var title = shownText(info[k].querySelector(".weather-radar-indicator-info-title")), value = shownText(info[k].querySelector(".weather-radar-indicator-info-value"));
+      if (title && value) rows.push(title + ": " + value);
+    }
+    var scale = radar.querySelector(".weather-radar-indicator-scale");
+    if (scale && visible(scale) && !hasCls(scale, "hidden")) {
+      var sl = scale.querySelectorAll(".weather-radar-indicator-scale-label"), words = [];
+      for (var s = 0; s < sl.length; s++) { var st = shownText(sl[s]); if (st) words.push(st); }
+      if (words.length) rows.push("Scale: " + words.join(" to "));
+    }
+  }
+  // ---- The Summary synoptic (the vendor's, SovereignMfdPlugins.js 1.0.7) ------------------------------
+  // Blocks .summary-*-container, each a .summary-block-title ("O2 PRESSURE", "LIGHTS", "AUTO TEST", "NO TAKEOFF") over
+  // a grid (.summary-two-col-grid / .summary-three-col-grid) whose leading .title spans are the column headers and
+  // whose other spans are the cells, row by row; a cell's colour is its class (syn-value-display-green, -white,
+  // -warning #ffc760 amber). O2 PRESSURE is one .o2-pressure-component per bottle (left, then right when the
+  // aircraft has two), each its .o2-pressure-value and unit.
+  function colourWord(e) {
+    var c = cls(e);
+    if (/ syn-value-display-warning /.test(c)) return "amber";
+    return limitColour(e);
+  }
+  function summaryRows(root, rows) {
+    var blocks = root.children;
+    for (var b = 0; b < blocks.length; b++) {
+      var block = blocks[b]; if (!visible(block)) continue;
+      var title = shownText(block.querySelector(".summary-block-title"));
+      var o2 = block.querySelectorAll(".o2-pressure-component"), bottles = [];
+      for (var o = 0; o < o2.length; o++) if (visible(o2[o])) bottles.push(shownText(o2[o].querySelector(".o2-pressure-label")) || shownText(o2[o]));
+      if (bottles.length) { rows.push(title + ": " + (bottles.length === 2 ? "left " + bottles[0] + ", right " + bottles[1] : bottles.join(", "))); continue; }
+      var grid = block.querySelector("[class*='-col-grid']");
+      if (!grid) { var all = shownText(block); if (all) rows.push(all); continue; }
+      var cells = grid.children, heads = [], rest = [];
+      for (var c = 0; c < cells.length; c++) {
+        if (hasCls(cells[c], "title")) heads.push(shownText(cells[c])); else rest.push(cells[c]);
+      }
+      var cols = Math.max(heads.length, 1);
+      rows.push(title);
+      for (var r = 0; r + cols <= rest.length; r += cols) {
+        var label = shownText(rest[r]); if (!label) continue;
+        var parts = [];
+        for (var k = 1; k < cols; k++) {
+          var cell = rest[r + k], value = shownText(cell), col = colourWord(cell);
+          // A cell with no text is a coloured box (NO TAKEOFF's "active on previous takeoff"): only an alert colour is said.
+          if (!value) { if (col && col !== "green" && heads[k]) parts.push(heads[k].toLowerCase() + ": " + col); continue; }
+          parts.push(value + (col && col !== "green" ? " " + col : ""));
+        }
+        rows.push(label + ": " + (parts.length ? parts.join(", ") : "none"));
+      }
+    }
+  }
+  // ---- The GPS Status pane (wtg3000common.js GpsStatusPane) -------------------------------------------------
+  // .gps-status-box sections, each an <h2> title; SATELLITE STATUS and GPS STATUS are tables of label and value cells;
+  // GPS SIGNAL STRENGTH is one .gps-status-bargraph-item per satellite, its .gps-status-bargraph-prn number and a "D"
+  // shown while differential corrections apply to it; the CONSTELLATION is a canvas picture.
+  function gpsStatusRows(root, rows) {
+    var boxes = root.querySelectorAll(".gps-status-box");
+    for (var b = 0; b < boxes.length; b++) {
+      var box = boxes[b]; if (!visible(box)) continue;
+      var title = shownText(box.querySelector("h2"));
+      var items = box.querySelectorAll(".gps-status-bargraph-item");
+      if (items.length) {
+        var prns = [], diff = 0;
+        for (var i = 0; i < items.length; i++) {
+          if (!visible(items[i])) continue;
+          var prn = shownText(items[i].querySelector(".gps-status-bargraph-prn")); if (!prn) continue;
+          prns.push(prn);
+          var ds = items[i].querySelectorAll("span"), d = false;
+          for (var k = 0; k < ds.length; k++) if (shownText(ds[k]) === "D") d = true;
+          if (d) diff++;
+        }
+        rows.push(title + ": " + prns.length + " satellites" + (diff ? ", " + diff + " with differential corrections" : "") + (prns.length ? " (" + prns.join(", ") + ")" : ""));
+        continue;
+      }
+      var trs = box.querySelectorAll("tr");
+      if (!trs.length) continue;   // the constellation picture
+      if (title) rows.push(title);
+      for (var t = 0; t < trs.length; t++) {
+        var tds = trs[t].querySelectorAll("td"), parts = [];
+        for (var c = 0; c < tds.length; c++) { var tt = shownText(tds[c]); if (tt) parts.push(tt); }
+        if (parts.length) rows.push(parts.length > 1 ? parts[0] + ": " + parts.slice(1).join(" ") : parts[0]);
+      }
+    }
+  }
   A.pane = function (side) {
     try {
       var pane = document.querySelector(".display-pane.display-pane-" + (side === "right" ? "right" : "left"));
       if (!pane) return JSON.stringify({ ok: false, error: "no " + side + " pane", rows: [] });
       var title = pane.querySelector(".display-pane-title-text"); var content = pane.querySelector(".display-pane-content") || pane;
-      var rows = ["Pane: " + (title ? txt(title) : "")];
+      // Some views leave the title bar blank (Procedure Preview, Waypoint Info, Nearest: measured 2026-12-12); they are
+      // named by the view the pane shows, its DisplayPaneViewKeys key ("procedure-preview" is "Procedure preview").
+      var rows = ["Pane: " + ((title ? txt(title) : "") || viewName(side))];
       // The checklist pane (measured 2026-09-15): .checklist-pane-item rows, an actionable one being
       // label + a dot leader + action, with complete / incomplete checkbox icons and
       // checklist-pane-item-selected on the current item. Read "Fuel: Check; Verify Reserves, done".
@@ -414,9 +851,31 @@
         }
         return JSON.stringify({ ok: true, rows: rows });
       }
+      // The navigation map: the map itself is a picture ([C680-15]); its labels and its Flight Plan Text
+      // inset are read. `scroll` names the inset a touchscreen page can scroll (see insetPart).
+      var map = content.querySelector(".nav-map-pane");
+      if (map && visible(map)) { mapRows(map, rows); return JSON.stringify({ ok: true, rows: rows, fpl: fplText(map), scroll: insetPart(map) }); }
       if (g(content, "Electrical")) { synElectrical(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
       if (g(content, "Fuel")) { synFuel(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
       if (g(content, "Hydraulic")) { synHydraulic(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
+      var radar = content.querySelector(".weather-radar-pane");
+      if (radar && visible(radar)) { radarRows(radar, rows); return JSON.stringify({ ok: true, rows: rows, radar: true }); }
+      var summary = content.querySelector(".summary-synoptic-container");
+      if (summary && visible(summary)) { summaryRows(summary, rows); return JSON.stringify({ ok: true, rows: rows }); }
+      var boxes = content.querySelector(".gps-status-pane");
+      if (boxes && visible(boxes)) { gpsStatusRows(boxes, rows); return JSON.stringify({ ok: true, rows: rows }); }
+      // Any other map (Traffic, Connext Weather, Procedure Preview, Waypoint Info, Nearest): its labels, never its
+      // picture. Told by its map labels, not a root class: the Connext map is .common-map, the Traffic map only
+      // .traffic-map, and a pane keeps the maps it is not showing, their labels hidden (measured 2026-12-11). Procedure
+      // Preview carries only its range label (2026-12-12). mapRows reads only what shows.
+      var labels = content.querySelectorAll(".map-orientation, [class*='map-indicator-group'], .map-range-display");
+      for (var li = 0; li < labels.length; li++)
+        if (visible(labels[li])) {
+          mapRows(content, rows);
+          // The Traffic Map's intruders, which the pane draws on a canvas (trafficRead); the C# side words them.
+          var traffic = trafficRead(side);
+          return JSON.stringify(traffic ? { ok: true, rows: rows, traffic: traffic } : { ok: true, rows: rows });
+        }
       var items = []; var els = content.querySelectorAll("*");
       for (var i = 0; i < els.length; i++) {
         var e = els[i]; if (e.children.length || !visible(e)) continue;
@@ -427,11 +886,43 @@
       var cur = null; var cy = -999;
       for (var j = 0; j < items.length; j++) {
         if (Math.abs(items[j].y - cy) > 10) { if (cur !== null) rows.push(cur); cur = items[j].t; cy = items[j].y; }
-        else cur += " | " + items[j].t;
+        else cur += " " + items[j].t;
       }
       if (cur !== null) rows.push(cur);
       return JSON.stringify({ ok: true, rows: rows });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
+  };
+  // ---- Reference V-speeds and the weight unit (Shift+1 to Shift+6) ---------------------------------
+  // The V-speed bugs the PFD draws are G3000 user settings, synced across the displays (WT
+  // wtg3000common.js VSpeedUserSettingManager): per speed vSpeedDefaultValue_<name> (the panel's own
+  // VSpeeds value), vSpeedUserValue_<name> (typed on the touchscreen's Speed Bugs page) and
+  // vSpeedFmsValue_<name> (set when the pilot accepts Takeoff or Landing Data, MFD.js FmsVSpeedManager);
+  // -1 is "none". The bug shows the user value, else the FMS value, else the default (garminsdk.js
+  // VSpeedBug value). Each group is read from the instrument's own manager, names and labels ("V1",
+  // "Vr", "Vfto") included. The weight unit is the avionics' own units setting (garminsdk
+  // UnitsUserSettings 'unitsWeight': "pounds" or "kilograms"), the one the touchscreen's Units page sets.
+  // Measured 2026-12-11 on MSFS 2020 at the gate: groups Takeoff (1, r, 2, fto), Landing (app, ref),
+  // Configuration (f1, gr, f2, ff); unit "kilograms".
+  A.speeds = function () {
+    try {
+      var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument);
+      var res = { ok: true, unit: "", groups: [] };
+      if (!inst) return JSON.stringify({ ok: false, error: "no wtg3000-mfd" });
+      try { res.unit = String(window.garminsdk.UnitsUserSettings.getManager(inst.bus).getSetting("unitsWeight").value || ""); } catch (x) { }
+      var m = inst.vSpeedSettingManager;
+      if (!m || !m.vSpeedGroups) { res.error = "no V-speed settings"; return JSON.stringify(res); }
+      function val(prefix, name) { var s = m.tryGetSetting(prefix + name); return s ? Number(s.value) : -1; }
+      m.vSpeedGroups.forEach(function (group) {
+        var speeds = [];
+        for (var i = 0; i < group.vSpeedDefinitions.length; i++) {
+          var d = group.vSpeedDefinitions[i];
+          speeds.push({ name: String(d.name), label: String(d.label || d.name), def: val("vSpeedDefaultValue_", d.name),
+            user: val("vSpeedUserValue_", d.name), fms: val("vSpeedFmsValue_", d.name) });
+        }
+        res.groups.push({ type: String(group.type), speeds: speeds });
+      });
+      return JSON.stringify(res);
+    } catch (e) { return JSON.stringify({ ok: false, error: String(e) }); }
   };
   window.__MSFSBA_C680_EIS = A; window.__MSFSBA_DISP = A;
   return "MSFSBA_DISP_INSTALLED";

@@ -38,23 +38,65 @@ public partial class SkywardC680Definition
     /// <paramref name="readerSaysIt"/> (the focused button) the press is marked for MainForm's echo window through
     /// <paramref name="markUiEcho"/> and told to the FMA; without it neither, so the FMA or the row speaks the result.
     /// </summary>
-    internal void PressAutopilotButton(C680ModeButton button, bool readerSaysIt, SimConnectManager sc, ScreenReaderAnnouncer ann,
+    internal C680FocusedPress? PressAutopilotButton(C680ModeButton button, bool readerSaysIt, SimConnectManager sc, ScreenReaderAnnouncer ann,
         Action<string, double>? markUiEcho)
     {
         double value = 1;
         if (button.Toggle) value = (sc.GetCachedVariableValue(button.Key) ?? 0) > 0.5 ? 0 : 1;
+        (string row, double expected)? marked = null;
         if (readerSaysIt)
         {
-            if (button.Toggle) markUiEcho?.Invoke(button.Key, value);
+            if (button.Toggle) marked = (button.Key, value);
             else if (button.StateKey == "C680_AT_STATUS")   // the AT button arms from Off or Disconnected, else disconnects
-                markUiEcho?.Invoke(button.StateKey, (sc.GetCachedVariableValue(button.StateKey) ?? 0) >= 2 ? 1 : 2);
+                marked = (button.StateKey, (sc.GetCachedVariableValue(button.StateKey) ?? 0) >= 2 ? 1 : 2);
             else if (button.StateKey == SpeedUnitsRowKey)   // Speed Units flips its row: the reader reads the new name
-                markUiEcho?.Invoke(button.StateKey, (sc.GetCachedVariableValue(button.StateKey) ?? 0) > 0.5 ? 0 : 1);
+                marked = (button.StateKey, (sc.GetCachedVariableValue(button.StateKey) ?? 0) > 0.5 ? 0 : 1);
+            if (marked is { } m) markUiEcho?.Invoke(m.row, m.expected);
         }
-        if (!GetVariables().TryGetValue(button.Key, out var def)) return;
+        if (!GetVariables().TryGetValue(button.Key, out var def)) return null;
         _pressUnreadByReader = !readerSaysIt;
         try { HandleUIVariableSet(button.Key, value, def, sc, ann); }
         finally { _pressUnreadByReader = false; }
+        // Taken after the mark, so this press's window never ends before MainForm's echo window does.
+        string? fmaLabel = readerSaysIt && FmaModeRows.Contains(button.Key) ? FmaEchoLabel(def) : null;
+        return marked is null && fmaLabel is null ? null
+            : new C680FocusedPress(marked?.row, marked?.expected ?? 0, fmaLabel, Environment.TickCount64);
+    }
+
+    /// <summary>
+    /// The Ctrl+P window closed before it showed these focused presses' new state, so the screen reader never read
+    /// them (C680-BUGS, AP pressed and the window closed at once, 2026-12-11). Each is still confirmed once
+    /// (CORE-7): an FMA mode the FMA speaks is said by the FMA line in full again; a row MainForm's echo window holds
+    /// back (AP, YD, AT, a muted FMA's mode row) is said here when it lands, in the row's own words, until that
+    /// window ends and the row speaks for itself. Presses whose window has already ended are left alone.
+    /// </summary>
+    internal void ConfirmUnreadPresses(IReadOnlyList<C680FocusedPress> presses, SimConnectManager sc, ScreenReaderAnnouncer ann)
+    {
+        long now = Environment.TickCount64;
+        foreach (var press in presses)
+        {
+            if (now - press.AtMs >= C680FmaAnnouncer.PressEchoMs) continue;
+            // A mode the FMA speaks (or a mode row no echo holds back): the FMA line says it in full.
+            if (press.FmaLabel is { } label && (press.Row is not { } modeRow || FmaSpeaksFor(modeRow)))
+            {
+                _fmaMonitor?.ForgetPress(label);
+                continue;
+            }
+            if (press.Row is { } row && GetVariables().TryGetValue(row, out var rowDef)) AwaitUnreadPress(press, rowDef, sc, ann);
+        }
+    }
+
+    private void AwaitUnreadPress(C680FocusedPress press, SimVarDefinition rowDef, SimConnectManager sc, ScreenReaderAnnouncer ann)
+    {
+        switch (C680FocusedPress.Step(press, sc.GetCachedVariableValue(press.Row!), Environment.TickCount64))
+        {
+            case C680UnreadPressStep.Speak:
+                ann.Announce(C680FocusedPress.Line(rowDef, press.Expected));
+                break;
+            case C680UnreadPressStep.Wait:
+                After(C680FocusedPress.PollMs, () => AwaitUnreadPress(press, rowDef, sc, ann));
+                break;
+        }
     }
 
     /// <summary>Whether the window's focused control is this button: the screen reader then reads its new name.</summary>

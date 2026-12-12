@@ -78,9 +78,9 @@ public class C680BatchFixTests
     // ---- 4. The altimeter range is the one the simulator holds (948 to 1084 hPa, measured)
 
     [Theory]
-    [InlineData(900, "3 15168 (>K:2:KOHLSMAN_SET)")]    // 948 x 16: the sim's floor
-    [InlineData(1100, "3 17344 (>K:2:KOHLSMAN_SET)")]   // 1084 x 16: the sim's ceiling
-    [InlineData(1013, "3 16208 (>K:2:KOHLSMAN_SET)")]
+    [InlineData(900, "0 (>A:KOHLSMAN SETTING STD:3, Bool) 3 15168 (>K:2:KOHLSMAN_SET)")]    // 948 x 16: the sim's floor
+    [InlineData(1100, "0 (>A:KOHLSMAN SETTING STD:3, Bool) 3 17344 (>K:2:KOHLSMAN_SET)")]   // 1084 x 16: the sim's ceiling
+    [InlineData(1013, "0 (>A:KOHLSMAN SETTING STD:3, Bool) 3 16208 (>K:2:KOHLSMAN_SET)")]
     public void TheStandbyBaroFieldKeepsToTheSimsAltimeterRange(double typed, string code)
     {
         foreach (var sim in new[] { C680Sim.Fs2020, C680Sim.Fs2024 })

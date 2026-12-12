@@ -44,4 +44,32 @@ internal static class C680Trim
     }
 
     internal static string WithBand(string words, bool inBand) => inBand ? words + ", " + BandWords : words;
+
+    /// <summary>The colour word the gauge paints a pointer outside its band on the ground (the vendor's caution colour).</summary>
+    internal const string OutOfBandWords = "amber";
+
+    /// <summary>On the ground: "takeoff band" inside the band, "amber" outside it (the gauge paints the pointer amber); airborne, nothing.</summary>
+    internal static string WithGroundBand(string words, bool onGround, bool inBand)
+        => !onGround ? words : inBand ? words + ", " + BandWords : words + ", " + OutOfBandWords;
+
+    /// <summary>A percent trim as its panel row writes it (F1, never "-0.0").</summary>
+    internal static string PercentWords(double percent)
+    {
+        string text = percent.ToString("F1", CultureInfo.InvariantCulture);
+        return text == "-0.0" ? "0.0" : text;
+    }
+
+    /// <summary>
+    /// The Alt+E TRIM row from the strip's own values (elevator_trim_angle degrees nose up positive, aileron and rudder
+    /// percent): "TRIM: stabilizer 4.0 nose up, takeoff band; aileron 0.0, takeoff band; rudder 0.0, takeoff band".
+    /// The stabilizer is worded as its call-out, never the gauge's signed "-4.0" (minus is nose up there).
+    /// </summary>
+    internal static string EisRow(double stabilizerDeg, double aileronPercent, double rudderPercent, bool onGround)
+    {
+        double tenths = StabilizerTenths(stabilizerDeg);
+        string stab = tenths == 0 ? "0.0" : string.Create(CultureInfo.InvariantCulture, $"{Math.Abs(tenths):F1} nose {(tenths > 0 ? "up" : "down")}");
+        return "TRIM: stabilizer " + WithGroundBand(stab, onGround, StabilizerInBand(stabilizerDeg))
+            + "; aileron " + WithGroundBand(PercentWords(aileronPercent), onGround, AileronInBand(aileronPercent))
+            + "; rudder " + WithGroundBand(PercentWords(rudderPercent), onGround, RudderInBand(rudderPercent));
+    }
 }

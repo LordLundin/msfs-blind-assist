@@ -1,6 +1,43 @@
 using MSFSBlindAssist.Hotkeys;
+using MSFSBlindAssist.SimConnect;
 
 namespace MSFSBlindAssist.Aircraft.Citation680;
+
+/// <summary>What a Ctrl+P press the screen reader never read does next (<see cref="C680FocusedPress.Step"/>).</summary>
+internal enum C680UnreadPressStep
+{
+    /// <summary>Its row has not landed yet: look again.</summary>
+    Wait,
+    /// <summary>Its row is on the value the press asked for: say it.</summary>
+    Speak,
+    /// <summary>The echo window is over: the row speaks for itself now, so say nothing.</summary>
+    Drop,
+}
+
+/// <summary>
+/// A press of the FOCUSED Ctrl+P button: the row it marked in MainForm's echo window with the value it should land on
+/// (null when it marked none), the FMA mode it told (null for none), and when. The screen reader confirms it by
+/// reading the button's new name; if the window closes first, <see cref="SkywardC680Definition.ConfirmUnreadPresses"/>
+/// confirms it instead.
+/// </summary>
+internal sealed record C680FocusedPress(string? Row, double Expected, string? FmaLabel, long AtMs)
+{
+    /// <summary>How often an unread press looks at its row.</summary>
+    public const int PollMs = 100;
+
+    /// <summary>
+    /// Speak once the row is on the press's value, until the echo window (<see cref="C680FmaAnnouncer.PressEchoMs"/>,
+    /// as MainForm's) and one look after it are over; then the row was not held back and spoke itself. Pure.
+    /// </summary>
+    public static C680UnreadPressStep Step(C680FocusedPress press, double? rowValue, long nowMs)
+        => nowMs - press.AtMs >= C680FmaAnnouncer.PressEchoMs + PollMs ? C680UnreadPressStep.Drop
+            : rowValue is { } v && Math.Abs(v - press.Expected) < 0.001 ? C680UnreadPressStep.Speak
+            : C680UnreadPressStep.Wait;
+
+    /// <summary>The row's own line for the value, as its announcement says it: "AP Button: Engaged". Pure.</summary>
+    public static string Line(SimVarDefinition row, double value)
+        => $"{row.DisplayName}: {(row.ValueDescriptions.TryGetValue(Math.Round(value), out var word) ? word : value > 0.5 ? "On" : "Off")}";
+}
 
 /// <summary>
 /// One GMC 7200 button as a window shows it: its name, the panel row a press writes (<see cref="C680Commands.For"/>,

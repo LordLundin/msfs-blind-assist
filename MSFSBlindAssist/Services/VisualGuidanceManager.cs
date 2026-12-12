@@ -151,8 +151,6 @@ public class VisualGuidanceManager : IDisposable
     private bool flarePrepareCalled;
     // Touchdown, the stand-by on the runway and a bounce back to the flare (VG-11).
     private VisualGuidanceTouchdown touchdown = NewTouchdown(VisualGuidanceVerticalTuning.Default);
-    // "Visual guidance off" has been said at a touchdown: not again for the touchdown after a bounce.
-    private bool offSaidAtTouchdown;
 
     private static VisualGuidanceTouchdown NewTouchdown(VisualGuidanceVerticalTuning tuning)
         => new(tuning.BounceStandbyS, LandingFlareAssistManager.BOUNCE_AIRBORNE_GEAR_AGL_FT, tuning.FlareEndWheelFt);
@@ -596,7 +594,6 @@ public class VisualGuidanceManager : IDisposable
         flareCalled = false;
         flarePrepareCalled = false;
         touchdown = NewTouchdown(VerticalTuningForHarness);
-        offSaidAtTouchdown = false;
 
         // Instantiate both generators and apply the aircraft's pitch→frequency mapping. We do
         // NOT Start() them yet — the first ProcessUpdate call kicks off audio output once real
@@ -1136,12 +1133,12 @@ public class VisualGuidanceManager : IDisposable
     /// <summary>
     /// Touchdown and the bounce (VG-11), on this frame's own SIM ON GROUND, wheel height and thrust levers, before
     /// the phase: the wheels touching after a flight hand the runway to the rollout cue (the tones fall silent,
-    /// "Touchdown" and then, at the approach's first touchdown, "Visual guidance off", as when it switched off
-    /// there); airborne again above the bounce height it is back in the flare with its tones, nothing said.
+    /// "Touchdown"); airborne again above the bounce height it is back in the flare with its tones, nothing said.
     /// Airborne after a touchdown at go-around power it says "Go around, visual guidance off" and ends at once, the
     /// tones with it: the flare's cue would ask for its gentle descent through the climb-out. Climbing above the
-    /// flare's band without go-around power it ends with "Visual guidance off"; standing by long enough it ends
-    /// without a word, "Visual guidance off" having been said at touchdown. Returns false when guidance has ended.
+    /// flare's band without go-around power it ends with "Visual guidance off", as it does standing by long enough:
+    /// never at the touchdown itself, when a bounce still brings the tones back (C680, EDDF 25L, 2026-12-11).
+    /// Returns false when guidance has ended.
     /// </summary>
     private bool HandleTouchdown(double altMSL, double agl)
     {
@@ -1157,7 +1154,7 @@ public class VisualGuidanceManager : IDisposable
                 Stop(announce: true);
                 return false;
             case VisualGuidanceTouchdownEvent.StandbyOver:
-                Stop(announce: false);
+                Stop(announce: true);
                 return false;
             default:
                 return true;
@@ -1216,14 +1213,9 @@ public class VisualGuidanceManager : IDisposable
             // Switched on on the ground before flying it is Touchdown too, without a word: nothing touched down.
             if (previousPhase != currentPhase && touchdown.Landed)
             {
+                // The rollout cue has the runway now (ROL-33). "Visual guidance off" waits for the stand-by's end:
+                // a bounce still brings the tones back, without a word (VG-11).
                 Say("Touchdown", immediate: false, HOLD_TOUCHDOWN_S);
-                // The rollout cue has the runway now (ROL-33): said once per approach, as when visual guidance
-                // switched off at touchdown; a bounce brings the tones back without a word.
-                if (touchdown.Landed && !offSaidAtTouchdown)
-                {
-                    Say("Visual guidance off", immediate: false, holdSeconds: 0);
-                    offSaidAtTouchdown = true;
-                }
             }
             return;
         }
