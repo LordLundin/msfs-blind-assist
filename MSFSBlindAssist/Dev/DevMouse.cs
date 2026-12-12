@@ -62,13 +62,17 @@ internal static class DevMouse
                     Send(right ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_LEFTDOWN);
                     try
                     {
+                        // Relative moves, not SetCursorPos jumps: the sim reads raw mouse input,
+                        // which sees only movement (a jump left the camera unturned, 2026-12-12).
                         var end = At(ex, ey);
-                        const int steps = 12;
+                        const int steps = 20;
+                        int sentX = 0, sentY = 0;
                         for (int i = 1; i <= steps; i++)
                         {
-                            SetCursorPos(p.X + (end.X - p.X) * i / steps, p.Y + (end.Y - p.Y) * i / steps);
-                            Send(MOUSEEVENTF_MOVE);
-                            Thread.Sleep(25);
+                            int toX = (end.X - p.X) * i / steps, toY = (end.Y - p.Y) * i / steps;
+                            Send(MOUSEEVENTF_MOVE, 0, toX - sentX, toY - sentY);
+                            sentX = toX; sentY = toY;
+                            Thread.Sleep(20);
                         }
                     }
                     finally { Send(right ? MOUSEEVENTF_RIGHTUP : MOUSEEVENTF_LEFTUP); }
@@ -77,7 +81,11 @@ internal static class DevMouse
                     return "error: do= must be move, click, double, right, hold, wheel, drag or rdrag";
             }
             Thread.Sleep(100);
-            return string.Create(CultureInfo.InvariantCulture, $"{action} at {x},{y} done; pointer and focus put back");
+            // With no foreground window before (Windows reports none while it switches), there is
+            // nothing to give focus back to, and the sim keeps it: say so (seen 2026-12-12).
+            string focus = previousFocus == IntPtr.Zero ? "no window had focus before, so the sim keeps it"
+                : previousFocus == sim ? "the sim had focus before and keeps it" : "focus put back";
+            return string.Create(CultureInfo.InvariantCulture, $"{action} at {x},{y} done; pointer put back, {focus}");
         }
         catch (InvalidOperationException ex)
         {
@@ -144,9 +152,9 @@ internal static class DevMouse
         return GetForegroundWindow() == hwnd;
     }
 
-    private static void Send(uint flags, int data = 0)
+    private static void Send(uint flags, int data = 0, int dx = 0, int dy = 0)
     {
-        var input = new INPUT { type = INPUT_MOUSE, mi = new MOUSEINPUT { dwFlags = flags, mouseData = data } };
+        var input = new INPUT { type = INPUT_MOUSE, mi = new MOUSEINPUT { dwFlags = flags, mouseData = data, dx = dx, dy = dy } };
         SendInput(1, [input], Marshal.SizeOf<INPUT>());
     }
 
