@@ -77,7 +77,7 @@ internal sealed class DevVars
     public async Task<string> LVarAsync(DevRequest r, bool post)
     {
         string? name = DevVarText.LVarName(r.Q("name"));
-        if (name == null) return "error: name= is required (an L:var name, with or without L:)\n";
+        if (name == null) return "error: name= is required (an L:var name, with or without L:, or A:NAME for a stock SimVar)\n";
         string unit = DevVarText.Unit(r.Q("unit"));
         int wait = DevVarText.Wait(r.Q("wait"));
 
@@ -87,7 +87,10 @@ internal sealed class DevVars
             if (!DevVarText.TryValue(r.Q("value") ?? (r.Body.Length > 0 ? r.Body.Trim() : null), out double value))
                 return "error: value= is required, an invariant number (0.5, not 0,5)\n";
             if (!DevVarText.TryVia(r.Q("via"), out var via)) return "error: via= is calc (default), def or app\n";
-            if (_host.WriteLVar(name, value, unit, via) is { } refused) return "error: " + refused + "\n";
+            bool stock = name.StartsWith("A:", StringComparison.Ordinal);
+            if (stock && via == DevLVarWrite.App) return "error: via=app writes L:vars only; use calc or def for an A: SimVar\n";
+            if (_host.WriteLVar(via == DevLVarWrite.Calc ? name : DevVarText.DataDefName(name), value, unit, via) is { } refused)
+                return "error: " + refused + "\n";
             sb.Append("wrote ").Append(DevVarText.Number(value)).Append(" (").Append(unit).Append(") to ").Append(name)
               .Append(" via ").Append(via).Append('\n');
             // A write lands a frame or more later; read back after a short settle, not the same frame.
@@ -95,7 +98,7 @@ internal sealed class DevVars
         }
 
         var clock = Stopwatch.StartNew();
-        double? read = await _host.ReadInUnitAsync(name, unit, wait);
+        double? read = await _host.ReadInUnitAsync(DevVarText.DataDefName(name), unit, wait);
         if (read is { } v)
             sb.Append(name).Append(" = ").Append(DevVarText.Number(v)).Append(" (").Append(unit).Append(")  after ")
               .Append(clock.ElapsedMilliseconds).Append(" ms\n");

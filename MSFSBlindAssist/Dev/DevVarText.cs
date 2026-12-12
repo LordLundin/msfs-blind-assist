@@ -33,14 +33,21 @@ internal static class DevVarText
     /// <summary>
     /// The L:var's full name: <c>NAME</c> and <c>L:NAME</c> both give <c>L:NAME</c>; an indexed
     /// <c>L:1:NAME</c> is kept as written (a different variable from <c>L:NAME</c>, [DBG-2]).
-    /// Null for an empty name.
+    /// A stock SimVar is asked for as <c>A:NAME</c> and kept so: without the prefix every name
+    /// is an L:var (2026-12-12, <c>PLANE ALTITUDE</c> read as an unset L:var, 0). Null for an empty name.
     /// </summary>
     public static string? LVarName(string? name)
     {
         string n = (name ?? "").Trim();
+        if (n.StartsWith("A:", StringComparison.OrdinalIgnoreCase))
+            return n.Length > 2 ? "A:" + n[2..] : null;
         if (n.StartsWith("L:", StringComparison.OrdinalIgnoreCase)) n = n[2..];
         return n.Length == 0 ? null : "L:" + n;
     }
+
+    /// <summary>The name as a SimConnect data definition takes it: a stock SimVar loses its <c>A:</c>.</summary>
+    public static string DataDefName(string name) =>
+        name.StartsWith("A:", StringComparison.Ordinal) ? name[2..] : name;
 
     /// <summary>The unit, "number" when none is given.</summary>
     public static string Unit(string? unit) => string.IsNullOrWhiteSpace(unit) ? "number" : unit.Trim();

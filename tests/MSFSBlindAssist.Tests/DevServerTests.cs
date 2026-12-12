@@ -198,6 +198,8 @@ public class DevVarTextTests
     [InlineData("l:A32NX_FOO", "L:A32NX_FOO")]
     [InlineData(" L:1:A32NX_FOO ", "L:1:A32NX_FOO")]
     [InlineData("B787_IRS_Knob_State:1", "L:B787_IRS_Knob_State:1")]
+    [InlineData("A:PLANE ALTITUDE", "A:PLANE ALTITUDE")]
+    [InlineData("a:PLANE ALTITUDE", "A:PLANE ALTITUDE")]
     public void An_lvar_name_gets_one_L_prefix(string given, string expected) =>
         Assert.Equal(expected, DevVarText.LVarName(given));
 
