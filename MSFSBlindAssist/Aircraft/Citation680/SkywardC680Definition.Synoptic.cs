@@ -103,9 +103,8 @@ public partial class SkywardC680Definition
     /// </summary>
     internal async Task<C680DisplayText.Read> ReadPfdDisplayAsync(SimConnectManager sc, C680Seat.Side seat)
     {
-        var rows = new List<string>(await PfdReadoutRowsAsync(sc, seat));
-        rows.AddRange(C680DisplayText.PfdExtras(await InvokePfdAsync(C680Seat.PfdIndex(seat),
-            "window.__MSFSBA_C680_PFD ? __MSFSBA_C680_PFD.extras() : ''")));
+        var rows = C680DisplayText.PfdDisplay(await PfdReadoutRowsAsync(sc, seat), await InvokePfdAsync(C680Seat.PfdIndex(seat),
+            "window.__MSFSBA_C680_PFD ? __MSFSBA_C680_PFD.extras() : ''"));
         return new C680DisplayText.Read(rows, "", new List<string>(), new List<string>());
     }
 

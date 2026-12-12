@@ -88,3 +88,21 @@ test('beside the CAS agent it keeps that agent\'s scrape; alone it answers the p
   assert.strictEqual(extras('', cas).window.__MSFSBA_DISP, cas);
   assert.strictEqual(JSON.parse(extras('').window.__MSFSBA_DISP.scrape()).rows.length, 0);
 });
+
+test('the AOA gauge, the VSPEEDS box and a preselect shown as dashes are read (measured 2026-12-12, KICT)', () => {
+  // The advanced gauge turns its needle from 0 degrees at 0.2 to -180 at 1.0: -72 degrees is 0.52.
+  const aoa = '<div class="aoa aoa-advanced aoa-caution"><div class="aoa-label">AOA</div><div class="aoa-gauge">' +
+    '<svg class="aoa-gauge-labels"><text class="aoa-gauge-label">.2</text></svg><svg class="aoa-gauge-needle" style="transform: rotate3d(0, 0, 1, -72deg);"></svg></div></div>';
+  const tape = '<div class="airspeed"><div class="airspeed-bottom-display airspeed-vspeed-annunciation airspeed-vspeed-annunciation-takeoff">' +
+    '<div class="airspeed-vspeed-annunciation-box">VSPEEDS</div></div></div>';
+  const alt = '<div class="altimeter"><div class="altimeter-selectedalt-container"><div class="altimeter-selectedalt-text gone"><span>0</span></div>' +
+    '<div class="altimeter-selectedalt-default">––––</div></div></div>';
+  const r = extras(tape + alt + aoa);
+  assert.deepStrictEqual(r.rows, ['VSPEEDS flag: takeoff speed bugs not all shown', 'AOA 0.52 amber']);
+  assert.strictEqual(JSON.parse(r.window.__MSFSBA_C680_PFD.extras()).preselectSet, false);
+  const set = extras('<div class="altimeter"><div class="altimeter-selectedalt-text"><span>150</span><span>00</span></div><div class="altimeter-selectedalt-default gone">––––</div></div>');
+  assert.strictEqual(JSON.parse(set.window.__MSFSBA_C680_PFD.extras()).preselectSet, true);
+  assert.deepStrictEqual(set.rows, []);
+  // A gauge with its own readout says that.
+  assert.deepStrictEqual(extras('<div class="aoa aoa-simple"><div class="aoa-readout">0.41</div></div>').rows, ['AOA 0.41']);
+});

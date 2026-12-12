@@ -120,13 +120,26 @@ public static class C680PfdReadout
         return new[] { altitude, preselect, vs };
     }
 
+    /// <summary>The preselect row while the PFD draws dashes in its box (no preselect set since power-up).</summary>
+    public const string PreselectNotSet = "Altitude preselect: not set";
+
+    /// <summary>Whether <paramref name="row"/> is the readout's preselect row (<see cref="AltitudeRows"/>).</summary>
+    public static bool IsPreselectRow(string row) => row.StartsWith("Altitude preselect:", StringComparison.Ordinal);
+
     /// <summary>Below this many feet per minute either way the vertical speed reads "level".</summary>
     public const double LevelFpm = 50;
 
-    /// <summary>"Heading: 095, bug 100", in the PFD's three digits.</summary>
+    /// <summary>
+    /// "Heading: 095, bug 100", in the PFD's three digits; north is 360, as the PFD's heading and HDG boxes draw it
+    /// (garminsdk BearingDisplay: "HDG 360°", seen 2026-12-12).
+    /// </summary>
     public static string HeadingRow(C680PfdFlight f)
     {
-        static string Deg(double d) => ((int)Math.Round((((d % 360) + 360) % 360))).ToString("000", Inv).Replace("360", "000");
+        static string Deg(double d)
+        {
+            int whole = (int)Math.Round((((d % 360) + 360) % 360));
+            return (whole == 0 ? 360 : whole).ToString("000", Inv);
+        }
         if (f.Heading is not { } h || !double.IsFinite(h)) return "Heading: not yet read";
         return $"Heading: {Deg(h)}" + (f.HeadingBug is { } b && double.IsFinite(b) ? $", bug {Deg(b)}" : "");
     }

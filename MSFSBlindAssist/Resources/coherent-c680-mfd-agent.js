@@ -403,7 +403,11 @@
     try {
       var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument), fms = inst && inst.fms;
       if (!fms || !fms.hasPrimaryFlightPlan || !fms.hasPrimaryFlightPlan()) return JSON.stringify({ ok: true, plan: false });
-      var plan = fms.getPrimaryFlightPlan(), destIcao = String(plan.destinationAirport || "").trim().split(/\s+/).pop() || "";
+      var plan = fms.getPrimaryFlightPlan();
+      // The FMS keeps a primary plan object with no legs after power-up; the PFD then draws no course deviation and no
+      // active leg (measured 2026-12-12, KICT cold start: length 0), so a plan counts only once it has a leg.
+      if (!(plan.length > 0)) return JSON.stringify({ ok: true, plan: false });
+      var destIcao = String(plan.destinationAirport || "").trim().split(/\s+/).pop() || "";
       var ai = plan.activeLateralLeg, act = plan.tryGetLeg(ai), last = plan.tryGetLeg(plan.length - 1);
       var nextNm = SimVar.GetSimVarValue("GPS WP DISTANCE", "nautical miles");
       var ca = act && act.calculated, cl = last && last.calculated;
@@ -470,6 +474,8 @@
     }
     return "";
   }
+  // The diagram's abbreviated states as words: "CLSD" is closed (the bus tie's box).
+  function statusWord(t) { return /^CLSD$/i.test(t) ? "closed" : /^OPEN$/i.test(t) ? "open" : t; }
   function onOff(c) { return c === "green" ? "on" : c === "white" ? "off" : c || "unknown"; }
   function synElectrical(root, rows) {
     function out(id, name) {
@@ -492,12 +498,14 @@
     var lw = g(root, "L-WSHLD"), rw = g(root, "R-WSHLD");
     if (lw || rw) rows.push("Windshield heat: left " + onOff(shapeColor(lw, "rect")) + ", right " + onOff(shapeColor(rw, "rect")));
     var ts = root.querySelectorAll("text");
-    for (var t = 0; t < ts.length; t++) { var tt = (ts[t].textContent || "").replace(/\s+/g, " ").trim(); if (/^BUS\s*TIE/.test(tt) && visible(ts[t])) rows.push("Bus tie: " + tt.replace(/^BUS\s*TIE\s*/, "")); }
+    for (var t = 0; t < ts.length; t++) { var tt = (ts[t].textContent || "").replace(/\s+/g, " ").trim(); if (/^BUS\s*TIE/.test(tt) && visible(ts[t])) rows.push("Bus tie: " + statusWord(tt.replace(/^BUS\s*TIE\s*/, ""))); }
   }
   function synFuel(root, rows) {
     function side(which) {
       var q = root.querySelector(".fuel-qty-display-value." + which), tmp = root.querySelector(".fuel-temp-display-value." + which);
-      if (q && visible(q)) rows.push((which === "left" ? "Left" : "Right") + " tank: " + txt(q) + " LBS" + (tmp ? ", " + txt(tmp) : ""));
+      // A figure the page paints amber or red (its caution / warning class: the low-fuel tank) says its colour.
+      var col = limitColour(q);
+      if (q && visible(q)) rows.push((which === "left" ? "Left" : "Right") + " tank: " + txt(q) + " LBS" + (col ? " " + col : "") + (tmp ? ", " + txt(tmp) : ""));
     }
     side("left"); side("right");
     function pump(id, name, onBox) {
@@ -631,12 +639,132 @@
       return JSON.stringify({ ok: true, fields: out });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), fields: [] }); }
   };
+  // The view a pane shows, named from its key in the G3000's display pane settings (wtg3000common
+  // DisplayPanesUserSettings 'displayPaneView' of DisplayPaneIndex.LeftMfd / RightMfd): "procedure-preview" is
+  // "Procedure preview". "" when the settings cannot be read.
+  function viewName(side) {
+    try {
+      var C = window.wtg3000common, el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument);
+      var idx = C.DisplayPaneIndex[side === "right" ? "RightMfd" : "LeftMfd"];
+      var key = String(C.DisplayPanesUserSettings.getDisplayPaneManager(inst.bus, idx).getSetting("displayPaneView").value || "");
+      key = key.replace(/-/g, " "); return key.charAt(0).toUpperCase() + key.slice(1);
+    } catch (x) { return ""; }
+  }
+  // ---- The weather radar pane ------------------------------------------------------------------------
+  // Read from the WT G3000 v2 source (wtg3000common.js WeatherRadarPaneView, garminsdk.js WeatherRadar; measured on
+  // the ground 2026-12-12): .weather-radar-indicator-mode is the mode (Off, Standby, Weather, Fail), the
+  // .weather-radar-banner the state across the picture (OFF, STANDBY, RADAR FAIL), the .weather-radar-range-label
+  // (horizontal scan) or .weather-radar-vertical-range-label (vertical) the range rings, and the info box its
+  // .weather-radar-indicator-info-row title and value pairs (Tilt "UP 0.00°", BRG "L 0°", Gain "Calibrated"). The
+  // returns are the sim's own picture, which the page cannot read (Coherent refuses getImageData).
+  function radarRows(radar, rows) {
+    var mode = shownText(radar.querySelector(".weather-radar-indicator-mode"));
+    rows.push("Weather radar: " + (mode || "unknown"));
+    var banner = shownText(radar.querySelector(".weather-radar-banner"));
+    if (banner && banner.toLowerCase() !== mode.toLowerCase()) rows.push(banner);
+    var vertical = radar.querySelectorAll(".weather-radar-vertical-range-label"), labels = radar.querySelectorAll(".weather-radar-range-label");
+    var rings = [], list = labels, scan = "horizontal";
+    var anyVert = false; for (var v = 0; v < vertical.length; v++) if (shownText(vertical[v])) { anyVert = true; break; }
+    if (anyVert) { list = vertical; scan = "vertical"; }
+    for (var i = 0; i < list.length; i++) { var t = shownText(list[i]); if (t) rings.push({ t: t, v: parseFloat(t) }); }
+    rings.sort(function (a, b) { return a.v - b.v; });
+    if (rings.length) {
+      var names = []; for (var r = 0; r < rings.length; r++) names.push(rings[r].t);
+      rows.push("Range: " + names[names.length - 1] + (names.length > 1 ? ", rings " + names.join(", ") : "") + (/^Weather$/i.test(mode) ? ", " + scan + " scan" : ""));
+    }
+    var info = radar.querySelectorAll(".weather-radar-indicator-info-row");
+    for (var k = 0; k < info.length; k++) {
+      var title = shownText(info[k].querySelector(".weather-radar-indicator-info-title")), value = shownText(info[k].querySelector(".weather-radar-indicator-info-value"));
+      if (title && value) rows.push(title + ": " + value);
+    }
+    var scale = radar.querySelector(".weather-radar-indicator-scale");
+    if (scale && visible(scale) && !hasCls(scale, "hidden")) {
+      var sl = scale.querySelectorAll(".weather-radar-indicator-scale-label"), words = [];
+      for (var s = 0; s < sl.length; s++) { var st = shownText(sl[s]); if (st) words.push(st); }
+      if (words.length) rows.push("Scale: " + words.join(" to "));
+    }
+  }
+  // ---- The Summary synoptic (the vendor's, SovereignMfdPlugins.js 1.0.7) ------------------------------
+  // Blocks .summary-*-container, each a .summary-block-title ("O2 PRESSURE", "LIGHTS", "AUTO TEST", "NO TAKEOFF") over
+  // a grid (.summary-two-col-grid / .summary-three-col-grid) whose leading .title spans are the column headers and
+  // whose other spans are the cells, row by row; a cell's colour is its class (syn-value-display-green, -white,
+  // -warning #ffc760 amber). O2 PRESSURE is one .o2-pressure-component per bottle (left, then right when the
+  // aircraft has two), each its .o2-pressure-value and unit.
+  function colourWord(e) {
+    var c = cls(e);
+    if (/ syn-value-display-warning /.test(c)) return "amber";
+    return limitColour(e);
+  }
+  function summaryRows(root, rows) {
+    var blocks = root.children;
+    for (var b = 0; b < blocks.length; b++) {
+      var block = blocks[b]; if (!visible(block)) continue;
+      var title = shownText(block.querySelector(".summary-block-title"));
+      var o2 = block.querySelectorAll(".o2-pressure-component"), bottles = [];
+      for (var o = 0; o < o2.length; o++) if (visible(o2[o])) bottles.push(shownText(o2[o].querySelector(".o2-pressure-label")) || shownText(o2[o]));
+      if (bottles.length) { rows.push(title + ": " + (bottles.length === 2 ? "left " + bottles[0] + ", right " + bottles[1] : bottles.join(", "))); continue; }
+      var grid = block.querySelector("[class*='-col-grid']");
+      if (!grid) { var all = shownText(block); if (all) rows.push(all); continue; }
+      var cells = grid.children, heads = [], rest = [];
+      for (var c = 0; c < cells.length; c++) {
+        if (hasCls(cells[c], "title")) heads.push(shownText(cells[c])); else rest.push(cells[c]);
+      }
+      var cols = Math.max(heads.length, 1);
+      rows.push(title);
+      for (var r = 0; r + cols <= rest.length; r += cols) {
+        var label = shownText(rest[r]); if (!label) continue;
+        var parts = [];
+        for (var k = 1; k < cols; k++) {
+          var cell = rest[r + k], value = shownText(cell), col = colourWord(cell);
+          // A cell with no text is a coloured box (NO TAKEOFF's "active on previous takeoff"): only an alert colour is said.
+          if (!value) { if (col && col !== "green" && heads[k]) parts.push(heads[k].toLowerCase() + ": " + col); continue; }
+          parts.push(value + (col && col !== "green" ? " " + col : ""));
+        }
+        rows.push(label + ": " + (parts.length ? parts.join(", ") : "none"));
+      }
+    }
+  }
+  // ---- The GPS Status pane (wtg3000common.js GpsStatusPane) -------------------------------------------------
+  // .gps-status-box sections, each an <h2> title; SATELLITE STATUS and GPS STATUS are tables of label and value cells;
+  // GPS SIGNAL STRENGTH is one .gps-status-bargraph-item per satellite, its .gps-status-bargraph-prn number and a "D"
+  // shown while differential corrections apply to it; the CONSTELLATION is a canvas picture.
+  function gpsStatusRows(root, rows) {
+    var boxes = root.querySelectorAll(".gps-status-box");
+    for (var b = 0; b < boxes.length; b++) {
+      var box = boxes[b]; if (!visible(box)) continue;
+      var title = shownText(box.querySelector("h2"));
+      var items = box.querySelectorAll(".gps-status-bargraph-item");
+      if (items.length) {
+        var prns = [], diff = 0;
+        for (var i = 0; i < items.length; i++) {
+          if (!visible(items[i])) continue;
+          var prn = shownText(items[i].querySelector(".gps-status-bargraph-prn")); if (!prn) continue;
+          prns.push(prn);
+          var ds = items[i].querySelectorAll("span"), d = false;
+          for (var k = 0; k < ds.length; k++) if (shownText(ds[k]) === "D") d = true;
+          if (d) diff++;
+        }
+        rows.push(title + ": " + prns.length + " satellites" + (diff ? ", " + diff + " with differential corrections" : "") + (prns.length ? " (" + prns.join(", ") + ")" : ""));
+        continue;
+      }
+      var trs = box.querySelectorAll("tr");
+      if (!trs.length) continue;   // the constellation picture
+      if (title) rows.push(title);
+      for (var t = 0; t < trs.length; t++) {
+        var tds = trs[t].querySelectorAll("td"), parts = [];
+        for (var c = 0; c < tds.length; c++) { var tt = shownText(tds[c]); if (tt) parts.push(tt); }
+        if (parts.length) rows.push(parts.length > 1 ? parts[0] + ": " + parts.slice(1).join(" ") : parts[0]);
+      }
+    }
+  }
   A.pane = function (side) {
     try {
       var pane = document.querySelector(".display-pane.display-pane-" + (side === "right" ? "right" : "left"));
       if (!pane) return JSON.stringify({ ok: false, error: "no " + side + " pane", rows: [] });
       var title = pane.querySelector(".display-pane-title-text"); var content = pane.querySelector(".display-pane-content") || pane;
-      var rows = ["Pane: " + (title ? txt(title) : "")];
+      // Some views leave the title bar blank (Procedure Preview, Waypoint Info, Nearest: measured 2026-12-12); they are
+      // named by the view the pane shows, its DisplayPaneViewKeys key ("procedure-preview" is "Procedure preview").
+      var rows = ["Pane: " + ((title ? txt(title) : "") || viewName(side))];
       // The checklist pane (measured 2026-09-15): .checklist-pane-item rows, an actionable one being
       // label + a dot leader + action, with complete / incomplete checkbox icons and
       // checklist-pane-item-selected on the current item. Read "Fuel: Check; Verify Reserves, done".
@@ -668,10 +796,17 @@
       if (g(content, "Electrical")) { synElectrical(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
       if (g(content, "Fuel")) { synFuel(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
       if (g(content, "Hydraulic")) { synHydraulic(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
-      // Any other map (Traffic, Connext Weather): its labels, never its picture. Told by its map labels, not a
-      // root class: the Connext map is .common-map, the Traffic map only .traffic-map, and a pane keeps the maps it
-      // is not showing, their labels hidden (measured 2026-12-11). mapRows reads only what shows.
-      var labels = content.querySelectorAll(".map-orientation, [class*='map-indicator-group']");
+      var radar = content.querySelector(".weather-radar-pane");
+      if (radar && visible(radar)) { radarRows(radar, rows); return JSON.stringify({ ok: true, rows: rows, radar: true }); }
+      var summary = content.querySelector(".summary-synoptic-container");
+      if (summary && visible(summary)) { summaryRows(summary, rows); return JSON.stringify({ ok: true, rows: rows }); }
+      var boxes = content.querySelector(".gps-status-pane");
+      if (boxes && visible(boxes)) { gpsStatusRows(boxes, rows); return JSON.stringify({ ok: true, rows: rows }); }
+      // Any other map (Traffic, Connext Weather, Procedure Preview, Waypoint Info, Nearest): its labels, never its
+      // picture. Told by its map labels, not a root class: the Connext map is .common-map, the Traffic map only
+      // .traffic-map, and a pane keeps the maps it is not showing, their labels hidden (measured 2026-12-11). Procedure
+      // Preview carries only its range label (2026-12-12). mapRows reads only what shows.
+      var labels = content.querySelectorAll(".map-orientation, [class*='map-indicator-group'], .map-range-display");
       for (var li = 0; li < labels.length; li++)
         if (visible(labels[li])) { mapRows(content, rows); return JSON.stringify({ ok: true, rows: rows }); }
       var items = []; var els = content.querySelectorAll("*");

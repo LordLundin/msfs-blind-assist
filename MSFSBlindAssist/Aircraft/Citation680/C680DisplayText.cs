@@ -39,6 +39,13 @@ public static class C680DisplayText
         public List<string>? rows { get; set; }
     }
 
+    private sealed class PfdReply
+    {
+        public bool ok { get; set; }
+        public List<string>? rows { get; set; }
+        public bool? preselectSet { get; set; }
+    }
+
     private sealed class PaneReply
     {
         public bool ok { get; set; }
@@ -85,6 +92,24 @@ public static class C680DisplayText
             }
         }
         catch (JsonException) { }
+        return lines;
+    }
+
+    /// <summary>
+    /// A PFD Display stop: the readout's rows, then the PFD agent's lines. While the PFD draws dashes in its preselect
+    /// box (the agent's <c>preselectSet</c> false: no preselect since power-up, the SimVar still 0) the readout's
+    /// preselect row says <see cref="C680PfdReadout.PreselectNotSet"/>, as the screen.
+    /// </summary>
+    public static List<string> PfdDisplay(IEnumerable<string> readoutRows, string? agentJson)
+    {
+        bool notSet = false;
+        if (!string.IsNullOrWhiteSpace(agentJson))
+        {
+            try { notSet = JsonSerializer.Deserialize<PfdReply>(agentJson, Json) is { ok: true, preselectSet: false }; }
+            catch (JsonException) { }
+        }
+        var lines = readoutRows.Select(r => notSet && C680PfdReadout.IsPreselectRow(r) ? C680PfdReadout.PreselectNotSet : r).ToList();
+        lines.AddRange(PfdExtras(agentJson));
         return lines;
     }
 
