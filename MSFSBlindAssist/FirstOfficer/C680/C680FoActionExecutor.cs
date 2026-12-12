@@ -161,7 +161,13 @@ public sealed class C680FoActionExecutor : IFoActionExecutor
     /// All three altimeters (both PFDs and the standby) to standard, through the definition's own Ctrl+B Standard
     /// write, which also marks their rows said. Paced and gated like every other write.
     /// </summary>
-    public async Task<bool> AltimetersStandard()
+    public Task<bool> AltimetersStandard() => AltimetersWrite(standard: true);
+
+    /// <summary>All three altimeters off standard, each back to the pressure it held (the transition level), through the
+    /// definition's own write. Paced and gated like every other write.</summary>
+    public Task<bool> AltimetersOffStandard() => AltimetersWrite(standard: false);
+
+    private async Task<bool> AltimetersWrite(bool standard)
     {
         await _gate.WaitAsync();
         try
@@ -170,7 +176,8 @@ public sealed class C680FoActionExecutor : IFoActionExecutor
             await PaceAsync();
             var sc = _sc;
             if (sc is not { IsConnected: true } || _def == null) return false;
-            _def.ApplyAltimetersStandard(sc);
+            if (standard) _def.ApplyAltimetersStandard(sc);
+            else _def.ApplyAltimetersOffStandard(sc);
             _lastWriteUtc = DateTime.UtcNow;
             return true;
         }

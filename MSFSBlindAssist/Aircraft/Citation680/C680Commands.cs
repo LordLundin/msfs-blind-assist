@@ -371,12 +371,17 @@ public static class C680Commands
             // Ctrl+B: every altimeter, the two PFDs and the standby (GH3900), from one entry or the Standard button.
             case AltimetersSetKey: return One(AltimetersSet(value));
             case AltimetersStdKey: return One(AltimetersStd());
+            // The First Officer's descent through the transition level: standard off on all three, no setting typed, so
+            // each shows the pressure it held before standard (the G3000 restores its preselect), as the cockpit pushes.
+            case AltimetersOffStdKey: return One(AltimetersOffStd());
         }
         return null;
     }
 
-    /// <summary>Ctrl+B's writes: a typed setting, and standard, on all three altimeters (not panel rows).</summary>
-    public const string AltimetersSetKey = "C680_ALTIMETERS_SET", AltimetersStdKey = "C680_ALTIMETERS_STD";
+    /// <summary>Ctrl+B's writes: a typed setting, and standard, on all three altimeters (not panel rows); and the
+    /// First Officer's standard off on all three.</summary>
+    public const string AltimetersSetKey = "C680_ALTIMETERS_SET", AltimetersStdKey = "C680_ALTIMETERS_STD",
+        AltimetersOffStdKey = "C680_ALTIMETERS_OFF_STD";
 
     /// <summary>The stock altimeter indices: the two PFDs (the G3000's baro knobs) and the standby's own.</summary>
     public static readonly IReadOnlyList<int> PfdAltimeters = new[] { 1, 2 };
@@ -413,6 +418,9 @@ public static class C680Commands
 
     private static string AltimetersStd()
         => string.Join(" ", PfdAltimeters.Select(i => PfdStdTo(i, true)).Append(StandbyStdTo(true)));
+
+    private static string AltimetersOffStd()
+        => string.Join(" ", PfdAltimeters.Select(i => PfdStdTo(i, false)).Append(StandbyStdTo(false)));
 
     /// <summary>The panel's "Both Baros": the PFDs only, as <see cref="AltimetersSet"/> does them.</summary>
     private static string PfdsSet(double typed) => SetOn(typed, withStandby: false);

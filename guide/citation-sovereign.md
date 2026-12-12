@@ -309,7 +309,7 @@ APU Start and Engine Start stop unless the batteries are on, After Takeoff unles
 ### Automation {#c680-fo-automation}
 
 - The automatic autopilot engagement (Settings, First Officer) waits for at least 400 feet above the ground on the Sovereign+, whatever height you set.
-- At 10,000 feet it switches the recognition and taxi lights. At the transition altitude from your SimBrief plan it sets all three altimeters to standard, *"Transition altitude. All three altimeters set to standard."*, and at the transition level it reminds you to set the local pressure.
+- At 10,000 feet it switches the recognition and taxi lights. At the transition altitude from your SimBrief plan it sets all three altimeters to standard, *"Transition altitude. All three altimeters set to standard."* At the transition level it takes them out of standard again, *"Transition level. Altimeters set to local QNH. Set local pressure now."*; if you set standard yourself, it only reminds you to set the local pressure.
 - **Manage yaw damper** (Settings, First Officer, on by default) is this aircraft's own setting. The flows switch the yaw damper off for taxi and takeoff. On an approach it is switched off once you have disengaged the autopilot, and at touchdown if it is still on; you hear *"Yaw damper off."*. It is never switched off in the air while the autopilot is engaged. Turn the setting off to leave the yaw damper to yourself.
 
 ## MSFS 2020 and MSFS 2024 {#c680-sims}
