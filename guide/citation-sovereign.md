@@ -249,7 +249,7 @@ Input **Shift+T** opens the aircraft's own tablet in BA's tablet window, the sam
 
 ### How to use it {#c680-efb-how}
 
-- The page buttons and the page's tab buttons come first, for example *"Services (current page)"* and *"Access (selected)"*.
+- The page buttons come first, under the heading *"Pages"*, for example *"Services (current page)"*. The open page's tab buttons follow under a heading with the page's name, for example *"Access (selected)"*. Then a heading with the tab's name starts the page itself. Press H to move between the three.
 - Service cards, doors and on/off settings are **check boxes**: Space toggles them.
 - A setting's choices are a **radio group**, for example "Weight Units": Metric, Imperial. The tablet takes the one you stop on.
 - A value the tablet takes on its own keypad, such as the SimBrief User ID, the ACARS keys or the cargo bay, is a **text box**: type it and press Enter, and BA types it on the keypad and says what the field then reads. Leaving the box without Enter changes nothing.

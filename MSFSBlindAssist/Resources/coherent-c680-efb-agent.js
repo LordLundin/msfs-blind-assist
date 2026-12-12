@@ -251,18 +251,25 @@
   function navText(e) { return clean(e.textContent); }
   function pageName() { var mi = document.querySelector("#menu-bar .menu-item.active"); return mi ? navText(mi) : ""; }
   function tabName(p) { var sn = p.querySelectorAll(".sub-nav-item"); for (var s = 0; s < sn.length; s++) if (hasClass(sn[s], "active")) return navText(sn[s]); return ""; }
-  function navItems(p, out) {
-    var mi = document.querySelectorAll("#menu-bar .menu-item");
+  // Each row of buttons sits under its own heading, so the page buttons and the open page's tabs do
+  // not run together and H moves between them: "Pages" over the menu bar, the open page's name over
+  // its tabs. A row with no buttons gets no heading.
+  function navItems(p, out, pn) {
+    var mi = document.querySelectorAll("#menu-bar .menu-item"), pages = [];
     for (var i = 0; i < mi.length; i++) {
       var lab = navText(mi[i]); if (!lab) continue;
-      out.push(tabItem(mi[i], lab + (hasClass(mi[i], "active") ? " (current page)" : ""), "page:" + (mi[i].getAttribute("data-page") || lab)));
+      pages.push(tabItem(mi[i], lab + (hasClass(mi[i], "active") ? " (current page)" : ""), "page:" + (mi[i].getAttribute("data-page") || lab)));
     }
-    var sn = p.querySelectorAll(".sub-nav-item");
+    if (pages.length) out.push(headItem("Pages", 2, "nav:pages"));
+    Array.prototype.push.apply(out, pages);
+    var sn = p.querySelectorAll(".sub-nav-item"), tabs = [];
     for (var j = 0; j < sn.length; j++) {
       if (!visible(sn[j])) continue;
       var tl = navText(sn[j]); if (!tl) continue;
-      out.push(tabItem(sn[j], tl + (hasClass(sn[j], "active") ? " (selected)" : ""), "tab:" + tl));
+      tabs.push(tabItem(sn[j], tl + (hasClass(sn[j], "active") ? " (selected)" : ""), "tab:" + tl));
     }
+    if (tabs.length) out.push(headItem(pn || "Page", 2, "nav:tabs"));
+    Array.prototype.push.apply(out, tabs);
   }
 
   // ---- checklists --------------------------------------------------------------------------------
@@ -848,7 +855,7 @@
       } else {
         var p = page(), pn = pageName(), tab = tabName(p);
         pageLabel = pn + (tab ? ", " + tab : "");
-        navItems(p, out);
+        navItems(p, out, pn);
         out.push(headItem(tab || pn || "Page", 2, "content"));
         if (isChecklists(p)) checklistItems(out); else pageItems(p, out);
       }
