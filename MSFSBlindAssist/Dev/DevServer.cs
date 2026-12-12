@@ -152,6 +152,7 @@ internal sealed class DevServer
             case "/screenshot": return Screenshot(r);
             case "/camera": return Camera(r);
             case "/mouse": return Mouse(r);
+            case "/web": return Web(r);
             default: return DevResponse.Error(404, $"no route {r.Path}; GET /help lists them");
         }
     }
@@ -183,7 +184,11 @@ internal sealed class DevServer
         POST /camera?type=T&index=I           move the camera (type 1 pilot views, 2 instrument
                                               views, 3 quickviews); the first move saves home
         POST /camera?restore=1                put the camera back on the saved home
-        POST /mouse?do=A&x=X&y=Y              real mouse in the sim, at screenshot pixels. A = move,
+        GET  /web?form=F&control=C&tree=1     a window's web page: the focused element as the screen
+                                              reader gets it; tree=1 the page in reading order
+        POST /web?form=F&key=K&n=N&shift=1    keys into the page as a keyboard user (Tab, Enter,
+        POST /web?form=F&type=TEXT            Space, arrows...); answers the new focus and what BA said
+        POST /mouse?do=A&x=X&y=Y             real mouse in the sim, at screenshot pixels. A = move,
                                               click, double, right, hold (ms=), wheel (n=, minus is
                                               down), drag or rdrag (to x2=,y2=). Takes the real
                                               pointer and the sim's focus, then gives both back
@@ -324,6 +329,33 @@ internal sealed class DevServer
         using var ms = new MemoryStream();
         part.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
         return DevResponse.Binary(ms.ToArray(), "image/png");
+    }
+
+    private DevResponse Web(DevRequest r)
+    {
+        bool post = r.Method.Equals("POST", StringComparison.Ordinal);
+        int waitMs = Math.Clamp(IntQ(r, "wait", 300), 0, 10000);
+        int modifiers = (r.Flag("alt") ? 1 : 0) | (r.Flag("ctrl") ? 2 : 0) | (r.Flag("shift") ? 8 : 0);
+        long since = _speech.Next;
+        return OnUiAsync(async () =>
+        {
+            var form = DevFormInspector.FindForm(r.Q("form"));
+            if (form == null) return "error: no such form (GET /forms lists them)";
+            var web = DevWeb.Find(form, r.Q("control"));
+            if (web == null) return "error: " + form.GetType().Name + " has no web page" + (r.Q("control") is { } c ? $" named \"{c}\"" : "");
+            if (!post) return r.Flag("tree") ? await DevWeb.TreeAsync(web, Math.Clamp(IntQ(r, "max", 400), 1, 20000)) : await DevWeb.FocusedAsync(web);
+
+            if (r.Q("key") is { } key)
+                for (int i = 0, n = Math.Clamp(IntQ(r, "n", 1), 1, 200); i < n; i++) await DevWeb.KeyAsync(web, key, modifiers);
+            else if ((r.Q("type") ?? (r.Body.Length > 0 ? r.Body : null)) is { } text)
+                await DevWeb.TypeAsync(web, text);
+            else
+                return "error: POST needs key= (with n=, shift=1, ctrl=1, alt=1) or type= (or the text as the body)";
+
+            await Task.Delay(waitMs);
+            string said = _speech.Render(since, out _);
+            return await DevWeb.FocusedAsync(web) + (said.Length > 0 ? "\nsaid:\n" + said.TrimEnd('\n') : "");
+        });
     }
 
     private const int SW_SHOWNOACTIVATE = 4;
