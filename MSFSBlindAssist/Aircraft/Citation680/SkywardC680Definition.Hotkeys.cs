@@ -424,6 +424,14 @@ public partial class SkywardC680Definition
         return StandardWords;
     }
 
+    /// <summary>The First Officer's transition level: standard off on all three, each back to the pressure it held, and
+    /// their rows marked said (the First Officer speaks its own line).</summary>
+    internal void ApplyAltimetersOffStandard(SimConnectManager sc)
+    {
+        RunCommands(C680Commands.AltimetersOffStdKey, 0, sc);
+        MarkAltimetersSpoken();
+    }
+
     /// <summary>
     /// A touchscreen window, reused while open. Its Display stop reads the display that touchscreen drives: an MFD
     /// half for an MFD touchscreen, the seat's PFD for a PFD touchscreen (and the MFD's top strip on an MFD one).

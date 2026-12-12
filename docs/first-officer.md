@@ -1106,8 +1106,9 @@ airborne; After Landing, Parking and Shutdown unless on the ground; Shutdown als
 
 **Automation.** The universal auto-autopilot is floored at 400 ft above the ground, the list's own figure
 (FO-17), and confirmed on `AUTOPILOT MASTER`. The phase monitor switches the recognition and taxi lights at
-10,000 ft (the card's "when passing 10,000", FO-19), presses both baros to standard at the SimBrief transition
-altitude and reminds at the transition level (FO-23), and runs the seat belt sign mode on the SEAT BELTS
+10,000 ft (the card's "when passing 10,000", FO-19), sets all three altimeters to standard at the SimBrief transition
+altitude and, at the transition level, takes them out of standard again only when that climb set them, as the
+PMDG 777 does (`C680TransitionStd`, user 2026-12-12), else reminds (FO-23), and runs the seat belt sign mode on the SEAT BELTS
 button. No auto-flaps (FO-15). "Manage yaw damper" is this aircraft's own setting (FOC-5).
 
 **In-sim test plan** (CORE-5), on MSFS 2020 and 2024, cold and dark at a gate: each of the 15 flows once in
