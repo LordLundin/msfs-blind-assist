@@ -62,11 +62,12 @@ internal sealed class DevRequest
     }
 }
 
-/// <summary>A response: status code and a plain-text body.</summary>
-internal readonly record struct DevResponse(int Status, string Body)
+/// <summary>A response: status code and a plain-text body, or raw bytes of a given type (a screenshot).</summary>
+internal readonly record struct DevResponse(int Status, string Body, byte[]? Bytes = null, string? ContentType = null)
 {
     public static DevResponse Ok(string body) => new(200, body.EndsWith('\n') || body.Length == 0 ? body : body + "\n");
     public static DevResponse Error(int status, string message) => new(status, "error: " + message + "\n");
+    public static DevResponse Binary(byte[] bytes, string contentType) => new(200, "", bytes, contentType);
 }
 
 /// <summary>
@@ -190,9 +191,10 @@ internal sealed class DevHttpServer
 
     private static void Write(NetworkStream stream, DevResponse response)
     {
-        byte[] body = Encoding.UTF8.GetBytes(response.Body);
+        byte[] body = response.Bytes ?? Encoding.UTF8.GetBytes(response.Body);
+        string type = response.ContentType ?? "text/plain; charset=utf-8";
         string reason = response.Status switch { 200 => "OK", 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found", 413 => "Payload Too Large", _ => "Error" };
-        string head = $"HTTP/1.1 {response.Status} {reason}\r\nContent-Type: text/plain; charset=utf-8\r\n"
+        string head = $"HTTP/1.1 {response.Status} {reason}\r\nContent-Type: {type}\r\n"
                     + $"Content-Length: {body.Length}\r\nConnection: close\r\n\r\n";
         byte[] headBytes = Encoding.ASCII.GetBytes(head);
         stream.Write(headBytes, 0, headBytes.Length);

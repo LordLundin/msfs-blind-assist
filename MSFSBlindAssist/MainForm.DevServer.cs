@@ -80,6 +80,8 @@ public partial class MainForm : IDevHost
     void IDevHost.TriggerHotkey(HotkeyAction action) =>
         OnHotkeyTriggered(hotkeyManager, new HotkeyEventArgs { Action = action });
 
+    Services.ICameraViewIo? IDevHost.Camera => simConnectManager?.IsConnected == true ? simConnectManager : null;
+
     object IDevHost.EvalGlobals =>
         _devEvalGlobals ??= new DevEvalGlobals(this, () => simConnectManager, () => currentAircraft, () => announcer);
 }

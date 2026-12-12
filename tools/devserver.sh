@@ -6,6 +6,7 @@
 #   tools/devserver.sh post /hotkey?action=ShowChecklist [body]
 #   tools/devserver.sh eval 'Aircraft.AircraftCode'     C# body; '-' reads it from stdin
 #   tools/devserver.sh speech [wait_ms]   new spoken lines since the last call (cursor kept in the dev folder)
+#   tools/devserver.sh shot file.png ['x=0&y=0&w=400&h=300']   the sim window as a PNG, optionally cropped
 #   tools/devserver.sh stop               close the app through the server
 set -euo pipefail
 
@@ -46,6 +47,10 @@ case "$cmd" in
     next=$(printf '%s\n' "$out" | sed -n 's/^next //p' | tail -1)
     [[ -n "$next" ]] && echo "$next" > "$DEV_DIR/speech.cursor"
     printf '%s\n' "$out" | sed '/^next /d' ;;
+  shot)
+    out="${1:?output .png file}"
+    code=$(curl -s -o "$out" -w '%{http_code}' -H "X-Dev-Token: $(token)" "$(base)/screenshot${2:+?$2}")
+    [[ "$code" == "200" ]] && echo "$out" || { cat "$out" >&2; rm -f "$out"; exit 1; } ;;
   stop)
     curl -s -X POST -H "X-Dev-Token: $(token)" --data-binary 'Main.BeginInvoke(new Action(() => Main.Close())); "closing"' "$(base)/eval"; echo ;;
   *)

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Hotkeys;
+using MSFSBlindAssist.Services;
 using MSFSBlindAssist.Utils;
 using MSFSBlindAssist.Utils.Logging;
 
@@ -29,6 +30,9 @@ internal interface IDevHost
 
     /// <summary>The object scripts sent to /eval see as their globals.</summary>
     object EvalGlobals { get; }
+
+    /// <summary>The simulator camera, or null with no SimConnect connection.</summary>
+    Services.ICameraViewIo? Camera { get; }
 }
 
 /// <summary>
@@ -54,6 +58,7 @@ internal sealed class DevServer
     private readonly DevSpeechLog _speech = new();
     private readonly string _token;
     private readonly DevEval _eval;
+    private readonly DevCamera _camera = new();
     private DevHttpServer? _http;
 
     private DevServer(IDevHost host)
@@ -144,6 +149,8 @@ internal sealed class DevServer
                 .Where(n => r.Q("filter") is not { } f || n.Contains(f, StringComparison.OrdinalIgnoreCase))));
             case "/hotkey": return Hotkey(r);
             case "/eval": return Eval(r);
+            case "/screenshot": return Screenshot(r);
+            case "/camera": return Camera(r);
             default: return DevResponse.Error(404, $"no route {r.Path}; GET /help lists them");
         }
     }
@@ -169,7 +176,13 @@ internal sealed class DevServer
         POST /eval                            body = C# run in the app (state kept between calls;
                                               ?reset=1 starts over). Globals: Main, Sim, Aircraft,
                                               Announcer, Get(obj,"member"), Call(obj,"method",args)
-        F = an index from /forms, a type name, part of a title, or "active" (default).
+        GET  /screenshot?x=X&y=Y&w=W&h=H      PNG of the sim window; x/y/w/h crop it, in the
+                                              full picture's pixels (window frame included)
+        GET  /camera                          camera state, view type and index, and the saved home
+        POST /camera?type=T&index=I           move the camera (type 1 pilot views, 2 instrument
+                                              views, 3 quickviews); the first move saves home
+        POST /camera?restore=1                put the camera back on the saved home
+        F =an index from /forms, a type name, part of a title, or "active" (default).
         C = a control's Name, AccessibleName or text, or "focused" (default).
         """;
 
@@ -279,6 +292,43 @@ internal sealed class DevServer
         if (string.IsNullOrWhiteSpace(r.Body)) return DevResponse.Ok(r.Flag("reset") ? "reset" : "empty body");
         var task = OnUiAsync(() => _eval.RunAsync(r.Body));
         return task;
+    }
+
+    private static DevResponse Screenshot(DevRequest r)
+    {
+        // The service captures on its own thread with its own timeout; this pool thread just waits.
+        byte[]? png = new ScreenshotService().CaptureAsync().GetAwaiter().GetResult();
+        if (png == null) return DevResponse.Error(503, "no picture: the simulator window was not found, or the capture timed out");
+        if (r.Q("x") == null && r.Q("y") == null && r.Q("w") == null && r.Q("h") == null) return DevResponse.Binary(png, "image/png");
+
+        using var full = new System.Drawing.Bitmap(new MemoryStream(png));
+        int x = IntQ(r, "x", 0), y = IntQ(r, "y", 0);
+        int w = IntQ(r, "w", full.Width - x), h = IntQ(r, "h", full.Height - y);
+        var area = System.Drawing.Rectangle.Intersect(new System.Drawing.Rectangle(x, y, w, h), new System.Drawing.Rectangle(0, 0, full.Width, full.Height));
+        if (area.Width <= 0 || area.Height <= 0)
+            return DevResponse.Error(400, string.Create(CultureInfo.InvariantCulture, $"the area is outside the {full.Width}x{full.Height} picture"));
+        using var part = full.Clone(area, full.PixelFormat);
+        using var ms = new MemoryStream();
+        part.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+        return DevResponse.Binary(ms.ToArray(), "image/png");
+    }
+
+    private static int IntQ(DevRequest r, string name, int fallback) =>
+        int.TryParse(r.Q(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : fallback;
+
+    private DevResponse Camera(DevRequest r)
+    {
+        bool post = r.Method.Equals("POST", StringComparison.Ordinal);
+        return OnUiAsync(async () =>
+        {
+            if (_host.Camera is not { } cam) return "error: not connected to the simulator";
+            if (!post) return await _camera.ReadAsync(cam);
+            if (r.Flag("restore")) return await _camera.RestoreAsync(cam);
+            if (!int.TryParse(r.Q("type"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int type)
+                || !int.TryParse(r.Q("index"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int index))
+                return "error: POST needs type= and index=, or restore=1";
+            return await _camera.MoveAsync(cam, type, index);
+        });
     }
 
     // ---- UI thread -------------------------------------------------------------------------
