@@ -68,7 +68,7 @@ Things a check needed that no route gives yet, with the workaround used. Each is
   - *Camera*: read and set the view (cockpit, instrument views, panning), through the camera code the AI display reads use (`InstrumentViewSwitcher`, `SimConnectManager.Camera.cs`, `CameraHome`), and always able to put the pilot's view back.
   - *Screenshot*: return a PNG of the sim window or one region of it, through `ScreenshotService` (today only taken on demand by a pilot's display read, never by a developer).
   - *Mouse*: click, double-click, right-click, hold, drag and scroll wheel at a point in the sim window (client coordinates, as in the screenshot), so a cockpit or display control can be operated as a sighted pilot clicks it.
-  Status 2026-12-12: the screenshot and the camera's view type and index are built (`/screenshot`, `/camera`, home kept until a restore lands). Still open: camera panning, and the mouse. First check for the mouse: whether the sim takes clicks posted to its window without moving the real cursor; if it does not, agree when the real cursor may move.
+  Status 2026-12-12: the screenshot and the camera's view type and index are built (`/screenshot`, `/camera`, home kept until a restore lands). Still open: camera panning, and the mouse. Measured 2026-12-12 (MSFS 2020, Fenix, sim window restored but not focused): five mouse-wheel messages posted to the sim window changed nothing in the next screenshot, so the sim ignores posted mouse input and the mouse needs real input (`SendInput`), which takes the real cursor and the sim's focus. To agree before building: when that may happen. A minimized sim window gives no picture; `ShowWindowAsync(hwnd, SW_SHOWNOACTIVATE)` restores it without taking focus.
 
 ## Typical session
 
