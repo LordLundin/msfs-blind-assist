@@ -147,3 +147,109 @@ test('the destination reads no plan while the FMS plan has no legs (power-up, me
   global.document.body.appendChild(el);
   assert.deepStrictEqual(JSON.parse(A.dest()), { ok: true, plan: false });
 });
+
+// ---- The Traffic Map's intruders (trafficRead), from the map that draws them -----------------------------------
+// A stub of the WT G3000 v2 objects the agent reaches (2026-12-12 source): the MFD instrument's displayPaneContainerRef,
+// the pane's activeViewEntry on DisplayPaneViewKeys.TrafficMap, its compiledMap.context with the traffic layer
+// (intruderIcons per TcasAlertLevel, DRAW_GROUPS), the traffic module's filters and the own airplane's position.
+const unit = f => ({ f, convertTo(v, to) { return v * f / to.f; } });
+const U = { METER: unit(1), FOOT: unit(0.3048), MPS: unit(1), FPM: unit(0.00508), NMILE: unit(1852), GA_RADIAN: unit(1852 * 3440.065) };
+const num = (v, u) => ({ asUnit: t => v * u.f / t.f });
+const LEVEL = { None: 0, ProximityAdvisory: 1, TrafficAdvisory: 2, ResolutionAdvisory: 3 };
+const LEVELS = Object.assign({}, LEVEL, { 0: 'None', 1: 'ProximityAdvisory', 2: 'TrafficAdvisory', 3: 'ResolutionAdvisory' });
+const VIS = { Other: 1, ProximityAdvisory: 2, TrafficAdvisory: 4, ResolutionAdvisory: 8, All: 15 };
+
+// One intruder: its level's name, distance (NM), screen angle (degrees from the nose), relative altitude (feet) and
+// vertical speed (fpm); offScale as the layer last drew it; px overrides the projected position.
+function intruder(level, nm, deg, ft, fpm, extra) {
+  const e = extra || {};
+  const r = e.offScale ? 400 : nm * 40, a = deg * Math.PI / 180;
+  return {
+    isOffScale: !!e.offScale, options: { drawOffScale: true },
+    projectedPos: e.px || [500 + r * Math.sin(a), 500 - r * Math.cos(a)],
+    intruder: {
+      alertLevel: { get: () => LEVEL[level] }, isPredictionValid: e.valid !== false,
+      relativePositionVec: [0, 0, ft * 0.3048], velocityVec: [0, 0, fpm * 0.00508],
+      altitude: num(30000 + ft, U.FOOT), position: { distance: () => U.NMILE.convertTo(nm, U.GA_RADIAN) },
+    },
+  };
+}
+
+function withTrafficPane(icons, opts) {
+  const o = Object.assign({ key: 'traffic-map', shown: true, vis: VIS.All, aboveFt: 2700, belowFt: 2700, relative: true, labels: true }, opts || {});
+  const byLevel = { 0: new Map(), 1: new Map(), 2: new Map(), 3: new Map() };
+  icons.forEach(i => byLevel[i.intruder.alertLevel.get()].set(i.intruder, i));
+  const layer = { intruderIcons: byLevel, isVisible: () => o.shown };
+  const modules = {
+    traffic: { alertLevelVisibility: { get: () => o.vis }, isAltitudeRelative: { get: () => o.relative },
+      altitudeRestrictionAbove: { get: () => num(o.aboveFt, U.FOOT) }, altitudeRestrictionBelow: { get: () => num(o.belowFt, U.FOOT) } },
+    ownAirplaneProps: { position: { get: () => ({}) } },
+    garminTraffic: { showIntruderLabel: { get: () => o.labels } },
+  };
+  const ctx = {
+    getLayer: k => (k === 'traffic' ? layer : undefined), model: { getModule: k => modules[k] },
+    projection: { project: (p, out) => { out[0] = 500; out[1] = 500; return out; }, isInProjectedBounds: p => p[0] >= 0 && p[0] <= 1000 && p[1] >= 0 && p[1] <= 1000 },
+  };
+  const entry = { key: o.key, view: { compiledMap: { context: ctx } } };
+  const pane = { instance: { activeViewEntry: { get: () => entry } } };
+  global.window.msfssdk = {
+    UnitType: U, TcasAlertLevel: LEVELS, MapSystemKeys: { Traffic: 'traffic', OwnAirplaneProps: 'ownAirplaneProps' },
+    MapSystemTrafficLayer: { DRAW_GROUPS: [
+      { alertLevelVisFlag: VIS.Other, alertLevel: 0 }, { alertLevelVisFlag: VIS.ProximityAdvisory, alertLevel: 1 },
+      { alertLevelVisFlag: VIS.TrafficAdvisory, alertLevel: 2 }, { alertLevelVisFlag: VIS.ResolutionAdvisory, alertLevel: 3 }] },
+  };
+  global.window.garminsdk = { GarminMapKeys: { Traffic: 'garminTraffic' }, MapTrafficIntruderIcon: { VERTICAL_SPEED_THRESHOLD: num(500, U.FPM) } };
+  global.window.wtg3000common = {
+    DisplayPaneIndex: { LeftPfd: 0, LeftMfd: 1, RightMfd: 2, RightPfd: 3 }, DisplayPaneViewKeys: { TrafficMap: 'traffic-map' },
+    DisplayPanesUserSettings: { getDisplayPaneManager: () => ({ getSetting: () => ({ value: o.key }) }) },
+  };
+  const el = global.document.createElement('wtg3000-mfd');
+  el.fsInstrument = { bus: {}, displayPaneContainerRef: { instance: { leftPaneRef: pane, rightPaneRef: pane } } };
+  global.document.body.appendChild(el);
+}
+
+const TRAFFIC_PANE = '<div class="display-pane display-pane-left"><div class="display-pane-title-text">Traffic Map</div><div class="display-pane-content">' +
+  '<div class="traffic-map"><div class="map-range-display"><div><span>6</span><span>NM</span></div></div>' +
+  '<div class="map-indicator-group-top-left"><div class="map-orientation">HDG UP</div></div>' +
+  '<div class="map-indicator-group-top-right"><div class="traffic-map-opmode">TCAS: TA/RA</div><div class="traffic-map-altmode">NORMAL</div></div></div></div></div>';
+
+test('the Traffic Map lists the intruders its map draws, by its own filters (WT G3000 v2 source, 2026-12-12)', () => {
+  const A = load(TRAFFIC_PANE);
+  withTrafficPane([
+    intruder('TrafficAdvisory', 3, 60, 500, -800),
+    intruder('ResolutionAdvisory', 1.5, 0, -300, 1200),
+    intruder('ProximityAdvisory', 4, -90, 1000, 0),
+    intruder('None', 5, 180, -2000, 0),
+    intruder('None', 2, 30, 4000, 0),                                    // above the NORMAL band: not drawn
+    intruder('None', 9, 45, 0, 0, { offScale: true }),                    // beyond the range, not an advisory: not drawn
+    intruder('TrafficAdvisory', 8, -120, 200, 0, { offScale: true }),     // an advisory beyond the range: drawn at the ring
+    intruder('None', 4, 10, 0, 0, { valid: false }),                      // no position: not drawn
+    intruder('None', 4, 10, 0, 0, { px: [1200, 500] }),                   // outside the pane: not seen
+  ]);
+  const r = JSON.parse(A.pane('left'));
+  assert.deepStrictEqual(r.rows, ['Pane: Traffic Map', 'Orientation: HDG UP', 'TCAS: TA/RA', 'NORMAL', 'Range: 6 NM']);
+  assert.strictEqual(r.traffic.shown, true);
+  const got = r.traffic.intruders.map(i => [i.level, Math.round(i.nm * 10) / 10, Math.round(i.deg), i.alt, i.trend, i.offScale]);
+  assert.deepStrictEqual(got, [
+    ['None', 5, 180, -20, 0, false],
+    ['ProximityAdvisory', 4, -90, 10, 0, false],
+    ['TrafficAdvisory', 3, 60, 5, -1, false],
+    ['TrafficAdvisory', 8, -120, 2, 0, true],
+    ['ResolutionAdvisory', 1.5, 0, -3, 1, false],
+  ]);
+});
+
+test('the Traffic Map leaves out the alert levels its mode hides, and an advisory shows outside the altitude band', () => {
+  const A = load(TRAFFIC_PANE);
+  withTrafficPane([intruder('None', 2, 0, 0, 0), intruder('TrafficAdvisory', 2, 0, 5000, 0)], { vis: VIS.All & ~VIS.Other });
+  assert.deepStrictEqual(JSON.parse(A.pane('left')).traffic.intruders.map(i => i.level), ['TrafficAdvisory']);
+});
+
+test('the Traffic Map reports no traffic while its layer is hidden (TCAS standby), and none on another map', () => {
+  let A = load(TRAFFIC_PANE);
+  withTrafficPane([intruder('TrafficAdvisory', 2, 0, 0, 0)], { shown: false });
+  assert.deepStrictEqual(JSON.parse(A.pane('left')).traffic, { shown: false, labels: true, relative: true, intruders: [] });
+  A = load(TRAFFIC_PANE);
+  withTrafficPane([intruder('TrafficAdvisory', 2, 0, 0, 0)], { key: 'connext-weather' });
+  assert.strictEqual(JSON.parse(A.pane('left')).traffic, undefined);
+});
