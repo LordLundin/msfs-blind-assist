@@ -1,5 +1,7 @@
 using System.Globalization;
 using MSFSBlindAssist.Aircraft.Citation680;
+using MSFSBlindAssist.Services;
+using MSFSBlindAssist.Settings;
 using MSFSBlindAssist.SimConnect;
 using Xunit;
 
@@ -9,6 +11,7 @@ namespace MSFSBlindAssist.Tests;
 /// The aircraft's own stall warning (C680-BUGS, ESSA-EDDF 2026-12-11): the vendor's shaker L:vars, which drive its
 /// shakers and their sound, read every frame they change and spoken as the warning starts and ends.
 /// </summary>
+[Collection("SettingsManagerGlobalState")]   // the mute tests below change the shared Ctrl+M list
 public sealed class C680StallWarningTests
 {
     [Theory]
@@ -61,5 +64,52 @@ public sealed class C680StallWarningTests
             Assert.Equal(SimVarType.LVar, d.Type);
             Assert.StartsWith("SW_SOV_HANDLING_STICKSHAKER_", d.Name);
         }
+    }
+
+    // One line, one Ctrl+M row: the shakers have none of their own, "Stall Warning" is listed once.
+    [Fact]
+    public void CtrlMListsOneStallWarningRowAndNoShakerRows()
+    {
+        var rows = MonitorRowBuilder.Build(new SkywardC680Definition().GetVariables());
+        Assert.DoesNotContain(rows, r => SkywardC680Definition.StallWarningKeys.Contains(r.Key));
+        Assert.Single(rows, r => r.Key == SkywardC680Definition.StallWarningMuteKey);
+    }
+}
+
+/// <summary>The "Stall Warning" row mutes the line: it speaks immediately, past MainForm's mute wrap, so it checks the row itself.</summary>
+[Collection("SettingsManagerGlobalState")]
+public sealed class C680StallWarningMuteTests : IDisposable
+{
+    private readonly bool _wasMuted = SettingsManager.Current.C680DisabledMonitorVariablesSet.Contains(SkywardC680Definition.StallWarningMuteKey);
+
+    public void Dispose()
+    {
+        if (_wasMuted) SettingsManager.Current.C680DisabledMonitorVariablesSet.Add(SkywardC680Definition.StallWarningMuteKey);
+        else SettingsManager.Current.C680DisabledMonitorVariablesSet.Remove(SkywardC680Definition.StallWarningMuteKey);
+    }
+
+    [Fact]
+    public void MutedTheWarningSaysNothingAndUnmutedOnlyWhatFollows()
+    {
+        var def = new SkywardC680Definition();
+        var speech = new SpeechCapture();
+        SettingsManager.Current.C680DisabledMonitorVariablesSet.Add(SkywardC680Definition.StallWarningMuteKey);
+        def.ProcessSimVarUpdate("C680_SHAKER_L", 1, speech);
+        Assert.Empty(speech.All);
+
+        SettingsManager.Current.C680DisabledMonitorVariablesSet.Remove(SkywardC680Definition.StallWarningMuteKey);
+        def.ProcessSimVarUpdate("C680_SHAKER_R", 1, speech);   // still on: no new start
+        Assert.Empty(speech.All);
+        def.ProcessSimVarUpdate("C680_SHAKER_L", 0, speech);
+        def.ProcessSimVarUpdate("C680_SHAKER_R", 0, speech);
+        Assert.Equal(new[] { "Stall warning off" }, speech.All);
+    }
+
+    [Fact]
+    public void TheRowItselfSpeaksNothing()
+    {
+        var speech = new SpeechCapture();
+        Assert.True(new SkywardC680Definition().ProcessSimVarUpdate(SkywardC680Definition.StallWarningMuteKey, 1, speech));
+        Assert.Empty(speech.All);
     }
 }
