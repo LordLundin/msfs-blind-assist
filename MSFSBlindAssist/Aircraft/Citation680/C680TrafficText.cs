@@ -5,7 +5,7 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// <summary>
 /// The MFD Traffic Map pane's intruders as Display stop lines, from the MFD agent's pane() reply (its <c>traffic</c>
 /// part, read from the map that draws them: coherent-c680-mfd-agent.js <c>trafficRead</c>). One line per intruder the
-/// pane draws, highest alert first, then nearest: "traffic advisory, 3.0 NM, 38° right, +5, descending". Pure, so it is
+/// pane draws, highest alert first, then nearest: "traffic advisory, 1 o'clock, 3.0 NM, +5, descending". Pure, so it is
 /// testable without the aircraft. Numbers are invariant ([CORE-21]).
 /// </summary>
 public static class C680TrafficText
@@ -89,16 +89,13 @@ public static class C680TrafficText
         return string.Join(", ", parts);
     }
 
-    /// <summary>"3.0 NM, 38° right", "3.0 NM ahead", "3.0 NM behind", as the other aircraft's map traffic.</summary>
+    /// <summary>
+    /// "1 o'clock, 3.0 NM": where the symbol sits around the airplane on the heading-up screen, as a pilot calls
+    /// traffic, then its distance (<see cref="Services.RelativeDirection.ClockPosition"/>, BA's traffic call form).
+    /// </summary>
     public static string Where(double nm, double deg)
-    {
-        string distance = FormattableString.Invariant($"{nm:F1}");
-        double wrapped = ((deg % 360) + 540) % 360 - 180;
-        int degrees = (int)Math.Round(wrapped, MidpointRounding.AwayFromZero);
-        if (degrees == 0) return distance + " NM ahead";
-        if (Math.Abs(degrees) == 180) return distance + " NM behind";
-        return distance + " NM, " + Math.Abs(degrees).ToString(CultureInfo.InvariantCulture) + "° " + (degrees < 0 ? "left" : "right");
-    }
+        => Services.RelativeDirection.ClockPosition(deg).ToString(CultureInfo.InvariantCulture) + " o'clock, "
+           + FormattableString.Invariant($"{nm:F1}") + " NM";
 
     /// <summary>
     /// The altitude label as the G3000 draws it (garminsdk MapTrafficIntruderIcon.drawIconAltitudeLabel): relative,
