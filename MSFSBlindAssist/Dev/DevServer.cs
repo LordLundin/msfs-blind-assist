@@ -31,6 +31,12 @@ internal interface IDevHost
     /// <summary>The object scripts sent to /eval see as their globals.</summary>
     object EvalGlobals { get; }
 
+    /// <summary>
+    /// Why a /ui action sent now would be lost (a panel still opening), or null when ready.
+    /// Read on the UI thread.
+    /// </summary>
+    string? UiNotReady { get; }
+
     /// <summary>The simulator camera, or null with no SimConnect connection.</summary>
     Services.ICameraViewIo? Camera { get; }
 }
@@ -170,7 +176,9 @@ internal sealed class DevServer
         GET  /msaa?form=F&control=C&depth=D&max=N&invisible=1
                                               the accessibility tree a screen reader is handed
         POST /ui?form=F&control=C&do=A&value=V
-                                              A = focus | click | select | settext | type | key
+                                              A = focus | click | select | settext | type | key.
+                                              Waits (up to 5 s) for a panel still opening; key
+                                              and type clear a stale Ctrl/Shift/Alt/Win first
         GET  /vars?filter=S&max=N             variables of the current aircraft with cached values
         GET  /var?key=K&refresh=1             one variable; refresh asks the sim again
         GET  /hotkeys?filter=S                hotkey action names
@@ -246,11 +254,39 @@ internal sealed class DevServer
         string? action = r.Q("do");
         if (string.IsNullOrEmpty(action)) return DevResponse.Error(400, "do= is required (focus, click, select, settext, type, key)");
         string? value = r.Q("value") ?? (r.Body.Length > 0 ? r.Body : null);
-        return OnUi(() => WithForm(r, f =>
-            DevFormInspector.FindControl(f, r.Q("control")) is { } c
-                ? DevFormInspector.Act(f, c, action, value)
-                : "error: no such control"));
+        string? spec = r.Q("control");
+
+        // A panel the main form is still opening would swallow the action (IDevHost.UiNotReady
+        // says how), so wait for it, checked and acted on in the SAME UI-thread call, so no new
+        // build can start between the check and the action. A panel never ready is an error.
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        bool didWait = false;
+        while (true)
+        {
+            string? busy = null;
+            var res = OnUi(() =>
+            {
+                busy = _host.UiNotReady;
+                if (busy != null) return "";
+                return WithForm(r, f =>
+                    DevFormInspector.FindControl(f, spec) is { } c
+                        ? DevFormInspector.Act(f, c, action, value)
+                        : $"error: no control \"{spec ?? "focused"}\" in {f.GetType().Name} \"{f.Text}\" (matched on Name, AccessibleName or text; GET /form lists them)");
+            });
+            if (res.Status != 200) return res;
+            if (busy == null)
+            {
+                if (res.Body.StartsWith("error: ", StringComparison.Ordinal)) return DevResponse.Error(404, res.Body[7..].TrimEnd('\n'));
+                return didWait ? DevResponse.Ok($"(waited {waited.ElapsedMilliseconds} ms for the panel to finish opening)\n{res.Body}") : res;
+            }
+            if (waited.ElapsedMilliseconds >= UiReadyTimeoutMs)
+                return DevResponse.Error(409, $"nothing done: {busy} (still so after {waited.ElapsedMilliseconds} ms)");
+            didWait = true;
+            Thread.Sleep(UiPollMs);
+        }
     }
+
+    private const int UiPollMs = 25, UiReadyTimeoutMs = 5000;
 
     private string Vars(DevRequest r)
     {

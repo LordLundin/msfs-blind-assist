@@ -20,6 +20,9 @@ token() {
   cat "$DEV_DIR/devserver.token"
 }
 base() { echo "http://127.0.0.1:$(port)"; }
+# A route as typed may hold spaces (control=Show filters and search); curl refuses a raw space
+# in a URL, and under -s said nothing, so encode them. Everything else is sent as given.
+route() { local r="${1:?route}"; printf '%s' "${r// /%20}"; }
 
 cmd="${1:-}"; shift || true
 case "$cmd" in
@@ -34,10 +37,11 @@ case "$cmd" in
     done
     echo "the server did not come up within 20 s (see %APPDATA%\\MSFSBlindAssist\\logs\\debug.log)" >&2; exit 1 ;;
   get)
-    curl -s -H "X-Dev-Token: $(token)" "$(base)${1:?route}" ;;
+    r="$(route "${1:-}")"
+    curl -sS -H "X-Dev-Token: $(token)" "$(base)$r" ;;
   post)
-    route="${1:?route}"; shift || true
-    curl -s -X POST -H "X-Dev-Token: $(token)" --data-binary "${1:-}" "$(base)$route" ;;
+    r="$(route "${1:-}")"; shift || true
+    curl -sS -X POST -H "X-Dev-Token: $(token)" --data-binary "${1:-}" "$(base)$r" ;;
   eval)
     body="${1:?C# source, or - for stdin}"; [[ "$body" == "-" ]] && body="$(cat)"
     curl -s -X POST -H "X-Dev-Token: $(token)" --data-binary "$body" "$(base)/eval"; echo ;;
@@ -49,7 +53,7 @@ case "$cmd" in
     printf '%s\n' "$out" | sed '/^next /d' ;;
   shot)
     out="${1:?output .png file}"
-    code=$(curl -s -o "$out" -w '%{http_code}' -H "X-Dev-Token: $(token)" "$(base)/screenshot${2:+?$2}")
+    code=$(curl -s -o "$out" -w '%{http_code}' -H "X-Dev-Token: $(token)" "$(base)/screenshot${2:+?${2// /%20}}")
     [[ "$code" == "200" ]] && echo "$out" || { cat "$out" >&2; rm -f "$out"; exit 1; } ;;
   stop)
     curl -s -X POST -H "X-Dev-Token: $(token)" --data-binary 'Main.BeginInvoke(new Action(() => Main.Close())); "closing"' "$(base)/eval"; echo ;;

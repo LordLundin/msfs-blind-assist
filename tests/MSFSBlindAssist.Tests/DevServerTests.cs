@@ -1,3 +1,4 @@
+using System.Windows.Forms;
 using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Dev;
 using Xunit;
@@ -107,4 +108,75 @@ public class DevAccessTests
     [Fact]
     public void An_ipv6_loopback_host_passes() =>
         Assert.Null(DevAccess.Check(Req("Host: [::1]:8790", "X-Dev-Token: secret"), "secret", true));
+}
+
+public class DevFormInspectorTests
+{
+    private const int VK_CONTROL = 0x11, VK_LCONTROL = 0xA2, VK_SHIFT = 0x10, VK_LSHIFT = 0xA0, VK_CAPITAL = 0x14;
+
+    [Fact]
+    public void A_stale_ctrl_is_cleared_and_its_toggle_bit_kept()
+    {
+        var state = new byte[256];
+        state[VK_CONTROL] = 0x81;     // down + toggled
+        state[VK_LCONTROL] = 0x80;
+        state[VK_CAPITAL] = 0x81;     // not a modifier: left alone
+
+        var cleared = DevFormInspector.ClearStaleModifiers(state, _ => false);
+
+        Assert.Equal(new[] { VK_CONTROL, VK_LCONTROL }, cleared);
+        Assert.Equal(0x01, state[VK_CONTROL]);
+        Assert.Equal(0x00, state[VK_LCONTROL]);
+        Assert.Equal(0x81, state[VK_CAPITAL]);
+        Assert.Equal("Ctrl", DevFormInspector.ModifierNames(cleared));
+    }
+
+    [Fact]
+    public void A_modifier_held_on_the_real_keyboard_is_kept()
+    {
+        var state = new byte[256];
+        state[VK_SHIFT] = 0x80;
+        state[VK_LSHIFT] = 0x80;
+        state[VK_CONTROL] = 0x80;
+
+        var cleared = DevFormInspector.ClearStaleModifiers(state, vk => vk is VK_SHIFT or VK_LSHIFT);
+
+        Assert.Equal(new[] { VK_CONTROL }, cleared);
+        Assert.Equal(0x80, state[VK_SHIFT]);
+        Assert.Equal(0x00, state[VK_CONTROL]);
+    }
+
+    [Fact]
+    public void Modifier_names_are_distinct_and_in_a_fixed_order() =>
+        Assert.Equal("Ctrl+Shift+Win", DevFormInspector.ModifierNames(new[] { 0x5B, 0xA1, 0x10, 0xA3, 0x11 }));
+
+    [Fact]
+    public void A_virtual_list_view_is_read_by_index_and_capped()
+    {
+        using var lv = new ListView { VirtualMode = true, View = View.Details, VirtualListSize = 5 };
+        lv.RetrieveVirtualItem += (_, e) =>
+        {
+            if (e.ItemIndex == 2) throw new InvalidOperationException("no row");
+            e.Item = new ListViewItem(new[] { "Row " + e.ItemIndex, "detail" });
+        };
+
+        var rows = DevFormInspector.ListViewRows(lv, max: 4);
+
+        Assert.Equal(4, rows.Count);
+        Assert.Equal("Row 0 | detail", rows[0]);
+        Assert.StartsWith("(unreadable: InvalidOperationException: no row", rows[2]);
+        Assert.Equal("Row 3 | detail", rows[3]);
+        // The describe path that used to throw on a virtual list.
+        string described = DevFormInspector.DescribeOne(lv, withItems: true);
+        Assert.Contains("5 item(s) (virtual)", described);
+        Assert.Contains("[4] Row 4 | detail", described);
+    }
+
+    [Fact]
+    public void An_ordinary_list_view_reads_the_same_way()
+    {
+        using var lv = new ListView();
+        lv.Items.Add(new ListViewItem(new[] { "KJFK", "Kennedy" }));
+        Assert.Equal(new[] { "KJFK | Kennedy" }, DevFormInspector.ListViewRows(lv, 10));
+    }
 }
