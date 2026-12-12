@@ -297,7 +297,9 @@ internal sealed class DevServer
     private static DevResponse Screenshot(DevRequest r)
     {
         // The service captures on its own thread with its own timeout; this pool thread just waits.
-        byte[]? png = new ScreenshotService().CaptureAsync().GetAwaiter().GetResult();
+        var service = new ScreenshotService();
+        if (service.IsMsfsWindowMinimized()) return DevResponse.Error(409, "the simulator window is minimized: restore it first");
+        byte[]? png = service.CaptureAsync().GetAwaiter().GetResult();
         if (png == null) return DevResponse.Error(503, "no picture: the simulator window was not found, or the capture timed out");
         if (r.Q("x") == null && r.Q("y") == null && r.Q("w") == null && r.Q("h") == null) return DevResponse.Binary(png, "image/png");
 
