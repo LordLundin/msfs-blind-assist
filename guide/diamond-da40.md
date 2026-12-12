@@ -4,7 +4,7 @@ title: "COWS Diamond DA40"
 
 <div class="guide-part" markdown="1">
 
-Chapter 3 of 3 in [Part 8: Aircraft Guides](index.md#part-7-aircraft-guides) of the MSFS Blind Assist user guide.
+Chapter 3 of 4 in [Part 8: Aircraft Guides](index.md#part-7-aircraft-guides) of the MSFS Blind Assist user guide.
 
 </div>
 
@@ -192,7 +192,7 @@ The **Simulation** section holds the aircraft's whole failure set, grouped as CO
 <nav class="guide-nav" aria-label="Guide chapters" markdown="1">
 
 - [Previous chapter: Boeing Aircraft and the MD-11](boeing-aircraft-and-the-md-11.md)
-- [Next chapter: General Flying Concepts](general-flying-concepts.md)
+- [Next chapter: Skyward Citation Sovereign+](citation-sovereign.md)
 - [Guide contents](index.md)
 
 </nav>
