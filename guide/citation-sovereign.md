@@ -95,7 +95,7 @@ Inside a window, the **Side** list switches it to the other seat's unit.
 - **Up and Down arrows** move through the page; **Enter** presses the button you are on.
 - **Letters and digits** press the on-screen keys while a keyboard or keypad is up; Backspace and Space work too. **Ctrl+V** types the clipboard on the on-screen keys, then reads the field.
 - **Ctrl+Left** and **Ctrl+Right** step through the page's knobs; each says what it does on this page, for example *"COM1 Freq, push 1-2, hold swap"*.
-- **Ctrl+Up** and **Ctrl+Down** turn the knob you have chosen, and you hear what changed. **Ctrl+Shift+Up** and **Ctrl+Shift+Down** turn its outer ring, in bigger steps.
+- **Ctrl+Up** and **Ctrl+Down** turn the knob you have chosen, and you hear what changed. The map knob says the range the display now shows, for example *"Range rings: 6 NM, 12 NM"*. **Ctrl+Shift+Up** and **Ctrl+Shift+Down** turn its outer ring, in bigger steps.
 - **Ctrl+Enter** pushes the knob, and **Ctrl+Shift+Enter** pushes and holds it (to swap a frequency). You hear the knob's new job or what the push changed.
 - **Ctrl+Home** is Home, **Ctrl+Backspace** Back, **Ctrl+G** MSG.
 - **Alt+arrows** pan the map, on a page whose map knob is in use.

@@ -27,6 +27,8 @@ public partial class SkywardC680Definition
         public string? scroll { get; set; }
         /// <summary>Set when the pane is the Traffic Map: the intruders it draws.</summary>
         public C680TrafficText.Traffic? traffic { get; set; }
+        /// <summary>The pane's range row ("Range rings: 6 NM, 12 NM", "Range: 5 NM"), "" or null with none shown.</summary>
+        public string? range { get; set; }
     }
 
     /// <summary>
@@ -54,7 +56,8 @@ public partial class SkywardC680Definition
                 scrollRows = fpl.Skip(1).ToList();
                 expandable = C680FlightPlanText.ExpandableLines(r.fpl);
             }
-            return new C680DisplayText.Read(rows, r.fpl is { inset: true } ? r.scroll ?? "" : "", scrollRows, expandable);
+            return new C680DisplayText.Read(rows, r.fpl is { inset: true } ? r.scroll ?? "" : "", scrollRows, expandable)
+                { Range = C680DisplayText.Clean(r.range ?? "") };
         }
         catch (JsonException) { return C680DisplayText.Read.Empty; }
     }

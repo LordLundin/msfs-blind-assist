@@ -773,6 +773,9 @@ public sealed class C680GtcForm : Form
             SayResult(pushed.Length > 0 ? pushed : $"{selected.Label}, {command}");
             return;
         }
+        // A map knob turn changes the display's range, not the touchscreen page: the range before it, to say the new one.
+        bool mapKnob = selected.KnobKind == "map-knob";
+        string rangeBefore = mapKnob ? (await ReadDisplayNowAsync()).Range : "";
         _acting = true;
         try
         {
@@ -786,7 +789,8 @@ public sealed class C680GtcForm : Form
             }
             if (r.Length == 0) { NoAnswer($"knob {selected.KnobKind} {command}"); return; }
             // The page can take longer than one settle to show the new value: read again up to TurnReads times.
-            string said = "";
+            // A map knob turn also reads the display's range each time, and says it once it differs from before the turn.
+            string said = "", range = "";
             for (int read = 0; read < TurnReads && said.Length == 0; read++)
             {
                 await Task.Delay(KeySettleMs);
@@ -795,7 +799,13 @@ public sealed class C680GtcForm : Form
                 if (Gone(client)) return;
                 ApplyRows(rows);
                 said = C680GtcRows.ChangedAfterTurn(before, _page);
+                if (said.Length > 0 || !mapKnob) continue;
+                range = (await ReadDisplayNowAsync()).Range;
+                if (Gone(client)) return;
+                if (range != rangeBefore) said = range;
             }
+            // At the scale's end the range stays as it was: said as it stands.
+            if (said.Length == 0) said = range;
             if (said.Length == 0) said = await client.InvokeAsync($"__MSFSBA_GTC.knobValue({Js(selected.KnobKind)})");
             if (Gone(client)) return;
             if (said.Length == 0) said = selected.Label;

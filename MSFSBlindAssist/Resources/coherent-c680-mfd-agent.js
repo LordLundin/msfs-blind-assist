@@ -605,7 +605,7 @@
     for (var r = 0; r < rs.length; r++) { var rt = shownText(rs[r]); if (rt) ranges.push({ t: rt, v: parseFloat(rt) }); }
     ranges.sort(function (a, b) { return a.v - b.v; });
     var names = []; for (var n = 0; n < ranges.length; n++) names.push(ranges[n].t);
-    if (names.length) rows.push((names.length > 1 ? "Range rings: " : "Range: ") + names.join(", "));
+    if (names.length) rows.push(paneRange = (names.length > 1 ? "Range rings: " : "Range: ") + names.join(", "));
   }
   // The part of the map pane a touchscreen page can scroll: the shown inset's class camel-cased
   // ("flight-plan-text-inset" is "FlightPlanTextInset"), which the GTC agent looks up as the page's
@@ -732,7 +732,7 @@
     rings.sort(function (a, b) { return a.v - b.v; });
     if (rings.length) {
       var names = []; for (var r = 0; r < rings.length; r++) names.push(rings[r].t);
-      rows.push("Range: " + names[names.length - 1] + (names.length > 1 ? ", rings " + names.join(", ") : "") + (/^Weather$/i.test(mode) ? ", " + scan + " scan" : ""));
+      rows.push(paneRange = "Range: " + names[names.length - 1] + (names.length > 1 ? ", rings " + names.join(", ") : "") + (/^Weather$/i.test(mode) ? ", " + scan + " scan" : ""));
     }
     var info = radar.querySelectorAll(".weather-radar-indicator-info-row");
     for (var k = 0; k < info.length; k++) {
@@ -819,7 +819,16 @@
       }
     }
   }
+  // The range row the pane read last shows (a map's rings, the radar's range), returned as the reply's `range`: a map
+  // knob turn changes it, not the touchscreen page, so the touchscreen window speaks it after the turn (2026-12-13).
+  var paneRange = "";
   A.pane = function (side) {
+    paneRange = "";
+    var s = paneRead(side);
+    if (!paneRange) return s;
+    try { var o = JSON.parse(s); o.range = paneRange; return JSON.stringify(o); } catch (e) { return s; }
+  };
+  function paneRead(side) {
     try {
       var pane = document.querySelector(".display-pane.display-pane-" + (side === "right" ? "right" : "left"));
       if (!pane) return JSON.stringify({ ok: false, error: "no " + side + " pane", rows: [] });
@@ -891,7 +900,7 @@
       if (cur !== null) rows.push(cur);
       return JSON.stringify({ ok: true, rows: rows });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
-  };
+  }
   // ---- Reference V-speeds and the weight unit (Shift+1 to Shift+6) ---------------------------------
   // The V-speed bugs the PFD draws are G3000 user settings, synced across the displays (WT
   // wtg3000common.js VSpeedUserSettingManager): per speed vSpeedDefaultValue_<name> (the panel's own

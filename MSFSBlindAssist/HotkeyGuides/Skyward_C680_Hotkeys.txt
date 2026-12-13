@@ -33,7 +33,8 @@ Inside a touchscreen window:
   Ctrl+Left/Right Step through the page's knobs; each says what it does on this page
                   ("COM1 Freq, push 1-2, hold swap", "Pilot COM1 Volume", "Pane - Range +")
   Ctrl+Up/Down    Turn the selected knob up / down; you hear what changed ("STBY 124.855",
-                  "volume 100%")
+                  "volume 100%"); the map knob says the range the display now shows
+                  ("Range rings: 6 NM, 12 NM")
   Ctrl+Shift+Up/Down  Turn the outer ring of the dual knob (bigger steps)
   Ctrl+Enter      Push the selected knob; Ctrl+Shift+Enter push and hold (swap). You hear
                   the knob's new job ("COM2 Freq ...") or what the push changed
