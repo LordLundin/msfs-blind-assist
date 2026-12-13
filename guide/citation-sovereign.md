@@ -86,7 +86,6 @@ The Sovereign+ has four touchscreen controllers: an MFD touchscreen and a PFD to
 - Input **Alt+M** (or Shift+M) opens your MFD touchscreen.
 - Input **Alt+P** (or Ctrl+Shift+R) opens your PFD touchscreen.
 - Input **Alt+Shift+M** (or Ctrl+Shift+M) and **Alt+Shift+P** (or Alt+Shift+R) open the other seat's.
-- Output **Ctrl+Shift+C** opens your MFD touchscreen on its Checklist page.
 
 Inside a window, the **Side** list switches it to the other seat's unit.
 

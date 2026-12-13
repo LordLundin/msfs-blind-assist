@@ -21,7 +21,6 @@ DISPLAY WINDOWS - Input mode (left bracket), unless marked Output
   Alt+S           MFD touchscreen for your seat, on its Display (what its MFD half shows) (Output mode)
   Alt+P           PFD touchscreen for your seat, on its Display (the PFD readout and the rest
                   of that PFD screen) (Output mode)
-  Ctrl+Shift+C    MFD touchscreen opened on its Checklist page (Output mode)
 
 Inside a touchscreen window:
   Up/Down         Move through the page's text and buttons

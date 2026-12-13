@@ -85,7 +85,6 @@ public sealed class C680GtcForm : Form
     private string _knobKind = "";   // the selected knob, by its label-bar kind, so it survives a page change
     private string _lastTitle = "";
     private bool _everConnected;
-    private string? _pendingPage;
     private bool _acting;
     // Ctrl+R's choice, saved: a window opened later starts with it (the user's ask, 2026-12-07).
     private bool _hideBars = MSFSBlindAssist.Settings.SettingsManager.Current.C680TouchscreenBarsHidden;
@@ -362,9 +361,6 @@ public sealed class C680GtcForm : Form
 
     private string WindowTitle() => $"{(_isMfd ? "MFD" : "PFD")} Touchscreen, {_seat} side";
 
-    /// <summary>Press Home, then the named page button, once the screen has been read for the first time.</summary>
-    public void OpenPageWhenReady(string pageButton) => _pendingPage = pageButton;
-
     private void Connect()
     {
         _client?.Dispose();
@@ -402,7 +398,6 @@ public sealed class C680GtcForm : Form
             if (speaks && _everConnected && title != _lastTitle && title.Length > 0) _announcer.Announce(title);
             _lastTitle = title;
             _everConnected = true;
-            if (_pendingPage != null) { var page = _pendingPage; _pendingPage = null; _ = OpenPage(page); }
         };
         client.Error += msg => { if (!_everConnected) _list.SetText(msg); };
         _client = client;
@@ -492,12 +487,6 @@ public sealed class C680GtcForm : Form
         if ((newPage || layerMoved) && _list.Items.Count > 0) { _typed = ""; _list.SelectedIndex = 0; return; }
         if (keep >= 0 && keep < _list.Items.Count && _list.SelectedIndex < 0) _list.SelectedIndex = keep;
         if (_list.SelectedIndex < 0 && _list.Items.Count > 0) _list.SelectedIndex = 0;
-    }
-
-    private async Task OpenPage(string pageButton)
-    {
-        await Act("__MSFSBA_GTC.press('Home')", "Home", speak: false);
-        await Act($"__MSFSBA_GTC.press({Js(pageButton)})", pageButton);
     }
 
     /// <summary>The touchscreen window last brought to the front or typed in: the one that says a change every open window
