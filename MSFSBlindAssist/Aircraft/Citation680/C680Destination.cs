@@ -4,7 +4,8 @@ using System.Text.Json;
 namespace MSFSBlindAssist.Aircraft.Citation680;
 
 /// <summary>
-/// Output D's sentence from the MFD agent's dest() reply (the FMS's own leg distances) and the
+/// Output D's sentence from the MFD agent's dest() reply (the avionics' own distance to the destination,
+/// L:WT_LNavData_Destination_Distance, the missed approach left out) and the
 /// SimConnect ETE, and Ctrl+W's leg name from the same reply. Pure, so it is testable without the aircraft.
 /// </summary>
 public static class C680Destination
@@ -14,7 +15,7 @@ public static class C680Destination
         public bool ok { get; set; }
         public bool plan { get; set; }
         public string? dest { get; set; }
-        public double? remainingNm { get; set; }   // the agent also sends nextNm, which only its own remainingNm needs
+        public double? remainingNm { get; set; }
         public string? next { get; set; }
     }
 

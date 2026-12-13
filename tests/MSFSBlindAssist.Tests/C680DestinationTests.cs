@@ -15,6 +15,11 @@ public class C680DestinationTests
     }
 
     [Fact]
+    public void APlanWithNoAvionicsDistanceNeverInventsOne()
+        => Assert.Equal("Destination distance not available from the MFD",
+            C680Destination.Compose("{\"ok\":true,\"plan\":true,\"dest\":\"KJFK\",\"remainingNm\":null,\"next\":\"DAAVE\"}", 4386));
+
+    [Fact]
     public void NoPlanSaysSo()
         => Assert.Equal("No active flight plan", C680Destination.Compose("{\"ok\":true,\"plan\":false}", null));
 

@@ -233,7 +233,7 @@ The table lists the Sovereign+'s own output keys and what each reads.
 | Shift+3 | The flap and gear limits. |
 | Shift+5 | The PFD's low-speed bands, for example *"Low speed: amber 112, red 98"*. Not shown on the ground. |
 | Shift+6 | Vfto and the gear limits. |
-| D | Distance and time to the destination, from the FMS. |
+| D | Distance and time to the destination along the flight plan, as the avionics give it (the missed approach is not counted). |
 | Ctrl+W | The next waypoint: name, distance, bearing and time. |
 | Shift+D | The top of descent: distance and time. *"Not shown yet"* until VNAV has a descent path. |
 

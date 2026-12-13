@@ -394,11 +394,11 @@
   // The client's continuous poll reads the FMA; the engine strip, the panes and the destination are
   // read on demand through their own functions (InvokeAsync), over the same socket ([C680-4]).
   A.scrape = A.fma;
-  // Distance to the destination. The G3000 publishes no such SimVar (GPS FLIGHT PLAN TOTAL DISTANCE
-  // reads 0 and the stock GPS waypoint list is empty), but the MFD instrument holds the live FMS
-  // (measured 2026-09-15): the primary plan's legs carry calculated.cumulativeDistanceWithTransitions
-  // in METRES, so what remains is the last leg's cumulative distance minus the active leg's, plus
-  // the distance still to fly to the active waypoint (GPS WP DISTANCE).
+  // Distance to the destination: the avionics' own figure, L:WT_LNavData_Destination_Distance (WT SDK
+  // LNavDataVars.DestinationDistance, nautical miles; the nav bar's DTG field), the distance along the plan to the
+  // destination with the missed approach left out. The leg sum this read before counted the missed approach and its
+  // hold (2026-12-13: 1292 NM with an approach loaded against about 1021 to the runway). The plan itself still says
+  // whether there is a plan, the destination's name and the active leg (Ctrl+W).
   A.dest = function () {
     try {
       var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument), fms = inst && inst.fms;
@@ -408,12 +408,10 @@
       // active leg (measured 2026-12-12, KICT cold start: length 0), so a plan counts only once it has a leg.
       if (!(plan.length > 0)) return JSON.stringify({ ok: true, plan: false });
       var destIcao = String(plan.destinationAirport || "").trim().split(/\s+/).pop() || "";
-      var ai = plan.activeLateralLeg, act = plan.tryGetLeg(ai), last = plan.tryGetLeg(plan.length - 1);
-      var nextNm = SimVar.GetSimVarValue("GPS WP DISTANCE", "nautical miles");
-      var ca = act && act.calculated, cl = last && last.calculated;
-      if (!ca || !cl) return JSON.stringify({ ok: true, plan: true, dest: destIcao, remainingNm: null, nextNm: nextNm });
-      var afterActiveNm = (cl.cumulativeDistanceWithTransitions - ca.cumulativeDistanceWithTransitions) / 1852;
-      return JSON.stringify({ ok: true, plan: true, dest: destIcao, remainingNm: Math.max(0, afterActiveNm) + nextNm, nextNm: nextNm, next: act.name || "" });
+      var act = plan.tryGetLeg(plan.activeLateralLeg);
+      var dtg = SimVar.GetSimVarValue("L:WT_LNavData_Destination_Distance", "nautical miles");
+      var remainingNm = typeof dtg === "number" && isFinite(dtg) && dtg >= 0 ? dtg : null;
+      return JSON.stringify({ ok: true, plan: true, dest: destIcao, remainingNm: remainingNm, next: (act && act.name) || "" });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e) }); }
   };
   // One MFD half: its title bar text, then the pane's content as reading-order lines. The left

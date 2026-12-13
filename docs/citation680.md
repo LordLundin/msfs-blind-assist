@@ -677,11 +677,11 @@ and its tests:
     `cl-cas-{warning,caution,advisory}` with `-pfd` (the PFD's own annunciation) and `-clr`
     variants — all 354 checklists were read through the agent in 62 ms with no unknown block
     kinds. `A.readChecklist(id)` reads any one without scrolling, for audits.
-- **Output D (destination distance)**: the G3000 publishes none — `GPS FLIGHT PLAN TOTAL DISTANCE`
-  reads 0 and the stock GPS waypoint list is empty (measured in flight). `coherent-c680-mfd-agent.js`
-  `dest()` reads the live FMS on the MFD view (`wtg3000-mfd` element → `.fms` →
-  `getPrimaryFlightPlan()`): last leg's `calculated.cumulativeDistanceWithTransitions` minus the
-  active leg's (METRES), plus `GPS WP DISTANCE`. The time is `GPS ETE`, which does track the
+- **Output D (destination distance)** ([C680-12]): the avionics' own distance to go,
+  `L:WT_LNavData_Destination_Distance` (the nav bar's DTG; the missed approach left out), read by
+  `coherent-c680-mfd-agent.js` `dest()` with the plan, the destination ident and the active leg from the
+  live FMS on the MFD view (`wtg3000-mfd` element → `.fms`). A sum of the legs counted the missed
+  approach and its hold (2026-12-13). The time is `GPS ETE`, which does track the
   destination. `C680Destination.Compose` builds the sentence and never invents a distance. D says
   the destination only; the next waypoint is Ctrl+W's (user, 2026-12-03). Whether there is a plan
   is the FMS's own `hasPrimaryFlightPlan()` in the same reply (`C680Destination.HasPlan`), for D and
