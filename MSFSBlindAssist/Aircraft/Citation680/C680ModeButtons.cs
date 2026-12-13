@@ -101,6 +101,9 @@ public static class C680ModeButtons
         With(SpeedSource, 'M'),
     };
 
+    /// <summary>The APR button's row: whether the approach mode is on (armed or active).</summary>
+    public static string ApproachKey => Apr.Key;
+
     /// <summary>The Ctrl+P window's Close button letter (Escape closes it too).</summary>
     public const char AutopilotWindowCloseLetter = 'C';
 
@@ -113,6 +116,39 @@ public static class C680ModeButtons
         HotkeyAction.FCUSetVS => new[] { With(Vs, 'V'), With(Alt, 'H') },
         _ => Array.Empty<C680ModeButton>(),
     };
+
+    /// <summary>
+    /// A mode button's state in the FMA's own words, as the DA40's buttons read theirs (the user's ask, 2026-12-11), from
+    /// the PFD's slot texts only (<see cref="C680FmaReading"/>): NAV and BC the lateral mode, armed first ("FMS armed",
+    /// "LOC"); APR the lateral mode and the approach's vertical one ("LOC, GS armed", then "LOC, GS"); ALT the vertical
+    /// mode it holds or captures ("ALTS"). "" when the FMA says nothing for it, and for every other button: the caller
+    /// then shows the row's own words. Call only with the button's row on. NAV with APR also on says nothing of its own:
+    /// the approach then owns the lateral slot. <paramref name="approachVertical"/> is the approach's vertical mode last
+    /// seen armed (<see cref="ApproachVertical"/>), which tells its capture ("GS") from another vertical mode. Pure.
+    /// </summary>
+    public static string StateFromFma(string key, C680FmaReading fma, bool approachOn, string approachVertical)
+    {
+        static string Part(string slot, bool armed) => C680FmaSpeech.Spoken(slot) + (armed ? " armed" : "");
+        string lateral = fma.LateralArmed.Length > 0 ? Part(fma.LateralArmed, true)
+            : fma.LateralActive.Length > 0 ? Part(fma.LateralActive, false) : "";
+        if (key == Nav.Key) return approachOn ? "" : lateral;
+        if (key == Bc.Key) return lateral;
+        if (key == Alt.Key) return fma.VerticalActive.Length > 0 ? Part(fma.VerticalActive, false) : "";
+        if (key != Apr.Key) return "";
+        var parts = new List<string>();
+        if (lateral.Length > 0) parts.Add(lateral);
+        if (fma.ApproachArmed.Length > 0) parts.Add(Part(fma.ApproachArmed, true));
+        else if (approachVertical.Length > 0 && C680FmaSpeech.BecameActive(approachVertical, fma.VerticalActive))
+            parts.Add(Part(fma.VerticalActive, false));
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>
+    /// The approach's vertical mode as last seen armed, kept while APR is on (the FMA's approach slot empties as the mode
+    /// captures), cleared when it goes off. Pure.
+    /// </summary>
+    public static string ApproachVertical(string remembered, C680FmaReading fma, bool approachOn)
+        => !approachOn ? "" : fma.ApproachArmed.Length > 0 ? fma.ApproachArmed : remembered;
 
     /// <summary>The target windows that carry mode buttons.</summary>
     public static IReadOnlyList<HotkeyAction> TargetWindows { get; } =

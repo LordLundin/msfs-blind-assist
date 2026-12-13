@@ -175,6 +175,8 @@ AP Alt+A, YD Alt+Y, FD Left Alt+F, FD Right Alt+R, HDG Alt+H, NAV Alt+N, APR Alt
 
 A button you press with Space reads its new state. One you press by its Alt letter is confirmed by the flight mode annunciator.
 
+When NAV, APR, BC or ALT is on, its button reads the modes the annunciator shows for it, in the Ctrl+A and Ctrl+H windows too: APR says *"LOC, GS armed"* while the approach is armed, then *"LOC, GS"* once both are captured; NAV says, for example, *"FMS armed"*; ALT says *"ALTS"* while it captures the altitude.
+
 The same buttons are on the **Autopilot and Flight Director** panel, with the XFR button and both COURSE knobs.
 
 ### Setting targets {#c680-ap-targets}

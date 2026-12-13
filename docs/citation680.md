@@ -408,6 +408,13 @@ gauge shows only its needle (the number is the blind pilot's needle).
   (`C680_STALL_WARNING`, a pseudo row like the Gear's) mutes both lines; the shakers have no row of
   their own (VAR-9). The line is an immediate one, which MainForm's mute wrap lets through, so
   `AnnounceStallWarning` checks the row itself; the FBW A320 and the HS787 also have one row for it.
+- **Autopilot mode buttons, in the windows** (Ctrl+P, Ctrl+A/H; the user's ask 2026-12-11, as the DA40's): with its
+  row on, NAV, APR, BC and ALT read their modes from the FMA's slot texts, nothing else
+  (`C680ModeButtons.StateFromFma`): NAV and BC the lateral mode, armed first ("FMS armed"); APR the lateral mode
+  and the approach's vertical one ("LOC, GS armed", then "LOC, GS": the approach slot empties as GS captures, so the
+  mode last seen armed while APR is on, `ApproachVertical`, tells its capture from another vertical mode; a window
+  opened after the capture reads "LOC" until the next approach arms); NAV with APR on keeps its row's word; ALT the
+  vertical mode it holds or captures ("ALTS"). With the FMA unread, or the row off, the row's own words.
 - **Autopilot mode buttons** read what the WT G3000 itself writes: HDG `AUTOPILOT HEADING LOCK`,
   NAV `L:WTAP_Garmin_Nav_Mode_On` and APR `L:WTAP_Garmin_Approach_Mode_On` (mode on, armed or
   active; a press toggles on the same flag), BC `AUTOPILOT BACKCOURSE HOLD`, ALT `AUTOPILOT

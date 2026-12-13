@@ -117,6 +117,8 @@ its state and an Alt letter that presses it from anywhere in the window:
   AT Disconnect Alt+I, AP Disconnect Alt+D, Speed Source Alt+M, Close Alt+C (or Escape)
   A button pressed with Space reads its new state; one pressed by its Alt letter is said by
   the flight mode annunciator, or by the button's row (AP, YD, FD, AT, Speed Source).
+  NAV, APR, BC and ALT, when on, read the modes the annunciator shows for them: APR "LOC, GS
+  armed", then "LOC, GS"; NAV "FMS armed"; ALT "ALTS". The same in the Ctrl+A and Ctrl+H windows
 
 The PFD readout, the first rows of a PFD touchscreen's Display (Output Alt+P):
   Rows            The flight mode annunciator ("Autothrottle: SPD", "Lateral: HDG, LOC armed",
