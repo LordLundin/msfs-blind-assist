@@ -292,7 +292,7 @@ So a centred tone at the middle note is level flight with wings level. A tone si
 
 </div>
 
-If you also turn on [Visual Guidance](approach-and-landing.md#visual-guidance) (Output Ctrl+V), the Hand Fly tone goes quiet so that you only hear Visual Guidance's two tones, which use the same pitch and pan rules. Hand Fly's spoken calls carry on. When Visual Guidance ends, the Hand Fly tone comes back.
+If you also turn on [Visual Guidance](approach-and-landing.md#visual-guidance) (Output Ctrl+V), the Hand Fly tone goes quiet so that you only hear Visual Guidance's tones. Hand Fly's spoken calls carry on. When Visual Guidance ends, the Hand Fly tone comes back.
 
 ### What you will hear {#hand-fly-callouts}
 

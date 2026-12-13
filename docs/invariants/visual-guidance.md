@@ -23,9 +23,9 @@ The text is verbatim from CLAUDE.md as of `1f37801a`; a trailing "→ doc" point
 
 - The quick-access hotkey set must stay reference-counted/shared between HandFly and VG — never split it back into per-mode key sets, which caused a double-register conflict. → [visual-guidance.md](../visual-guidance.md)
 
-## VG-6
+## VG-6 (retired: the owner chose a one-tone mode, the default, 2026-12-13; see VG-34)
 
-- There is no single-tone VG mode — never reintroduce a flag to gate off the current tone; the dual-tone is the design. → [visual-guidance.md](../visual-guidance.md)
+- Was: there is no single-tone VG mode — never reintroduce a flag to gate off the current tone. The rule named no reason the owner had given; the owner asked for one tone after the C680's KJFK landing of 2026-12-13.
 
 ## VG-7
 
@@ -197,3 +197,10 @@ Corrected 2026-10-08: triangle and sine are the defaults of two user settings, n
 - Vectoring, "Too low, 2,000 feet below the path" (the path at the straight-line distance) when descending faster than `LevelVsFpm` more than the "Too low" margin under the planned descent's floor (`FloorBelowPathFt` under the path), as "Too low" on final is said (`VisualGuidanceTooLowCall`, which both use: once, once more 10 s later, again a margin lower at least 10 s on, armed again within 80 %). Level under the floor is not called: BA's own pattern leaves an aircraft flying out on its downwind there (the harness's SLOW-DW jets said it twice before the descending condition).
 - The profile's radio heights (`RadioHeightCalloutsFt`; empty for an aircraft that calls its own, the default, the C680 among them: its sound.xml has aural_10 to aural_500) as the wheels come down through each, once per approach, armed again by a go-around. In the flare only "Hold" (climbing faster than `FlareHoldClimbFpm`, 50 fpm, once until descending) and "Sinking" (under `FlareSinkingWheelFt`, 20 ft, faster than `FlareSinkingFpm`, 400 fpm, once until 100 fpm under it), never after a touchdown (a bounce is silent, VG-11). F adds what holds now (VG-22): " Sink rate.", " Too low, terrain.", the vectoring "Too low" line, " Hold." or " Sinking.".
 - Why: 2026-12-13, the C680 vectored to KJFK 13L 14 to 16 nm out at 2,000 ft dived from 3,000 ft at up to 6,600 fpm to 251 ft above the ground; nothing was said, "Too low" being armed only on final. The 12:20 replay (`approach --replay … --aircraft SkywardC680Definition`) now says "Too low, 2,230 feet below the path" at the press (2,340 ft above the ground, descending), "Sink rate" at 2,400 ft in the dive, "Too low, 3,120 feet below the path" at about 2,100 ft, and "Too low, terrain" under 700 ft. The 10 s repeat: at 3 s a harness jet diving onto the runway at 1,225 fpm said "Sink rate" three times in 2.6 s, and a 6,000 fpm dive 11 lines in 25 s. Pinned by `VisualGuidanceWarningsTests`.
+
+## VG-34
+
+- One tone (`UserSettings.VisualGuidanceToneStyle`, `OneTone` by default; Two tones in the Hand Fly settings) is a flight director by ear: the desired tone plays the correction, the attitude asked less the attitude flown (`VisualGuidanceOneTone.Update`): its frequency the pitch to add (the centre on target, above it to pull up), its pan the bank to add, through the same mapping and hard-pan option as two tones. A lone tone has no second tone to match, so on target is its own sound: steady inside 0.5° of pitch and 2° of bank, leaving only past 1.5 times either; off target it beeps (`AudioToneGenerator.SetPulseRate`, `PulseGateProvider`, faded 6 ms edges) from 2 a second at the edge to 8 at a full-scale error.
+- The follower tone stays built and started, its volume 0 (`ApplyToneVolumes`), so the pair's start, re-arm and pair completion (VG-10, AUD-13) stay one path for both styles.
+- Pinned by `VisualGuidanceOneToneTests` (signs, steady on target, faster further off, the hysteresis, the default, the gate's duty, fades and return to steady).
+- The owner, 2026-12-13: "I assumed the one tone visual is what got built", after VG-6 had kept it out. Visual guidance's tones also play a sawtooth unfiltered (`SetSawtoothFilter(false)`): the 1,200 Hz low-pass left it sounding nearly like the sine beside it.

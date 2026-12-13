@@ -4,7 +4,7 @@ Reference guide for understanding and tuning the visual guidance PID controller 
 
 ## Overview
 
-The visual guidance system uses a **PID controller** to generate pitch and bank commands that guide the aircraft onto the runway centerline and glideslope. It accounts for wind drift using GPS ground track monitoring. The PID outputs are rendered to the pilot as a **dual-tone audio cue** the pilot matches by ear (see [Dual-Tone Audio Cue](#dual-tone-audio-cue)).
+The visual guidance system uses a **PID controller** to generate pitch and bank commands that guide the aircraft onto the runway centerline and glideslope. It accounts for wind drift using GPS ground track monitoring. The PID outputs are rendered to the pilot as **one tone** that plays the correction (see [One tone](#one-tone-the-default)), or as two tones the pilot matches by ear (see [Two tones](#two-tones)).
 
 **Key files:**
 - `MSFSBlindAssist/Services/VisualGuidanceManager.cs` — PID, phase machine, tone modulation, `StandardBank` helper, on-ground auto-deactivation hook
@@ -15,9 +15,17 @@ The visual guidance system uses a **PID controller** to generate pitch and bank 
 - `MSFSBlindAssist/Forms/Settings/HandFlyPanel.cs` — UI for all visual-guidance audio settings
 - `MSFSBlindAssist/Services/VisualGuidanceTouchdown.cs` — when visual guidance has landed for good and switches itself off (VG-11)
 
-## Dual-Tone Audio Cue
+## One tone (the default)
 
-Two `AudioToneGenerator` instances always run side-by-side while visual guidance is active. There is no single-tone mode.
+`UserSettings.VisualGuidanceToneStyle` picks the sound: `OneTone` (the default since 2026-12-13, the owner's choice) or `TwoTones`, in the Hand Fly settings' **Visual Guidance Tones** list (VG-34).
+
+One tone is a flight director by ear. The desired tone plays the correction, `VisualGuidanceOneTone.Update(desired pitch − pitch, desired bank − bank)`, through the same mapping as two tones: the centre frequency on target, higher to pull up, panned toward the side to roll. A lone tone has no reference note, so on target is its own sound: steady inside 0.5° of pitch and 2° of bank (left past 1.5 times either), and off target it beeps through `PulseGateProvider` (`AudioToneGenerator.SetPulseRate`, 6 ms faded edges), from 2 beeps a second at the edge to 8 at a full-scale error (`TonePitchRangeDeg`, `ToneBankRangeDeg`). The follower tone is still built and started, its volume 0, so the start, re-arm and pair completion (VG-10, AUD-13) are one path for both styles.
+
+Visual guidance's tones play a sawtooth without `AudioToneGenerator`'s 1,200 Hz low-pass (`SetSawtoothFilter(false)` in `NewTone`): filtered, it sounded nearly like the sine beside it. Hand fly and the other tones keep the filter.
+
+## Two tones
+
+With `TwoTones`, two `AudioToneGenerator` instances play side by side while visual guidance is active.
 
 | Tone | Frequency source | Pan source | Default waveform |
 |------|------------------|------------|------------------|
@@ -124,13 +132,14 @@ All exposed in the Hand Fly Options dialog (`Forms/Settings/HandFlyPanel.cs`):
 
 | Setting | Default | Purpose |
 |---|---|---|
-| `VisualGuidanceToneWaveform` | Triangle | Desired-tone waveform. |
+| `VisualGuidanceToneStyle` | One tone | One tone plays the correction (VG-34); two tones play the attitude asked and the attitude flown. |
+| `VisualGuidanceToneWaveform` | Triangle | Desired-tone waveform (the one tone's too). |
 | `VisualGuidanceToneVolume` | 5 % | Desired-tone volume. |
 | `VisualGuidanceCurrentToneWaveform` | Sine | Current-tone waveform. Pick a different shape from the desired tone so the two stay distinguishable at zero-beat. |
 | `VisualGuidanceCurrentToneVolume` | 5 % | Current-tone volume. Lower it to make the desired tone dominant; don't gate the current tone off. |
 | `VisualGuidanceHardPanTone` | off | When ON, both tones snap to full left / full right once bank exceeds ~1°, instead of proportional pan. Use on stereo speakers where partial pan is hard to distinguish from centred. Headphones generally don't need this. |
 
-Both tones always play when visual guidance is active; there is no single-tone mode.
+With two tones both play while visual guidance is active; with one tone (the default) only the desired tone sounds, playing the correction (VG-34).
 
 ### Lifecycle
 

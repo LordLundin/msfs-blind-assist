@@ -720,7 +720,8 @@ public partial class MainForm
                 settings.VisualGuidanceCurrentToneWaveform,
                 settings.VisualGuidanceCurrentToneVolume,
                 settings.VisualGuidanceHardPanTone,
-                currentAircraft.GetVisualGuidanceProfile());
+                currentAircraft.GetVisualGuidanceProfile(),
+                settings.VisualGuidanceToneStyle);
 
             // PMDG 777: if the FMC has a pilot-entered landing Vref, push it as a live
             // override of the profile-default reference Vref. The PMDG SDK doesn't expose
