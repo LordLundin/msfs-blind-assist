@@ -734,7 +734,7 @@ Full explanations: [Skyward Citation Sovereign+](citation-sovereign.md). "Your s
 - **Ctrl+Home** Home, **Ctrl+Backspace** Back, **Ctrl+G** MSG. **Alt+arrows** — Pan the map.
 - **Ctrl+R** — Hide or show the radio and bottom bars.
 - **Ctrl+Space** — Freeze the list and the Display, or go live again.
-- **Shift+Tab** from the list — The Window options toolbar: switch side, freeze, hide bars.
+- **Shift+Tab** from the list — The Window options list: switch side, freeze, hide bars.
 - **Applications key** or **Shift+F10** — A flight plan leg's Altitude and Speed and angle boxes.
 - **Ctrl+F**, **F3**, **Shift+F3** — Find. **F2** — Page title and text. **F5** — Re-read. **Escape** — Close.
 - **Tab** — To the Display list (then, on an MFD touchscreen, the Top strip). In Display, **Page Up/Down** scroll the Flight Plan Text inset and **Enter** expands an airway.
