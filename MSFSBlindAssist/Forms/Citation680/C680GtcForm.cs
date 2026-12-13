@@ -17,8 +17,9 @@ namespace MSFSBlindAssist.Forms.Citation680;
 /// selected one (Shift: the outer ring), Ctrl+Enter / Ctrl+Shift+Enter push / hold it, each turn
 /// speaking what it changed; Alt+arrows pan the map; Ctrl+Home / Ctrl+Backspace / Ctrl+G
 /// press Home / Back / MSG; Ctrl+R hides or shows the two persistent bars (radios, XPDR / Back /
-/// Home / MSG) every page carries; F2 speaks the page title and its text; F5 re-reads; Escape closes. The Side combo swaps the window
-/// to the other seat's unit (PFD GTC 1 or 4, MFD GTC 2 or 3).
+/// Home / MSG) every page carries; Ctrl+Space freezes the list and Display; F2 speaks the page title and its text; F5
+/// re-reads; Escape closes. The toolbar stop holds the window's switches: the side button swaps the window to the other
+/// seat's unit (PFD GTC 1 or 4, MFD GTC 2 or 3), and the freeze and bars buttons do what Ctrl+Space and Ctrl+R do.
 /// The Display stop reads, live, the display this touchscreen drives: the MFD half it controls (the pane the
 /// touchscreen itself names, <see cref="C680DisplayText.MfdSide"/>) or its seat's PFD; on an MFD touchscreen the Top
 /// strip stop reads the MFD's navigation data bar. In Display, Page Up / Page Down scroll what the display shows
@@ -58,7 +59,10 @@ public sealed class C680GtcForm : Form
     private readonly Action<C680Seat.Side> _seatChanged;
     private readonly IntPtr _previousWindow;
     private readonly DisplayListBox _list;
-    private readonly ComboBox _side;
+    private readonly ToolStrip _toolbar;
+    private readonly ToolStripButton _sideButton;
+    private readonly ToolStripButton _freezeButton;
+    private readonly ToolStripButton _barsButton;
     private CoherentDisplayClient? _client;
     private IReadOnlyList<C680GtcRows.GtcRow> _rows = Array.Empty<C680GtcRows.GtcRow>();   // the listed rows: no knobs
     private IReadOnlyList<C680GtcRows.GtcRow> _knobs = Array.Empty<C680GtcRows.GtcRow>();
@@ -102,19 +106,27 @@ public sealed class C680GtcForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
 
-        var sideLabel = new Label { Text = "Side", AutoSize = true, Location = new Point(12, 14) };
-        _side = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(60, 10), Width = 140, AccessibleName = "Side", TabIndex = 3 };
-        _side.Items.AddRange(new object[] { "Pilot", "Copilot" });
-        _side.SelectedIndex = seat == C680Seat.Side.Copilot ? 1 : 0;
-        _side.SelectedIndexChanged += (_, _) =>
+        // The toolbar: one tab stop, the window's own switches, each named with its key (the user's ask, 2026-12-13).
+        _sideButton = new ToolStripButton();
+        _sideButton.Click += (_, _) => SwitchSeat();
+        // CheckOnClick makes the accessible role a toggle button in both states (else a plain button until checked);
+        // SyncToolbar then sets Checked from the window's own state.
+        _freezeButton = new ToolStripButton("Freeze screen updates (Ctrl+Space)") { CheckOnClick = true };
+        _freezeButton.Click += async (_, _) => await ToggleFrozen();
+        _barsButton = new ToolStripButton("Hide radio and bottom bars (Ctrl+R)") { CheckOnClick = true };
+        _barsButton.Click += async (_, _) => await ToggleBars();
+        _toolbar = new ToolStrip
         {
-            var s = _side.SelectedIndex == 1 ? C680Seat.Side.Copilot : C680Seat.Side.Pilot;
-            if (s == _seat) return;
-            _seat = s; Text = WindowTitle(); _lastTitle = ""; _everConnected = false; _frozen = false;
-            Connect();
-            _seatChanged(s);
-            _ = RefreshDisplayAsync();
+            Dock = DockStyle.None, Location = new Point(12, 10), GripStyle = ToolStripGripStyle.Hidden, CanOverflow = false,
+            TabStop = true, TabIndex = 3, AccessibleName = "Window options", RenderMode = ToolStripRenderMode.System,
         };
+        _toolbar.Items.AddRange(new ToolStripItem[] { _sideButton, _freezeButton, _barsButton });
+        // Tabbing in focuses the strip with no button selected: the reader says only the toolbar's name until an arrow.
+        _toolbar.Enter += (_, _) =>
+        {
+            if (!_toolbar.Items.Cast<ToolStripItem>().Any(i => i.Selected)) _toolbar.Items[0].Select();
+        };
+        SyncToolbar();
 
         _list = new DisplayListBox
         {
@@ -128,7 +140,7 @@ public sealed class C680GtcForm : Form
             AccessibleName = "Display", Name = "Display", TabIndex = 1, SelectFirstOnPopulate = true
         };
         _display.SetText($"Reading the {(isMfd ? "MFD" : "PFD")}…");
-        Controls.Add(sideLabel); Controls.Add(_side); Controls.Add(_list); Controls.Add(_display);
+        Controls.Add(_toolbar); Controls.Add(_list); Controls.Add(_display);
         if (isMfd && feed.TopStrip != null)
         {
             _topStrip = new DisplayListBox
@@ -549,19 +561,11 @@ public sealed class C680GtcForm : Form
             _announcer.AnnounceImmediate(C680GtcRows.PageSummary(_rows));
             return;
         }
-        if (e.KeyData == (Keys.Control | Keys.R))
-        {
-            e.Handled = true; _hideBars = !_hideBars;
-            MSFSBlindAssist.Settings.SettingsManager.Current.C680TouchscreenBarsHidden = _hideBars;
-            MSFSBlindAssist.Settings.SettingsManager.Save();
-            ApplyRows(await _client.ScrapeNowAsync());
-            _announcer.AnnounceImmediate(_hideBars ? "Radio and bottom bars hidden" : "Radio and bottom bars shown");
-            return;
-        }
+        if (e.KeyData == (Keys.Control | Keys.R)) { e.Handled = true; await ToggleBars(); return; }
         if (e.KeyData == (Keys.Control | Keys.F)) { e.Handled = true; e.SuppressKeyPress = true; AskFind(); return; }
         if (e.KeyData == Keys.Apps || e.KeyData == (Keys.Shift | Keys.F10)) { e.Handled = true; e.SuppressKeyPress = true; await ShowRowMenu(); return; }
         if (e.KeyCode == Keys.F3 && !e.Control && !e.Alt) { e.Handled = true; FindNext(forward: !e.Shift); return; }
-        if (_side.Focused && !e.Control && !e.Alt) { base.OnKeyDown(e); return; }   // let the combo take its own keys
+        if (_toolbar.Focused && !e.Control && !e.Alt) { base.OnKeyDown(e); return; }   // let the toolbar take its own keys
 
         var knob = C680GtcRows.KeyToKnobCommand(e.KeyData);
         if (knob != null) { e.Handled = true; e.SuppressKeyPress = true; await Knob(knob); return; }
@@ -682,6 +686,38 @@ public sealed class C680GtcForm : Form
         finally { _acting = false; }
     }
 
+    private static C680Seat.Side Other(C680Seat.Side s) => s == C680Seat.Side.Copilot ? C680Seat.Side.Pilot : C680Seat.Side.Copilot;
+
+    /// <summary>The toolbar's buttons as the window stands: the side button names the side it switches to.</summary>
+    private void SyncToolbar()
+    {
+        _sideButton.Text = Other(_seat) == C680Seat.Side.Copilot ? "Switch to the copilot's touchscreen" : "Switch to the pilot's touchscreen";
+        _freezeButton.Checked = _frozen;
+        _barsButton.Checked = _hideBars;
+    }
+
+    /// <summary>The side button: this window becomes the other seat's unit. The window title says which.</summary>
+    private void SwitchSeat()
+    {
+        _seat = Other(_seat); Text = WindowTitle(); _lastTitle = ""; _everConnected = false; _frozen = false;
+        SyncToolbar();
+        Connect();
+        _seatChanged(_seat);
+        _ = RefreshDisplayAsync();
+        _announcer.AnnounceImmediate(WindowTitle());
+    }
+
+    /// <summary>Ctrl+R or the bars button: hide or show the radio and bottom bars, saved for later windows.</summary>
+    private async Task ToggleBars()
+    {
+        _hideBars = !_hideBars;
+        SyncToolbar();
+        MSFSBlindAssist.Settings.SettingsManager.Current.C680TouchscreenBarsHidden = _hideBars;
+        MSFSBlindAssist.Settings.SettingsManager.Save();
+        if (_client != null) ApplyRows(await _client.ScrapeNowAsync());
+        _announcer.AnnounceImmediate(_hideBars ? "Radio and bottom bars hidden" : "Radio and bottom bars shown");
+    }
+
     /// <summary>
     /// Ctrl+Space: hold the list and the Display stop as they read now, or go live again. Going live reads both once,
     /// silently (the page title included, so the next poll does not say it as new), then says "Live".
@@ -689,6 +725,7 @@ public sealed class C680GtcForm : Form
     private async Task ToggleFrozen()
     {
         _frozen = !_frozen;
+        SyncToolbar();
         if (_frozen) { _announcer.AnnounceImmediate("Frozen"); return; }
         var client = _client;
         if (client != null)

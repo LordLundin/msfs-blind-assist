@@ -46,6 +46,8 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
     public const string GensOnLineField = "FO_GENS_ON_LINE";
     public const string LandingLightsOnField = "FO_LDG_LIGHTS_ON";
     public const string LandingLightsOffField = "FO_LDG_LIGHTS_OFF";
+    /// <summary>Both landing lights and the recognition light off: After Landing's one line for all three.</summary>
+    public const string LandingRecogOffField = "FO_LDG_RECOG_OFF";
     public const string RecogTaxiOnField = "FO_RECOG_TAXI_ON";
     public const string RecogTaxiOffField = "FO_RECOG_TAXI_OFF";
     public const string ExteriorLightsOffField = "FO_EXT_LIGHTS_OFF";
@@ -110,6 +112,7 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
     private static readonly string[] Avionics = { "C680_AVN_L", "C680_AVN_R" };
     private static readonly string[] Elec = { "C680_ELEC_L", "C680_ELEC_R" };
     private static readonly string[] LandingLights = { "C680_LDG_L", "C680_LDG_R" };
+    private static readonly string[] LandingRecog = { "C680_LDG_L", "C680_LDG_R", "C680_RECOG" };
     private static readonly string[] RecogTaxi = { "C680_RECOG", "C680_TAXI" };
     private static readonly string[] ExteriorLights = { "C680_LDG_L", "C680_LDG_R", "C680_TAXI", "C680_RECOG", "C680_PULSE", "C680_ANTI_COLL", "C680_WING_LT", "C680_TAIL_FLOOD" };
     private static readonly string[] Pitot = { "C680_PITOT_L", "C680_PITOT_R" };
@@ -167,7 +170,10 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
         }
     }
 
-    private double Read(string fs2024Key) => Sc?.GetCachedVariableValue(Key(fs2024Key)) ?? double.NaN;
+    /// <summary>Tests only: answers a 2024 key's value in place of the SimConnect cache.</summary>
+    internal Func<string, double>? ReadOverride { get; set; }
+
+    private double Read(string fs2024Key) => ReadOverride?.Invoke(fs2024Key) ?? Sc?.GetCachedVariableValue(Key(fs2024Key)) ?? double.NaN;
 
     protected override bool TryGetSyntheticValue(string field, out double value)
     {
@@ -204,6 +210,7 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
             case GensOnLineField: value = AllOf(new[] { "C680_GEN_L_ON", "C680_GEN_R_ON" }, v => v > 0.5); return true;
             case LandingLightsOnField: value = AllOf(LandingLights, v => v > 0.5); return true;
             case LandingLightsOffField: value = AllOf(LandingLights, v => v < 0.5); return true;
+            case LandingRecogOffField: value = AllOf(LandingRecog, v => v < 0.5); return true;
             case RecogTaxiOnField: value = AllOf(RecogTaxi, v => v > 0.5); return true;
             case RecogTaxiOffField: value = AllOf(RecogTaxi, v => v < 0.5); return true;
             case ExteriorLightsOffField: value = AllOf(ExteriorLights, v => v < 0.5); return true;

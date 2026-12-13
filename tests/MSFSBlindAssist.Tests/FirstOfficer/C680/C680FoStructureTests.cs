@@ -72,6 +72,28 @@ public class C680FoStructureTests
     }
 
     [Fact]
+    public void A_multi_switch_step_reads_set_exactly_when_every_switch_it_writes_is_set()
+    {
+        // After Landing's "Landing and recognition lights: off" read only the landing lights (flight 2026-12-13).
+        // Steps whose field reads the switches' result, not the switches: the generators read on line, the trims
+        // set through their *_SET rows read on the trim gauges.
+        var readsResult = new HashSet<string> { "AS_GEN", "AL_AIL_RUD_TRIM" };
+        foreach (var step in C680FoTestData.Phases().SelectMany(p => p.Steps)
+                     .Where(s => s.ActionType == FlowStepActionType.SetSwitchMultiple && s.SkipCondition != null && !readsResult.Contains(s.Id)))
+        {
+            var writes = step.MultiActions.GroupBy(m => m.EventName).ToDictionary(g => g.Key, g => (double)g.Last().TargetValue!.Value);
+            var state = new C680FoStateEvaluator();
+            state.ReadOverride = k => writes.TryGetValue(k, out double v) ? v : double.NaN;
+            Assert.True(step.SkipCondition!(state), $"{step.Id}: every switch it writes is set, but its field does not read set");
+            foreach (string key in writes.Keys)
+            {
+                state.ReadOverride = k => k == key ? 1 - writes[k] : writes.TryGetValue(k, out double v) ? v : double.NaN;
+                Assert.False(step.SkipCondition!(state), $"{step.Id}: {key} is not set, but its field reads set");
+            }
+        }
+    }
+
+    [Fact]
     public void An_unread_aircraft_answers_unknown_never_a_pass()
     {
         var state = new C680FoStateEvaluator();

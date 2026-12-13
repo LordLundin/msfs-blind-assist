@@ -87,7 +87,11 @@ The Sovereign+ has four touchscreen controllers: an MFD touchscreen and a PFD to
 - Input **Alt+P** (or Ctrl+Shift+R) opens your PFD touchscreen.
 - Input **Alt+Shift+M** (or Ctrl+Shift+M) and **Alt+Shift+P** (or Alt+Shift+R) open the other seat's.
 
-Inside a window, the **Side** list switches it to the other seat's unit.
+Inside a window, the **Window options** toolbar (Shift+Tab from the list) has three buttons. Move between them with Left and Right, and press one with Space or Enter:
+
+- **Switch to the copilot's touchscreen** (or the pilot's) moves the window to the other seat's unit. You hear the new window title.
+- **Freeze screen updates (Ctrl+Space)** holds the list and the Display, as Ctrl+Space does. It reads pressed while frozen.
+- **Hide radio and bottom bars (Ctrl+R)** hides those two bars, as Ctrl+R does. It reads pressed while they are hidden.
 
 ### How to use them {#c680-gtc-how}
 

@@ -396,7 +396,7 @@ internal static class C680FoProcedures
             .Multi("AL_WING_AI", "Wing anti-ice: off", new[] { ("C680_AI_WING_L", 0), ("C680_AI_WING_R", 0) }, E.WingAntiIceOffField, On, L(P, "ANTI-ICE"))
             .Multi("AL_PITOT", "Pitot static: off", new[] { ("C680_PITOT_L", 0), ("C680_PITOT_R", 0) }, E.PitotOffField, On, L(P, "PITOT / STATIC"))
             .Multi("AL_LIGHTS", "Landing and recognition lights: off",
-                new[] { ("C680_LDG_L", 0), ("C680_LDG_R", 0), ("C680_RECOG", 0) }, E.LandingLightsOffField, On, L(P, "LANDING / RECOG LIGHTS"))
+                new[] { ("C680_LDG_L", 0), ("C680_LDG_R", 0), ("C680_RECOG", 0) }, E.LandingRecogOffField, On, L(P, "LANDING / RECOG LIGHTS"))
             .Set("AL_ANTI_COLL", "Anti-collision lights: off", "C680_ANTI_COLL", 0, L(P, "ANTI COLL LIGHTS"))
             .Run("AL_RADAR", "Radar: standby", C680AvionicsSettings.RadarKey, RadarStandby, null, null, L(P, "RADAR"))
             .Captain("AL_XPDR", "Transponder: as required.", null, L(P, "XPNDR"))
