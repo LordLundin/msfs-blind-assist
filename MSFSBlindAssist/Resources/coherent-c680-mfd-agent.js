@@ -573,11 +573,13 @@
         dtk: shownText(row.querySelector(".dtk")), dis: shownText(row.querySelector(".distance")),
         fuel: shownText(row.querySelector(".fuel")), ete: shownText(row.querySelector(".ete")), eta: shownText(row.querySelector(".eta")), alt: null
       };
+      // The altitude shows when one of its lines does. The field's own box is no test: it measured 0 wide while its
+      // "FL410" showed (2026-12-13, MSFS 2020), the line overflowing it; a field the CSS hides hides its lines too.
       var altBox = row.querySelector(".altitude");
-      var disp = altBox && visible(altBox) ? altBox.querySelector(".altitude-constraint-display") : null;
-      if (disp) {
+      var disp = altBox ? altBox.querySelector(".altitude-constraint-display") : null;
+      var l1 = disp && disp.querySelector(".line-1 .line-inner"), l2 = disp && disp.querySelector(".line-2 .line-inner");
+      if (disp && ((l1 && visible(l1)) || (l2 && visible(l2)))) {
         var kind = ""; for (var k = 0; k < ALT_KINDS.length; k++) if (hasCls(disp, "altitude-constraint-display-" + ALT_KINDS[k])) kind = ALT_KINDS[k];
-        var l1 = disp.querySelector(".line-1 .line-inner"), l2 = disp.querySelector(".line-2 .line-inner");
         o.alt = { kind: kind, l1: l1 ? txt(l1) : "", l2: l2 ? txt(l2) : "", cyan: hasCls(disp, "altitude-constraint-display-cyan"), edited: hasCls(disp, "edited"), invalid: hasCls(disp, "invalid") };
       }
       if (o.name || o.dtk || o.dis) res.rows.push(o);
