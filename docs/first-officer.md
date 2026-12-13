@@ -1094,8 +1094,11 @@ landing, each confirmed by a read-only wait; the speedbrakes to 0 before and aft
 trims reset after landing; NAV lights, the transponder (TA/RA at Line Up, 0000 and standby in Parking) and the
 radar (weather, standby, off), written without pressing the touchscreen the pilot is using (FOC-4,
 `C680AvionicsSettings`); the aux hydraulic pump for a parking brake that reads released before the starts
-(cold and dark: no pressure), on, a wait of at most 45 seconds for the brake to hold, then off, with nothing
-added when the brake already holds (FOC-7); RUN/STOP to Stop in Parking after two minutes at idle (`C680IdleTimer`); the
+(cold and dark: no pressure), on, a wait of at most 60 seconds for the brake to hold, then off, with nothing
+added when the brake already holds (FOC-7); 10 seconds into that wait with the brake not holding, "Captain action
+required: Parking brake not holding. Hold the toe brakes and set it again." (the aircraft holds on pressure only when
+the handle was last set with the toe brakes pressed, measured 2026-12-13; `FlowStep.CaptainPromptText`), and the
+wait goes on; RUN/STOP to Stop in Parking after two minutes at idle (`C680IdleTimer`); the
 power-down, with the batteries 30 seconds after the rest. It reads, and speaks up when one does not hold: the
 parking brake holding before the starts and in Parking, the bus tie open after start, the takeoff configuration,
 antiskid, rudder bias and reversers at taxi, the speedbrakes and the stabilizer in its takeoff band at line-up.

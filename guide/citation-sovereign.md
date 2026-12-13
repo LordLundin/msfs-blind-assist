@@ -299,7 +299,7 @@ Output **Shift+C** opens the "Citation Sovereign+ First Officer" (see [The First
 
 It sets the switches each phase needs, one at a time: the standby power test, the batteries and emergency lights, the APU start with its generator and bleed, avionics and interior power, the signs, both engine starts, the generators, bleeds and crossfeed, the lights at each phase, pitot heat, the gear after takeoff and before landing, the speedbrakes, the flaps and trims after landing, the transponder and the radar. Each engine start is shown step by step: the starter, the wait for N2, RUN, and the wait for idle.
 
-Before the starts, if the parking brake reads released on a cold aircraft, it runs the auxiliary hydraulic pump until the brake holds, for at most 45 seconds, then switches it off. In Parking it stops the engines after two minutes at idle. In Shutdown the batteries go off 30 seconds after everything else.
+Before the starts, if the parking brake reads released on a cold aircraft, it runs the auxiliary hydraulic pump until the brake holds, for at most a minute, then switches it off. Set the parking brake with the toe brakes held: the aircraft holds it on pump pressure only then. If the brake has not held after 10 seconds, the First Officer says *"Captain action required: Parking brake not holding. Hold the toe brakes and set it again."* and waits for it. In Parking it stops the engines after two minutes at idle. In Shutdown the batteries go off 30 seconds after everything else.
 
 It also checks, and tells you when something does not hold: the parking brake, the bus tie after start, the takeoff configuration, and at line-up the speedbrakes and the stabilizer trim in its takeoff band.
 
@@ -330,7 +330,7 @@ BA works on both simulators and picks the right controls for the one you run. Th
 
 - **Yaw damper and steering.** While the yaw damper is on, it holds the rudder and the rudder barely steers the nosewheel. Turn it off before taxi and after landing, with the YD button on the Autopilot panel or AP Disconnect on the yoke (which turns off the autopilot too). BA never switches it for you, apart from the First Officer's Manage yaw damper setting.
 - **Separate Tiller Axis** (Flight Controls panel): keep it Off, the default, unless you have a tiller axis bound. Off, the rudder steers the nosewheel up to 78 degrees; On, the rudder gets only 3.5 degrees.
-- **The parking brake** holds only with hydraulic pressure. On a cold aircraft there is none: switch the AUX HYD PUMP on until the brake holds. If the handle is set and the brakes do not hold, the CAS caution PARK BRAKE LOW PRESS tells you. BA never presses the brakes for you.
+- **The parking brake** holds only with hydraulic pressure. On a cold aircraft there is none: set it with the toe brakes held, then switch the AUX HYD PUMP on until the brake holds. Set without the toe brakes, it does not hold on the pump's pressure: hold them and set it again. If the handle is set and the brakes do not hold, the CAS caution PARK BRAKE LOW PRESS tells you. BA never presses the brakes for you.
 - **The APU generator** comes on line only with the APU at 100 percent, the left generator off line and no engine start in progress.
 - **Speedbrakes** need hydraulic pressure to move; with none, they stay put and nothing is said.
 - **A thrust reverser lever** at Stowed puts its thrust lever back to idle.
