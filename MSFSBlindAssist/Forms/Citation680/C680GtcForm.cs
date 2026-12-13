@@ -86,6 +86,10 @@ public sealed class C680GtcForm : Form
     private string _lastTitle = "";
     private bool _everConnected;
     private bool _acting;
+    // Ctrl+Space: the list and the Display stop held for review (the user's ask, 2026-12-13: the Traffic display and the
+    // Nearest lists change every second or so). Nothing updates or speaks by itself; F5 reads once, and a press, turn or
+    // typed key still reads its own result. The same key goes live again.
+    private bool _frozen;
     // Ctrl+R's choice, saved: a window opened later starts with it (the user's ask, 2026-12-07).
     private bool _hideBars = MSFSBlindAssist.Settings.SettingsManager.Current.C680TouchscreenBarsHidden;
 
@@ -106,7 +110,7 @@ public sealed class C680GtcForm : Form
         {
             var s = _side.SelectedIndex == 1 ? C680Seat.Side.Copilot : C680Seat.Side.Pilot;
             if (s == _seat) return;
-            _seat = s; Text = WindowTitle(); _lastTitle = ""; _everConnected = false;
+            _seat = s; Text = WindowTitle(); _lastTitle = ""; _everConnected = false; _frozen = false;
             Connect();
             _seatChanged(s);
             _ = RefreshDisplayAsync();
@@ -138,7 +142,7 @@ public sealed class C680GtcForm : Form
         }
         ShowStatus("connecting");
 
-        _displayTimer.Tick += async (_, _) => await RefreshDisplayAsync();
+        _displayTimer.Tick += async (_, _) => { if (!_frozen) await RefreshDisplayAsync(); };
         Shown += async (_, _) =>
         {
             if (_focusDisplayOnShow) _display.Focus(); else _list.Focus();
@@ -368,7 +372,7 @@ public sealed class C680GtcForm : Form
         var client = new CoherentDisplayClient($"WTG3000_GTC_{index}", 1000, "coherent-gtc-agent.js");
         client.RowsUpdated += rows =>
         {
-            if (_acting) return;
+            if (_acting || _frozen) return;
             // Only the touchscreen window last used says a change it sees by itself: two windows on one shared value (both
             // PFDs' nav source on 2020) said one press twice (live recheck 2026-12-06).
             bool speaks = _lastUsed == null || _lastUsed == this || _lastUsed.IsDisposed;
@@ -522,6 +526,7 @@ public sealed class C680GtcForm : Form
     {
         if (_client == null) return;
         if (e.KeyData == Keys.Escape) { e.Handled = true; Close(); return; }
+        if (e.KeyData == (Keys.Control | Keys.Space)) { e.Handled = true; e.SuppressKeyPress = true; await ToggleFrozen(); return; }
         // The Display and Top strip stops take their own keys only: typed keys there never press the touchscreen.
         if (_display.Focused || _topStrip?.Focused == true)
         {
@@ -675,6 +680,25 @@ public sealed class C680GtcForm : Form
             return true;
         }
         finally { _acting = false; }
+    }
+
+    /// <summary>
+    /// Ctrl+Space: hold the list and the Display stop as they read now, or go live again. Going live reads both once,
+    /// silently (the page title included, so the next poll does not say it as new), then says "Live".
+    /// </summary>
+    private async Task ToggleFrozen()
+    {
+        _frozen = !_frozen;
+        if (_frozen) { _announcer.AnnounceImmediate("Frozen"); return; }
+        var client = _client;
+        if (client != null)
+        {
+            var rows = await client.ScrapeNowAsync();
+            if (Gone(client)) return;
+            if (!_frozen) { ApplyRows(rows); _lastTitle = C680GtcRows.TitleOf(_rows); }
+        }
+        if (!_frozen) await RefreshDisplayAsync();
+        if (!_frozen && !IsDisposed) _announcer.AnnounceImmediate("Live");
     }
 
     /// <summary>

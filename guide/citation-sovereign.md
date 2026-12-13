@@ -100,6 +100,7 @@ Inside a window, the **Side** list switches it to the other seat's unit.
 - **Alt+arrows** pan the map, on a page whose map knob is in use.
 - **Ctrl+F** finds text in the list; **F3** and **Shift+F3** go to the next and previous match.
 - **F2** speaks the page title and its text without the buttons. **F5** re-reads; **Escape** closes.
+- **Ctrl+Space** freezes the list and the Display, so you can review a page that changes every second or so, such as Traffic or a Nearest list. You hear *"Frozen"*: nothing changes or is spoken by itself, **F5** reads once, and your own presses still read their result. **Ctrl+Space** again goes live, and you hear *"Live"*.
 - **Ctrl+R** hides or shows the two bars every page carries: the radio bar at the top, and XPDR, Back, Home and the message button (MSG, CPDLC or ACARS) at the bottom. They are listed after the page's own buttons. Your choice is kept for every touchscreen window, also after a restart.
 
 ### What the rows say {#c680-gtc-rows}

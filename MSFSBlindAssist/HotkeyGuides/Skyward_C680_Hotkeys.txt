@@ -52,6 +52,10 @@ Inside a touchscreen window:
   Side combo      Switch the window to the other seat's unit
   F2              Speak the page title and its text (not the buttons)
   F5              Re-read the screen; Escape closes
+  Ctrl+Space      Freeze the list and the Display for review ("Frozen"): nothing changes or
+                  is spoken by itself, F5 reads once, and your own presses still read their
+                  result. Ctrl+Space again goes live ("Live"). For pages that change every
+                  second or so (Traffic, the Nearest lists)
   Tab             To the Display list, then (MFD touchscreen) the Top strip, then Side
   Display         What the display this touchscreen drives shows, kept up to date. MFD
                   touchscreen: its half of the MFD (a synoptic, the checklist, Traffic or Weather's
