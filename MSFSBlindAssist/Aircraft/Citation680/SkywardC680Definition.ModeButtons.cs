@@ -22,12 +22,26 @@ public partial class SkywardC680Definition
     // Set while a press the screen reader did not read is routed: its mode is the FMA line's to say in full.
     private bool _pressUnreadByReader;
 
-    /// <summary>A button's state in its row's own words ("On", "Engaged", "Armed"), "--" before it is read, "" for none.</summary>
+    // The approach's vertical mode last seen armed while APR is on (C680ModeButtons.ApproachVertical).
+    private string _approachVertical = "";
+
+    /// <summary>
+    /// A button's state: a mode button with its row on in the FMA's words while the FMA is read ("LOC, GS armed",
+    /// <see cref="C680ModeButtons.StateFromFma"/>), else in its row's own words ("On", "Engaged", "Armed"); "--" before
+    /// it is read, "" for none.
+    /// </summary>
     internal string AutopilotButtonState(SimConnectManager sc, C680ModeButton button)
     {
         if (button.StateRow is not { } key) return "";
         var v = sc.GetCachedVariableValue(key);
         if (v == null) return "--";
+        if (_fmaMonitor?.Reading is { } fma && v.Value > 0.5)
+        {
+            bool approachOn = sc.GetCachedVariableValue(C680ModeButtons.ApproachKey) > 0.5;
+            _approachVertical = C680ModeButtons.ApproachVertical(_approachVertical, fma, approachOn);
+            string modes = C680ModeButtons.StateFromFma(key, fma, approachOn, _approachVertical);
+            if (modes.Length > 0) return modes;
+        }
         if (GetVariables().TryGetValue(key, out var d) && d.ValueDescriptions is { } words
             && words.TryGetValue(Math.Round(v.Value), out var word)) return word;
         return v.Value > 0.5 ? "On" : "Off";

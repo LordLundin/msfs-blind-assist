@@ -1074,6 +1074,14 @@ called out in their place (FOC-3). The read-back under each flow is the short ca
 installed package when the window opens (FOC-2). The abnormal and emergency lists and the full list's extra
 checklists stay on the tablet.
 
+**A write is said once, by the step.** The executor mutes the definition's own speech for the write and marks its
+echo; the row that reads the write back is kept quiet for it too (`SkywardC680Definition.NoteFirstOfficerWrite`),
+found from the definition (`CurrentValueSourceKey`: a typed field's current value, a First Officer write's own row),
+never a list in the executor: a settled reading (the trims, the squawk) is marked said now and again after
+`OwnWriteGraceMs`, since its travel can outlast one grace; any other row (the transponder mode) goes into MainForm's
+echo window with the value written. Before this, After Landing said "Aileron and rudder trim: zero" and then the two
+trim rows, and Parking "Transponder: 0000, standby" and then the mode and the squawk (2026-12-13).
+
 **Its purpose** (owner, 2026-12-09): to lower the pilot's workload in the busy phases, line-up, takeoff,
 approach, landing and taxi, not to copy a two-crew workflow. The pilot runs a flow and keeps working while it
 runs. No step hides a sequence: every write and every wait is its own row (FOC-6).
@@ -1086,8 +1094,11 @@ landing, each confirmed by a read-only wait; the speedbrakes to 0 before and aft
 trims reset after landing; NAV lights, the transponder (TA/RA at Line Up, 0000 and standby in Parking) and the
 radar (weather, standby, off), written without pressing the touchscreen the pilot is using (FOC-4,
 `C680AvionicsSettings`); the aux hydraulic pump for a parking brake that reads released before the starts
-(cold and dark: no pressure), on, a wait of at most 45 seconds for the brake to hold, then off, with nothing
-added when the brake already holds (FOC-7); RUN/STOP to Stop in Parking after two minutes at idle (`C680IdleTimer`); the
+(cold and dark: no pressure), on, a wait of at most 60 seconds for the brake to hold, then off, with nothing
+added when the brake already holds (FOC-7); 10 seconds into that wait with the brake not holding, "Captain action
+required: Parking brake not holding. Hold the toe brakes and set it again." (the aircraft holds on pressure only when
+the handle was last set with the toe brakes pressed, measured 2026-12-13; `FlowStep.CaptainPromptText`), and the
+wait goes on; RUN/STOP to Stop in Parking after two minutes at idle (`C680IdleTimer`); the
 power-down, with the batteries 30 seconds after the rest. It reads, and speaks up when one does not hold: the
 parking brake holding before the starts and in Parking, the bus tie open after start, the takeoff configuration,
 antiskid, rudder bias and reversers at taxi, the speedbrakes and the stabilizer in its takeoff band at line-up.

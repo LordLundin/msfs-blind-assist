@@ -229,7 +229,7 @@ public static class C680FmaSpeech
         parts.Add(Spoken(before) + " disarmed");
     }
 
-    private static bool BecameActive(string armed, string active)
+    internal static bool BecameActive(string armed, string active)
     {
         if (active.Length == 0) return false;
         int slash = armed.IndexOf('/');

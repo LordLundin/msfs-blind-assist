@@ -394,11 +394,11 @@
   // The client's continuous poll reads the FMA; the engine strip, the panes and the destination are
   // read on demand through their own functions (InvokeAsync), over the same socket ([C680-4]).
   A.scrape = A.fma;
-  // Distance to the destination. The G3000 publishes no such SimVar (GPS FLIGHT PLAN TOTAL DISTANCE
-  // reads 0 and the stock GPS waypoint list is empty), but the MFD instrument holds the live FMS
-  // (measured 2026-09-15): the primary plan's legs carry calculated.cumulativeDistanceWithTransitions
-  // in METRES, so what remains is the last leg's cumulative distance minus the active leg's, plus
-  // the distance still to fly to the active waypoint (GPS WP DISTANCE).
+  // Distance to the destination: the avionics' own figure, L:WT_LNavData_Destination_Distance (WT SDK
+  // LNavDataVars.DestinationDistance, nautical miles; the nav bar's DTG field), the distance along the plan to the
+  // destination with the missed approach left out. The leg sum this read before counted the missed approach and its
+  // hold (2026-12-13: 1292 NM with an approach loaded against about 1021 to the runway). The plan itself still says
+  // whether there is a plan, the destination's name and the active leg (Ctrl+W).
   A.dest = function () {
     try {
       var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument), fms = inst && inst.fms;
@@ -408,12 +408,10 @@
       // active leg (measured 2026-12-12, KICT cold start: length 0), so a plan counts only once it has a leg.
       if (!(plan.length > 0)) return JSON.stringify({ ok: true, plan: false });
       var destIcao = String(plan.destinationAirport || "").trim().split(/\s+/).pop() || "";
-      var ai = plan.activeLateralLeg, act = plan.tryGetLeg(ai), last = plan.tryGetLeg(plan.length - 1);
-      var nextNm = SimVar.GetSimVarValue("GPS WP DISTANCE", "nautical miles");
-      var ca = act && act.calculated, cl = last && last.calculated;
-      if (!ca || !cl) return JSON.stringify({ ok: true, plan: true, dest: destIcao, remainingNm: null, nextNm: nextNm });
-      var afterActiveNm = (cl.cumulativeDistanceWithTransitions - ca.cumulativeDistanceWithTransitions) / 1852;
-      return JSON.stringify({ ok: true, plan: true, dest: destIcao, remainingNm: Math.max(0, afterActiveNm) + nextNm, nextNm: nextNm, next: act.name || "" });
+      var act = plan.tryGetLeg(plan.activeLateralLeg);
+      var dtg = SimVar.GetSimVarValue("L:WT_LNavData_Destination_Distance", "nautical miles");
+      var remainingNm = typeof dtg === "number" && isFinite(dtg) && dtg >= 0 ? dtg : null;
+      return JSON.stringify({ ok: true, plan: true, dest: destIcao, remainingNm: remainingNm, next: (act && act.name) || "" });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e) }); }
   };
   // One MFD half: its title bar text, then the pane's content as reading-order lines. The left
@@ -575,11 +573,13 @@
         dtk: shownText(row.querySelector(".dtk")), dis: shownText(row.querySelector(".distance")),
         fuel: shownText(row.querySelector(".fuel")), ete: shownText(row.querySelector(".ete")), eta: shownText(row.querySelector(".eta")), alt: null
       };
+      // The altitude shows when one of its lines does. The field's own box is no test: it measured 0 wide while its
+      // "FL410" showed (2026-12-13, MSFS 2020), the line overflowing it; a field the CSS hides hides its lines too.
       var altBox = row.querySelector(".altitude");
-      var disp = altBox && visible(altBox) ? altBox.querySelector(".altitude-constraint-display") : null;
-      if (disp) {
+      var disp = altBox ? altBox.querySelector(".altitude-constraint-display") : null;
+      var l1 = disp && disp.querySelector(".line-1 .line-inner"), l2 = disp && disp.querySelector(".line-2 .line-inner");
+      if (disp && ((l1 && visible(l1)) || (l2 && visible(l2)))) {
         var kind = ""; for (var k = 0; k < ALT_KINDS.length; k++) if (hasCls(disp, "altitude-constraint-display-" + ALT_KINDS[k])) kind = ALT_KINDS[k];
-        var l1 = disp.querySelector(".line-1 .line-inner"), l2 = disp.querySelector(".line-2 .line-inner");
         o.alt = { kind: kind, l1: l1 ? txt(l1) : "", l2: l2 ? txt(l2) : "", cyan: hasCls(disp, "altitude-constraint-display-cyan"), edited: hasCls(disp, "edited"), invalid: hasCls(disp, "invalid") };
       }
       if (o.name || o.dtk || o.dis) res.rows.push(o);
@@ -605,7 +605,7 @@
     for (var r = 0; r < rs.length; r++) { var rt = shownText(rs[r]); if (rt) ranges.push({ t: rt, v: parseFloat(rt) }); }
     ranges.sort(function (a, b) { return a.v - b.v; });
     var names = []; for (var n = 0; n < ranges.length; n++) names.push(ranges[n].t);
-    if (names.length) rows.push((names.length > 1 ? "Range rings: " : "Range: ") + names.join(", "));
+    if (names.length) rows.push(paneRange = (names.length > 1 ? "Range rings: " : "Range: ") + names.join(", "));
   }
   // The part of the map pane a touchscreen page can scroll: the shown inset's class camel-cased
   // ("flight-plan-text-inset" is "FlightPlanTextInset"), which the GTC agent looks up as the page's
@@ -732,7 +732,7 @@
     rings.sort(function (a, b) { return a.v - b.v; });
     if (rings.length) {
       var names = []; for (var r = 0; r < rings.length; r++) names.push(rings[r].t);
-      rows.push("Range: " + names[names.length - 1] + (names.length > 1 ? ", rings " + names.join(", ") : "") + (/^Weather$/i.test(mode) ? ", " + scan + " scan" : ""));
+      rows.push(paneRange = "Range: " + names[names.length - 1] + (names.length > 1 ? ", rings " + names.join(", ") : "") + (/^Weather$/i.test(mode) ? ", " + scan + " scan" : ""));
     }
     var info = radar.querySelectorAll(".weather-radar-indicator-info-row");
     for (var k = 0; k < info.length; k++) {
@@ -819,7 +819,16 @@
       }
     }
   }
+  // The range row the pane read last shows (a map's rings, the radar's range), returned as the reply's `range`: a map
+  // knob turn changes it, not the touchscreen page, so the touchscreen window speaks it after the turn (2026-12-13).
+  var paneRange = "";
   A.pane = function (side) {
+    paneRange = "";
+    var s = paneRead(side);
+    if (!paneRange) return s;
+    try { var o = JSON.parse(s); o.range = paneRange; return JSON.stringify(o); } catch (e) { return s; }
+  };
+  function paneRead(side) {
     try {
       var pane = document.querySelector(".display-pane.display-pane-" + (side === "right" ? "right" : "left"));
       if (!pane) return JSON.stringify({ ok: false, error: "no " + side + " pane", rows: [] });
@@ -891,7 +900,7 @@
       if (cur !== null) rows.push(cur);
       return JSON.stringify({ ok: true, rows: rows });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
-  };
+  }
   // ---- Reference V-speeds and the weight unit (Shift+1 to Shift+6) ---------------------------------
   // The V-speed bugs the PFD draws are G3000 user settings, synced across the displays (WT
   // wtg3000common.js VSpeedUserSettingManager): per speed vSpeedDefaultValue_<name> (the panel's own

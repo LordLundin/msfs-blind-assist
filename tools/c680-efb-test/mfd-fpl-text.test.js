@@ -11,8 +11,8 @@ const { JSDOM } = require('jsdom');
 
 const AGENT = fs.readFileSync(path.join(__dirname, '..', '..', 'MSFSBlindAssist', 'Resources', 'coherent-c680-mfd-agent.js'), 'utf8');
 
-function alt(kind, l1, cyan) {
-  return '<div class="altitude data-field"><div class="altitude-constraint-display altitude-constraint-display-' + kind + (cyan ? ' altitude-constraint-display-cyan' : '') + '">' +
+function alt(kind, l1, cyan, zeroWide) {
+  return '<div class="altitude data-field' + (zeroWide ? ' zero-wide' : '') + '"><div class="altitude-constraint-display altitude-constraint-display-' + kind + (cyan ? ' altitude-constraint-display-cyan' : '') + '">' +
     '<div class="altitudes"><div class="lines-box"><div class="line line-1"><div class="line-inner">' + l1 + '<span class="FT">FT</span></div></div>' +
     '<div class="line line-2"><div class="line-inner">' + l1 + '<span class="FT">FT</span></div></div></div></div></div></div>';
 }
@@ -69,7 +69,10 @@ function pane(html) {
   const dom = new JSDOM('<!DOCTYPE html><html><body>' + html + '</body></html>');
   const { window } = dom;
   window.Element.prototype.getBoundingClientRect = function () {
-    return hiddenByCss(this) ? { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } : { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 };
+    if (hiddenByCss(this)) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+    // A box the page lays out 0 wide while its content overflows it and shows (the altitude field, 2026-12-13).
+    if (this.classList.contains('zero-wide')) return { left: 0, top: 0, right: 0, bottom: 36, width: 0, height: 36 };
+    return { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 };
   };
   window.getComputedStyle = () => ({ visibility: 'visible' });
   global.window = window; global.document = window.document; global.NodeFilter = window.NodeFilter;
@@ -100,6 +103,12 @@ test('the map pane reads its Flight Plan Text inset, not the map picture', () =>
   assert.deepStrictEqual(ars.alt, { kind: 'atorabove', l1: '5000FT', l2: '5000FT', cyan: true, edited: false, invalid: false });
   assert.strictEqual(r.fpl.rows[1].dtk, '', 'the first leg shows no data');
   assert.strictEqual(r.fpl.rows[3].alt, null, 'no altitude off show-altitude');
+});
+
+test('an altitude field measuring 0 wide still reads the altitude its line shows', () => {
+  const rows = [row('leg active-leg show-altitude', 'DAAVE', { dtk: '104', dis: '6.4', alt: alt('unused', 'FL410', false, true) })];
+  const r = pane(mapPane({ inset: true, rows }));
+  assert.deepStrictEqual(r.fpl.rows[0].alt, { kind: 'unused', l1: 'FL410FT', l2: 'FL410FT', cyan: false, edited: false, invalid: false });
 });
 
 test('a half pane has no fuel or ETA, and the header says CUM', () => {

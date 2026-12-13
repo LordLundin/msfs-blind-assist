@@ -86,7 +86,6 @@ The Sovereign+ has four touchscreen controllers: an MFD touchscreen and a PFD to
 - Input **Alt+M** (or Shift+M) opens your MFD touchscreen.
 - Input **Alt+P** (or Ctrl+Shift+R) opens your PFD touchscreen.
 - Input **Alt+Shift+M** (or Ctrl+Shift+M) and **Alt+Shift+P** (or Alt+Shift+R) open the other seat's.
-- Output **Ctrl+Shift+C** opens your MFD touchscreen on its Checklist page.
 
 Inside a window, the **Side** list switches it to the other seat's unit.
 
@@ -95,13 +94,14 @@ Inside a window, the **Side** list switches it to the other seat's unit.
 - **Up and Down arrows** move through the page; **Enter** presses the button you are on.
 - **Letters and digits** press the on-screen keys while a keyboard or keypad is up; Backspace and Space work too. **Ctrl+V** types the clipboard on the on-screen keys, then reads the field.
 - **Ctrl+Left** and **Ctrl+Right** step through the page's knobs; each says what it does on this page, for example *"COM1 Freq, push 1-2, hold swap"*.
-- **Ctrl+Up** and **Ctrl+Down** turn the knob you have chosen, and you hear what changed. **Ctrl+Shift+Up** and **Ctrl+Shift+Down** turn its outer ring, in bigger steps.
+- **Ctrl+Up** and **Ctrl+Down** turn the knob you have chosen, and you hear what changed. The map knob says the range the display now shows, for example *"Range rings: 6 NM, 12 NM"*. **Ctrl+Shift+Up** and **Ctrl+Shift+Down** turn its outer ring, in bigger steps.
 - **Ctrl+Enter** pushes the knob, and **Ctrl+Shift+Enter** pushes and holds it (to swap a frequency). You hear the knob's new job or what the push changed.
-- **Ctrl+Home** is Home, **Ctrl+Backspace** Back, **Ctrl+G** MSG.
+- **Ctrl+Home** is Home, **Ctrl+Backspace** Back. **Ctrl+G** presses the message button in the bottom bar, whatever it shows now: MSG while there are system messages, otherwise CPDLC or ACARS.
 - **Alt+arrows** pan the map, on a page whose map knob is in use.
 - **Ctrl+F** finds text in the list; **F3** and **Shift+F3** go to the next and previous match.
 - **F2** speaks the page title and its text without the buttons. **F5** re-reads; **Escape** closes.
-- **Ctrl+R** hides or shows the two bars every page carries: the radio bar at the top, and XPDR, Back, Home and MSG at the bottom. They are listed after the page's own buttons. Your choice is kept for every touchscreen window, also after a restart.
+- **Ctrl+Space** freezes the list and the Display, so you can review a page that changes every second or so, such as Traffic or a Nearest list. You hear *"Frozen"*: nothing changes or is spoken by itself, **F5** reads once, and your own presses still read their result. **Ctrl+Space** again goes live, and you hear *"Live"*.
+- **Ctrl+R** hides or shows the two bars every page carries: the radio bar at the top, and XPDR, Back, Home and the message button (MSG, CPDLC or ACARS) at the bottom. They are listed after the page's own buttons. Your choice is kept for every touchscreen window, also after a restart.
 
 ### What the rows say {#c680-gtc-rows}
 
@@ -175,6 +175,8 @@ AP Alt+A, YD Alt+Y, FD Left Alt+F, FD Right Alt+R, HDG Alt+H, NAV Alt+N, APR Alt
 
 A button you press with Space reads its new state. One you press by its Alt letter is confirmed by the flight mode annunciator.
 
+When NAV, APR, BC or ALT is on, its button reads the modes the annunciator shows for it, in the Ctrl+A and Ctrl+H windows too: APR says *"LOC, GS armed"* while the approach is armed, then *"LOC, GS"* once both are captured; NAV says, for example, *"FMS armed"*; ALT says *"ALTS"* while it captures the altitude.
+
 The same buttons are on the **Autopilot and Flight Director** panel, with the XFR button and both COURSE knobs.
 
 ### Setting targets {#c680-ap-targets}
@@ -233,7 +235,7 @@ The table lists the Sovereign+'s own output keys and what each reads.
 | Shift+3 | The flap and gear limits. |
 | Shift+5 | The PFD's low-speed bands, for example *"Low speed: amber 112, red 98"*. Not shown on the ground. |
 | Shift+6 | Vfto and the gear limits. |
-| D | Distance and time to the destination, from the FMS. |
+| D | Distance and time to the destination along the flight plan, as the avionics give it (the missed approach is not counted). |
 | Ctrl+W | The next waypoint: name, distance, bearing and time. |
 | Shift+D | The top of descent: distance and time. *"Not shown yet"* until VNAV has a descent path. |
 
@@ -297,7 +299,7 @@ Output **Shift+C** opens the "Citation Sovereign+ First Officer" (see [The First
 
 It sets the switches each phase needs, one at a time: the standby power test, the batteries and emergency lights, the APU start with its generator and bleed, avionics and interior power, the signs, both engine starts, the generators, bleeds and crossfeed, the lights at each phase, pitot heat, the gear after takeoff and before landing, the speedbrakes, the flaps and trims after landing, the transponder and the radar. Each engine start is shown step by step: the starter, the wait for N2, RUN, and the wait for idle.
 
-Before the starts, if the parking brake reads released on a cold aircraft, it runs the auxiliary hydraulic pump until the brake holds, for at most 45 seconds, then switches it off. In Parking it stops the engines after two minutes at idle. In Shutdown the batteries go off 30 seconds after everything else.
+Before the starts, if the parking brake reads released on a cold aircraft, it runs the auxiliary hydraulic pump until the brake holds, for at most a minute, then switches it off. Set the parking brake with the toe brakes held: the aircraft holds it on pump pressure only then. If the brake has not held after 10 seconds, the First Officer says *"Captain action required: Parking brake not holding. Hold the toe brakes and set it again."* and waits for it. In Parking it stops the engines after two minutes at idle. In Shutdown the batteries go off 30 seconds after everything else.
 
 It also checks, and tells you when something does not hold: the parking brake, the bus tie after start, the takeoff configuration, and at line-up the speedbrakes and the stabilizer trim in its takeoff band.
 
@@ -328,7 +330,7 @@ BA works on both simulators and picks the right controls for the one you run. Th
 
 - **Yaw damper and steering.** While the yaw damper is on, it holds the rudder and the rudder barely steers the nosewheel. Turn it off before taxi and after landing, with the YD button on the Autopilot panel or AP Disconnect on the yoke (which turns off the autopilot too). BA never switches it for you, apart from the First Officer's Manage yaw damper setting.
 - **Separate Tiller Axis** (Flight Controls panel): keep it Off, the default, unless you have a tiller axis bound. Off, the rudder steers the nosewheel up to 78 degrees; On, the rudder gets only 3.5 degrees.
-- **The parking brake** holds only with hydraulic pressure. On a cold aircraft there is none: switch the AUX HYD PUMP on until the brake holds. If the handle is set and the brakes do not hold, the CAS caution PARK BRAKE LOW PRESS tells you. BA never presses the brakes for you.
+- **The parking brake** holds only with hydraulic pressure. On a cold aircraft there is none: set it with the toe brakes held, then switch the AUX HYD PUMP on until the brake holds. Set without the toe brakes, it does not hold on the pump's pressure: hold them and set it again. If the handle is set and the brakes do not hold, the CAS caution PARK BRAKE LOW PRESS tells you. BA never presses the brakes for you.
 - **The APU generator** comes on line only with the APU at 100 percent, the left generator off line and no engine start in progress.
 - **Speedbrakes** need hydraulic pressure to move; with none, they stay put and nothing is said.
 - **A thrust reverser lever** at Stowed puts its thrust lever back to idle.

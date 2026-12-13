@@ -21,7 +21,6 @@ DISPLAY WINDOWS - Input mode (left bracket), unless marked Output
   Alt+S           MFD touchscreen for your seat, on its Display (what its MFD half shows) (Output mode)
   Alt+P           PFD touchscreen for your seat, on its Display (the PFD readout and the rest
                   of that PFD screen) (Output mode)
-  Ctrl+Shift+C    MFD touchscreen opened on its Checklist page (Output mode)
 
 Inside a touchscreen window:
   Up/Down         Move through the page's text and buttons
@@ -33,13 +32,16 @@ Inside a touchscreen window:
   Ctrl+Left/Right Step through the page's knobs; each says what it does on this page
                   ("COM1 Freq, push 1-2, hold swap", "Pilot COM1 Volume", "Pane - Range +")
   Ctrl+Up/Down    Turn the selected knob up / down; you hear what changed ("STBY 124.855",
-                  "volume 100%")
+                  "volume 100%"); the map knob says the range the display now shows
+                  ("Range rings: 6 NM, 12 NM")
   Ctrl+Shift+Up/Down  Turn the outer ring of the dual knob (bigger steps)
   Ctrl+Enter      Push the selected knob; Ctrl+Shift+Enter push and hold (swap). You hear
                   the knob's new job ("COM2 Freq ...") or what the push changed
   Alt+Arrows      Pan the map, on a page whose map knob is in use
-  Ctrl+Home       Home page; Ctrl+Backspace Back; Ctrl+G MSG
-  Ctrl+R          Hide or show the radio bar and the bottom bar (XPDR, Back, Home, MSG)
+  Ctrl+Home       Home page; Ctrl+Backspace Back
+  Ctrl+G          The bottom bar's message button, whatever it shows: MSG while there are
+                  system messages, otherwise CPDLC or ACARS
+  Ctrl+R          Hide or show the radio bar and the bottom bar (XPDR, Back, Home, message)
                   that every page carries; they are listed after the page's own buttons.
                   The choice is kept for every touchscreen window, also after a restart
   Applications key (or Shift+F10)
@@ -50,6 +52,10 @@ Inside a touchscreen window:
   Side combo      Switch the window to the other seat's unit
   F2              Speak the page title and its text (not the buttons)
   F5              Re-read the screen; Escape closes
+  Ctrl+Space      Freeze the list and the Display for review ("Frozen"): nothing changes or
+                  is spoken by itself, F5 reads once, and your own presses still read their
+                  result. Ctrl+Space again goes live ("Live"). For pages that change every
+                  second or so (Traffic, the Nearest lists)
   Tab             To the Display list, then (MFD touchscreen) the Top strip, then Side
   Display         What the display this touchscreen drives shows, kept up to date. MFD
                   touchscreen: its half of the MFD (a synoptic, the checklist, Traffic or Weather's
@@ -111,6 +117,8 @@ its state and an Alt letter that presses it from anywhere in the window:
   AT Disconnect Alt+I, AP Disconnect Alt+D, Speed Source Alt+M, Close Alt+C (or Escape)
   A button pressed with Space reads its new state; one pressed by its Alt letter is said by
   the flight mode annunciator, or by the button's row (AP, YD, FD, AT, Speed Source).
+  NAV, APR, BC and ALT, when on, read the modes the annunciator shows for them: APR "LOC, GS
+  armed", then "LOC, GS"; NAV "FMS armed"; ALT "ALTS". The same in the Ctrl+A and Ctrl+H windows
 
 The PFD readout, the first rows of a PFD touchscreen's Display (Output Alt+P):
   Rows            The flight mode annunciator ("Autothrottle: SPD", "Lateral: HDG, LOC armed",

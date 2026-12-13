@@ -198,6 +198,11 @@ public class C680FoStructureTests
         Assert.Equal(0, off.TargetValueProvider!(new C680FoStateEvaluator()));
         Assert.Equal(FlowStepFailurePolicy.Skip, wait.FailurePolicy);
         Assert.True(wait.TimeoutSeconds == C680FoProcedures.AuxPumpBrakeWaitSeconds && C680FoProcedures.AuxPumpBrakeWaitSeconds <= 60);
+        // A brake set without the toe brakes never holds on pressure (2026-12-13): the Captain is asked to set it again,
+        // well before the wait ends, and the wait goes on.
+        Assert.Equal("Parking brake not holding. Hold the toe brakes and set it again.", wait.CaptainPromptText);
+        Assert.Equal(C680FoProcedures.ParkBrakePromptSeconds, wait.CaptainPromptAfterSeconds);
+        Assert.True(wait.CaptainPromptAfterSeconds is > 0 and <= 15 && wait.TimeoutSeconds - wait.CaptainPromptAfterSeconds >= 30);
     }
 
     [Theory]

@@ -85,8 +85,11 @@ public sealed class C680GtcForm : Form
     private string _knobKind = "";   // the selected knob, by its label-bar kind, so it survives a page change
     private string _lastTitle = "";
     private bool _everConnected;
-    private string? _pendingPage;
     private bool _acting;
+    // Ctrl+Space: the list and the Display stop held for review (the user's ask, 2026-12-13: the Traffic display and the
+    // Nearest lists change every second or so). Nothing updates or speaks by itself; F5 reads once, and a press, turn or
+    // typed key still reads its own result. The same key goes live again.
+    private bool _frozen;
     // Ctrl+R's choice, saved: a window opened later starts with it (the user's ask, 2026-12-07).
     private bool _hideBars = MSFSBlindAssist.Settings.SettingsManager.Current.C680TouchscreenBarsHidden;
 
@@ -107,7 +110,7 @@ public sealed class C680GtcForm : Form
         {
             var s = _side.SelectedIndex == 1 ? C680Seat.Side.Copilot : C680Seat.Side.Pilot;
             if (s == _seat) return;
-            _seat = s; Text = WindowTitle(); _lastTitle = ""; _everConnected = false;
+            _seat = s; Text = WindowTitle(); _lastTitle = ""; _everConnected = false; _frozen = false;
             Connect();
             _seatChanged(s);
             _ = RefreshDisplayAsync();
@@ -139,7 +142,7 @@ public sealed class C680GtcForm : Form
         }
         ShowStatus("connecting");
 
-        _displayTimer.Tick += async (_, _) => await RefreshDisplayAsync();
+        _displayTimer.Tick += async (_, _) => { if (!_frozen) await RefreshDisplayAsync(); };
         Shown += async (_, _) =>
         {
             if (_focusDisplayOnShow) _display.Focus(); else _list.Focus();
@@ -362,9 +365,6 @@ public sealed class C680GtcForm : Form
 
     private string WindowTitle() => $"{(_isMfd ? "MFD" : "PFD")} Touchscreen, {_seat} side";
 
-    /// <summary>Press Home, then the named page button, once the screen has been read for the first time.</summary>
-    public void OpenPageWhenReady(string pageButton) => _pendingPage = pageButton;
-
     private void Connect()
     {
         _client?.Dispose();
@@ -372,7 +372,7 @@ public sealed class C680GtcForm : Form
         var client = new CoherentDisplayClient($"WTG3000_GTC_{index}", 1000, "coherent-gtc-agent.js");
         client.RowsUpdated += rows =>
         {
-            if (_acting) return;
+            if (_acting || _frozen) return;
             // Only the touchscreen window last used says a change it sees by itself: two windows on one shared value (both
             // PFDs' nav source on 2020) said one press twice (live recheck 2026-12-06).
             bool speaks = _lastUsed == null || _lastUsed == this || _lastUsed.IsDisposed;
@@ -402,7 +402,6 @@ public sealed class C680GtcForm : Form
             if (speaks && _everConnected && title != _lastTitle && title.Length > 0) _announcer.Announce(title);
             _lastTitle = title;
             _everConnected = true;
-            if (_pendingPage != null) { var page = _pendingPage; _pendingPage = null; _ = OpenPage(page); }
         };
         client.Error += msg => { if (!_everConnected) _list.SetText(msg); };
         _client = client;
@@ -494,12 +493,6 @@ public sealed class C680GtcForm : Form
         if (_list.SelectedIndex < 0 && _list.Items.Count > 0) _list.SelectedIndex = 0;
     }
 
-    private async Task OpenPage(string pageButton)
-    {
-        await Act("__MSFSBA_GTC.press('Home')", "Home", speak: false);
-        await Act($"__MSFSBA_GTC.press({Js(pageButton)})", pageButton);
-    }
-
     /// <summary>The touchscreen window last brought to the front or typed in: the one that says a change every open window
     /// sees (with the sim in front no window is active, so the last one used speaks).</summary>
     private static C680GtcForm? _lastUsed;
@@ -533,6 +526,7 @@ public sealed class C680GtcForm : Form
     {
         if (_client == null) return;
         if (e.KeyData == Keys.Escape) { e.Handled = true; Close(); return; }
+        if (e.KeyData == (Keys.Control | Keys.Space)) { e.Handled = true; e.SuppressKeyPress = true; await ToggleFrozen(); return; }
         // The Display and Top strip stops take their own keys only: typed keys there never press the touchscreen.
         if (_display.Focused || _topStrip?.Focused == true)
         {
@@ -574,7 +568,7 @@ public sealed class C680GtcForm : Form
         if (e.KeyData == (Keys.Control | Keys.Home)) { e.Handled = true; await Act("__MSFSBA_GTC.press('Home')", "Home"); return; }
         // Back turns into Cancel once a key is typed on a lookup keyboard (measured 2026-12-03).
         if (e.KeyData == (Keys.Control | Keys.Back)) { e.Handled = true; await Act("(__MSFSBA_GTC.press('Back') === 'ok' ? 'ok' : __MSFSBA_GTC.press('Cancel'))", "Back"); return; }
-        if (e.KeyData == (Keys.Control | Keys.G)) { e.Handled = true; await Act("__MSFSBA_GTC.press('MSG')", "MSG"); return; }
+        if (e.KeyData == (Keys.Control | Keys.G)) { e.Handled = true; await PressMessageSlot(); return; }
 
         bool keyboard = C680GtcRows.IsKeyboardPage(_page);
         if (e.KeyData == (Keys.Control | Keys.V)) { e.Handled = true; e.SuppressKeyPress = true; await Paste(keyboard); return; }
@@ -689,6 +683,41 @@ public sealed class C680GtcForm : Form
     }
 
     /// <summary>
+    /// Ctrl+Space: hold the list and the Display stop as they read now, or go live again. Going live reads both once,
+    /// silently (the page title included, so the next poll does not say it as new), then says "Live".
+    /// </summary>
+    private async Task ToggleFrozen()
+    {
+        _frozen = !_frozen;
+        if (_frozen) { _announcer.AnnounceImmediate("Frozen"); return; }
+        var client = _client;
+        if (client != null)
+        {
+            var rows = await client.ScrapeNowAsync();
+            if (Gone(client)) return;
+            if (!_frozen) { ApplyRows(rows); _lastTitle = C680GtcRows.TitleOf(_rows); }
+        }
+        if (!_frozen) await RefreshDisplayAsync();
+        if (!_frozen && !IsDisposed) _announcer.AnnounceImmediate("Live");
+    }
+
+    /// <summary>
+    /// Ctrl+G: the bottom bar's message slot, whatever button it holds now (MSG while there are system messages, else
+    /// CPDLC or ACARS), found by the slot in the agent, never by a label.
+    /// </summary>
+    private async Task PressMessageSlot()
+    {
+        var client = _client;
+        if (client == null) return;
+        string slot = await client.InvokeAsync("__MSFSBA_GTC.messageSlot ? __MSFSBA_GTC.messageSlot() : ''");
+        if (Gone(client)) return;
+        if (slot.Length == 0) { _announcer.AnnounceImmediate("The message button is not showing"); return; }
+        const string disabled = " (disabled)";
+        if (slot.EndsWith(disabled, StringComparison.Ordinal)) { _announcer.AnnounceImmediate(slot[..^disabled.Length] + " is disabled"); return; }
+        await Act("__MSFSBA_GTC.pressMessageSlot()", slot);
+    }
+
+    /// <summary>
     /// Ctrl+V on a keyboard or keypad page: the clipboard's text typed on the touchscreen's own keys, one press each
     /// (a frequency, an identifier), then the field read back once as typing reads it. Nothing is pressed when a
     /// character has no key; the window says which.
@@ -773,6 +802,9 @@ public sealed class C680GtcForm : Form
             SayResult(pushed.Length > 0 ? pushed : $"{selected.Label}, {command}");
             return;
         }
+        // A map knob turn changes the display's range, not the touchscreen page: the range before it, to say the new one.
+        bool mapKnob = selected.KnobKind == "map-knob";
+        string rangeBefore = mapKnob ? (await ReadDisplayNowAsync()).Range : "";
         _acting = true;
         try
         {
@@ -786,7 +818,8 @@ public sealed class C680GtcForm : Form
             }
             if (r.Length == 0) { NoAnswer($"knob {selected.KnobKind} {command}"); return; }
             // The page can take longer than one settle to show the new value: read again up to TurnReads times.
-            string said = "";
+            // A map knob turn also reads the display's range each time, and says it once it differs from before the turn.
+            string said = "", range = "";
             for (int read = 0; read < TurnReads && said.Length == 0; read++)
             {
                 await Task.Delay(KeySettleMs);
@@ -795,7 +828,13 @@ public sealed class C680GtcForm : Form
                 if (Gone(client)) return;
                 ApplyRows(rows);
                 said = C680GtcRows.ChangedAfterTurn(before, _page);
+                if (said.Length > 0 || !mapKnob) continue;
+                range = (await ReadDisplayNowAsync()).Range;
+                if (Gone(client)) return;
+                if (range != rangeBefore) said = range;
             }
+            // At the scale's end the range stays as it was: said as it stands.
+            if (said.Length == 0) said = range;
             if (said.Length == 0) said = await client.InvokeAsync($"__MSFSBA_GTC.knobValue({Js(selected.KnobKind)})");
             if (Gone(client)) return;
             if (said.Length == 0) said = selected.Label;

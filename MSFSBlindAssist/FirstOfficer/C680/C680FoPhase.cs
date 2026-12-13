@@ -231,6 +231,15 @@ internal sealed class C680FoPhase
         return this;
     }
 
+    /// <summary>The last step (a wait) asks the Captain for <paramref name="text"/> once, when its condition has not
+    /// come by <paramref name="afterSeconds"/>, and goes on waiting (FlowStep.CaptainPromptText).</summary>
+    public C680FoPhase CaptainPrompt(int afterSeconds, string text)
+    {
+        Steps[^1].CaptainPromptAfterSeconds = afterSeconds;
+        Steps[^1].CaptainPromptText = text;
+        return this;
+    }
+
     /// <summary>A failure of the last step stops the flow (an engine did not start, a guard does not hold).</summary>
     public C680FoPhase StopOnFailure()
     {

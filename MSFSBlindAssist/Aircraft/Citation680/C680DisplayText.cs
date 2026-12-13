@@ -16,6 +16,9 @@ public static class C680DisplayText
     /// scroll reads back), and the lines Enter can expand (an airway), by their text.</summary>
     public sealed record Read(List<string> Rows, string ScrollPart, List<string> ScrollRows, List<string> Expandable)
     {
+        /// <summary>The range the pane shows ("Range rings: 6 NM, 12 NM"), "" with none: what a map knob turn changes.</summary>
+        public string Range { get; init; } = "";
+
         public static Read Empty { get; } = new(new List<string>(), "", new List<string>(), new List<string>());
     }
 

@@ -51,13 +51,16 @@ test('a traffic map reads its labels, ranges smallest first, never the compass l
   const r = JSON.parse(A.pane('left'));
   assert.deepStrictEqual(r.rows, ['Pane: Traffic Map', 'Orientation: HDG UP', 'TCAS: TA ONLY', 'ADS-B: AIRB', 'UNRESTRICTED', 'Range rings: 1 NM, 2 NM']);
   assert.strictEqual(r.scroll, undefined, 'no inset on a traffic map');
+  assert.strictEqual(r.range, 'Range rings: 1 NM, 2 NM', 'the range a map knob turn changes');
 });
 
 test('a map with one range reads it as the range', () => {
   const A = load('<div class="display-pane display-pane-right"><div class="display-pane-title-text">Connext Weather</div><div class="display-pane-content">' +
     '<div class="connext-map common-map"><div class="map-range-display"><div><span>2.5</span><span>NM</span></div></div>' +
     '<div class="map-indicator-group-top-left"><div class="map-orientation">HDG UP</div></div></div></div></div>');
-  assert.deepStrictEqual(JSON.parse(A.pane('right')).rows, ['Pane: Connext Weather', 'Orientation: HDG UP', 'Range: 2.5 NM']);
+  const r = JSON.parse(A.pane('right'));
+  assert.deepStrictEqual(r.rows, ['Pane: Connext Weather', 'Orientation: HDG UP', 'Range: 2.5 NM']);
+  assert.strictEqual(r.range, 'Range: 2.5 NM');
 });
 
 // The display pane settings a blank title is named from (wtg3000common DisplayPanesUserSettings, DisplayPaneIndex).
@@ -97,6 +100,7 @@ test('the weather radar reads its mode, banner, range rings and settings, never 
   assert.deepStrictEqual(r.rows, ['Pane: Weather Radar', 'Weather radar: Off', 'Range: 20 NM, rings 5 NM, 10 NM, 15 NM, 20 NM',
     'Tilt: UP 0.00°', 'BRG: L 0°', 'Gain: Calibrated']);
   assert.strictEqual(r.radar, true);
+  assert.strictEqual(r.range, 'Range: 20 NM, rings 5 NM, 10 NM, 15 NM, 20 NM');
   A = load(pane('Fail', 'RADAR FAIL', true));
   assert.deepStrictEqual(JSON.parse(A.pane('right')).rows.slice(1, 3), ['Weather radar: Fail', 'RADAR FAIL']);
   A = load(pane('Weather', '', false));

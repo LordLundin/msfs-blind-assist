@@ -102,8 +102,11 @@ brakes with hydraulic pressure (an engine or the AUX pump, never the APU) while 
 when the handle is set and the brakes do not hold, the aircraft's CAS caution PARK BRAKE LOW PRESS
 says so through the CAS monitor. MSFSBA never presses the brakes for the pilot. Cold and dark there is
 no pressure at all: AUX HYD PUMP on gives 2700 psi and the brake holds (live 2026-12-10); the First
-Officer's Engine Start does this for a brake that reads released, with the pump on for at most 45 seconds
-(the pump warns after two minutes, FOC-7).
+Officer's Engine Start does this for a brake that reads released, with the pump on for at most 60 seconds
+(the pump warns after two minutes, FOC-7). The brake holds on that pressure only when the handle was last set with
+the toe brakes pressed (measured 2026-12-13: set without them, 45 s of 2700 psi left it Released, and the caution
+stayed); so 10 seconds into the wait with the brake not holding, the First Officer asks the Captain to hold the toe
+brakes and set it again, and waits on.
 
 Not panels, by design: whatever a touchscreen or the vendor EFB owns. Radios, squawk, baro and
 the FMS are on the touchscreen windows (the hotkeys still read them); doors and service panels,
@@ -114,9 +117,8 @@ Access, Services, Payload and Settings tabs, in the EFB window (Shift+T).
 
 | Key | Window |
 |---|---|
-| Alt+M / Alt+P, also Shift+M / Ctrl+Shift+R (input) | The crew seat's MFD / PFD touchscreen: the page title, its text, one row per button. Enter presses, typing presses keyboard keys, Ctrl+Left/Right walk the label bar's knobs and Ctrl+Up/Down turn the selected one (Shift: the outer ring; Ctrl+Enter / Ctrl+Shift+Enter push / hold), speaking the row the turn changed or, for a radio volume knob, the sim's `<COM|NAV> VOLUME:n`, and a push the knob's new job or what it changed; Ctrl+V types the clipboard on the on-screen keys, then reads the field; Ctrl+R hides or shows the radio and bottom bars, kept for every window and across restarts; Alt+arrows pan the map, Ctrl+Home / Ctrl+Backspace / Ctrl+G press Home / Back / MSG, F2 speaks the page title and its text. On Active Flight Plan each leg is one row ending "(menu)": the Applications key or Shift+F10 lists its Altitude and Speed and angle boxes. Ctrl+F / F3 / Shift+F3 search the list; the row under the cursor is spoken when it changes by itself. A Side combo swaps to the other seat's unit. A modifier counts only while physically held (`C680GtcRows.WithHeldModifiers`, `GetAsyncKeyState`): WinForms takes modifiers from the UI thread's key state, which can keep a Ctrl whose release went to another window, and a posted Enter (the dev server's) became Ctrl+Enter, a knob push read back as "COM2 Freq, push 1–2, hold swap" (2026-12-11 13:26:50). Tab moves to the **Display** stop, read live (every 1.5 s, F5 now): on an MFD touchscreen the MFD half it drives (the pane the touchscreen names, `thisGtcSelectedPane`: GTC 2 the left half, GTC 3 the right, unless the pilot moved it), on a PFD touchscreen its seat's PFD (the PFD readout below, then the rest of that PFD screen). On an MFD touchscreen a **Top strip** stop follows: the MFD's navigation data bar ("GS: 0 KT", "DTK: none", "ETA: 14:05 UTC"). In Display, Page Up / Page Down scroll what the display shows that a touchscreen page scrolls (today the map's Flight Plan Text inset: the touchscreen's Flight Plan page is opened if it is not, then its own arrow pressed) and the scrolled part is read; Enter on a segment line (an airway) presses its Expand option (Collapse when expanded); "Nothing on this display scrolls" when nothing does. |
+| Alt+M / Alt+P, also Shift+M / Ctrl+Shift+R (input) | The crew seat's MFD / PFD touchscreen: the page title, its text, one row per button. Enter presses, typing presses keyboard keys, Ctrl+Left/Right walk the label bar's knobs and Ctrl+Up/Down turn the selected one (Shift: the outer ring; Ctrl+Enter / Ctrl+Shift+Enter push / hold), speaking the row the turn changed or, for a radio volume knob, the sim's `<COM|NAV> VOLUME:n`, or for the map knob the display's range once it differs from before the turn (the MFD agent's pane reply carries its range row as `range`; at the scale's end the range as it stands; 2026-12-13: a turn said only "Pane − Range +"), and a push the knob's new job or what it changed; Ctrl+V types the clipboard on the on-screen keys, then reads the field; Ctrl+R hides or shows the radio and bottom bars, kept for every window and across restarts; Alt+arrows pan the map, Ctrl+Home / Ctrl+Backspace press Home / Back, Ctrl+G the bottom bar's message slot whatever it holds (the vendor's MSG, CPDLC and ACARS buttons share class `slot-3`, one shown by `slot3ButtonState`, SovereignGtcPlugins.js; the GTC agent's `messageSlot` / `pressMessageSlot`; it pressed only a button labelled MSG until 2026-12-13), F2 speaks the page title and its text. On Active Flight Plan each leg is one row ending "(menu)": the Applications key or Shift+F10 lists its Altitude and Speed and angle boxes. Ctrl+F / F3 / Shift+F3 search the list; the row under the cursor is spoken when it changes by itself. Ctrl+Space freezes the list and the Display stop for review ("Frozen", the user's design 2026-12-13, for the Traffic display and the Nearest lists): the client's pushes and the Display timer are ignored, F5 reads once, a press, turn or typed key still reads its result; Ctrl+Space again re-reads both silently and says "Live"; a Side swap goes live. A Side combo swaps to the other seat's unit. A modifier counts only while physically held (`C680GtcRows.WithHeldModifiers`, `GetAsyncKeyState`): WinForms takes modifiers from the UI thread's key state, which can keep a Ctrl whose release went to another window, and a posted Enter (the dev server's) became Ctrl+Enter, a knob push read back as "COM2 Freq, push 1–2, hold swap" (2026-12-11 13:26:50). Tab moves to the **Display** stop, read live (every 1.5 s, F5 now): on an MFD touchscreen the MFD half it drives (the pane the touchscreen names, `thisGtcSelectedPane`: GTC 2 the left half, GTC 3 the right, unless the pilot moved it), on a PFD touchscreen its seat's PFD (the PFD readout below, then the rest of that PFD screen). On an MFD touchscreen a **Top strip** stop follows: the MFD's navigation data bar ("GS: 0 KT", "DTK: none", "ETA: 14:05 UTC"). In Display, Page Up / Page Down scroll what the display shows that a touchscreen page scrolls (today the map's Flight Plan Text inset: the touchscreen's Flight Plan page is opened if it is not, then its own arrow pressed) and the scrolled part is read; Enter on a segment line (an airway) presses its Expand option (Collapse when expanded); "Nothing on this display scrolls" when nothing does. |
 | Alt+Shift+M / Alt+Shift+P, also Ctrl+Shift+M / Alt+Shift+R (input) | The other seat's touchscreens (for shared cockpit or a copilot), with that seat's Display stop. |
-| Ctrl+Shift+C (output) | The MFD touchscreen opened on its Checklist page. |
 | Shift+T (input) | The vendor EFB in the shared tablet window (the flyPad's, PMDG's, MD-11's): a web page in browse mode. The page buttons ("Services (current page)") and the page's tab buttons ("Access (selected)") come first, then a heading with the tab's name and the page: service cards, doors and on/off settings are check boxes, a setting's choices are a radio group named by the setting ("Weight Units": Metric, Imperial; the EFB takes the choice stopped on), section and panel titles are headings, and each setting's description follows it. Checklists has a "Checklist" choice list of the chosen category's checklists, name first ("BATTERY AMPS L and/or R, K4"); Abnormal (243, by CAS message) first has a "Colour" list (Advisory, Caution, Warning) that narrows it to one colour; each step is a check box that ticks it on the EFB, a step with continuation lines one box, a run of memory items one "Memory items done" box. Payload leads its seats with "Passengers: 3 of 10" (every cabin seat but Pilot and Copilot; the count rides on the seat read first), then has a check box per seat ("Pilot occupied") and the FUEL QTY total, left and right as text boxes; Manual Brightness is a slider. A greyed-out control reads "dimmed" and a press says "Unavailable". A value the EFB takes on a keypad (SimBrief User ID, the ACARS keys, Cargo Bay) is a text box: type and press Enter, and BA opens the keypad, presses the keys and Set, and says what the field then reads; leaving without Enter changes nothing. Any other popup reads as its own page, its entry one text box (Enter types it), then its buttons. F5 re-reads. |
 | Ctrl+P (input) | The autopilot buttons, each with an Alt letter (`C680ModeButtons.AutopilotWindow`). |
 | Ctrl+A / H / S / V (input) | The typed target and the GMC mode buttons that go with it (`C680ModeButtons.ForTargetWindow`: ALT/FLC/VS/VNAV, HDG/NAV/APR/BC, FLC/Speed Source/Speed Units, VS/ALT), as the DA40 and the Boeings. The window stays open; an Alt letter first sets a typed value not yet set (`ValueInputForm.ApplyTypedValueBeforeButtons`), except Speed Units (`ToggleButtonDef.AppliesTypedValueFirst` false): it changes what the box accepts, so a value refused for its units must not block it (2026-12-10, Alt+U repeated "change Speed Units first"); the value stays in the box for Enter. A press with the button focused is read by the screen reader, so it marks the echo and tells the FMA; a press by Alt letter is read by nothing, so it does neither and the FMA line (or the row) says the result (`PressAutopilotButton`). |
@@ -129,7 +131,7 @@ which altimeter B reads. Its row is never read from the simulator (`UpdateFreque
 combo takes its value from the setting through `TryGetLocalControlValue`, and a pick only saves it.
 
 Touchscreen conveniences: a page's own buttons come first and the two bars every page carries
-(radios on top, XPDR / Back / Home / MSG at the bottom) follow under "Radio bar:" and "Bottom
+(radios on top, XPDR / Back / Home / the message slot at the bottom) follow under "Radio bar:" and "Bottom
 bar:" markers — Ctrl+R hides them. A press that relabels its own button ("Nav Source FMS" →
 "Nav Source LOC1", "Bearing 1 OFF" → "Bearing 1 NAV1") speaks the new label. On MFD Home,
 Map / Traffic / Weather are pane selectors: the first press shows that display in the
@@ -409,6 +411,13 @@ gauge shows only its needle (the number is the blind pilot's needle).
   (`C680_STALL_WARNING`, a pseudo row like the Gear's) mutes both lines; the shakers have no row of
   their own (VAR-9). The line is an immediate one, which MainForm's mute wrap lets through, so
   `AnnounceStallWarning` checks the row itself; the FBW A320 and the HS787 also have one row for it.
+- **Autopilot mode buttons, in the windows** (Ctrl+P, Ctrl+A/H; the user's ask 2026-12-11, as the DA40's): with its
+  row on, NAV, APR, BC and ALT read their modes from the FMA's slot texts, nothing else
+  (`C680ModeButtons.StateFromFma`): NAV and BC the lateral mode, armed first ("FMS armed"); APR the lateral mode
+  and the approach's vertical one ("LOC, GS armed", then "LOC, GS": the approach slot empties as GS captures, so the
+  mode last seen armed while APR is on, `ApproachVertical`, tells its capture from another vertical mode; a window
+  opened after the capture reads "LOC" until the next approach arms); NAV with APR on keeps its row's word; ALT the
+  vertical mode it holds or captures ("ALTS"). With the FMA unread, or the row off, the row's own words.
 - **Autopilot mode buttons** read what the WT G3000 itself writes: HDG `AUTOPILOT HEADING LOCK`,
   NAV `L:WTAP_Garmin_Nav_Mode_On` and APR `L:WTAP_Garmin_Approach_Mode_On` (mode on, armed or
   active; a press toggles on the same flag), BC `AUTOPILOT BACKCOURSE HOLD`, ALT `AUTOPILOT
@@ -496,6 +505,9 @@ altimeters, both PFDs and the standby, from one entry, or standard from its Stan
   and on the ground (flight director on) neither that, `AP_MAX_BANK_INC` nor the button's own
   input event moved the bank limit (2026-09-27). To be measured airborne before it is offered.
 - The display reversion "buttons": lamp-only variables with no clickable and no reader.
+- Output Ctrl+Shift+C (it opened the MFD touchscreen on its Checklist page): on MSFS 2020 MFD Home's Checklist
+  reads "(disabled)" and PANEL.XML defines no checklist, so the page never opens; removed at the user's request
+  2026-12-13. The checklists are the EFB's (Shift+T) and BA's own (Shift+C); the key stays the A380's live ECL.
 - The standby instrument's EFB settings (backlight mode, units, overlays). Its configured speed
   and altitude limits read 0 unless the EFB sets them, so no limits row is shown.
 
@@ -677,11 +689,11 @@ and its tests:
     `cl-cas-{warning,caution,advisory}` with `-pfd` (the PFD's own annunciation) and `-clr`
     variants — all 354 checklists were read through the agent in 62 ms with no unknown block
     kinds. `A.readChecklist(id)` reads any one without scrolling, for audits.
-- **Output D (destination distance)**: the G3000 publishes none — `GPS FLIGHT PLAN TOTAL DISTANCE`
-  reads 0 and the stock GPS waypoint list is empty (measured in flight). `coherent-c680-mfd-agent.js`
-  `dest()` reads the live FMS on the MFD view (`wtg3000-mfd` element → `.fms` →
-  `getPrimaryFlightPlan()`): last leg's `calculated.cumulativeDistanceWithTransitions` minus the
-  active leg's (METRES), plus `GPS WP DISTANCE`. The time is `GPS ETE`, which does track the
+- **Output D (destination distance)** ([C680-12]): the avionics' own distance to go,
+  `L:WT_LNavData_Destination_Distance` (the nav bar's DTG; the missed approach left out), read by
+  `coherent-c680-mfd-agent.js` `dest()` with the plan, the destination ident and the active leg from the
+  live FMS on the MFD view (`wtg3000-mfd` element → `.fms`). A sum of the legs counted the missed
+  approach and its hold (2026-12-13). The time is `GPS ETE`, which does track the
   destination. `C680Destination.Compose` builds the sentence and never invents a distance. D says
   the destination only; the next waypoint is Ctrl+W's (user, 2026-12-03). Whether there is a plan
   is the FMS's own `hasPrimaryFlightPlan()` in the same reply (`C680Destination.HasPlan`), for D and

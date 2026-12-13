@@ -233,6 +233,9 @@ public sealed class C680FoActionExecutor : IFoActionExecutor
         {
             bool claimed = def.HandleUIVariableSet(varKey, value, varDef, sc, announcer);
             if (!claimed) Log.Warn("FO", $"C680 First Officer: the definition does not write {varKey}; nothing written");
+            // The row that reads this write back (a trim, the squawk, the transponder mode) speaks after the mute is
+            // gone: the definition keeps it quiet for this write, so the step's line is the one voice (CORE-7).
+            else if (!SpeakingKeys.Contains(varKey)) def.NoteFirstOfficerWrite(varKey, value);
             return claimed;
         }
         finally { announcer.OwnerMute = prior; }
