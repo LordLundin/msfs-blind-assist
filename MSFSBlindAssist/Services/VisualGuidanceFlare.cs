@@ -115,4 +115,59 @@ internal static class VisualGuidanceFlare
     public static double CueDeg(double levelAttitudeDeg, double targetDescentDeg, double actualDescentDeg, double gain)
         => levelAttitudeDeg - targetDescentDeg
            + (double.IsFinite(actualDescentDeg) && double.IsFinite(gain) ? gain * Math.Max(0.0, actualDescentDeg - targetDescentDeg) : 0.0);
+
+    /// <summary>
+    /// How far the flare's attitude ramp has come (VG-27, 2026-12-13): 0 at the flare's start height, 1 at the
+    /// ground, along the wheel height raised to <paramref name="power"/> (1 linear, under 1 sooner). Never back:
+    /// a balloon keeps the progress it had (<paramref name="previous"/>), so the cue never drops through it.
+    /// </summary>
+    public static double RampProgress(double previous, double wheelFt, double startWheelFt, double power)
+    {
+        double prev = double.IsFinite(previous) ? Math.Clamp(previous, 0.0, 1.0) : 0.0;
+        if (!double.IsFinite(wheelFt) || !(startWheelFt > 0)) return prev;
+        double down = Math.Clamp(1.0 - wheelFt / startWheelFt, 0.0, 1.0);
+        double p = double.IsFinite(power) && power > 0 ? Math.Pow(down, power) : down;
+        return Math.Max(prev, p);
+    }
+
+    /// <summary>
+    /// The flare's attitude (VG-27, 2026-12-13): from the cue at the flare's start (<paramref name="startCueDeg"/>,
+    /// the approach attitude) to the flare attitude, the level attitude learned before the flare plus the profile's
+    /// <paramref name="aboveLevelDeg"/>, as the ramp comes down (<see cref="RampProgress"/>). Once the ramp has passed
+    /// the level attitude it never asks below it.
+    /// </summary>
+    public static double AttitudeDeg(double startCueDeg, double levelAttitudeDeg, double aboveLevelDeg, double progress)
+    {
+        double flareAttitude = levelAttitudeDeg + (double.IsFinite(aboveLevelDeg) ? aboveLevelDeg : 0.0);
+        double start = double.IsFinite(startCueDeg) ? startCueDeg : levelAttitudeDeg;
+        double p = double.IsFinite(progress) ? Math.Clamp(progress, 0.0, 1.0) : 0.0;
+        return start + (flareAttitude - start) * p;
+    }
+
+    /// <summary>
+    /// The flare's cue (VG-27, 2026-12-13): the ramped attitude (<see cref="AttitudeDeg"/>), plus <paramref name="gain"/>
+    /// times how much steeper the aircraft still descends than the target's descent, only that way (its smoothed descent,
+    /// VG-25). The target is a sink that never steepens again (<see cref="TargetSinkNeverSteeper"/>), so a balloon is never
+    /// asked down harder. Floating or ballooning there is no correction: the ramp alone, never below the level attitude
+    /// once the ramp has passed it.
+    /// </summary>
+    public static double RampCueDeg(double attitudeDeg, double targetDescentDeg, double actualDescentDeg, double gain)
+        => attitudeDeg
+           + (double.IsFinite(actualDescentDeg) && double.IsFinite(gain) && double.IsFinite(targetDescentDeg)
+               ? gain * Math.Max(0.0, actualDescentDeg - targetDescentDeg) : 0.0);
+
+    /// <summary>
+    /// The flare's target sink, fpm + down, that never steepens again (VG-27, 2026-12-13): the law's sink at this wheel
+    /// height, but never more than the least it has asked since the flare started (<paramref name="leastSoFarFpm"/>,
+    /// +∞ at the start), nor than the aircraft's own sink once that is gentler (<paramref name="actualSinkFpm"/>, smoothed),
+    /// never under the touchdown sink. So a balloon or a float takes the target to the touchdown sink, and a sink that
+    /// builds after it is corrected (<see cref="RampCueDeg"/>). On KJFK 13L (2026-12-13) a balloon to 42 ft took the
+    /// law's target back to 528 fpm; held at the start's 400, the harness's C680 still landed the balloon at 330 fpm.
+    /// </summary>
+    public static double TargetSinkNeverSteeper(double lawSinkFpm, double leastSoFarFpm, double actualSinkFpm, double touchdownFpm)
+    {
+        double target = double.IsFinite(leastSoFarFpm) ? Math.Min(lawSinkFpm, leastSoFarFpm) : lawSinkFpm;
+        if (double.IsFinite(actualSinkFpm)) target = Math.Min(target, Math.Max(actualSinkFpm, touchdownFpm));
+        return target;
+    }
 }

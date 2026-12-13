@@ -77,6 +77,17 @@ internal sealed record VisualGuidanceVerticalTuning
     /// about 56 %) stays below it. Reverse thrust reads below 0 %. Not yet checked against a live touch-and-go.
     /// </summary>
     public double GoAroundThrottlePercent { get; init; } = 75.0;
+    /// <summary>
+    /// The flare's attitude ramp (VG-27, 2026-12-13) comes in as (1 − wheel height ÷ start height) to this power: 1 is
+    /// linear in height, under 1 asks the attitude sooner. Picked in the approach harness on the C680 model.
+    /// </summary>
+    public double FlareRampPower { get; init; } = 1.0;
+    /// <summary>In the flare, "Hold" when climbing faster than this, fpm (smoothed): a balloon (KJFK 13L 2026-12-13, +305 fpm).</summary>
+    public double FlareHoldClimbFpm { get; init; } = 50.0;
+    /// <summary>In the flare, under <see cref="FlareSinkingWheelFt"/>, "Sinking" when sinking faster than this, fpm (smoothed): the owner, 2026-12-13.</summary>
+    public double FlareSinkingFpm { get; init; } = 400.0;
+    /// <summary>"Sinking" only under this wheel height, ft: the owner, 2026-12-13.</summary>
+    public double FlareSinkingWheelFt { get; init; } = 20.0;
 
     public static VisualGuidanceVerticalTuning Default { get; } = new();
 }

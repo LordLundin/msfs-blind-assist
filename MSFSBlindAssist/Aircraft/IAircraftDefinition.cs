@@ -105,6 +105,16 @@ public sealed class VisualGuidanceProfile
     /// aircraft rounds out at about 5 to 15 ft. Keep within 5–50 ft.</summary>
     public double FlareTriggerWheelHeightFt { get; init; } = 30.0;
 
+    /// <summary>The flare attitude visual guidance's cue ramps up to (VG-27, 2026-12-13), in degrees above the level
+    /// attitude it learned on this approach: the level attitude moves with the weight and the speed, so it is the
+    /// reference. Null (the default, an aircraft not measured) ends the ramp where stage 6's flare ended: the level
+    /// attitude less the descent angle of the 150 fpm touchdown sink. Measure it per aircraft; never a guess.</summary>
+    public double? FlareAboveLevelDeg { get; init; }
+
+    /// <summary>Wheel heights (ft) visual guidance speaks as the aircraft comes down through them ("50", "30", …), once
+    /// per approach. Empty (the default) for an aircraft that calls its own radio heights, so they are never said twice.</summary>
+    public IReadOnlyList<int> RadioHeightCalloutsFt { get; init; } = Array.Empty<int>();
+
     /// <summary>Time constant (s) of the manual landing assist's exponential flare law,
     /// targetVS = −(gearAGL/τ·60 + <see cref="FlareTouchdownSinkFpm"/>). The 6 s default
     /// meets a transport jet's ~620 fpm at the 50 ft engage height; a light single wants a

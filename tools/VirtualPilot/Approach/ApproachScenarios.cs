@@ -23,13 +23,16 @@ namespace VirtualPilot.Approach;
 /// <see cref="ApproachRunner.BounceClimbDeg"/> and the pilot follows the tones down again; the second contact
 /// stays down, and the run ends when visual guidance switches itself off (<c>vgOff</c>).
 /// <paramref name="ProfileOverride"/> flies an aircraft definition's own profile in place of the default.
+/// With <paramref name="FlarePullDeg"/> the pilot, at the flare's start, pulls to that pitch and holds it
+/// <paramref name="FlarePullS"/> seconds whatever the tones say, then follows them again: a balloon (the C680 at KJFK 13L,
+/// 2026-12-13, pulled to 7°).
 /// </summary>
 sealed record ApproachScenario(string Name, ApproachRunway Runway, ApproachAircraftKind Kind, double AlongNm, double CrossNm,
     double HeadingRelDeg, double HeightOffsetFt, double WindFromRelDeg, double WindKt, int Fps, double ReactionDelayS,
     double? PitchStepAtS, double? TasKt, bool SensorNoise = false, double GustBankDeg = 0, bool BankBySpeech = false,
     double StartBankDeg = 0, IReadOnlyList<(double AtS, double ToRelHeadingDeg)>? Turns = null, bool StartLevel = false,
     ApproachVerticalScript? Descent = null, ApproachSlowing? Slowing = null, double GroundBelowFt = 0,
-    double? BounceGroundS = null, VisualGuidanceProfile? ProfileOverride = null);
+    double? BounceGroundS = null, VisualGuidanceProfile? ProfileOverride = null, double? FlarePullDeg = null, double FlarePullS = 0);
 
 /// <summary>The scenario matrix: 291 approaches (docs/virtual-pilot.md, "Approaches").</summary>
 static class ApproachScenarios
@@ -156,10 +159,23 @@ static class ApproachScenarios
     {
         var a = ApproachRunways.A;
         var c680 = new MSFSBlindAssist.Aircraft.Citation680.SkywardC680Definition().GetVisualGuidanceProfile();
+        var c680K = ApproachAircraftKind.C680;
+        // Flown as the C680 model since 2026-12-13 (slowing at idle in the flare); the jet before.
         foreach (double g in new[] { 0.0, 14.4 })
             foreach (double d in Delays)
-                list.Add(new($"ENGM-C680-g{Inv(g, "0")}-{DelayName(d)}", a, ApproachAircraftKind.Jet, 0.312, 0, 0, 10.9, 0, 0, 30, d, null, 102.7,
+                list.Add(new($"ENGM-C680-g{Inv(g, "0")}-{DelayName(d)}", a, c680K, 0.312, 0, 0, 10.9, 0, 0, 30, d, null, 102.7,
                     GroundBelowFt: g, ProfileOverride: c680));
+        // The C680's landing of 2026-12-13 at KJFK 13L: Ctrl+V 0.014 nm past the threshold, 11 ft above the path, 57 ft
+        // of datum, 106 kt; once following the cue, once pulling to 7° at the flare's start for 2.5 s as the pilot did
+        // (a balloon to 42 ft, +305 fpm). And the ENGM start with the same pull.
+        foreach (double d in Delays)
+        {
+            list.Add(new($"KJFK-C680-{DelayName(d)}", a, c680K, -0.0139, 0.0018, 0, 11.2, 0, 0, 30, d, null, 106.0, ProfileOverride: c680));
+            list.Add(new($"KJFK-C680-pull7-{DelayName(d)}", a, c680K, -0.0139, 0.0018, 0, 11.2, 0, 0, 30, d, null, 106.0,
+                ProfileOverride: c680, FlarePullDeg: 7.0, FlarePullS: 2.5));
+        }
+        list.Add(new("ENGM-C680-pull7-d0.5", a, c680K, 0.312, 0, 0, 10.9, 0, 0, 30, 0.5, null, 102.7,
+            ProfileOverride: c680, FlarePullDeg: 7.0, FlarePullS: 2.5));
         foreach (double s in new[] { 1.7, 2.5 })
             list.Add(Final($"BOUNCE-A-JET-s{Inv(s, "0.0")}", a, ApproachAircraftKind.Jet, 0, 0, 0.5) with { BounceGroundS = s });
     }
