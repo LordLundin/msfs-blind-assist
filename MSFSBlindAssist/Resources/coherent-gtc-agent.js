@@ -692,6 +692,22 @@
     if (byText) { clickEl(byText.el); return "ok"; }
     return "none";
   }
+  // The button bar's message slot: the Sovereign builds its MSG, CPDLC and ACARS buttons in one slot, each an
+  // ImgTouchButton of class slot-3 shown only while slot3ButtonState names it (SovereignGtcPlugins.js, 1.0.7, read
+  // 2026-12-13), so the slot holds whichever button shows. Found by the slot, never by a label list.
+  var MESSAGE_SLOT = "slot-3";
+  function messageSlotButton() {
+    var bs = A.buttons();
+    for (var i = 0; i < bs.length; i++) if (bs[i].bar === "bottom" && ancestorWith(bs[i].el, MESSAGE_SLOT)) return bs[i];
+    return null;
+  }
+  // The slot's button as the list reads it, " (disabled)" when greyed out; "" with none showing.
+  A.messageSlot = function () { var b = messageSlotButton(); return b ? b.label + (b.enabled ? "" : " (disabled)") : ""; };
+  A.pressMessageSlot = function () {
+    var b = messageSlotButton(); if (!b) return "none";
+    if (!b.enabled) return "disabled";
+    clickEl(b.el); return "ok";
+  };
   // A typed character the keyboard does not show on its current layout: flip the layout with its
   // own (unlisted) toggle, press, and flip back if the character is on neither layout.
   A.press = function (label) {

@@ -114,3 +114,22 @@ test('a display line presses the touchscreen row of the same text', () => {
   assert.strictEqual(g.A.pressRow('Airway – J80.FTI'), 'none');
   assert.deepStrictEqual(g.pressed, ['Airway – V611.CIM (collapsed)']);
 });
+
+// The bottom bar's message slot as SovereignGtcPlugins.js builds it: MSG, CPDLC and ACARS each an ImgTouchButton of class
+// slot-3, only the one slot3ButtonState names showing (the others touch-button-hidden).
+const slotBar = shown => '<div class="button-bar"><div class="touch-button" data-name="Home">Home</div>' +
+  ['MSG', 'CPDLC', 'ACARS'].map(l => '<div class="touch-button touch-button-img slot-3 high-res message-button' + (l === shown ? '' : ' touch-button-hidden') +
+    '" data-name="' + l + '"><div class="touch-button-label">' + l + '</div></div>').join('') + '</div>';
+
+test('Ctrl+G presses whatever the message slot shows, found by its slot', () => {
+  for (const shown of ['MSG', 'CPDLC']) {
+    const g = load({ body: homePage + slotBar(shown), active: 'MfdHome', pane: 2 });
+    assert.strictEqual(g.A.messageSlot(), shown);
+    assert.strictEqual(g.A.pressMessageSlot(), 'ok');
+    assert.deepStrictEqual(g.pressed, [shown]);
+  }
+  const none = load({ body: homePage + bar(), active: 'MfdHome', pane: 2 });
+  assert.strictEqual(none.A.messageSlot(), '');
+  assert.strictEqual(none.A.pressMessageSlot(), 'none');
+  assert.deepStrictEqual(none.pressed, []);
+});

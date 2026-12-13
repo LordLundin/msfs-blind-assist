@@ -574,7 +574,7 @@ public sealed class C680GtcForm : Form
         if (e.KeyData == (Keys.Control | Keys.Home)) { e.Handled = true; await Act("__MSFSBA_GTC.press('Home')", "Home"); return; }
         // Back turns into Cancel once a key is typed on a lookup keyboard (measured 2026-12-03).
         if (e.KeyData == (Keys.Control | Keys.Back)) { e.Handled = true; await Act("(__MSFSBA_GTC.press('Back') === 'ok' ? 'ok' : __MSFSBA_GTC.press('Cancel'))", "Back"); return; }
-        if (e.KeyData == (Keys.Control | Keys.G)) { e.Handled = true; await Act("__MSFSBA_GTC.press('MSG')", "MSG"); return; }
+        if (e.KeyData == (Keys.Control | Keys.G)) { e.Handled = true; await PressMessageSlot(); return; }
 
         bool keyboard = C680GtcRows.IsKeyboardPage(_page);
         if (e.KeyData == (Keys.Control | Keys.V)) { e.Handled = true; e.SuppressKeyPress = true; await Paste(keyboard); return; }
@@ -686,6 +686,22 @@ public sealed class C680GtcForm : Form
             return true;
         }
         finally { _acting = false; }
+    }
+
+    /// <summary>
+    /// Ctrl+G: the bottom bar's message slot, whatever button it holds now (MSG while there are system messages, else
+    /// CPDLC or ACARS), found by the slot in the agent, never by a label.
+    /// </summary>
+    private async Task PressMessageSlot()
+    {
+        var client = _client;
+        if (client == null) return;
+        string slot = await client.InvokeAsync("__MSFSBA_GTC.messageSlot ? __MSFSBA_GTC.messageSlot() : ''");
+        if (Gone(client)) return;
+        if (slot.Length == 0) { _announcer.AnnounceImmediate("The message button is not showing"); return; }
+        const string disabled = " (disabled)";
+        if (slot.EndsWith(disabled, StringComparison.Ordinal)) { _announcer.AnnounceImmediate(slot[..^disabled.Length] + " is disabled"); return; }
+        await Act("__MSFSBA_GTC.pressMessageSlot()", slot);
     }
 
     /// <summary>

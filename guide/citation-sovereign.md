@@ -97,11 +97,11 @@ Inside a window, the **Side** list switches it to the other seat's unit.
 - **Ctrl+Left** and **Ctrl+Right** step through the page's knobs; each says what it does on this page, for example *"COM1 Freq, push 1-2, hold swap"*.
 - **Ctrl+Up** and **Ctrl+Down** turn the knob you have chosen, and you hear what changed. The map knob says the range the display now shows, for example *"Range rings: 6 NM, 12 NM"*. **Ctrl+Shift+Up** and **Ctrl+Shift+Down** turn its outer ring, in bigger steps.
 - **Ctrl+Enter** pushes the knob, and **Ctrl+Shift+Enter** pushes and holds it (to swap a frequency). You hear the knob's new job or what the push changed.
-- **Ctrl+Home** is Home, **Ctrl+Backspace** Back, **Ctrl+G** MSG.
+- **Ctrl+Home** is Home, **Ctrl+Backspace** Back. **Ctrl+G** presses the message button in the bottom bar, whatever it shows now: MSG while there are system messages, otherwise CPDLC or ACARS.
 - **Alt+arrows** pan the map, on a page whose map knob is in use.
 - **Ctrl+F** finds text in the list; **F3** and **Shift+F3** go to the next and previous match.
 - **F2** speaks the page title and its text without the buttons. **F5** re-reads; **Escape** closes.
-- **Ctrl+R** hides or shows the two bars every page carries: the radio bar at the top, and XPDR, Back, Home and MSG at the bottom. They are listed after the page's own buttons. Your choice is kept for every touchscreen window, also after a restart.
+- **Ctrl+R** hides or shows the two bars every page carries: the radio bar at the top, and XPDR, Back, Home and the message button (MSG, CPDLC or ACARS) at the bottom. They are listed after the page's own buttons. Your choice is kept for every touchscreen window, also after a restart.
 
 ### What the rows say {#c680-gtc-rows}
 

@@ -39,8 +39,10 @@ Inside a touchscreen window:
   Ctrl+Enter      Push the selected knob; Ctrl+Shift+Enter push and hold (swap). You hear
                   the knob's new job ("COM2 Freq ...") or what the push changed
   Alt+Arrows      Pan the map, on a page whose map knob is in use
-  Ctrl+Home       Home page; Ctrl+Backspace Back; Ctrl+G MSG
-  Ctrl+R          Hide or show the radio bar and the bottom bar (XPDR, Back, Home, MSG)
+  Ctrl+Home       Home page; Ctrl+Backspace Back
+  Ctrl+G          The bottom bar's message button, whatever it shows: MSG while there are
+                  system messages, otherwise CPDLC or ACARS
+  Ctrl+R          Hide or show the radio bar and the bottom bar (XPDR, Back, Home, message)
                   that every page carries; they are listed after the page's own buttons.
                   The choice is kept for every touchscreen window, also after a restart
   Applications key (or Shift+F10)
