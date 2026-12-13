@@ -1074,6 +1074,14 @@ called out in their place (FOC-3). The read-back under each flow is the short ca
 installed package when the window opens (FOC-2). The abnormal and emergency lists and the full list's extra
 checklists stay on the tablet.
 
+**A write is said once, by the step.** The executor mutes the definition's own speech for the write and marks its
+echo; the row that reads the write back is kept quiet for it too (`SkywardC680Definition.NoteFirstOfficerWrite`),
+found from the definition (`CurrentValueSourceKey`: a typed field's current value, a First Officer write's own row),
+never a list in the executor: a settled reading (the trims, the squawk) is marked said now and again after
+`OwnWriteGraceMs`, since its travel can outlast one grace; any other row (the transponder mode) goes into MainForm's
+echo window with the value written. Before this, After Landing said "Aileron and rudder trim: zero" and then the two
+trim rows, and Parking "Transponder: 0000, standby" and then the mode and the squawk (2026-12-13).
+
 **Its purpose** (owner, 2026-12-09): to lower the pilot's workload in the busy phases, line-up, takeoff,
 approach, landing and taxi, not to copy a two-crew workflow. The pilot runs a flow and keeps working while it
 runs. No step hides a sequence: every write and every wait is its own row (FOC-6).

@@ -54,16 +54,43 @@ public partial class SkywardC680Definition
     private static Dictionary<string, SimVarDefinition> BuildFirstOfficerVariables()
     {
         var v = new Dictionary<string, SimVarDefinition>();
-        void WriteOnly(string key, string display) => v[key] = new SimVarDefinition
+        // readBack: the row that reads the write back (CurrentValueSourceKey), kept quiet for the First Officer's write.
+        void WriteOnly(string key, string display, string readBack = "") => v[key] = new SimVarDefinition
         {
             Name = key, DisplayName = display, Type = SimVarType.LVar, Units = "number",
-            UpdateFrequency = UpdateFrequency.Never, IsAnnounced = false,
+            UpdateFrequency = UpdateFrequency.Never, IsAnnounced = false, CurrentValueSourceKey = readBack,
         };
         WriteOnly("C680_FO_NAV_LIGHTS", "Navigation Lights (First Officer)");
-        WriteOnly("C680_FO_XPDR_MODE", "Transponder Mode (First Officer)");
+        WriteOnly("C680_FO_XPDR_MODE", "Transponder Mode (First Officer)", readBack: "C680_XPDR_STATE");
         WriteOnly(C680AvionicsSettings.TrafficModeKey, "Traffic Mode (First Officer)");
         WriteOnly(C680AvionicsSettings.RadarKey, "Weather Radar (First Officer)");
         return v;
+    }
+
+    /// <summary>
+    /// The row that reads a write back, as the definition declares it (<see cref="SimVarDefinition.CurrentValueSourceKey"/>:
+    /// a typed field's current value, a First Officer write's own row), for the running simulator; null for none.
+    /// </summary>
+    internal string? ReadBackRowOf(string writeKey)
+        => GetVariables().TryGetValue(writeKey, out var def) && def.CurrentValueSourceKey is { Length: > 0 } row
+           && GetVariables().ContainsKey(row) ? SimKey(row) : null;
+
+    /// <summary>
+    /// A First Officer write is said once, by the step (CORE-7): the row that reads it back stays quiet for it, as the
+    /// typed pitch trim's call-out does (<see cref="NoteTypedPitchTrim"/>). A settled reading (a trim, the squawk) is
+    /// marked said now and again once the grace has run, since its travel can outlast one grace; any other announced row
+    /// (the transponder mode) is marked in MainForm's echo window with the value written. Returns the row, null for none.
+    /// </summary>
+    public string? NoteFirstOfficerWrite(string writeKey, double value)
+    {
+        if (ReadBackRowOf(writeKey) is not { } row) return null;
+        if (SettledReadouts.ContainsKey(row))
+        {
+            MarkSpokenByUs(row);
+            After(OwnWriteGraceMs, () => MarkSpokenByUs(row));
+        }
+        else UiEchoMark?.Invoke(row, value);
+        return row;
     }
 
     // A First Officer write: sent and nothing said, the step's narration is the one voice (FOC-1).
