@@ -184,14 +184,15 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     /// a fixed 4 to 5° is 1 to 3° above level at approach speed, what ballooned the KJFK 13L landing (pulled to 7°, +305
     /// fpm). In the approach harness's C680 model (docs/virtual-pilot.md, "The C680 flare") 0.5 lands every run, the
     /// balloons included, at 132 to 289 fpm; 1.0 floats 150 to 270 ft further.</item>
-    /// <item>RadioHeightCalloutsFt 50, 30, 20, 10: the owner's request (2026-12-13). If the model turns out to call its own, empty this list.</item>
+    /// <item>No RadioHeightCalloutsFt: the model calls its own radio heights (its sound.xml has the WwiseEvents
+    /// aural_10 to aural_50 and aural_100 to aural_500, male and female), so visual guidance would say them twice.</item>
     /// </list>
     /// </summary>
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
         TypicalApproachAoaDeg = 4.0, ReferenceVrefKnots = 110.0, MaxPitchRateDegPerSec = 2.5, MaxBankRateDegPerSec = 4.0,
         GlideslopeAltitudeBiasFt = 50.0, FlareAltitudeBiasFt = 4.5, FlareTriggerWheelHeightFt = 30.0,
-        TonePitchRangeDeg = 10.0, FlareAboveLevelDeg = 0.5, RadioHeightCalloutsFt = new[] { 50, 30, 20, 10 },
+        TonePitchRangeDeg = 10.0, FlareAboveLevelDeg = 0.5,
     };
 
     /// <summary>Pilot / Copilot, from the saved setting.</summary>
