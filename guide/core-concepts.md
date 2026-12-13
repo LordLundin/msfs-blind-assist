@@ -58,7 +58,7 @@ In the cruise you build a [listening scan](general-flying-concepts.md#concepts-s
 
 Output Shift+D on most aircraft tells you the distance and time to top of descent. Before you start down, you choose your landing runway with Input Shift+D ([Choosing a Destination Runway](approach-and-landing.md#destination-runway)), which lets Output Ctrl+D read your distance to that runway and Output Ctrl+I give you an ILS report. If you want a manual landing, you can tick the manual landing assist there to get [flare and rollout tones](approach-and-landing.md#flare-assist). You can also pick your runway exit in advance with the [Landing Exit Planner](approach-and-landing.md#landing-exit) (Input Shift+X).
 
-If you plan to fly the final approach by hand, [Visual Guidance](approach-and-landing.md#visual-guidance) (Output Ctrl+V) gives you two tones to match: one for where the aircraft should be pointing, one for where it is pointing.
+If you plan to fly the final approach by hand, [Visual Guidance](approach-and-landing.md#visual-guidance) (Output Ctrl+V) gives you one tone that says which way to pitch and roll, steady when you are on target. You can choose two tones to match instead.
 
 ### Landing and taxi in {#landing-and-taxi-in}
 
@@ -288,7 +288,7 @@ All of BA's tones follow one shared set of rules. Learn them once and you can us
 Two features use the tone as an **attitude indicator** rather than a steering cue, so rule 1 works the other way round for them:
 
 - **Hand Fly** plays one tone that shows the aircraft's attitude. Pitch follows the nose (higher note = more nose-up, the centre note = level). Pan follows the bank: bank right and the tone moves right. To level the wings, roll away from the tone until it is centred.
-- **Visual Guidance** plays two tones: one for the attitude the guidance wants and one for the attitude you have. You match them: roll until the two sit in the same place left to right, and pitch until their notes are the same and the "beating" between them stops.
+- **Visual Guidance** plays one tone by default: higher to raise the nose, lower to lower it, on the side you need to roll toward, steady on target and beeping faster the further off. With **Two tones (match)** it plays one tone for the attitude the guidance wants and one for the attitude you have. You match them: roll until the two sit in the same place left to right, and pitch until their notes are the same and the "beating" between them stops.
 
 ### Each tone-using feature {#each-tone-using-feature}
 
@@ -305,7 +305,7 @@ Each feature has its own tone settings, on the **Taxi Guidance** tab (taxi steer
 - **Test Tone.** The tabs have a **Test Tone** button that plays a sample with your current settings, sweeping from one side to the other so you can check both ears. Press it again (it now says **Stop Test**) to stop early.
 - **Direction (invert).** For taxi guidance and docking: **Invert steering tone direction (steer AWAY from the tone)**, off by default. For takeoff assist and the flare and rollout tones: **Steer toward the tone to stay on the centerline**, ticked by default. Change these only if "steer away" feels more natural to you; the two are separate, so you can set each your own way.
 - **Hard pan (speaker-friendly).** On stereo speakers it can be hard to tell "slightly left" from "centred". The hard-pan options make the tone jump fully to one speaker or the other instead of drifting gradually: **Hard-pan steering tone (full left or full right; speaker-friendly)** for taxi and docking, **Hard-pan centerline tone (full left or full right; speaker-friendly)** for takeoff assist and the rollout, and **Hard-pan visual-guidance tones (speaker-friendly)** for visual guidance, which snaps once the bank is more than about one degree. All are off by default. Headphone users normally leave them off, because the gradual pan also tells you how far off you are.
-- **Different sounds for different tones.** Visual Guidance's two tones default to different sounds (Triangle for the wanted attitude, Sine for your actual attitude) so they stay distinguishable even when they are exactly matched. If you change one, pick a different sound for the other. The flare's sink-rate tone automatically uses a contrasting sound to the centreline tone for the same reason.
+- **Different sounds for different tones.** With two tones, Visual Guidance's tones default to different sounds (Triangle for the wanted attitude, Sine for your actual attitude) so they stay distinguishable even when they are exactly matched. If you change one, pick a different sound for the other. The flare's sink-rate tone automatically uses a contrasting sound to the centreline tone for the same reason.
 
 ### Choosing where the tones play {#core-audio-device}
 
@@ -326,7 +326,7 @@ The tones follow your hardware by themselves. If you unplug the chosen device, t
 - **I hear no tone at all.** Remember that silence often means "on profile". Drift deliberately off heading for a moment: the tone should appear. If it does not, check the volume slider for that feature, press Test Tone on its settings tab, and check the Audio tab's Status box.
 - **The tone is in the wrong ear.** Check the direction setting for that feature, and check your headphones are on the right way round. The Test Tone sweep plays left then right.
 - **I cannot tell small offsets from centred on speakers.** Turn on the hard-pan option for that feature.
-- **Two tones blur together in Visual Guidance.** Give the two tones different sounds on the Hand Fly tab.
+- **Two tones blur together in Visual Guidance.** Give the two tones different sounds on the Hand Fly tab; Sawtooth against Sine is the clearest pair. Or choose **One tone (correction)** in **Visual Guidance Tones**.
 
 ## AI Display Reading and Scene Description {#ai-display-reading}
 

@@ -120,14 +120,26 @@ Output I, the wind readout described in [Readout Hotkeys](core-concepts.md#reado
 
 Visual Guidance is an audio instrument for hand-flying an approach. It is BA's equivalent of the flight director needles a sighted pilot follows: it works out what the aircraft should be doing to reach the runway centreline and a normal glide path, and plays it to you as sound. You do not need an ILS. Visual Guidance uses the runway's position and glide-path angle from the navigation database, so it works on any runway in the database, including ones with no instrument approach at all. The glide path starts at the painted threshold, even where the threshold is displaced down the runway, as at KATL 27R or KJFK 22R, so you touch down beyond it, where a sighted pilot would. Its angle is the ILS glideslope's; on a runway with no ILS it is the PAPI's, often 3.5 or 4 degrees at smaller airfields, and 3 degrees when the database gives neither.
 
-It is made of two tones playing together:
+It plays one tone by default. You can switch to two tones on the Hand Fly tab of the Settings window (**Visual Guidance Tones**).
+
+### One tone: follow the correction {#land-vg-one-tone}
+
+The tone tells you which way to move the controls:
+
+- **Up and down (pitch).** A tone above its middle note asks you to raise the nose; below it, to lower the nose. The further from the middle, the bigger the correction.
+- **Left and right (bank).** The tone sits on the side you need to roll toward. Roll toward it and it comes back to the middle as your bank matches.
+- **On target.** When your pitch is within half a degree and your bank within 2 degrees of what the guidance wants, the tone plays steady in the middle. Away from that it beeps, faster the further off you are. Fly to make the beeping stop.
+
+### Two tones: match them {#land-vg-two-tones}
+
+With **Two tones (match)** chosen, two tones play together:
 
 - The **guidance tone** (BA calls it the desired tone) is where the aircraft **should** be. Its pitch, high or low, is the pitch attitude the aircraft should have. Its position from left to right is the bank angle the aircraft should have.
 - The **current tone** (the current-attitude tone) is where the aircraft **is**. Its pitch is your actual pitch attitude and its position left to right is your actual bank angle.
 
 By default the two have different sounds: the guidance tone is a triangle wave, which sounds slightly buzzy, and the current tone is a sine wave, which sounds pure and smooth. Different sounds stop them blending into one note when they match, which is exactly when you need to hear that there are two.
 
-### The matching idea {#land-vg-matching}
+#### The matching idea {#land-vg-matching}
 
 Your whole job is to make the current tone sit on top of the guidance tone. You do not need to think about glide paths or angles; you fly the aircraft until the two tones agree.
 
@@ -137,7 +149,7 @@ Your whole job is to make the current tone sit on top of the guidance tone. You 
 
 **Both at once.** The two axes are separate and you fly them together, not one after the other: roll to bring the positions together while you pitch to stop the beating, just as a sighted pilot keeps both flight director bars centred at once.
 
-Remember what the guidance tone is telling you. It is not "where the runway is"; it is "the attitude that will get you there". When you are far left of the centreline, the guidance tone will sit to the right, asking for a right bank to turn back. As you close in, it moves back toward the middle, asking you to roll out. Follow it smoothly and it brings you onto the centreline without overshooting.
+Remember what the guidance is telling you: the attitude that will get you to the runway. When you are far left of the centreline, the guidance asks for a right bank to turn back: one tone sits to the right, and with two tones the guidance tone sits to the right. As you close in, it moves back toward the middle, asking you to roll out. Follow it smoothly and it brings you onto the centreline without overshooting.
 
 <div class="callout tip" role="note" markdown="1">
 
@@ -156,9 +168,9 @@ You do not need Hand Fly mode to use Visual Guidance. If it is on, its tone is m
 ### How to use it {#land-vg-how}
 
 1. Set a destination runway (Input Shift+D).
-2. Press Output Ctrl+V when you want guidance onto final: when ATC hands you the approach, with a heading and "join final" or with "cleared visual approach", or whenever you want it when flying without ATC. BA says *"Visual guidance active, runway 27L"* and both tones start. Once your wings are nearly level, BA says how it will get you onto final (see the next part).
-3. Match the tones as described above. Listen for the callouts (below), which tell you which part of the approach you are in.
-4. At touchdown BA says *"Touchdown"*, and both tones stop. From there the rollout tones and the Landing Exit Planner take over, if you have set them up. If you bounce back into the air (above about 5 feet), the Visual Guidance tones come back in the flare to ask you gently back down, and the rollout tone stops; at the next touchdown BA says *"Touchdown"* and the rollout tone takes over again. Once you have stayed on the ground for 5 seconds, BA says *"Visual guidance off"*.
+2. Press Output Ctrl+V when you want guidance onto final: when ATC hands you the approach, with a heading and "join final" or with "cleared visual approach", or whenever you want it when flying without ATC. BA says *"Visual guidance active, runway 27L"* and the tone starts. Once your wings are nearly level, BA says how it will get you onto final (see the next part).
+3. Follow the tone, or match the two tones, as described above. Listen for the callouts (below), which tell you which part of the approach you are in.
+4. At touchdown BA says *"Touchdown"*, and the Visual Guidance tones stop. From there the rollout tones and the Landing Exit Planner take over, if you have set them up. If you bounce back into the air (above about 5 feet), the Visual Guidance tones come back in the flare to ask you gently back down, and the rollout tone stops; at the next touchdown BA says *"Touchdown"* and the rollout tone takes over again. Once you have stayed on the ground for 5 seconds, BA says *"Visual guidance off"*.
 5. For a touch-and-go or a go-around after touching down, set takeoff or go-around power (the thrust levers at least three quarters forward). As the wheels leave the runway, or as you push the power up after a bounce, BA says *"Go around, visual guidance off"*, the tones stop, and Visual Guidance is off. Press Output Ctrl+V again for your next approach. If you climb back above 100 feet without that much power, BA says *"Visual guidance off"*.
 
 To switch Visual Guidance off yourself, press Output Ctrl+V again. If you press it with no destination runway set, BA says *"No destination runway selected"* and nothing starts.
@@ -257,17 +269,18 @@ When they come:
 
 All Visual Guidance sound settings are on the **Hand Fly** tab of the Settings window (see [The Settings Window](getting-started.md#settings-overview)):
 
-- **Visual Guidance Tone:** the sound of the guidance (desired) tone. Default: triangle.
+- **Visual Guidance Tones:** **One tone (correction)**, the default, or **Two tones (match)**.
+- **Visual Guidance Tone:** the sound of the one tone, or of the guidance (desired) tone with two tones. Default: triangle. Sawtooth is the buzziest and the easiest to tell from a sine.
 - **Visual Guidance Volume:** its volume.
-- **Current-attitude tone:** the sound of the current tone. Default: sine. Choose a different sound from the guidance tone, or the two become hard to tell apart when matched.
-- **Current-attitude Volume:** its volume. Turning it down makes the guidance tone stand out more. Do not turn it off; you need both.
-- **Hard-pan visual-guidance tones (speaker-friendly):** when ticked, both tones jump fully left or fully right once the bank is more than about one degree, instead of moving smoothly. Use it on speakers, where "a little to the left" is hard to hear. On headphones you will usually leave it off.
+- **Current-attitude tone:** with two tones, the sound of the current tone. Default: sine. Choose a different sound from the guidance tone, or the two become hard to tell apart when matched.
+- **Current-attitude Volume:** with two tones, its volume. Turning it down makes the guidance tone stand out more. Keep it audible; you need both.
+- **Hard-pan visual-guidance tones (speaker-friendly):** when ticked, the tones jump fully left or fully right once the bank is more than about one degree, instead of moving smoothly. Use it on speakers, where "a little to the left" is hard to hear. On headphones you will usually leave it off.
 
 ### If something goes wrong {#land-vg-problems}
 
 - **The tones are always fully to one side during the turn onto final, or a turn BA asks for while vectoring.** Normal. The guidance is asking for more bank than the tone can show. Follow the spoken bank callouts until you are close to the centreline.
 - **The pitch tone feels jumpy.** Make small, smooth pitch changes and give the aircraft a second to respond. Chasing the tone with large inputs makes it worse.
-- **You hear three tones.** Visual Guidance mutes Hand Fly's tone automatically; if you hear a third tone, it is probably another BA tone such as taxi or takeoff assist that is still running. Switch it off.
+- **You hear more tones than you chose.** Visual Guidance mutes Hand Fly's tone automatically; if you hear an extra tone, it is probably another BA tone such as taxi or takeoff assist that is still running. Switch it off.
 
 ## Flare and Rollout Tones {#flare-assist}
 

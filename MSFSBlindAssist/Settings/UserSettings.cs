@@ -33,6 +33,17 @@ public enum HandFlyWaveType
 }
 
 /// <summary>
+/// How visual guidance sounds.
+/// </summary>
+public enum VisualGuidanceToneStyle
+{
+    /// <summary>One tone that says the correction: higher to pull up, panned to the side to roll toward, steady on target, beeping faster the further off.</summary>
+    OneTone,
+    /// <summary>Two tones: the attitude to fly and the attitude flown, matched by ear.</summary>
+    TwoTones
+}
+
+/// <summary>
 /// User settings for FBWBA application.
 /// Stores all user preferences in a version-independent location.
 /// </summary>
@@ -95,10 +106,12 @@ public class UserSettings
         public int HandFlyAnnouncementIntervalMs { get; set; } = 1000; // Configurable interval for heading/VS announcements
 
         // Visual Guidance Settings
+        // One tone by default (the owner, 2026-12-13); two tones stay a choice in the Hand Fly settings.
+        public VisualGuidanceToneStyle VisualGuidanceToneStyle { get; set; } = VisualGuidanceToneStyle.OneTone;
         public HandFlyWaveType VisualGuidanceToneWaveform { get; set; } = HandFlyWaveType.Triangle;
         public double VisualGuidanceToneVolume { get; set; } = 0.05; // 0.0 to 1.0 (default 5%)
 
-        // Visual Guidance — "current attitude" follower tone. Always plays alongside the desired tone:
+        // Visual Guidance — "current attitude" follower tone. With two tones it plays alongside the desired tone:
         // pilot matches the two pans (lateral) and zero-beats the two frequencies (vertical) by ear.
         // Waveform defaults to Sine so it stays timbrally distinct from the Triangle desired tone.
         public HandFlyWaveType VisualGuidanceCurrentToneWaveform { get; set; } = HandFlyWaveType.Sine;

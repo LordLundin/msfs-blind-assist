@@ -9,6 +9,7 @@ paths:
   - "tests/MSFSBlindAssist.Tests/**/*GuidanceToneDevice*.cs"
   - "MSFSBlindAssist/Services/PhaseContinuousOscillator.cs"
   - "MSFSBlindAssist/Services/LowPassFilterProvider.cs"
+  - "MSFSBlindAssist/Services/PulseGateProvider.cs"
   - "MSFSBlindAssist/Forms/Settings/AudioPanel.cs"
   - "MSFSBlindAssist/Forms/Settings/HandFlyPanel.cs"
   - "MSFSBlindAssist/Forms/Settings/TaxiGuidancePanel.cs"

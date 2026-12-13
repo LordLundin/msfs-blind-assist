@@ -64,6 +64,8 @@ public class VisualGuidanceManager : IDisposable
     private HandFlyWaveType currentToneWaveType = HandFlyWaveType.Sine;
     private double currentToneVolume = 0.05;
     private bool hardPanTone = false;  // see VisualGuidanceHardPanTone setting
+    private VisualGuidanceToneStyle toneStyle = VisualGuidanceToneStyle.TwoTones;  // VisualGuidanceToneStyle setting (VG-34)
+    private readonly VisualGuidanceOneTone oneTone = new();
     // The aircraft's dual-tone frequency/pan mapping, set from VisualGuidanceProfile in
     // Initialize (populated the same way as the other "aircraft-specific tunables" fields
     // below). Cached here — rather than read once from Initialize's own `profile` parameter —
@@ -531,7 +533,8 @@ public class VisualGuidanceManager : IDisposable
                           HandFlyWaveType guidanceToneWaveform, double toneVolume,
                           HandFlyWaveType currentToneWaveform, double currentToneVol,
                           bool hardPan,
-                          VisualGuidanceProfile profile)
+                          VisualGuidanceProfile profile,
+                          VisualGuidanceToneStyle style = VisualGuidanceToneStyle.TwoTones)
     {
         // Defensive: if Initialize is called twice without an intervening Stop
         // (Toggle's flow guarantees Stop runs first today, but a future caller
@@ -550,6 +553,8 @@ public class VisualGuidanceManager : IDisposable
         currentToneWaveType = currentToneWaveform;
         currentToneVolume = currentToneVol;
         hardPanTone = hardPan;
+        toneStyle = style;
+        oneTone.Reset();
         // Prefer the runway end's own elevation (runway_end.altitude) over the airport's
         // published field elevation — matters at airports with sloped runways or different
         // threshold elevations between ends (KASE, LSZS, KSEA 16L/34R). Fall back to airport
@@ -661,12 +666,8 @@ public class VisualGuidanceManager : IDisposable
         {
             try
             {
-                desiredAttitudeTone = new AudioToneGenerator();
-                currentAttitudeTone = new AudioToneGenerator();
-                desiredAttitudeTone.Configure(profile.ToneMinFrequencyHz, profile.ToneMaxFrequencyHz,
-                                              profile.TonePitchRangeDeg, profile.ToneBankRangeDeg);
-                currentAttitudeTone.Configure(profile.ToneMinFrequencyHz, profile.ToneMaxFrequencyHz,
-                                              profile.TonePitchRangeDeg, profile.ToneBankRangeDeg);
+                desiredAttitudeTone = NewTone(profile);
+                currentAttitudeTone = NewTone(profile);
                 tonesNeedStart = true;
                 Log.Debug("VisualGuidance", $"Tones instantiated ({profile.ToneMinFrequencyHz}–{profile.ToneMaxFrequencyHz} Hz over ±{profile.TonePitchRangeDeg}° pitch, pan ±{profile.ToneBankRangeDeg}° bank); deferring Start until first ProcessUpdate");
             }
@@ -867,6 +868,19 @@ public class VisualGuidanceManager : IDisposable
     private static double StandardBank(double simConnectBank) => -simConnectBank;
 
     /// <summary>
+    /// One of visual guidance's tones, mapped by the profile, its sawtooth unfiltered: the 1200 Hz
+    /// low-pass left a filtered sawtooth sounding nearly like the sine beside it (2026-12-13).
+    /// </summary>
+    private static AudioToneGenerator NewTone(VisualGuidanceProfile profile)
+    {
+        var tone = new AudioToneGenerator();
+        tone.Configure(profile.ToneMinFrequencyHz, profile.ToneMaxFrequencyHz,
+                       profile.TonePitchRangeDeg, profile.ToneBankRangeDeg);
+        tone.SetSawtoothFilter(false);
+        return tone;
+    }
+
+    /// <summary>
     /// Applies a bank command to a tone, honoring the hard-pan setting. In hard-pan mode the
     /// pan snaps to ±1.0 once bank magnitude exceeds <see cref="HARD_PAN_DEADBAND_DEG"/> — useful
     /// for stereo-speaker setups where partial pan is hard to distinguish from centred.
@@ -1036,12 +1050,8 @@ public class VisualGuidanceManager : IDisposable
                 // (Stop/Initialize) — set before it, the latch would clear itself and the
                 // re-arm would fire again every tick.
                 toneReArmSpent = true;
-                desiredAttitudeTone = new AudioToneGenerator();
-                currentAttitudeTone = new AudioToneGenerator();
-                desiredAttitudeTone.Configure(visualGuidanceProfile.ToneMinFrequencyHz, visualGuidanceProfile.ToneMaxFrequencyHz,
-                                              visualGuidanceProfile.TonePitchRangeDeg, visualGuidanceProfile.ToneBankRangeDeg);
-                currentAttitudeTone.Configure(visualGuidanceProfile.ToneMinFrequencyHz, visualGuidanceProfile.ToneMaxFrequencyHz,
-                                              visualGuidanceProfile.TonePitchRangeDeg, visualGuidanceProfile.ToneBankRangeDeg);
+                desiredAttitudeTone = NewTone(visualGuidanceProfile);
+                currentAttitudeTone = NewTone(visualGuidanceProfile);
                 tonesNeedStart = true;
             }
             // else: this episode's one re-arm already ran; the registered NeedsDevice
@@ -1157,17 +1167,30 @@ public class VisualGuidanceManager : IDisposable
             StartTonesIfNeeded();
             ApplyToneVolumes();
 
-            // Update desired (PID-commanded) attitude tone
-            if (desiredAttitudeTone != null)
+            if (toneStyle == VisualGuidanceToneStyle.OneTone)
             {
+                // One tone (VG-34): the desired tone says the correction; the follower stays silent.
+                var cue = oneTone.Update(desiredPitch - currentPitch, desiredBank - currentBankStandard,
+                                         visualGuidanceProfile.TonePitchRangeDeg, visualGuidanceProfile.ToneBankRangeDeg);
+                if (desiredAttitudeTone != null)
+                {
+                    desiredAttitudeTone.UpdatePitch(cue.PitchErrorDeg);
+                    ApplyBank(desiredAttitudeTone, cue.BankErrorDeg);
+                    desiredAttitudeTone.SetPulseRate(cue.PulseHz);
+                }
+            }
+            else if (desiredAttitudeTone != null)
+            {
+                // Update desired (PID-commanded) attitude tone
                 desiredAttitudeTone.UpdatePitch(desiredPitch);
                 ApplyBank(desiredAttitudeTone, desiredBank);
+                desiredAttitudeTone.SetPulseRate(0);
             }
 
             // Update current (actual) attitude tone — same Hz / pan mappings, so frequency match
             // ⇒ correct pitch attitude (and thus correct VS for the glideslope), pan match ⇒
-            // correct bank. Pilot zero-beats the two by ear.
-            if (currentAttitudeTone != null)
+            // correct bank. Pilot zero-beats the two by ear. Silent with one tone (ApplyToneVolumes).
+            if (currentAttitudeTone != null && toneStyle == VisualGuidanceToneStyle.TwoTones)
             {
                 currentAttitudeTone.UpdatePitch(currentPitch);
                 ApplyBank(currentAttitudeTone, currentBankStandard);
@@ -1216,12 +1239,13 @@ public class VisualGuidanceManager : IDisposable
         }
     }
 
-    /// <summary>The tones' volumes this frame: silent while standing by on the runway (VG-11), the pilot's otherwise.</summary>
+    /// <summary>The tones' volumes this frame: silent while standing by on the runway (VG-11), the pilot's otherwise;
+    /// with one tone (VG-34) the follower is always silent. It still plays, so the pair's start and re-arm stay one path (AUD-13).</summary>
     private void ApplyToneVolumes()
     {
         bool silent = touchdown.Landed;
         desiredAttitudeTone?.UpdateVolume(silent ? 0.0 : guidanceVolume);
-        currentAttitudeTone?.UpdateVolume(silent ? 0.0 : currentToneVolume);
+        currentAttitudeTone?.UpdateVolume(silent || toneStyle == VisualGuidanceToneStyle.OneTone ? 0.0 : currentToneVolume);
     }
 
     /// <summary>The main gear's height above the sim's own ground under the aircraft (VG-32, <see cref="VisualGuidanceFlare.WheelHeightFt"/>).</summary>
