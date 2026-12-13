@@ -92,7 +92,7 @@ sealed class ApproachMetrics
         Put("timeToEstablishS", establishedAt, "0.0");
         Put("overshootFt", Overshoot(establishedAt), "0");
 
-        bool jet = _sc.Kind == ApproachAircraftKind.Jet;
+        bool jet = _sc.Kind != ApproachAircraftKind.Light;   // the C680 flies a jet's final
         double segFrom = jet ? 5.0 : 3.0, segTo = jet ? 0.5 : 0.3;
         var seg = establishedAt is double e
             ? _samples.Where(s => s.T >= e && s.Along <= segFrom && s.Along >= segTo).ToList()

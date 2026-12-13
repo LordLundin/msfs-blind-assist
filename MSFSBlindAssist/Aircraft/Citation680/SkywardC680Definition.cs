@@ -177,12 +177,22 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     /// </list>
     /// The flare law and trigger stay the jet defaults: at Vapp 117 kt a 3 degree path sinks ~620 fpm, what the 6 s law
     /// was sized for. To judge in the first flight.
+    /// <list type="bullet">
+    /// <item>FlareAboveLevelDeg 0.5 (2026-12-13): the flare attitude, 0.5° above the level attitude visual guidance learns
+    /// on the approach. Measured: the recorded landings held level at 1.6° to 3.5° of pitch (98 to 112 kt), and the four
+    /// idle flares the C680's own driver flew peaked 0.1°, 0.4°, 0.6° and 1.6° above it before touching at 210 to 230 fpm;
+    /// a fixed 4 to 5° is 1 to 3° above level at approach speed, what ballooned the KJFK 13L landing (pulled to 7°, +305
+    /// fpm). In the approach harness's C680 model (docs/virtual-pilot.md, "The C680 flare") 0.5 lands every run, the
+    /// balloons included, at 132 to 289 fpm; 1.0 floats 150 to 270 ft further.</item>
+    /// <item>No RadioHeightCalloutsFt: the model calls its own radio heights (its sound.xml has the WwiseEvents
+    /// aural_10 to aural_50 and aural_100 to aural_500, male and female), so visual guidance would say them twice.</item>
+    /// </list>
     /// </summary>
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
         TypicalApproachAoaDeg = 4.0, ReferenceVrefKnots = 110.0, MaxPitchRateDegPerSec = 2.5, MaxBankRateDegPerSec = 4.0,
         GlideslopeAltitudeBiasFt = 50.0, FlareAltitudeBiasFt = 4.5, FlareTriggerWheelHeightFt = 30.0,
-        TonePitchRangeDeg = 10.0
+        TonePitchRangeDeg = 10.0, FlareAboveLevelDeg = 0.5,
     };
 
     /// <summary>Pilot / Copilot, from the saved setting.</summary>

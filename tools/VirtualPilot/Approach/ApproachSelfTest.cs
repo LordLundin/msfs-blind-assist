@@ -367,8 +367,9 @@ static class ApproachSelfTest
         // 223 through stage 5's Task 7, then the four VECWIDE starts (the stage-5 final review), then the
         // eight FARFAST starts (the first sim flight, 2026-11-06), then the thirty-two SLOW starts, then the
         // four BESIDE starts (the C680's first flight, 2026-12-07), then the four ENGM-C680 and two BOUNCE starts
-        // (the C680's ENGM flight, 2026-12-09).
-        return all.Count == 297 && unique == 297 ? null : $"{all.Count} scenarios, {unique} unique names; expected 297";
+        // (the C680's ENGM flight, 2026-12-09), then the four KJFK-C680 starts and ENGM-C680-pull7 (the C680's KJFK
+        // landing, 2026-12-13).
+        return all.Count == 302 && unique == 302 ? null : $"{all.Count} scenarios, {unique} unique names; expected 302";
     }
 
     // A gust rolls the aircraft; the pilot, holding wings level against a level command, only learns

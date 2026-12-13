@@ -32,7 +32,8 @@ internal sealed class VisualGuidanceTestRig
     /// <param name="groundBelowThresholdFt">How far the sim's own ground lies under the threshold's navdata
     /// elevation: the AGL fed is the height above that ground (ENGM 01L's runway lies 14.4 ft under its 671 ft).</param>
     public VisualGuidanceTestRig(Action<string>? record = null, double thresholdOffsetFt = 0.0,
-        double glideslopeAngleDeg = 3.0, double papiAngleDeg = 0.0, double pathDeg = 3.0, double groundBelowThresholdFt = 0.0)
+        double glideslopeAngleDeg = 3.0, double papiAngleDeg = 0.0, double pathDeg = 3.0, double groundBelowThresholdFt = 0.0,
+        VisualGuidanceProfile? profile = null)
     {
         _pathDeg = pathDeg;
         _groundBelowFt = groundBelowThresholdFt;
@@ -56,7 +57,7 @@ internal sealed class VisualGuidanceTestRig
             HeadlessForHarness = true, ClockForHarness = () => _clock, FlightRecordForHarness = record ?? (_ => { }),
         };
         _vg.Toggle();
-        _vg.Initialize(runway, airport, HandFlyWaveType.Triangle, 0.0, HandFlyWaveType.Sine, 0.0, false, new VisualGuidanceProfile());
+        _vg.Initialize(runway, airport, HandFlyWaveType.Triangle, 0.0, HandFlyWaveType.Sine, 0.0, false, profile ?? new VisualGuidanceProfile());
     }
 
     /// <summary>Everything the manager spoke, from the activation sentence on.</summary>

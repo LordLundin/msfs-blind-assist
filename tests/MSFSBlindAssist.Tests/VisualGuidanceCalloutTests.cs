@@ -56,9 +56,11 @@ public class VisualGuidanceCalloutTests
         Assert.InRange(firstBank.T, 5.4 - 0.05, 5.4 + 0.05);
     }
 
-    // "Flare" (0.49 s spoken) holds a due bank callout for 0.6 s, no longer.
+    // No bank numbers in the flare (2026-12-13, KJFK 13L: "2 right" to "6 right" through the C680's flare): rolled 3°
+    // right with the command level, the flare says nothing about it; back on final above the flare's band the gate
+    // speaks the error as it is then.
     [Fact]
-    public void A_bank_callout_waits_for_flare_to_be_spoken()
+    public void No_bank_callout_in_the_flare()
     {
         var lines = new List<string>();
         var rig = new VisualGuidanceTestRig(record: lines.Add);
@@ -67,11 +69,14 @@ public class VisualGuidanceCalloutTests
         rig.FlyFor(6, 30);
         // 0.1 nm out, the main gear about 25 ft up: Flare; rolled 3° right with the command level.
         rig.FlyFor(2, 30, _ => rig.Place(0.1, 0, 0, altOffsetFt: -55, bankDeg: 3));
+        Assert.Equal("Flare", rig.Phase);
         var said = Said(lines);
         var flare = said.Single(s => s.Text == "Flare");
-        var next = said.First(s => s.T > flare.T && s.Immediate);
-        Assert.Equal("3 left", next.Text);
-        Assert.InRange(next.T - flare.T, 0.6 - 1e-6, 0.65);
+        Assert.DoesNotContain(said, s => s.T > flare.T && BankErrorCallout.IsMatch(s.Text));
+        // A go-around: climbing back above the 100 ft band, final again, and the bank error is said (after "Too high"'s hold).
+        rig.FlyFor(6, 30, _ => rig.Place(0.1, 0, 0, vsFpm: 1500, altOffsetFt: 100, bankDeg: 3));
+        Assert.Equal("Final", rig.Phase);
+        Assert.Contains(Said(lines), s => s.T > flare.T && s.Text == "3 left");
     }
 
     private static List<(double T, bool Immediate, string Text)> Said(List<string> recording)

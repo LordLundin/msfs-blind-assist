@@ -76,20 +76,26 @@ public class VisualGuidanceFlareManagerTests
         Assert.Equal(expected, rig.TargetDescent, 0.1);
     }
 
-    // Still coming down at 742 fpm at 20 ft, where the target is 373 fpm: the cue asks for the target's
-    // attitude plus the difference, as FlyByWire's flare does (gain 1), not the target's attitude alone.
+    // Still coming down at 742 fpm at 20 ft, where the target is 373 fpm: the cue asks for the ramped attitude (from the
+    // cue at the flare's start, 2.0°, toward the default flare attitude, the level attitude 5.0° less the 150 fpm
+    // touchdown sink's 0.6°, 33 of the 53 ft down) plus the difference, as FlyByWire's flare does (gain 1), not the ramp
+    // alone (VG-27, 2026-12-13).
     [Fact]
     public void Coming_down_faster_than_the_target_asks_for_more_nose_up()
     {
         var rig = OnFinal();
+        Step(rig, 54);
+        double startCue = rig.Pitch;
         Step(rig, 53);
         Assert.Equal("Flare", rig.Phase);
         rig.FlyFor(2, 30, _ => AtWheel(rig, 20));
         double trim = 2.0 - VisualGuidanceVertical.FlightPathAngleDeg(-742, Gs);
         double target = VisualGuidanceFlare.DescentDeg(VisualGuidanceFlare.TargetSinkFpm(20, VisualGuidanceFlare.TauS(53, 742, Touchdown), Touchdown), Gs);
         double actual = VisualGuidanceFlare.DescentDeg(742, Gs);
+        double flareAttitude = trim - VisualGuidanceFlare.DescentDeg(Touchdown, Gs);
+        double attitude = startCue + (flareAttitude - startCue) * (1 - 20.0 / 53);
         Assert.Equal(target, rig.TargetDescent, 0.01);
-        Assert.Equal(trim - target + (actual - target), rig.Pitch, 0.05);
+        Assert.Equal(attitude + (actual - target), rig.Pitch, 0.05);
     }
 
     // The profile starts at the aircraft's own descent, so the cue does not jump at the flare's start.
@@ -138,24 +144,91 @@ public class VisualGuidanceFlareManagerTests
             $"the cue went from {balloonPitch:0.00}° to {rig.Pitch:0.00}° in one frame");
     }
 
-    // A balloon to 30 ft, climbing 200 fpm: the cue asks gently back down, the level attitude less the
-    // target's descent there (about 3.0°), never a push below it, however long the climb lasts (the stage 6
-    // final review: the two-sided correction asked about 0.3°, 4.7° below level, near the ground).
+    // A balloon to 30 ft, climbing 200 fpm, after the wheels were at 10 ft: the cue asks the flare attitude (by default
+    // the level attitude less the 150 fpm touchdown sink's angle), never a push below it, however long the climb lasts,
+    // and says "Hold" once (VG-27, 2026-12-13). On KJFK 13L (2026-12-13) the cue asked +0.2° through the C680's balloon,
+    // 3.2° under its level attitude; before that the stage 6 final review found a two-sided correction asking 4.7° under it.
     [Fact]
-    public void A_balloon_asks_gently_back_down()
+    public void A_balloon_asks_the_flare_attitude_and_says_hold()
+    {
+        var lines = new List<string>();
+        var rig = OnFinalRecorded(lines);
+        Step(rig, 54);
+        double startCue = rig.Pitch;
+        Step(rig, 53);
+        rig.FlyFor(1, 30, _ => AtWheel(rig, 10));
+        double trim = 2.0 - VisualGuidanceVertical.FlightPathAngleDeg(-742, Gs);
+        double flareAttitude = trim - VisualGuidanceFlare.DescentDeg(Touchdown, Gs);
+        double ramp = startCue + (flareAttitude - startCue) * (1 - 10.0 / 53);
+        double kept = Math.Max(ramp, flareAttitude);
+        double lowest = double.MaxValue;
+        rig.FlyFor(3, 30, _ => AtWheel(rig, 30, +200), _ => lowest = Math.Min(lowest, rig.Pitch));
+        Assert.Equal("Flare", rig.Phase);
+        Assert.Equal(kept, rig.Pitch, 0.1);
+        Assert.True(lowest >= ramp - 0.1, $"the cue went down to {lowest:0.00}°, below the ramp's {ramp:0.00}°");
+        Assert.Single(Spoken(lines), "Hold");
+    }
+
+    // After a balloon the target sink never steepens again (VG-27, 2026-12-13): on KJFK 13L a balloon to 42 ft took the
+    // law's target back to 528 fpm. Down to 10 ft, then up to 40 climbing: the target is the touchdown sink's.
+    [Fact]
+    public void A_balloon_never_steepens_the_target()
     {
         var rig = OnFinal();
         Step(rig, 53);
         rig.FlyFor(1, 30, _ => AtWheel(rig, 10));
-        double trim = 2.0 - VisualGuidanceVertical.FlightPathAngleDeg(-742, Gs);
-        double gentle = trim - VisualGuidanceFlare.DescentDeg(
-            VisualGuidanceFlare.TargetSinkFpm(30, VisualGuidanceFlare.TauS(53, 742, Touchdown), Touchdown), Gs);
-        double lowest = double.MaxValue;
-        rig.FlyFor(3, 30, _ => AtWheel(rig, 30, +200), _ => lowest = Math.Min(lowest, rig.Pitch));
+        Assert.True(rig.TargetDescent > VisualGuidanceFlare.DescentDeg(Touchdown, Gs));
+        rig.FlyFor(2, 30, _ => AtWheel(rig, 40, +300));
         Assert.Equal("Flare", rig.Phase);
-        Assert.Equal(gentle, rig.Pitch, 0.1);
-        Assert.True(lowest >= gentle - 0.1, $"the cue went down to {lowest:0.00}°, below the gentle {gentle:0.00}°");
+        Assert.Equal(VisualGuidanceFlare.DescentDeg(Touchdown, Gs), rig.TargetDescent, 0.05);
     }
+
+    // The profile's flare attitude above the level attitude (the C680's, VG-27): at the ground the ramp asks the level
+    // attitude plus it; a sink at the target asks no more.
+    [Fact]
+    public void The_ramp_ends_at_the_profiles_flare_attitude()
+    {
+        var profile = new MSFSBlindAssist.Aircraft.VisualGuidanceProfile { FlareAboveLevelDeg = 1.0 };
+        var rig = new VisualGuidanceTestRig(profile: profile);
+        rig.Place(6.0, 0, 0);
+        rig.UpdateAt(0);
+        rig.FlyFor(10, 30, _ => rig.Place(6.0, 0, 0));
+        Step(rig, 54);
+        Step(rig, 53);
+        Assert.Equal("Flare", rig.Phase);
+        // Settled at the touchdown sink near the ground: no correction, the ramp alone.
+        rig.FlyFor(3, 30, _ => AtWheel(rig, 0.5, -150));
+        double trim = 2.0 - VisualGuidanceVertical.FlightPathAngleDeg(-742, Gs);
+        Assert.Equal(trim + 1.0, rig.Pitch, 0.15);
+    }
+
+    // "Sinking" under 20 ft when coming down faster than 400 fpm, once; never above 20 ft.
+    [Fact]
+    public void Sinking_low_down_is_said_once()
+    {
+        var lines = new List<string>();
+        var rig = OnFinalRecorded(lines);
+        Step(rig, 53);
+        rig.FlyFor(1, 30, _ => AtWheel(rig, 25, -742));
+        Assert.DoesNotContain("Sinking", Spoken(lines));
+        rig.FlyFor(1, 30, _ => AtWheel(rig, 15, -742));
+        rig.FlyFor(1, 30, _ => AtWheel(rig, 10, -742));
+        Assert.Single(Spoken(lines), "Sinking");
+    }
+
+    private static VisualGuidanceTestRig OnFinalRecorded(List<string> lines, double vsFpm = -742)
+    {
+        var rig = new VisualGuidanceTestRig(record: lines.Add);
+        rig.Place(6.0, 0, 0, vsFpm: vsFpm);
+        rig.UpdateAt(0);
+        rig.FlyFor(10, 30, _ => rig.Place(6.0, 0, 0, vsFpm: vsFpm));
+        Assert.Equal("Final", rig.Phase);
+        return rig;
+    }
+
+    private static List<string> Spoken(List<string> recording)
+        => recording.Where(l => l.StartsWith("VGREC say ", StringComparison.Ordinal))
+            .Select(l => l[(l.IndexOf("text=", StringComparison.Ordinal) + 5)..]).ToList();
 
     // The C680's first flight (2026-12-07): "Touchdown" at a wheel height of 5 ft, still airborne, and the cue
     // dropped to the ground's 0° through the balloon that followed. Touchdown is the wheels on the runway:
@@ -364,14 +437,15 @@ public class VisualGuidanceFlareManagerTests
         Assert.EndsWith(" Prepare to flare.", rig.Readout);
     }
 
-    // F in the flare adds the target, to 50 fpm: τ from 53 ft at 742 fpm, at 20 ft 20 × 60 / 5.37 + 150 = 373.
+    // F in the flare adds the target, to 50 fpm: τ from 53 ft at 742 fpm, at 20 ft 20 × 60 / 5.37 + 150 = 373; and, still
+    // coming down at 742 fpm at 20 ft, what the flare says about it (2026-12-13).
     [Fact]
     public void F_in_the_flare_says_the_target()
     {
         var rig = OnFinal();
         Step(rig, 53);
         Step(rig, 20);
-        Assert.Equal("Flare, 20 feet. On the centreline. Target 350 down.", rig.Readout);
+        Assert.Equal("Flare, 20 feet. On the centreline. Target 350 down. Sinking.", rig.Readout);
     }
 
     // Pressed low, the level attitude is still learned from the first update (pitch 2° minus a −3.0° flight

@@ -184,7 +184,13 @@ static class ApproachRunner
     {
         // FlareTriggerWheelHeightFt is as old as the profile (stage 1 has it), so it is set directly;
         // the newer fields go by reflection.
-        if (sc.ProfileOverride != null) return sc.ProfileOverride;
+        if (sc.ProfileOverride != null)
+        {
+            // VP_FLARE_ABOVE=<degrees> sweeps the profile's flare attitude above the level attitude (VG-27, 2026-12-13).
+            if (double.TryParse(Environment.GetEnvironmentVariable("VP_FLARE_ABOVE"), NumberStyles.Float, Inv, out double above))
+                typeof(VisualGuidanceProfile).GetProperty("FlareAboveLevelDeg")?.SetValue(sc.ProfileOverride, above);
+            return sc.ProfileOverride;
+        }
         var profile = sc.Kind == ApproachAircraftKind.Light
             ? new VisualGuidanceProfile { FlareTriggerWheelHeightFt = LightFlareWheelFt }
             : new VisualGuidanceProfile();
@@ -259,6 +265,7 @@ static class ApproachRunner
                 { GroundBelowThresholdFt = sc.GroundBelowFt };
             int contacts = 0;
             double groundSince = 0;
+            double? flareAt = null;
             var pilot = new TonePilot(sc.Kind, profile, sc.ReactionDelayS, sc.StartBankDeg, ac.PitchDeg, sc.BankBySpeech);
             var turns = sc.Turns != null ? new ApproachScriptedTurns(sc.Turns) : null;
             var descent = sc.Descent?.Start();
@@ -291,6 +298,14 @@ static class ApproachRunner
                     ((ac.HeadingTrueDeg - ApproachRunways.LocalCourse(rwy, ac.Lat, ac.Lon)) % 360 + 540) % 360 - 180);
                 // A scripted descent (a pilot obeying ATC's "descend and maintain") replaces the pitch.
                 double? scriptedPitch = descent?.PitchFor(t, ac.AglFt, ac.VsFpm, spec.AlphaTrimDeg, ac.TasKt, spec.TauGammaS);
+                // The flare's start: the thrust to idle (the C680 model slows from here), and a scenario's pull (a balloon).
+                if (flareAt == null && vg.PhaseForHarness == "Flare")
+                {
+                    flareAt = t;
+                    ac.Idle();
+                    if (sc.FlarePullDeg is double pullDeg) trace?.Invoke($"      pilot pulls to {pullDeg.ToString("0.0", Inv)}° for {sc.FlarePullS.ToString("0.0", Inv)} s");
+                }
+                if (sc.FlarePullDeg is double pull && flareAt is double fa && t < fa + sc.FlarePullS) scriptedPitch = pull;
                 metrics.Record(t, ac, vg, scripted != null, scriptedPitch != null);   // the state and the command it produced, same frame
                 // Checked after recording, so the step's 10 s sample exists for selfFeedback10s.
                 if (sc.PitchStepAtS is double stepEnd && t >= stepEnd + StepRunAfterS) { endReason = "stepDone"; break; }

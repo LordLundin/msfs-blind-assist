@@ -2,17 +2,40 @@ using MSFSBlindAssist.Services.Volanta;
 
 namespace VirtualPilot.Approach;
 
-enum ApproachAircraftKind { Jet, Light }
+enum ApproachAircraftKind { Jet, Light, C680 }
 
 static class ApproachAircraftSpecs
 {
     /// <summary>
     /// TAS, the angle of attack it trims at (pitch − flight path), the flight-path lag, and the
     /// pilot's roll and pitch rates. The jet is an airliner on approach speed with autothrust; the
-    /// light aircraft a C172 or DA40 on final.
+    /// light aircraft a C172 or DA40 on final. The C680 (2026-12-13) is measured from its eight recorded
+    /// approaches (<see cref="C680Model"/>); its trim angle here is the model's at its approach speed.
     /// </summary>
     public static (double TasKt, double AlphaTrimDeg, double TauGammaS, double RollRateDegS, double PitchRateDegS) For(ApproachAircraftKind kind)
-        => kind == ApproachAircraftKind.Jet ? (140, 5.0, 2.5, 5, 2) : (65, 4.0, 1.5, 10, 4);
+        => kind switch
+        {
+            ApproachAircraftKind.Jet => (140, 5.0, 2.5, 5, 2),
+            ApproachAircraftKind.C680 => (C680Model.ApproachTasKt, C680Model.AlphaDeg(C680Model.ApproachTasKt), C680Model.TauGammaS, 5, 3),
+            _ => (65, 4.0, 1.5, 10, 4),
+        };
+}
+
+/// <summary>
+/// The Skyward Citation Sovereign+ as its eight recorded approaches flew it (visual_guidance_flight.log, 2026-12-07 to
+/// 2026-12-13, 5,234 steady frames from 3 to 400 ft of wheel height; the fit in docs/virtual-pilot.md, "The C680 flare"):
+/// the angle of attack it trims at falls with the speed as lift does, α = −3.35° + 64,562 / V² (V the ground speed, kt;
+/// residual 0.67°); the flight path follows pitch − α with a 2.0 s lag (the best fit of 5 s windows, 2.0 to 2.5 s about
+/// equally good); in the flare, at idle, it slows 1.5 kt/s (the median of the four idle floats recorded, 1.37 to 1.80);
+/// the pilot pitched at about 3°/s (KJFK 13L, 2026-12-13). Unlike the jet and the light aircraft, whose speed is held to
+/// touchdown, it slows in the flare, so holding an attitude it sinks more as it slows, as an aircraft at idle does.
+/// </summary>
+static class C680Model
+{
+    public const double Alpha0Deg = -3.35, LiftK = 64562.0, TauGammaS = 2.0, IdleDecelKtS = 1.5, ApproachTasKt = 106.0;
+
+    /// <summary>The angle of attack (pitch − flight path) it flies at at this speed.</summary>
+    public static double AlphaDeg(double tasKt) => Alpha0Deg + LiftK / (Math.Max(tasKt, 50.0) * Math.Max(tasKt, 50.0));
 }
 
 /// <summary>
@@ -33,6 +56,14 @@ sealed class ApproachAircraft
 
     private readonly ApproachRunway _rwy;
     private readonly double _alphaTrimDeg, _tauGammaS;
+    private readonly bool _speedLift;   // the C680: the angle of attack follows the speed (C680Model)
+    private bool _idle;
+
+    /// <summary>The C680 model's thrust to idle (the flare): from the next step it slows <see cref="C680Model.IdleDecelKtS"/>. No effect on the jet and the light aircraft, whose speed is held.</summary>
+    public void Idle() { if (_speedLift) _idle = true; }
+
+    // The angle of attack it flies at now: the kind's fixed trim, or the C680's at its speed.
+    private double AlphaNowDeg => _speedLift ? C680Model.AlphaDeg(_tasKt) : _alphaTrimDeg;
     private double _tasKt;
     private readonly double _windToTrueDeg, _windKt;
 
@@ -100,7 +131,8 @@ sealed class ApproachAircraft
         var spec = ApproachAircraftSpecs.For(kind);
         _rwy = rwy;
         _tasKt = tasKt ?? spec.TasKt;
-        _alphaTrimDeg = spec.AlphaTrimDeg;
+        _speedLift = kind == ApproachAircraftKind.C680;
+        _alphaTrimDeg = _speedLift ? C680Model.AlphaDeg(tasKt ?? spec.TasKt) : spec.AlphaTrimDeg;
         _tauGammaS = spec.TauGammaS;
         _windToTrueDeg = ApproachRunways.Norm(windFromTrueDeg + 180);
         _windKt = windKt;
@@ -121,7 +153,8 @@ sealed class ApproachAircraft
         double turnRateRad = G * Math.Tan(BankStdDeg * Math.PI / 180) / (_tasKt * MsPerKt);
         HeadingTrueDeg = ApproachRunways.Norm(HeadingTrueDeg + turnRateRad * 180 / Math.PI * dt);
 
-        GammaDeg += ((PitchDeg - _alphaTrimDeg) - GammaDeg) / _tauGammaS * dt;
+        if (_idle) _tasKt = Math.Max(50.0, _tasKt - C680Model.IdleDecelKtS * dt);
+        GammaDeg += ((PitchDeg - AlphaNowDeg) - GammaDeg) / _tauGammaS * dt;
         AlphaDeg = PitchDeg - GammaDeg;
 
         UpdateVelocity();
