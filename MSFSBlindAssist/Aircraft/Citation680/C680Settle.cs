@@ -105,15 +105,32 @@ public sealed class C680PressAwait
     /// </summary>
     public const int NoDeliveryMs = 3000;
 
-    private readonly Dictionary<string, (string said, long token)> _waiting = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string said, long token, double? before)> _waiting = new(StringComparer.Ordinal);
     private long _next;
 
     /// <summary>A press waiting on <paramref name="row"/>, saying <paramref name="said"/> if the row's words do not move. Returns its token for <see cref="Expire"/>.</summary>
-    public long Await(string row, string said)
+    public long Await(string row, string said) => Await(row, said, null);
+
+    /// <summary>
+    /// A press waiting on a STATE row (the autothrottle state after AT, a starter after STARTER): it is confirmed by a
+    /// delivery whose value differs from <paramref name="before"/>, the row's value at the press
+    /// (<see cref="Delivered(string, double)"/>), and says <paramref name="said"/> at its deadline if none does: AT
+    /// pressed with the engines off, which the aircraft refuses (live check 2026-12-14). Returns its token for <see cref="Expire"/>.
+    /// </summary>
+    public long Await(string row, string said, double? before)
     {
         long token = ++_next;
-        _waiting[row] = (said, token);
+        _waiting[row] = (said, token, before);
         return token;
+    }
+
+    /// <summary>
+    /// A state row's value was delivered: a press waiting on it with a value at the press is confirmed once the value
+    /// differs (the row speaks the change). A settled row's press (no value at the press) is left to <see cref="Delivered(string, bool)"/>.
+    /// </summary>
+    public void Delivered(string row, double value)
+    {
+        if (_waiting.TryGetValue(row, out var w) && w.before is { } b && Math.Abs(value - b) > 0.001) _waiting.Remove(row);
     }
 
     /// <summary>

@@ -194,6 +194,17 @@ public partial class SkywardC680Definition
         foreach (var (button, light) in new[] { ("C680_BOTTLE_L", "C680_BOTTLE_L_LIT"), ("C680_BOTTLE_R", "C680_BOTTLE_R_LIT"),
                      ("C680_FIRE_APU", "C680_FIRE_APU_LIT"), ("C680_BAG_FIRE", "C680_BAG_FIRE_LIT"), ("C680_BAG_BOTTLE", "C680_BAG_BOTTLE_LIT") })
             ShowsState(v, button, light);
+
+        // The presses whose new label says what their row would say next (live check 2026-12-14: Speed Units heard
+        // twice): the row is marked for the press, as the Ctrl+P window marks it (CORE-7). AT arms from Off or
+        // Disconnected, else disconnects; AT Disconnect disconnects an armed or engaged autothrottle; Speed Units flips;
+        // an acknowledge puts a lit master lamp out. VNAV's read-back is the FMA's armed mode, another fact: not marked.
+        // The fire and bottle pushes are not: their lights follow the fire and the bottle, not the press.
+        ReaderReadsPress(v, "C680_AT_ARM", at => at >= 2 ? 1 : 2);
+        ReaderReadsPress(v, "C680_AT_DISC", at => at >= 2 ? 1 : null);
+        ReaderReadsPress(v, SpeedUnitsKey, mach => mach >= 0.5 ? 0 : 1);
+        ReaderReadsPress(v, "C680_MASTER_WARN_ACK", lit => lit >= 0.5 ? 0 : null);
+        ReaderReadsPress(v, "C680_MASTER_CAUT_ACK", lit => lit >= 0.5 ? 0 : null);
         return v;
     }
 

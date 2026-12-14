@@ -61,10 +61,9 @@ public partial class SkywardC680Definition
         if (readerSaysIt)
         {
             if (button.Toggle) marked = (button.Key, value);
-            else if (button.StateKey == "C680_AT_STATUS")   // the AT button arms from Off or Disconnected, else disconnects
-                marked = (button.StateKey, (sc.GetCachedVariableValue(button.StateKey) ?? 0) >= 2 ? 1 : 2);
-            else if (button.StateKey == SpeedUnitsRowKey)   // Speed Units flips its row: the reader reads the new name
-                marked = (button.StateKey, (sc.GetCachedVariableValue(button.StateKey) ?? 0) > 0.5 ? 0 : 1);
+            // AT and Speed Units move the row their new name reads: marked as a panel press marks it (ReaderReadsPress).
+            else if (button.StateKey is { } stateRow && PressLabelEchoRowOf(button.Key) == stateRow)
+                marked = PressLabelEcho(button.Key, sc.GetCachedVariableValue(stateRow) ?? 0);
             if (marked is { } m) markUiEcho?.Invoke(m.row, m.expected);
         }
         if (!GetVariables().TryGetValue(button.Key, out var def)) return null;

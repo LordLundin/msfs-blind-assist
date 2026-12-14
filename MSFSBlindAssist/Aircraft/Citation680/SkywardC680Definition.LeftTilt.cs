@@ -243,6 +243,16 @@ public partial class SkywardC680Definition
         ShowsState(v, "C680_FADEC_RESET_L", "C680_FADEC_RESET_L_LIGHT");
         ShowsState(v, "C680_FADEC_RESET_R", "C680_FADEC_RESET_R_LIGHT");
 
+        // The presses whose new label says what their light would say next: the light is marked for the press (CORE-7,
+        // ReaderReadsPress). EXT PWR connects or disconnects; a STARTER cranks from Off (pressed while cranking, the
+        // result is not known); a FADEC RESET puts its lit fault light out when the reset takes. STARTER DISENG is not:
+        // its label is both starters, its read-back each starter's own line.
+        ReaderReadsPress(v, "C680_EXT_PWR", on => on >= 0.5 ? 0 : 1);
+        ReaderReadsPress(v, "C680_STARTER_L", cranking => cranking >= 0.5 ? null : 1);
+        ReaderReadsPress(v, "C680_STARTER_R", cranking => cranking >= 0.5 ? null : 1);
+        ReaderReadsPress(v, "C680_FADEC_RESET_L", lit => lit >= 0.5 ? 0 : null);
+        ReaderReadsPress(v, "C680_FADEC_RESET_R", lit => lit >= 0.5 ? 0 : null);
+
         AddFs2020ElectricalVariables(v);
         return v;
     }

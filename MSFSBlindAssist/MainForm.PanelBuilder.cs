@@ -573,7 +573,7 @@ public partial class MainForm
                 {
                     // A button that flips its own light (the Fenix EFIS FD, LS and map options): the reader says the new label,
                     // so the light is marked before the press goes out and does not repeat it (CORE-7).
-                    MarkStateLightEchoForPress(varDef);
+                    MarkStateLightEchoForPress(varDef, varKey);
                     bool handled = currentAircraft.HandleUIVariableSet(varKey, 1, varDef, simConnectManager!, announcer);
                     if (!handled)
                     {
