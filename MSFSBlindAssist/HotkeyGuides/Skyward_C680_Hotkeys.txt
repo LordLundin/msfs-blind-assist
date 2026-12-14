@@ -306,10 +306,11 @@ PANEL NOTES - what a control does that its name and positions do not say
     XFR Button       Which side's flight guidance the autopilot and flight directors couple to.
     Speed Source     FMS lets the G3000 compute the FLC speed and REFUSES every typed target;
                      Manual takes it. Setting a target switches to Manual.
-  Warning and Fire   ENG FIRE (cover open) arms the bottles and closes the fuel and hydraulic
+  Engine Fire        ENG FIRE (cover open) arms the bottles and closes the fuel and hydraulic
                      shutoffs.
   Standby Instrument With the MENU open, the knob moves the selection and its push confirms;
                      closed, the knob turns the baro and its push toggles standard.
+                     (Instrument Panel section; the Cabin Internet button is here too.)
   Electrical     STBY PWR Test is held three seconds (the green light shows a good test), then
                  the switch springs back to Off. GEN and APU GEN Reset spring back to Off; the
                  Generator rows say whether each is on line. The aircraft puts the APU generator
@@ -317,29 +318,35 @@ PANEL NOTES - what a control does that its name and positions do not say
                  engine start in progress.
   APU            Start is momentary: the knob returns to On after a second. Watch RPM to 100
                  percent, then APU GEN On.
-  Thrust         A reverser lever at Stowed puts its thrust lever back to idle.
-  Flaps Speedbrakes and Trim   SPEEDBRAKE Lever: 0 is stowed, 100 fully extended. The
+  Thrust and Autothrottle   A reverser lever at Stowed puts its thrust lever back to idle.
+                 AT, AT Disconnect and TO/GA (on the levers) are here too.
+  Flaps and Speedbrake   SPEEDBRAKE Lever: 0 is stowed, 100 fully extended. The
                  Speedbrakes row is where they are, said once they settle.
-  Gear and Brakes   The aircraft keeps the gear handle down on the ground; BA says so.
-  Flight Controls   Control Disconnect Handle has four detents; the Ailerons and Elevators rows
-                    say which axis has let go.
+  Landing Gear   (Right Tilt Panel) The aircraft keeps the gear handle down on the ground; BA
+                 says so. The gravity gear, nitrogen blowdown and emergency brake handles are here.
+  Control Lock and Trim   Control Disconnect Handle has four detents; the Ailerons and
+                    Elevators rows say which axis has let go.
+  Pressurization and Bleed   CABIN ALT Switch is spring-loaded: Up or Down drives the cabin
+                    (manual mode) for as long as it is selected. Select Center to let go.
+  Fuel              CROSSFEED feeds both engines from the named tank: its boost pump runs and
+                    the crossfeed valve opens.
+  Right Audio and Dimming   ELT: On transmits; the aircraft reports only whether it transmits.
+  Crew Seat (Simulation)   Which touchscreens the windows open on and which altimeter the
+                    readouts use. Saved between sessions.
+  Aircraft Options (Simulation)   Three of the EFB's options, with no cockpit switch.
                     Separate Tiller Axis: Off (the default) steers the nosewheel with the rudder,
                     up to 78 degrees; On gives the rudder only 3.5 degrees and steers with a
                     separate tiller axis, so keep it Off unless you have a tiller axis bound.
-  Pressurization    CABIN ALT Switch is spring-loaded: Up or Down drives the cabin (manual mode)
-                    for as long as it is selected. Select Center to let go.
-  Fuel              CROSSFEED feeds both engines from the named tank: its boost pump runs and
-                    the crossfeed valve opens.
-  Oxygen and Emergency   ELT: On transmits; the aircraft reports only whether it transmits.
-  Crew Seat (Simulation)   Which touchscreens the windows open on and which altimeter the
-                    readouts use. Saved between sessions.
 
-COLD AND DARK TO APU, IN THE CHECKLIST'S ORDER (Left Tilt Panel section)
-  Electrical: STBY PWR Test (held three seconds; the green light shows a good test, then the
-  switch springs to Off), STBY PWR On, Left and Right BATT on, Left and Right AVN on.
-  APU: APU knob On; wait a few seconds for its self test, then Start (it springs back to On);
-  watch RPM to 100 percent; APU GEN On;
-  APU BLEED AIR on. Electrical: INTERIOR on. The bus tie closes itself on the ground.
+COLD AND DARK TO APU, IN THE CHECKLIST'S ORDER
+  Left Tilt Panel, Electrical: STBY PWR Test (held three seconds; the green light shows a good
+  test, then the switch springs to Off), STBY PWR On, Left and Right BATT on, Left and Right
+  AVN on.
+  Pedestal, APU: APU knob On; wait a few seconds for its self test, then Start (it springs back
+  to On); watch RPM to 100 percent.
+  Left Tilt Panel, Electrical: APU GEN On.
+  Pedestal, APU: APU BLEED AIR on.
+  Left Tilt Panel, Electrical: INTERIOR on. The bus tie closes itself on the ground.
   The touchscreens and the CAS come alive once the avionics have power.
 
 Volanta (app-wide):

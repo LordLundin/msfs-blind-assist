@@ -32,8 +32,89 @@ public class C680PanelStructureTests
     [Fact]
     public void SectionsFollowTheCockpit()
     {
-        var expected = new[] { "Glareshield", "Left Tilt Panel", "Right Tilt Panel", "Pedestal", "Circuit Breakers", "Simulation" };
+        var expected = new[] { "Overhead", "Glareshield", "Instrument Panel", "Left Tilt Panel", "Right Tilt Panel", "Pedestal", "Yokes",
+            "Side Consoles", "Cabin", "Circuit Breakers", "Simulation" };
         Assert.Equal(expected, Def().GetPanelStructure().Keys.ToArray());
+    }
+
+    /// <summary>Where a control sits in the cockpit (C680-FINDINGS/panel-layout-2026-12-14.md, approved 2026-12-14).</summary>
+    [Theory]
+    [InlineData("C680_LDG_L", "Overhead", "Exterior Lights")]
+    [InlineData("C680_KNOB_PANEL", "Overhead", "Cockpit Lighting")]
+    [InlineData("C680_KNOB_CKPT_R", "Overhead", "Cockpit Lighting")]
+    [InlineData("C680_EMER_LTS", "Overhead", "Emergency Lights and Passenger Signs")]
+    [InlineData("C680_SEAT_BELTS", "Overhead", "Emergency Lights and Passenger Signs")]
+    [InlineData("C680_AP_MASTER", "Glareshield", "Autopilot and Flight Director")]
+    [InlineData("C680_FIRE_L", "Glareshield", "Engine Fire")]
+    [InlineData("C680_MASTER_WARN_ACK", "Glareshield", "Master Warning and Caution")]
+    [InlineData("C680_SAI_BARO_SET", "Instrument Panel", "Standby Instrument")]
+    [InlineData("C680_CABIN_INTERNET", "Instrument Panel", "Standby Instrument")]
+    [InlineData("C680_BATT_L", "Left Tilt Panel", "Electrical")]
+    [InlineData("C680_PASS_OXY", "Left Tilt Panel", "Left Audio and Dimming")]
+    [InlineData("C680_COM1_121", "Left Tilt Panel", "Left Audio and Dimming")]
+    [InlineData("C680_KNOB_MFD", "Left Tilt Panel", "Left Audio and Dimming")]
+    [InlineData("C680_KNOB_GTC_MFD", "Left Tilt Panel", "Left Audio and Dimming")]
+    [InlineData("C680_GEAR", "Right Tilt Panel", "Landing Gear")]
+    [InlineData("C680_EMER_BRAKE", "Right Tilt Panel", "Landing Gear")]
+    [InlineData("C680_GRAV_GEAR_MAIN", "Right Tilt Panel", "Landing Gear")]
+    [InlineData("C680_GRAV_GEAR_NOSE", "Right Tilt Panel", "Landing Gear")]
+    [InlineData("C680_PITOT_L", "Right Tilt Panel", "Anti-Ice")]
+    [InlineData("C680_ELT", "Right Tilt Panel", "Right Audio and Dimming")]
+    [InlineData("C680_KNOB_PFD_R", "Right Tilt Panel", "Right Audio and Dimming")]
+    [InlineData("C680_BOOST_L", "Pedestal", "Fuel")]
+    [InlineData("C680_TRIM_NU", "Pedestal", "Pitch Trim and Rudder Bias")]
+    [InlineData("C680_RUDDER_BIAS", "Pedestal", "Pitch Trim and Rudder Bias")]
+    [InlineData("C680_AT_ARM", "Pedestal", "Thrust and Autothrottle")]
+    [InlineData("C680_TOGA", "Pedestal", "Thrust and Autothrottle")]
+    [InlineData("C680_FLAPS", "Pedestal", "Flaps and Speedbrake")]
+    [InlineData("C680_HYD_AUX", "Pedestal", "Hydraulics")]
+    [InlineData("C680_STARTER_L", "Pedestal", "Engine Start")]
+    [InlineData("C680_APU_KNOB", "Pedestal", "APU")]
+    [InlineData("C680_FIRE_APU", "Pedestal", "APU and Baggage Fire")]
+    [InlineData("C680_BAG_HEAT", "Pedestal", "APU and Baggage Fire")]
+    [InlineData("C680_PRESS_SRC", "Pedestal", "Pressurization and Bleed")]
+    [InlineData("C680_CVR_TEST", "Pedestal", "Cockpit Voice Recorder")]
+    [InlineData("C680_PARK_BRAKE", "Pedestal", "Control Lock and Trim")]
+    [InlineData("C680_TRIM_AIL_L", "Pedestal", "Control Lock and Trim")]
+    [InlineData("C680_AP_DISC", "Yokes", "Yoke")]
+    [InlineData("C680_CWS", "Yokes", "Yoke")]
+    [InlineData("C680_IDENT", "Yokes", "Yoke")]
+    [InlineData("C680_OXY_TEST_L", "Side Consoles", "Oxygen")]
+    [InlineData("C680_MASK_L", "Side Consoles", "Oxygen")]
+    [InlineData("C680_CABIN_OVERHEAD", "Cabin", "Cabin Lights and Music")]
+    [InlineData("C680_LIGHT_ENTRY", "Cabin", "Cabin Lights and Music")]
+    [InlineData("C680_LIGHT_VANITY", "Cabin", "Cabin Lights and Music")]
+    [InlineData("C680_SEAT", "Simulation", "Crew Seat")]
+    [InlineData("C680_AT_LOCK", "Simulation", "Aircraft Options")]
+    [InlineData("C680_TILLER", "Simulation", "Aircraft Options")]
+    [InlineData("C680_OXY_TWO", "Simulation", "Aircraft Options")]
+    public void EachControlSitsWhereTheCockpitHasIt(string key, string section, string panel)
+    {
+        var def = Def();
+        var holding = def.GetPanelControls().Where(p => p.Value.Contains(key)).Select(p => p.Key).ToList();
+        Assert.Equal(new[] { panel }, holding);
+        Assert.Contains(panel, def.GetPanelStructure()[section]);
+    }
+
+    /// <summary>The pitch trim rows are on the pedestal only, never repeated on the Yoke panel.</summary>
+    [Fact]
+    public void NoControlIsOnTwoPanels()
+    {
+        var dupes = Def().GetPanelControls().SelectMany(p => p.Value.Select(k => (Key: k, Panel: p.Key)))
+            .GroupBy(x => x.Key).Where(g => g.Count() > 1).Select(g => g.Key + ": " + string.Join(", ", g.Select(x => x.Panel))).ToList();
+        Assert.True(dupes.Count == 0, "On two panels: " + string.Join("; ", dupes));
+    }
+
+    /// <summary>The breaker panels: the left sidewall's buses first, then the right's.</summary>
+    [Fact]
+    public void BreakerPanelsAreTheLeftWallThenTheRight()
+    {
+        var def = new SkywardC680Definition();
+        def.AttachSimVersion(() => "FS2024");
+        var titles = def.GetPanelStructure()["Circuit Breakers"];
+        int firstRight = titles.FindIndex(t => t.StartsWith("Right ", StringComparison.Ordinal));
+        Assert.True(firstRight > 0);
+        Assert.All(titles.Skip(firstRight), t => Assert.StartsWith("Right ", t));
     }
 
     [Fact]

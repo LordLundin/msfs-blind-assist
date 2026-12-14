@@ -75,14 +75,25 @@ never decides, gates or auto-completes a pilot action.
 
 ## Panels (the cockpit, in the checklist's words)
 
+Each control sits in the section and panel for where it is in the cockpit, measured on the model's node
+positions (C680-FINDINGS/panel-layout-2026-12-14.md, the owner's decisions of 2026-12-14). Sections run
+overhead, glareshield, instrument panel, the tilt panels, the pedestal forward to aft, the yokes, the side
+consoles, then what is not in the cockpit; within a panel, rows run left to right, then forward to aft. The
+whole tree, controls and status rows, is one table in `SkywardC680Definition.Panels.cs`.
+
 | Section | Panels |
 |---|---|
-| Glareshield | Autopilot and Flight Director (the GMC 7200, XFR, both COURSE knobs), Warning and Fire (its "Annunciator Test" is a silent status row: `L:SW_SOV_TEST_ANNUNCIATOR` is the output of the MFD touchscreen's System Tests annunciator test, which no cockpit control writes, so BA does not write it either; run the test on the touchscreen), Standby Instrument (MENU button and baro knob) |
-| Left Tilt Panel | Electrical, APU, Engine Start, Anti-Ice, Exterior Lights, Interior Lighting |
-| Right Tilt Panel | Pressurization and Bleed (DUMP under its cover; on MSFS 2020 no cover row), Cabin Environment, Hydraulics, Fuel, Oxygen and Emergency |
-| Pedestal | Thrust and Autothrottle (reverse levers, per-lever thrust), Flaps Speedbrakes and Trim (typed trims), Gear and Brakes, Flight Controls, Yoke (MIC, COM 121.5), Passenger Signs and Cabin |
-| Circuit Breakers | One panel per bus (Left ELEC Bus 3, Left EMER Bus 2, STBY EQUIP Bus, and so on): all 111 breakers, generated from the model by `tools/c680-gen/gen-breakers.js` and grouped by `C680BreakerBuses`. MSFS 2024 only: the section is left out on 2020 |
-| Simulation | Crew Seat |
+| Overhead | Exterior Lights, Cockpit Lighting (PANEL, FLOOD, AUX and both cockpit light knobs), Emergency Lights and Passenger Signs (EMER LTS, PAX SAFETY, SEAT BELTS, the emergency lights' status row) |
+| Glareshield | Autopilot and Flight Director (the GMC 7200, XFR, both COURSE knobs), Engine Fire (both ENG FIRE buttons and bottles), Master Warning and Caution (on the main panel just above each PFD, filed here by the owner's choice; its "Annunciator Test" is a silent status row: `L:SW_SOV_TEST_ANNUNCIATOR` is the output of the MFD touchscreen's System Tests annunciator test, which no cockpit control writes, so BA does not write it either; run the test on the touchscreen) |
+| Instrument Panel | Standby Instrument (MENU button and baro knob; the Cabin Internet button, beside it, MSFS 2024 only) |
+| Left Tilt Panel | Electrical, Left Audio and Dimming (PASS OXY, COM 1 121.5, the left MIC, the left PFD, GTC and map dimmers, then the MFD and centre GTC dimmers, which sit on the forward pedestal but go with the other dimmers) |
+| Right Tilt Panel | Landing Gear (the gear handle, and the handles below the tilt panels: both gravity gear handles, the main one though it is on the cabin floor, nitrogen blowdown, emergency brake), Anti-Ice, Right Audio and Dimming (ELT, COM 2 121.5, the right MIC, the right dimmers) |
+| Pedestal | Fuel, Pitch Trim and Rudder Bias (the pitch trim rows, typed trim, SEC TRIM; only here, not on the Yoke panel), Thrust and Autothrottle (levers, reversers, AT, AT DISC, TOGA), Flaps and Speedbrake, Hydraulics, Engine Start, APU, APU and Baggage Fire (with BAG HEAT), Pressurization and Bleed (DUMP under its cover; on MSFS 2020 no cover row), Cockpit Voice Recorder, Temperature (status rows only), Control Lock and Trim (control lock, aileron and rudder trim, CSF DISCONNECT, PARK BRAKE) |
+| Yokes | Yoke (AP DISC, CWS, IDENT) |
+| Side Consoles | Oxygen (both OXY TEST buttons, both crew masks: their node is absent from the 2020 model, placed here by the owner's choice) |
+| Cabin | Cabin Lights and Music (the GTC cabin page's overhead lights, brightness, entry light and music volume; the vanity and baggage bay lights) |
+| Circuit Breakers | One panel per bus (Left ELEC Bus 3, Left EMER Bus 2, STBY EQUIP Bus, and so on), the left sidewall's buses, then the right's (the model's own order; `C680PanelStructureTests` pins it): all 111 breakers, generated from the model by `tools/c680-gen/gen-breakers.js` and grouped by `C680BreakerBuses`. MSFS 2024 only: the section is left out on 2020 |
+| Simulation | Crew Seat, Aircraft Options (the EFB's Lock Throttle On Autothrottle, Separate Tiller Axis and Second Oxygen Bottle: no cockpit node) |
 
 Rules that hold everywhere: a combo shows the aircraft's live switch position (on MSFS 2020 the
 GEN and APU GEN controls, having none to read, show the line and are named for it); a spring-loaded
@@ -355,7 +366,7 @@ gauge shows only its needle (the number is the blind pilot's needle).
   "Gear in transit" at once as the legs leave an end, then "Gear down" / "Gear up" once all three
   have held still for the settle; a leg that stops short is said per leg. Never the lever, never
   the vendor's `L:SW_SOV_HANDLING_GEAR_LOCKED` (a mechanical lock state the gauge does not read).
-  The Gear and Brakes panel's "Gear Indication" row holds the line.
+  The Landing Gear panel's "Gear Indication" row holds the line.
 - **Yaw damper on the ground** ([C680-50]): the vendor's YD servo writes the rudder axis every
   frame with no ground gate, so with the YD on the rudder barely steers the nosewheel (measured
   2026-12-07: 1 degree from 1 to 16 kt; 130 degrees in 19 s with it off). Engaging the AP turns the
@@ -369,7 +380,7 @@ gauge shows only its needle (the number is the blind pilot's needle).
 - **Lights and states on the generic path**: the transponder mode, the speed units, the
   glideslope rows (while the FMA is muted or unread), standby STD, ailerons and elevators
   connected, FADEC RESET L/R (`L:FADEC_EXT_RESET_L/R`, the fault lights; no CAS message), the
-  emergency lights (`L:SW_SOV_SAFETY_LIGHTS_ON`, Oxygen and Emergency panel) and, on MSFS 2024,
+  emergency lights (`L:SW_SOV_SAFETY_LIGHTS_ON`, Emergency Lights and Passenger Signs panel) and, on MSFS 2024,
   each generator on line (2020's GEN controls already speak the line). A key only one simulator
   reads has no Ctrl+M row on the other (`C680ElectricalSources.IsShownIn`, [C680-37]).
 - **FMA (the autopilot's modes)**: each change the PFD's flight mode annunciator shows is spoken in

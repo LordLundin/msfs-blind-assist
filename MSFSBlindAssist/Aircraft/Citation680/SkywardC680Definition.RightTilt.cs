@@ -4,8 +4,8 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.Citation680;
 
 /// <summary>
-/// Right Tilt Panel: Pressurization and Bleed, Cabin Environment, Hydraulics, Fuel, Oxygen and
-/// Emergency. Every selector's position words are the model's own (checked live where the
+/// The variables of Pressurization and Bleed, the temperatures and baggage heat, Hydraulics, Fuel, oxygen, the CVR and
+/// the ELT (built here as they were on the first panel tree; each control's panel is in the .Panels.cs partial). Every selector's position words are the model's own (checked live where the
 /// order was not obvious — see docs/citation680-variables.md).
 /// </summary>
 public partial class SkywardC680Definition
@@ -103,17 +103,6 @@ public partial class SkywardC680Definition
             Cache(v, k);
         return v;
     }
-
-    private static readonly List<string> PressControls = new() { "C680_PRESS_SRC", "C680_BLEED_L", "C680_BLEED_R", "C680_PRESS_MODE", "C680_CABIN_ALT_SW", "C680_PRESS_DUMP_COVER", "C680_PRESS_DUMP", "C680_PRESS_RATE" };
-    private static readonly List<string> PressDisplay = new() { "C680_CABIN_ALT", "C680_CABIN_RATE", "C680_CABIN_DIFF", "C680_LDG_ELEV", "C680_PRESS_EMER", "C680_DUCT_CKPT", "C680_DUCT_CABIN", "C680_BLEED_ENG_L", "C680_BLEED_ENG_R", "C680_ECS_ACTIVE" };
-    private static readonly List<string> EnvironmentControls = new() { "C680_BAG_HEAT" };
-    private static readonly List<string> EnvironmentDisplay = new() { "C680_CKPT_TMP_SEL", "C680_CKPT_TMP", "C680_CABIN_TMP_SEL", "C680_CABIN_TMP", "C680_CKPT_FAN", "C680_AVN_FAN" };
-    private static readonly List<string> HydraulicsControls = new() { "C680_HYD_AUX", "C680_HYD_SW_1_COVER", "C680_HYD_SW_1", "C680_HYD_SW_2_COVER", "C680_HYD_SW_2" };
-    private static readonly List<string> HydraulicsDisplay = new() { "C680_HYD_PSI", "C680_HYD_QTY", "C680_HYD_PUMP_L", "C680_HYD_PUMP_R", "C680_HYD_AUX_ON" };
-    private static readonly List<string> FuelControls = new() { "C680_BOOST_L", "C680_BOOST_R", "C680_CROSSFEED" };
-    private static readonly List<string> FuelDisplay = new() { "C680_FUEL_L_LB", "C680_FUEL_R_LB", "C680_FUEL_TOTAL_LB", "C680_FUEL_LOW", "C680_FUEL_IMBAL", "C680_BOOST_L_ON", "C680_BOOST_R_ON", "C680_FUEL_USED_L", "C680_FUEL_USED_R" };
-    private static readonly List<string> OxygenControls = new() { "C680_PASS_OXY", "C680_MASK_L", "C680_MASK_R", "C680_OXY_TEST_L", "C680_OXY_TEST_R", "C680_OXY_TWO", "C680_CVR_HEADSET", "C680_CVR_TEST", "C680_CVR_ERASE", "C680_ELT" };
-    private static readonly List<string> OxygenDisplay = new() { "C680_OXY_L_PSI", "C680_OXY_R_PSI", "C680_OXY_FLOW", "C680_CVR_IND", "C680_EMER_LTS_ON" };
 
     // The panel's writes, the CVR holds among them, are built in C680Commands ([C680-1]).
 

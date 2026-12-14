@@ -46,14 +46,19 @@ Two settings are worth a look before the first flight:
 
 ## How the panels are organised {#c680-panels}
 
-Press Ctrl+1 for the Sections list and Ctrl+2 for the Panels list. The panels follow the cockpit, and the controls are named in the words of the aircraft's own checklist.
+Press Ctrl+1 for the Sections list and Ctrl+2 for the Panels list. Each control is in the section for where it sits in the cockpit, and the controls are named in the words of the aircraft's own checklist. The sections go from the overhead down to the pedestal, front to back, then the yokes and side consoles. Within a panel, the controls go from left to right, then front to back.
 
-- **Glareshield**: Autopilot and Flight Director, Warning and Fire, Standby Instrument.
-- **Left Tilt Panel**: Electrical, APU, Engine Start, Anti-Ice, Exterior Lights, Interior Lighting.
-- **Right Tilt Panel**: Pressurization and Bleed, Cabin Environment, Hydraulics, Fuel, Oxygen and Emergency.
-- **Pedestal**: Thrust and Autothrottle, Flaps Speedbrakes and Trim, Gear and Brakes, Flight Controls, Yoke, Passenger Signs and Cabin.
-- **Circuit Breakers** (MSFS 2024 only): one panel per bus, with every breaker on it.
-- **Simulation**: Crew Seat.
+- **Overhead**: Exterior Lights (LDG, TAXI, RECOG, PULSE, ANTI COLL, WING, TAIL FLOOD); Cockpit Lighting (the PANEL, FLOOD and AUX knobs, and the Left and Right Cockpit Light knobs); Emergency Lights and Passenger Signs (EMER LTS, PAX SAFETY, SEAT BELTS).
+- **Glareshield**: Autopilot and Flight Director (the autopilot controller and both COURSE knobs); Engine Fire (both ENG FIRE buttons and their bottles); Master Warning and Caution.
+- **Instrument Panel**: Standby Instrument (its menu, knob and baro), with the Cabin Internet button beside it.
+- **Left Tilt Panel**: Electrical (BATT, STBY PWR, AVN, ELEC, TRU, GEN, EXT PWR, APU GEN, BUS TIE, INTERIOR); Left Audio and Dimming (PASS OXY, COM 1 121.5, the left MIC button, and the display dimmers: left PFD, left touchscreen and left map, then the MFD and its touchscreens).
+- **Right Tilt Panel**: Landing Gear (the gear handle, then the handles below the tilt panels: both gravity gear handles, the nitrogen blowdown and the emergency brake); Anti-Ice (PITOT/STATIC, the engine and wing anti-ice, WING XFLOW, the windshield fan); Right Audio and Dimming (ELT, COM 2 121.5, the right MIC button, the right PFD, touchscreen and map dimmers).
+- **Pedestal**, front to back: Fuel (the boost pumps and crossfeed); Pitch Trim and Rudder Bias (the pitch trim, the secondary trim, rudder bias); Thrust and Autothrottle (the thrust and reverser levers, and AT, AT Disconnect and TO/GA on the levers); Flaps and Speedbrake; Hydraulics; Engine Start (the starters, RUN/STOP, STARTER DISENG, FADEC RESET, T/R EMER STOW); APU (the APU knob, APU BLEED AIR, MAX COOL); APU and Baggage Fire (APU FIRE, BAGGAGE FIRE, Second Bag Bottle, BAG HEAT); Pressurization and Bleed; Cockpit Voice Recorder; Temperature (the cockpit and cabin temperatures); Control Lock and Trim (the control lock, aileron and rudder trim, the control disconnect handle, the parking brake).
+- **Yokes**: Yoke (AP Disconnect, CWS, IDENT).
+- **Side Consoles**: Oxygen (the oxygen test buttons and the crew masks).
+- **Cabin**: Cabin Lights and Music (the cabin overhead lights and their brightness, the entry light and the music volume, as on the touchscreen's cabin page, then the vanity and baggage bay lights).
+- **Circuit Breakers** (MSFS 2024 only): one panel per bus, with every breaker on it, the left sidewall's buses first, then the right's.
+- **Simulation**: Crew Seat; Aircraft Options (three options the aircraft sets on its EFB, with no cockpit switch: Lock Throttle On Autothrottle, Separate Tiller Axis, Second Oxygen Bottle).
 
 Each panel has a Status Display: press Ctrl+3 to move to it and read it with the arrow keys.
 
@@ -69,11 +74,13 @@ There are no panels for what the aircraft operates on a touchscreen or on its EF
 
 ### Cold and dark to the APU {#c680-panels-cold-dark}
 
-In the checklist's order, on the Left Tilt Panel:
+In the checklist's order:
 
-1. **Electrical**: STBY PWR Test (held three seconds; then it springs to Off), STBY PWR On, Left and Right BATT on, Left and Right AVN on.
-2. **APU**: the APU knob On. Wait a few seconds for its self test, then Start. Watch its RPM reach 100 percent, then APU GEN On, then APU BLEED AIR on.
-3. **Electrical**: INTERIOR on.
+1. **Left Tilt Panel, Electrical**: STBY PWR Test (held three seconds; then it springs to Off), STBY PWR On, Left and Right BATT on, Left and Right AVN on.
+2. **Pedestal, APU**: the APU knob On. Wait a few seconds for its self test, then Start. Watch its RPM reach 100 percent on this panel's status display.
+3. **Left Tilt Panel, Electrical**: APU GEN On.
+4. **Pedestal, APU**: APU BLEED AIR on.
+5. **Left Tilt Panel, Electrical**: INTERIOR on.
 
 The touchscreens and the CAS come alive once the avionics have power. The [First Officer](#c680-first-officer) can do all of this for you.
 
@@ -181,7 +188,7 @@ A button you press with Space reads its new state. One you press by its Alt lett
 
 When NAV, APR, BC or ALT is on, its button reads the modes the annunciator shows for it, in the Ctrl+A and Ctrl+H windows too: APR says *"LOC, GS armed"* while the approach is armed, then *"LOC, GS"* once both are captured; NAV says, for example, *"FMS armed"*; ALT says *"ALTS"* while it captures the altitude.
 
-The same buttons are on the **Autopilot and Flight Director** panel, with the XFR button and both COURSE knobs.
+The controller's buttons are also on the **Autopilot and Flight Director** panel (Glareshield section), with the XFR button and both COURSE knobs. TO/GA, AT and AT Disconnect are on the thrust levers, so they are on the Pedestal's **Thrust and Autothrottle** panel. AP Disconnect is on the yoke, on the **Yoke** panel (Yokes section).
 
 ### Setting targets {#c680-ap-targets}
 
@@ -333,12 +340,12 @@ BA works on both simulators and picks the right controls for the one you run. Th
 ## Things worth knowing {#c680-quirks}
 
 - **Yaw damper and steering.** While the yaw damper is on, it holds the rudder and the rudder barely steers the nosewheel. Turn it off before taxi and after landing, with the YD button on the Autopilot panel or AP Disconnect on the yoke (which turns off the autopilot too). BA never switches it for you, apart from the First Officer's Manage yaw damper setting.
-- **Separate Tiller Axis** (Flight Controls panel): keep it Off, the default, unless you have a tiller axis bound. Off, the rudder steers the nosewheel up to 78 degrees; On, the rudder gets only 3.5 degrees.
+- **Separate Tiller Axis** (Simulation section, Aircraft Options panel): keep it Off, the default, unless you have a tiller axis bound. Off, the rudder steers the nosewheel up to 78 degrees; On, the rudder gets only 3.5 degrees.
 - **The parking brake** holds only with hydraulic pressure. On a cold aircraft there is none: set it with the toe brakes held, then switch the AUX HYD PUMP on until the brake holds. Set without the toe brakes, it does not hold on the pump's pressure: hold them and set it again. If the handle is set and the brakes do not hold, the CAS caution PARK BRAKE LOW PRESS tells you. BA never presses the brakes for you.
 - **The APU generator** comes on line only with the APU at 100 percent, the left generator off line and no engine start in progress.
 - **Speedbrakes** need hydraulic pressure to move; with none, they stay put and nothing is said.
 - **A thrust reverser lever** at Stowed puts its thrust lever back to idle.
-- **CABIN ALT** on the Pressurization panel is spring-loaded: Up or Down drives the cabin for as long as it is selected. Select Center to let go.
+- **CABIN ALT** on the Pressurization and Bleed panel is spring-loaded: Up or Down drives the cabin for as long as it is selected. Select Center to let go.
 - **Not offered, on purpose**: the maps, weather radar, charts and tapes as pictures (their labels and data are read), the passenger cabin display, and the cabin's decorative moving parts.
 
 <nav class="guide-nav" aria-label="Guide chapters" markdown="1">

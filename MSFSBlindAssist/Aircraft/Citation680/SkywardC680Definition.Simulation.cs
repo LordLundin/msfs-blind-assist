@@ -4,7 +4,9 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 
 /// <summary>
 /// Simulation: the Crew Seat setting (which touchscreens the windows open on and which
-/// altimeter the readouts use). The vendor EFB's options are set in the EFB window's Settings page.
+/// altimeter the readouts use). Its Aircraft Options panel holds three of the vendor EFB's options, which no cockpit
+/// switch has (lock throttle on autothrottle, separate tiller axis, second oxygen bottle; their variables are built
+/// with the pedestal's and the oxygen's); the rest are set in the EFB window's Settings page.
 /// </summary>
 public partial class SkywardC680Definition
 {
@@ -20,8 +22,6 @@ public partial class SkywardC680Definition
 
         return v;
     }
-
-    private static readonly List<string> SeatControls = new() { "C680_SEAT" };
 
     /// <summary>A Crew Seat pick: saved, no sim write and no speech (the screen reader read the pick, CORE-7).</summary>
     private bool HandleSimulationSet(string varKey, double value, SimConnectManager sc)

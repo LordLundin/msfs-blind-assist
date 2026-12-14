@@ -24,77 +24,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
     public override string AircraftName => "Skyward Citation Sovereign+";
     public override string AircraftCode => "SKYWARD_C680";
 
-    // ==================================================================================
-    // Panel structure — the real Sovereign+ cockpit. Sections are cockpit areas, panels the
-    // switch groups a Sovereign pilot names. Panel names key a FLAT dictionary, so none repeats.
-    // ==================================================================================
-
-    // Not panels: what a touchscreen or the vendor EFB owns (radios, FMS, doors, ground equipment,
-    // fuel and payload, water, the EFB's options) - the touchscreen windows and the EFB window do those.
-    // The breakers' section lists the bus panels with a breaker the running simulator shows: none on MSFS 2020, whose
-    // package has no breakers (C680ElectricalSources.Fs2024OnlyControls), so the section is left out there.
-    // MainForm rebuilds its section list once the simulator is known (RefreshSectionsForSimulator).
-    public override Dictionary<string, List<string>> GetPanelStructure()
-    {
-        var structure = new Dictionary<string, List<string>>
-        {
-            ["Glareshield"] = new() { AutopilotPanel, WarningPanel, StandbyPanel },
-            ["Left Tilt Panel"] = new() { ElectricalPanel, ApuPanel, StartPanel, AntiIcePanel, ExteriorLightsPanel, InteriorLightingPanel },
-            ["Right Tilt Panel"] = new() { PressPanel, EnvironmentPanel, HydraulicsPanel, FuelPanel, OxygenPanel },
-            ["Pedestal"] = new() { ThrustPanel, FlapsPanel, GearPanel, FlightControlsPanel, YokePanel, SignsPanel },
-        };
-        var breakerPanels = C680BreakerBuses.Panels().Where(p => p.Keys.Any(k => C680ElectricalSources.IsShownIn(k, Sim))).Select(p => p.Title).ToList();
-        if (breakerPanels.Count > 0) structure[BreakersSection] = breakerPanels;
-        structure["Simulation"] = new() { SeatPanel };
-        return structure;
-    }
-
-    private const string BreakersSection = "Circuit Breakers";
-
-    private const string AutopilotPanel = "Autopilot and Flight Director", WarningPanel = "Warning and Fire", StandbyPanel = "Standby Instrument",
-        ElectricalPanel = "Electrical", ApuPanel = "APU", StartPanel = "Engine Start", AntiIcePanel = "Anti-Ice",
-        ExteriorLightsPanel = "Exterior Lights", InteriorLightingPanel = "Interior Lighting",
-        PressPanel = "Pressurization and Bleed", EnvironmentPanel = "Cabin Environment", HydraulicsPanel = "Hydraulics",
-        FuelPanel = "Fuel", OxygenPanel = "Oxygen and Emergency",
-        ThrustPanel = "Thrust and Autothrottle", FlapsPanel = "Flaps Speedbrakes and Trim", GearPanel = "Gear and Brakes",
-        FlightControlsPanel = "Flight Controls", YokePanel = "Yoke", SignsPanel = "Passenger Signs and Cabin",
-        SeatPanel = "Crew Seat";
-
-    // ==================================================================================
-    // Panel controls. EVERY panel gets an entry even while empty — MainForm's panel build
-    // returns early for a panel absent from GetPanelControls() and the panel then renders
-    // completely blank (the HS787 Flight Data trap).
-    // ==================================================================================
-
-    protected override Dictionary<string, List<string>> BuildPanelControls()
-    {
-        var controls = new Dictionary<string, List<string>>();
-        foreach (var panels in GetPanelStructure().Values)
-            foreach (var panel in panels) controls[panel] = new List<string>();
-        controls[ElectricalPanel] = new(ElectricalControls);
-        controls[ApuPanel] = new(ApuControls);
-        controls[StartPanel] = new(StartControls);
-        controls[AntiIcePanel] = new(AntiIceControls);
-        controls[ExteriorLightsPanel] = new(ExteriorLightsControls);
-        controls[InteriorLightingPanel] = new(InteriorLightingControls);
-        controls[PressPanel] = new(PressControls);
-        controls[EnvironmentPanel] = new(EnvironmentControls);
-        controls[HydraulicsPanel] = new(HydraulicsControls);
-        controls[FuelPanel] = new(FuelControls);
-        controls[OxygenPanel] = new(OxygenControls);
-        controls[AutopilotPanel] = new(AutopilotControls);
-        controls[WarningPanel] = new(WarningControls);
-        controls[StandbyPanel] = new(StandbyControls);
-        controls[ThrustPanel] = new(ThrustControls);
-        controls[FlapsPanel] = new(FlapsControls);
-        controls[GearPanel] = new(GearControls);
-        controls[FlightControlsPanel] = new(FlightControlsControls);
-        controls[YokePanel] = new(YokeControls);
-        controls[SignsPanel] = new(SignsControls);
-        foreach (var bus in C680BreakerBuses.Panels()) controls[bus.Title] = new(bus.Keys);
-        controls[SeatPanel] = new(SeatControls);
-        return controls;
-    }
+    // The panel tree (sections, panels and what each shows) is in SkywardC680Definition.Panels.cs.
 
     /// <summary>
     /// The shared base variables first, as every aircraft: the ground state, the 1,000-foot and ground-speed
@@ -124,27 +54,6 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         return vars;
     }
 
-    public override Dictionary<string, List<string>> GetPanelDisplayVariables() => new()
-    {
-        [ElectricalPanel] = C680ElectricalSources.Keys(C680ElectricalSources.Electrical, Sim),
-        [ApuPanel] = C680ElectricalSources.Keys(C680ElectricalSources.Apu, Sim),
-        [StartPanel] = new(StartDisplay),
-        [AntiIcePanel] = new(AntiIceDisplay),
-        [ExteriorLightsPanel] = new(ExteriorLightsDisplay),
-        [PressPanel] = new(PressDisplay),
-        [EnvironmentPanel] = new(EnvironmentDisplay),
-        [HydraulicsPanel] = new(HydraulicsDisplay),
-        [FuelPanel] = new(FuelDisplay),
-        [OxygenPanel] = new(OxygenDisplay),
-        [AutopilotPanel] = new(AutopilotDisplay),
-        [WarningPanel] = new(WarningDisplay),
-        [StandbyPanel] = new(StandbyDisplay),
-        [ThrustPanel] = new(ThrustDisplay),
-        [FlapsPanel] = new(FlapsDisplay),
-        [GearPanel] = new(GearDisplay),
-        [FlightControlsPanel] = new(FlightControlsDisplay),
-        [YokePanel] = new(YokeDisplay)
-    };
     public override Dictionary<string, string> GetButtonStateMapping() => new();
 
     /// <summary>

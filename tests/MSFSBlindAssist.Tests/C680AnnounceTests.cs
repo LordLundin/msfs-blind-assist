@@ -84,7 +84,7 @@ public class C680AnnounceTests
             Assert.DoesNotContain(leg, rows);
             Assert.True(Def.IsMuteWrapExempt(leg), $"{leg} speaks the Gear row's line ([VAR-8])");
         }
-        Assert.Contains("C680_GEAR_STATE", Def.GetPanelDisplayVariables()["Gear and Brakes"]);
+        Assert.Contains("C680_GEAR_STATE", Def.GetPanelDisplayVariables()["Landing Gear"]);
     }
 
     // ---- the settle ([C680-45])
