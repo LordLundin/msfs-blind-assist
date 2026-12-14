@@ -62,20 +62,6 @@ internal static class C680FoProcedures
     public const int ApuStartSeconds = 90;
     /// <summary>The definition holds STBY PWR in Test for three seconds and lets it spring to Off; this waits past it.</summary>
     public const int StandbyTestSeconds = 6;
-    /// <summary>How long the aux hydraulic pump may run for a cold parking brake before the flow switches it off
-    /// again: inside the two minutes after which the pump warns (owner, 2026-12-10), with time for the Captain to set
-    /// the brake again after <see cref="ParkBrakePromptSeconds"/>. Live 2026-12-10, cold and dark: handle set, PARK
-    /// BRAKE LOW PRESS, the handle set again and the pump on, 2700 psi and Held, all in 38 s.</summary>
-    public const int AuxPumpBrakeWaitSeconds = 60;
-
-    /// <summary>
-    /// When the brake still does not hold on the pump's pressure, the Captain is asked to set it again with the toe brakes
-    /// held: the aircraft holds on pressure only when the handle was last set with the toe brakes pressed (measured
-    /// 2026-12-13: set without them, 45 s of 2700 psi left it Released). The pressure is up about 2 s after the pump.
-    /// </summary>
-    public const int ParkBrakePromptSeconds = 10;
-
-    internal const string ParkBrakeNotHoldingPrompt = "Parking brake not holding. Hold the toe brakes and set it again.";
     /// <summary>Shutdown waits this long after the lights before the batteries go off.</summary>
     public const int BatteriesOffDelaySeconds = 30;
 
@@ -129,28 +115,6 @@ internal static class C680FoProcedures
                 left ? E.LeftRunField : E.RightRunField, On).StopOnFailure()
             .Check(prefix + "_IDLE", $"{side} engine at idle", running, On, IdleSeconds, cl).StopOnFailure();
     }
-
-    /// <summary>Whether the First Officer switches the aux pump on for the parking brake: the brake reads definitively
-    /// released (unread is not released, so nothing is switched on blind) and the pump does not read on (a pump the
-    /// pilot runs is the pilot's). Pure.</summary>
-    internal static bool AuxPumpNeeded(double parkBrakeState, double auxPump)
-        => !double.IsNaN(parkBrakeState) && parkBrakeState < 0.5 && !(auxPump > 0.5);
-
-    private const string ParkBrakeStateKey = "C680_PARK_BRAKE_STATE";
-
-    // Cold and dark the brakes have no hydraulic pressure: the handle set gives PARK BRAKE LOW PRESS and the brake
-    // stays Released (live 2026-12-10). Only then, and only with the pump off, the First Officer switches the aux
-    // pump on, waits for the brake to hold, and switches it off again; the Captain's handle may come before or
-    // after the pump (both held live). A brake already holding adds nothing, silently. A stop in between has the
-    // executor switch the pump off ([FOC-7]).
-    private static C680FoPhase AuxPumpForParkBrake(this C680FoPhase p, string prefix)
-        => p.SetWhen(prefix + "_ON", "Aux hydraulic pump: on, for the parking brake", C680FoActionExecutor.AuxPumpKey, 1,
-                s => AuxPumpNeeded(s.GetValue(ParkBrakeStateKey), s.GetValue(C680FoActionExecutor.AuxPumpKey)))
-            .Check(prefix + "_BRAKE", "Parking brake holding on aux pump pressure", ParkBrakeStateKey, On, AuxPumpBrakeWaitSeconds)
-            .CaptainPrompt(ParkBrakePromptSeconds, ParkBrakeNotHoldingPrompt)
-            .RunOnlyIfSent(prefix + "_ON")
-            .SetWhen(prefix + "_OFF", "Aux hydraulic pump: off", C680FoActionExecutor.AuxPumpKey, 0, _ => true)
-            .RunOnlyIfSent(prefix + "_ON");
 
     private static C680FoPhase BuildPreparation()
     {
@@ -220,7 +184,8 @@ internal static class C680FoProcedures
         const string P = BeforeEngineStart;
         return new C680FoPhase(P, "Engine Start","Your checks and clearance, then lights and signs, APU air off, and both engines started, left first.")
             .Guard("BS_BATT", "Batteries on", E.BattsOnField)
-            .Captain("BS_PARK", "Parking brake: set.", s => s.IsOn("C680_PARK_BRAKE"))
+            // The brake set or released (a pushback start has it released): the Captain's, and nothing waits on it.
+            .Captain("BS_PARK", "Parking brake: as required.", null, L(P, "PARK BRAKE"))
             .Captain("BS_DOOR", "Cabin door: closed, on the EFB.", null, L(P, "CABIN DOOR"))
             .Captain("BS_PAX", "Passenger briefing, seats and seat belts, cockpit windows: done.", null,
                 L(P, "PAX BRIEFING"), L(P, "SEATS/SEATBELTS"), L(P, "COCKPIT WINDOWS"))
@@ -229,8 +194,6 @@ internal static class C680FoProcedures
             .Captain("BS_ACARS", "Start ACARS.")
             .Captain("BS_EXT_PWR", "External power: disconnected. Chocks: removed, on the EFB.", s => s.IsOn(E.ExternalPowerOffField))
             .Captain("BS_CLEARANCE", "Obtain pushback and start clearance.")
-            .AuxPumpForParkBrake("BS_AUX_HYD")
-            .Check("BS_PARK_HOLDING", "Parking brake holding", "C680_PARK_BRAKE_STATE", On, 5, L(P, "PARK BRAKE")).StopOnFailure()
             .Set("BS_RECOG", "Ground recognition light: on", "C680_RECOG", 1)
             .Set("BS_NAV", "NAV lights: on", "C680_FO_NAV_LIGHTS", 1, "C680_NAV_LT", On, L(P, "GND RECOG&NAV LIGHTS"))
             .Set("BS_PAX_SAFETY", "Passenger safety: on", "C680_PAX_SAFETY", 1, L(P, "PAX SAFETY"))

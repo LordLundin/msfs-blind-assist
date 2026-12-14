@@ -303,9 +303,9 @@ Output **Shift+C** opens the "Citation Sovereign+ First Officer" (see [The First
 
 It sets the switches each phase needs, one at a time: the standby power test, the batteries and emergency lights, the APU start with its generator and bleed, avionics and interior power, the signs, both engine starts, the generators, bleeds and crossfeed, the lights at each phase, pitot heat, the gear after takeoff and before landing, the speedbrakes, the flaps and trims after landing, the transponder and the radar. Each engine start is shown step by step: the starter, the wait for N2, RUN, and the wait for idle.
 
-Before the starts, if the parking brake reads released on a cold aircraft, it runs the auxiliary hydraulic pump until the brake holds, for at most a minute, then switches it off. Set the parking brake with the toe brakes held: the aircraft holds it on pump pressure only then. If the brake has not held after 10 seconds, the First Officer says *"Captain action required: Parking brake not holding. Hold the toe brakes and set it again."* and waits for it. In Parking it stops the engines after two minutes at idle. In Shutdown the batteries go off 30 seconds after everything else.
+Engine Start begins with *"Parking brake: as required."*: set it or leave it released as your departure needs, for example released for a pushback. The starts go ahead either way. In Parking it stops the engines after two minutes at idle. In Shutdown the batteries go off 30 seconds after everything else.
 
-It also checks, and tells you when something does not hold: the parking brake, the bus tie after start, the takeoff configuration, and at line-up the speedbrakes and the stabilizer trim in its takeoff band.
+It also checks, and tells you when something does not hold: the parking brake in Parking, the bus tie after start, the takeoff configuration, and at line-up the speedbrakes and the stabilizer trim in its takeoff band.
 
 ### What stays yours {#c680-fo-yours}
 
