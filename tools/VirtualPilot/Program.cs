@@ -46,8 +46,11 @@ if (opt == null) return 2;
 #if !MAINAPP
 // The flare trainer is the one mode with sound and real time: the pilot flies the flare by ear against the
 // real visual guidance (docs/virtual-pilot.md, "Flare trainer"), so it runs before the harness's hooks are set.
-// `flare --selftest` prints each start and the ear pilot's landing from it, with no window and no sound.
-if (opt.Mode == "flare") return opt.SelfTest ? VirtualPilot.Approach.FlareTrainer.Check() : VirtualPilot.Approach.FlareTrainer.Run();
+// `flare --selftest` prints each start and the ear pilot's landing from it, with no window and no sound;
+// `flare --joystick` prints the game controllers found, their axes and what they read, with no window and no sound.
+if (opt.Mode == "flare")
+    return opt.Joystick ? VirtualPilot.Approach.GameControllerInput.Probe()
+        : opt.SelfTest ? VirtualPilot.Approach.FlareTrainer.Check() : VirtualPilot.Approach.FlareTrainer.Run();
 #endif
 
 var simNow = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
@@ -3653,6 +3656,7 @@ sealed class Options
     public string Mode = "all"; public int Airports = 100; public List<string>? Icaos;
     public (int i, int n)? Shard; public int TaxiPerAirport = 6; public string Out = ""; public string? Trace;
     public string? Scenario; public bool SelfTest; public string? Record;   // approach mode
+    public bool Joystick;                                                   // flare mode: --joystick, the controller probe
     public double? CaptureGain;                                             // approach mode, stage 4 apps
     public string? Vertical;                                                // approach mode, stage 5 apps: name=value[,name=value...]
     public string? Replay; public int ReplayApproach; public string? Aircraft; // approach mode: replay a flight recording
@@ -3679,6 +3683,7 @@ sealed class Options
                 case "--trace": o.Trace = a[++i]; break;
                 case "--scenario": o.Scenario = a[++i]; break;
                 case "--selftest": o.SelfTest = true; break;
+                case "--joystick": o.Joystick = true; break;
                 case "--record": o.Record = a[++i]; break;
                 case "--capture-gain": o.CaptureGain = double.Parse(a[++i], System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--vertical": o.Vertical = a[++i]; break;

@@ -186,4 +186,146 @@ public class FlareTrainerLogicTests
             FlareVerdict.LogLine("KMIA", Try(1012, 2.21, 5.94, signed: -1.0), 52.4, 98.6, 31.2, true));
         Assert.Contains("|earPilotFpm=NA|", FlareVerdict.LogLine("X", Try(200, 0.1, 0.2, ear: double.NaN), double.NaN, 100, 0, false));
     }
+
+    // ---- The game controller's stick and throttle ----
+
+    [Theory]
+    [InlineData(0, -1.0)]
+    [InlineData(65535, 1.0)]
+    [InlineData(32767, 0.0)]       // DirectInput's own middle of 0 to 65535, a hair under the exact centre
+    [InlineData(-100, -1.0)]       // a reading past its range clamps
+    public void A_raw_axis_reads_minus_one_to_one_over_its_range(int raw, double expected)
+        => Assert.Equal(expected, StickMapping.Normalize(raw, 0, 65535), 3);
+
+    [Fact]
+    public void A_signed_range_reads_the_same_way_and_a_broken_range_reads_centre()
+    {
+        Assert.Equal(0.5, StickMapping.Normalize(500, -1000, 1000), 9);
+        Assert.Equal(0.0, StickMapping.Normalize(500, 10, 10), 9);
+    }
+
+    [Fact]
+    public void Inside_the_deadzone_the_stick_commands_nothing()
+    {
+        Assert.Equal(0.0, StickMapping.Deflection(0.0), 9);
+        Assert.Equal(0.0, StickMapping.Deflection(StickMapping.DeadzoneFrac), 9);
+        Assert.Equal(0.0, StickMapping.Deflection(-StickMapping.DeadzoneFrac), 9);
+        Assert.Equal(0.0, StickMapping.Deflection(double.NaN), 9);
+        Assert.True(StickMapping.DeadzoneFrac <= 0.05, "the centre deadzone stays small");
+    }
+
+    [Fact]
+    public void Past_the_deadzone_the_deflection_rises_from_nothing_to_full_and_keeps_its_sign()
+    {
+        double dz = StickMapping.DeadzoneFrac;
+        Assert.Equal(0.0, StickMapping.Deflection(dz + 1e-12), 6);          // no step leaving the deadzone
+        Assert.Equal(0.5, StickMapping.Deflection(dz + (1 - dz) / 2), 9);
+        Assert.Equal(1.0, StickMapping.Deflection(1.0), 9);
+        Assert.Equal(-1.0, StickMapping.Deflection(-1.0), 9);
+        Assert.Equal(-0.5, StickMapping.Deflection(-(dz + (1 - dz) / 2)), 9);
+    }
+
+    [Fact]
+    public void Full_aft_stick_settles_on_the_full_pitch_rate_nose_up_and_full_forward_nose_down()
+    {
+        var r = new RateResponse(StickMapping.PitchRateFullDegS, StickMapping.PitchResponseS);
+        for (int i = 0; i < 300; i++) r.Step(1.0, 1.0 / 30);
+        Assert.Equal(5.0, r.Rate, 6);
+        for (int i = 0; i < 300; i++) r.Step(-1.0, 1.0 / 30);
+        Assert.Equal(-5.0, r.Rate, 6);
+    }
+
+    [Fact]
+    public void The_gains_sit_the_recorded_pilot_rates_inside_the_stick_travel()
+    {
+        // The C680's recorded flare pitch rate (3°/s) and final roll rate (5°/s) need part of the travel, not all of it.
+        Assert.Equal(5.0, StickMapping.PitchRateFullDegS, 9);
+        Assert.Equal(10.0, StickMapping.RollRateFullDegS, 9);
+        Assert.Equal(0.6, 3.0 / StickMapping.PitchRateFullDegS, 9);
+    }
+
+    [Fact]
+    public void The_pitch_rate_follows_the_stick_with_the_short_period_lag()
+    {
+        var r = new RateResponse(5.0, 0.3);
+        r.Step(1.0, 0.3);   // one time constant
+        Assert.Equal(5.0 * (1 - Math.Exp(-1)), r.Rate, 9);
+        // Frame size does not change where it gets: ten frames of 0.03 s land where one of 0.3 s does.
+        var f = new RateResponse(5.0, 0.3);
+        for (int i = 0; i < 10; i++) f.Step(1.0, 0.03);
+        Assert.Equal(r.Rate, f.Rate, 9);
+    }
+
+    [Fact]
+    public void Let_go_the_rate_dies_away_and_the_attitude_holds()
+    {
+        var r = new RateResponse(5.0, 0.3);
+        for (int i = 0; i < 90; i++) r.Step(0.6, 1.0 / 30);
+        Assert.Equal(3.0, r.Rate, 3);   // 60 % aft: the recorded pilot's 3°/s, settled in three seconds
+        double moved = 0;
+        for (int i = 0; i < 90; i++) moved += r.Step(0.0, 1.0 / 30) / 30;
+        Assert.Equal(0.0, r.Rate, 3);
+        Assert.InRange(moved, 0.7, 1.0);   // about rate × lag of overshoot, then still
+        r.Reset();
+        Assert.Equal(0.0, r.Rate, 9);
+    }
+
+    [Fact]
+    public void A_stick_resting_near_centre_says_nothing_and_off_centre_says_where()
+    {
+        Assert.Null(StickMapping.OffCentreNote(0.05, -0.09));
+        Assert.Equal("The stick rests 15 percent aft and 12 percent left of centre. Let go of it; if it stays there, calibrate it in Windows' game controller settings.",
+            StickMapping.OffCentreNote(0.15, -0.12));
+        Assert.StartsWith("The stick rests 30 percent forward of centre.", StickMapping.OffCentreNote(-0.3, 0.0));
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("sv-SE")]
+    public void Spoken_stick_percentages_are_the_same_under_a_comma_decimal_culture(string culture)
+    {
+        string inv = StickMapping.OffCentreNote(0.155, 0.333)!;
+        var prev = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            Assert.Equal(inv, StickMapping.OffCentreNote(0.155, 0.333));
+            Assert.Contains("16 percent aft and 33 percent right", inv);
+            Assert.Equal("8", StickMapping.Percent(-0.075));
+        }
+        finally { CultureInfo.CurrentCulture = prev; }
+    }
+
+    [Theory]
+    [InlineData(-1.0, false, 1.0)]   // most throttles: the minimum is full forward
+    [InlineData(1.0, false, 0.0)]
+    [InlineData(-1.0, true, 0.0)]    // Shift T: the maximum is full forward
+    [InlineData(0.0, true, 0.5)]
+    public void The_throttle_reads_zero_back_to_one_forward(double normalized, bool reversed, double expected)
+        => Assert.Equal(expected, ThrottleLever.ForwardFrac(normalized, reversed), 9);
+
+    [Fact]
+    public void A_throttle_left_where_it_rests_changes_no_power()
+    {
+        var lever = new ThrottleLever();
+        lever.Rebase(0.0);   // resting at idle at the start of a try
+        Assert.Equal(PowerCommand.None, lever.Update(0.0, atIdle: false));
+        Assert.Equal(PowerCommand.None, lever.Update(0.05, atIdle: false));   // a tremor
+        var unset = new ThrottleLever();
+        Assert.Equal(PowerCommand.None, unset.Update(0.9, atIdle: true));     // its first reading is where it rests
+    }
+
+    [Fact]
+    public void A_throttle_moved_sets_the_power_its_half_asks_for()
+    {
+        var lever = new ThrottleLever();
+        lever.Rebase(0.8);
+        // The flare's own idle with the lever still forward: it holds until the lever moves.
+        Assert.Equal(PowerCommand.None, lever.Update(0.82, atIdle: true));
+        Assert.Equal(PowerCommand.Approach, lever.Update(0.95, atIdle: true));   // pushed further: power back
+        Assert.Equal(PowerCommand.Idle, lever.Update(0.2, atIdle: false));       // pulled back
+        Assert.Equal(PowerCommand.None, lever.Update(0.0, atIdle: true));        // already idle
+        Assert.Equal(PowerCommand.None, lever.Update(0.45, atIdle: true));       // still the back half
+        Assert.Equal(PowerCommand.Approach, lever.Update(0.6, atIdle: true));
+    }
 }
