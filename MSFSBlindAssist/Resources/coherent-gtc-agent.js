@@ -236,11 +236,18 @@
     // Normal | On | Off"; Traffic "On" / "Standby"), so it reads "selected", never "On, on".
     var sbar = e.querySelector(".toggle-status-bar");
     var lit = !!sbar && hasClass(sbar, "toggle-status-bar-on");
-    if (hasClass(e, "touch-button-set-value") || (hasClass(e, "touch-button-toggle") && (STATE_WORD.test(base) || toggleChoice(e)))) {
+    // A state word on a toggle alone (PFD Settings' Meters Overlay "Enable") is a switch, not one of a choice: it
+    // read "Enable, selected" and, off, nothing (2026-12-14).
+    if (hasClass(e, "touch-button-set-value") || (hasClass(e, "touch-button-toggle") && ((STATE_WORD.test(base) && toggleTwins(e) >= 2) || toggleChoice(e)))) {
       if (lit) label += ", selected";
     } else if (hasClass(e, "touch-button-toggle")) {
       if (sbar) label += lit ? ", on" : ", off";
     }
+    // The current choice in a list of choices carries touch-button-highlight (PFD Settings' Wind list: Option 1 of
+    // Option 1–3 and Off), and MFD Home's pane selector the half shows carries gtc-button-selected (Map Settings,
+    // Traffic Settings, Chart Selection: the label also changes, but which is current only shows as the class).
+    // Measured 2026-12-14; neither was said.
+    else if (hasClass(e, "touch-button-highlight") || hasClass(e, "gtc-button-selected")) label += ", selected";
     var item = ancestorWith(e, "list-item");
     if (item && liveRowButtons(item)[0] === e) {
       var vol = item.querySelector(".vol-label");
@@ -303,6 +310,12 @@
     }
     if (twins < 2 || litCount !== 1) return false;
     return !!groupLabel(e);   // marks the title, as decorate's own groupLabel call does next
+  }
+  // How many toggles share the button's parent (itself included).
+  function toggleTwins(e) {
+    var p = e.parentNode, n = 0; if (!p || p.nodeType !== 1) return 1;
+    for (var c = p.firstElementChild; c; c = c.nextElementSibling) if (hasClass(c, "touch-button-toggle")) n++;
+    return n;
   }
   var STATE_WORD = /^(On|Off|Normal|Auto|Standby|Enabled?|Disabled?|Manual|Dim|Bright|Norm)$/i;
   var BARE_VALUE = /^(blank|[-−+]?[\d.,:]+\s*(KT|KTS|NM|FT|M|MIN|SEC|S|LB|LBS|KG|GAL|%|°|FPM|MHZ|KHZ|HPA|IN)?|Settings|Options|Setup|Edit)$/i;

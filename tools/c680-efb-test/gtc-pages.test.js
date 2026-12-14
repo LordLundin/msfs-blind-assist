@@ -57,6 +57,24 @@ test('a list row with a dash in it is not read a second time as arithmetic', () 
   assert.ok(r.includes('[BVI9596, KJFK-KMIA, Ready for Import, Import]'));
 });
 
+// ---- Selection state ----------------------------------------------------------------------------------------------
+
+test('the current choice in a list of choices says so', () => {
+  const r = rows(load('pfd-wind-choices').A);
+  assert.deepStrictEqual(r.filter(x => /^\[(Option|Off)/.test(x)), ['[Option 1, selected]', '[Option 2]', '[Option 3]', '[Off]']);
+});
+
+test('the pane selector the half shows says so', () => {
+  has('mfd-home-traffic-pane', '[Traffic Settings, selected]');
+  has('mfd-home-traffic-pane', '[Map]');
+});
+
+test('a state word on a toggle alone is a switch: on or off', () => {
+  has('pfd-settings-pfd', '[Meters Overlay, Enable, on]');
+  has('exterior-lights', '[Navigation: On, selected]');      // twins stay a choice
+  has('cabin-pressure', '[Mode: Normal, selected]');
+});
+
 // ---- Grids and rows -----------------------------------------------------------------------------------------------
 
 test('a table page names each button by its row heading and its column', () => {
