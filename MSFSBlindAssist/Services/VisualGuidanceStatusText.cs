@@ -73,9 +73,10 @@ internal static class VisualGuidanceStatusText
         return w;
     }
 
-    /// <summary>"Sink rate": EGPWS Mode 1's outer boundary (2026-12-13).</summary>
-    /// <summary>The flare's spoken direction and its speed call (VG-33, 2026-12-14).</summary>
+    /// <summary>The flare's spoken direction and its speed call (VG-35, 2026-12-14).</summary>
     public const string NoseUpLine = "Nose up", NoseDownLine = "Nose down", AddPowerLine = "Add power";
+
+    /// <summary>"Sink rate": EGPWS Mode 1's outer boundary (2026-12-13).</summary>
     public const string SinkRateLine = "Sink rate";
 
     /// <summary>"Too low, terrain": under the terrain clearance floor (2026-12-13).</summary>
