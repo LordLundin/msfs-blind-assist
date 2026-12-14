@@ -112,11 +112,14 @@ public partial class SkywardC680Definition
         AddSwitch(v, "C680_CONTROL_LOCK", "SW_SOV_CONTROL_LOCK", "Control Lock", "Off", "On");
         AddSwitch(v, "C680_RUDDER_BIAS_COVER", "HANDLING_Push_RudderBias_Cover", "Rudder Bias Cover", "Closed", "Open");
         AddSwitch(v, "C680_RUDDER_BIAS", "HANDLING_Push_RudderBias", "Rudder Bias");
-        AddSelector(v, "C680_CSF_DISC", "SW_SOV_CSF_Disconnect", "Control Disconnect Handle", new[] { "Connected", "Pulled 1", "Pulled 2", "Pulled 3" });
+        // The four detents as SOV_Logic.xml's SW_SOV_CSF_Disconnect names them (its CODE_POS_0..3 comments).
+        AddSelector(v, "C680_CSF_DISC", "SW_SOV_CSF_Disconnect", "Control Disconnect Handle", new[] { "Norm", "Roll", "Pitch and Roll", "Pitch" });
         AddSwitch(v, "C680_TILLER", "SW_SOV_USE_TILLER_AXIS", "Separate Tiller Axis");
         AddFlag(v, "C680_RB_POWERED", "SW_SOV_RUDDER_BIAS_IS_POWERED", "Rudder Bias Power", "Off", "On");
-        AddFlag(v, "C680_AIL_DISC", "Skyward_Ailerons_Disconnected", "Ailerons", "Connected", "Disconnected");
-        AddFlag(v, "C680_ELEV_DISC", "Skyward_Elevator_L_Disconnected", "Elevators", "Connected", "Disconnected");
+        // Each axis on either side, composed by the switch mirror: a pull lets go of the other seat's half, so one flag alone
+        // read "Connected" after a pull from the left seat (C680SwitchMirror.RollDisconnect, SOV_Logic.xml 1512-1561).
+        AddFlag(v, "C680_AIL_DISC", C680SwitchMirror.RollDisconnect, "Roll Controls", "Connected", "Disconnected");
+        AddFlag(v, "C680_ELEV_DISC", C680SwitchMirror.PitchDisconnect, "Pitch Controls", "Connected", "Disconnected");
         Speak(v, "C680_AIL_DISC");    // the Control Disconnect Handle's result
         Speak(v, "C680_ELEV_DISC");
         AddFlag(v, "C680_SHAKER_L", "SW_SOV_HANDLING_STICKSHAKER_L", "Left Stick Shaker", "Off", "Active");

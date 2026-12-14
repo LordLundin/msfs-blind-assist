@@ -21,10 +21,20 @@ public static class C680SwitchMirror
     public const string NavSource1 = "MSFSBA_C680_NAV_SOURCE_1";
     public const string NavSource2 = "MSFSBA_C680_NAV_SOURCE_2";
 
+    /// <summary>
+    /// The Control Disconnect Handle's result per axis, either side: SOV_Logic.xml's CSF logic (lines 1512-1561) lets go
+    /// of the OTHER seat's half, so which flag a pull sets depends on who flies (L:SW_SOV_Pilot_CoPilot_Control). Roll is
+    /// <c>Skyward_Ailerons_Disconnected</c> (copilot flying) or <c>Skyward_Spoiler_Disconnected</c> (pilot flying); pitch is
+    /// <c>Skyward_Elevator_R_Disconnected</c> (pilot flying) or <c>_L_</c> (copilot flying). Each flag alone read
+    /// "Connected" after a pull from the other seat.
+    /// </summary>
+    public const string RollDisconnect = "MSFSBA_C680_ROLL_DISC";
+    public const string PitchDisconnect = "MSFSBA_C680_PITCH_DISC";
+
     public const string AuxHydPump = "MSFSBA_C680_HYD_AUX";
     public const string AntiSkid = "MSFSBA_C680_ANTISKID";
 
-    public static IReadOnlyList<string> Targets { get; } = new[] { GenLeft, GenRight, ApuGen, CabinInternet, DumpCover, MasterWarn, MasterCaut, Course1, Course2, NavSource1, NavSource2, AuxHydPump, AntiSkid };
+    public static IReadOnlyList<string> Targets { get; } = new[] { GenLeft, GenRight, ApuGen, CabinInternet, DumpCover, MasterWarn, MasterCaut, RollDisconnect, PitchDisconnect, Course1, Course2, NavSource1, NavSource2, AuxHydPump, AntiSkid };
 
     /// <summary>
     /// The string run each cycle in <paramref name="sim"/>: <see cref="Code"/>, the two PFD courses and nav sources (whose
@@ -48,7 +58,9 @@ public static class C680SwitchMirror
         $"(B:ELECTRICAL_APU_Generator_1) (>L:{ApuGen}) " +
         // The master lamps light while a warning/caution is active AND not yet acknowledged (the glareshield template).
         $"(A:MASTER WARNING ACTIVE, Bool) (A:MASTER WARNING ACKNOWLEDGED, Bool) ! and (>L:{MasterWarn}) " +
-        $"(A:MASTER CAUTION ACTIVE, Bool) (A:MASTER CAUTION ACKNOWLEDGED, Bool) ! and (>L:{MasterCaut})";
+        $"(A:MASTER CAUTION ACTIVE, Bool) (A:MASTER CAUTION ACKNOWLEDGED, Bool) ! and (>L:{MasterCaut}) " +
+        $"(L:Skyward_Ailerons_Disconnected, Bool) (L:Skyward_Spoiler_Disconnected, Bool) or (>L:{RollDisconnect}) " +
+        $"(L:Skyward_Elevator_L_Disconnected, Bool) (L:Skyward_Elevator_R_Disconnected, Bool) or (>L:{PitchDisconnect})";
 
     /// <summary>
     /// The copies only MSFS 2024 runs: the Cabin Internet button's named circuit and the DUMP cover's input event. The

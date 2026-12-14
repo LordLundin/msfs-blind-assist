@@ -17,8 +17,29 @@ public class C680SwitchMirrorTests
             "(B:ELECTRICAL_Alternator_2) (>L:MSFSBA_C680_GEN_R_POS) " +
             "(B:ELECTRICAL_APU_Generator_1) (>L:MSFSBA_C680_APU_GEN_POS) " +
             "(A:MASTER WARNING ACTIVE, Bool) (A:MASTER WARNING ACKNOWLEDGED, Bool) ! and (>L:MSFSBA_C680_MASTER_WARN) " +
-            "(A:MASTER CAUTION ACTIVE, Bool) (A:MASTER CAUTION ACKNOWLEDGED, Bool) ! and (>L:MSFSBA_C680_MASTER_CAUT)",
+            "(A:MASTER CAUTION ACTIVE, Bool) (A:MASTER CAUTION ACKNOWLEDGED, Bool) ! and (>L:MSFSBA_C680_MASTER_CAUT) " +
+            "(L:Skyward_Ailerons_Disconnected, Bool) (L:Skyward_Spoiler_Disconnected, Bool) or (>L:MSFSBA_C680_ROLL_DISC) " +
+            "(L:Skyward_Elevator_L_Disconnected, Bool) (L:Skyward_Elevator_R_Disconnected, Bool) or (>L:MSFSBA_C680_PITCH_DISC)",
             C680SwitchMirror.Code);
+
+    // SOV_Logic.xml's CSF logic lets go of the other seat's half: from the left seat Roll sets only
+    // Skyward_Spoiler_Disconnected and Pitch only Skyward_Elevator_R_Disconnected, so each row reads its axis on both sides.
+    [Theory]
+    [InlineData("C680_AIL_DISC", C680SwitchMirror.RollDisconnect, "Roll Controls")]
+    [InlineData("C680_ELEV_DISC", C680SwitchMirror.PitchDisconnect, "Pitch Controls")]
+    public void EachDisconnectRowReadsItsAxisOnEitherSide(string key, string lvar, string name)
+    {
+        var row = new SkywardC680Definition().GetVariables()[key];
+        Assert.Equal(lvar, row.Name);
+        Assert.Equal(name, row.DisplayName);
+        Assert.Equal("Connected", row.ValueDescriptions[0]);
+        Assert.Equal("Disconnected", row.ValueDescriptions[1]);
+    }
+
+    [Fact]
+    public void TheDisconnectHandleSaysTheModelsDetents()
+        => Assert.Equal(new[] { "Norm", "Roll", "Pitch and Roll", "Pitch" },
+            new SkywardC680Definition().GetVariables()["C680_CSF_DISC"].ValueDescriptions.OrderBy(p => p.Key).Select(p => p.Value));
 
     // The 2020 package has no circuit named ATG_4000_BROADBAND_UT580, and the DUMP cover's state is out of reach there
     // (sweep2020-circuits.md row 3, sweep2020-dump-elt.md section 2): both rows are hidden on 2020, and so are their copies.
