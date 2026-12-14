@@ -233,8 +233,10 @@ from its own labels (`radarRows`: "Weather radar: Off", the banner such as "RADA
 "Tilt: UP 0.00°", "BRG: L 0°", "Gain: Calibrated", the scale in Weather mode); its returns are the sim's Bing picture,
 whose pixels Coherent refuses (`getImageData` "not supported", measured), so they are not read. The vendor's Summary
 synoptic reads each grid row as one line with its columns and colours (`summaryRows`: "O2 PRESSURE: left 1800 PSI, right
-1700 PSI", "STABILIZER TRIM: CHECK amber, active on previous takeoff: amber"; `syn-value-display-warning` is #ffc760,
-amber); GPS1/GPS2 Status reads its tables one row per line and the satellites as one line (`gpsStatusRows`); a fuel
+1700 PSI", "PARK BRAKE: CHECK amber"; `syn-value-display-warning` is #ffc760, amber). A cell with no text is said
+("active on previous takeoff: amber") only when it draws a box, a size and a background or border that shows
+(`drawsBox`): the vendor leaves it an empty 0 x 0 span with its row's colour class, which draws nothing (measured
+2026-12-14), so the class alone never speaks; GPS1/GPS2 Status reads its tables one row per line and the satellites as one line (`gpsStatusRows`); a fuel
 figure the page paints amber says so; "BUS TIE CLSD" reads "closed". The window replaced the separate Alt+S window and its
 Page combo (2026-12-11): the half is chosen on the touchscreen itself, as in the cockpit. Which half is
 the touchscreen's own answer: the GTC agent's `displayPane()` names `thisGtcSelectedPane` by the page's
