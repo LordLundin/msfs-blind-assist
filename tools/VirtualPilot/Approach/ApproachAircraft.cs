@@ -62,6 +62,15 @@ sealed class ApproachAircraft
     /// <summary>The C680 model's thrust to idle (the flare): from the next step it slows <see cref="C680Model.IdleDecelKtS"/>. No effect on the jet and the light aircraft, whose speed is held.</summary>
     public void Idle() { if (_speedLift) _idle = true; }
 
+    /// <summary>
+    /// The flare trainer's power key: back to the approach power the recordings flew the final with, which holds the
+    /// speed (the model's only other thrust state). It does not accelerate or climb: the recordings fit no more.
+    /// </summary>
+    public void ApproachPower() => _idle = false;
+
+    /// <summary>Whether the C680 model is at idle (slowing <see cref="C680Model.IdleDecelKtS"/>).</summary>
+    public bool AtIdle => _idle;
+
     // The angle of attack it flies at now: the kind's fixed trim, or the C680's at its speed.
     private double AlphaNowDeg => _speedLift ? C680Model.AlphaDeg(_tasKt) : _alphaTrimDeg;
     private double _tasKt;

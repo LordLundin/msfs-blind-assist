@@ -53,6 +53,9 @@ sealed class ApproachMetrics
     public double EndAlongNm { get; private set; }
     public double EndDatumAglFt { get; private set; }
 
+    /// <summary>The sink at wheel contact, fpm down; null when the run did not land (the flare trainer's ear-pilot reference).</summary>
+    public double? TouchdownVsFpm { get; private set; }
+
     public ApproachMetrics(ApproachScenario sc, VisualGuidanceProfile profile) { _sc = sc; _profile = profile; }
 
     /// <summary>
@@ -85,7 +88,8 @@ sealed class ApproachMetrics
         bool landed = endReason is "touchdown" or "landedShort" or "landedLong" or "offRunway";
         Put("touchdownAlongFt", landed ? along * FtPerNm : null, "0");
         Put("touchdownXteFt", landed ? cross * FtPerNm : null, "0");
-        Put("touchdownVsFpm", landed ? -ac.VsFpm : null, "0");   // sink at wheel contact, fpm down
+        TouchdownVsFpm = landed ? -ac.VsFpm : null;
+        Put("touchdownVsFpm", TouchdownVsFpm, "0");   // sink at wheel contact, fpm down
 
         double? establishedAt = EstablishedAt();
         Put("established", establishedAt.HasValue ? "True" : "False");
