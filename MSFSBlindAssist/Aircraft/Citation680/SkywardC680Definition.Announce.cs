@@ -93,7 +93,8 @@ public partial class SkywardC680Definition
     /// </summary>
     private void AwaitPressConfirmation(string buttonKey, ScreenReaderAnnouncer announcer)
     {
-        if (PressReadBackNow(buttonKey) is not { } row || !SettledReadouts.ContainsKey(row)) return;
+        if (PressReadBackNow(buttonKey) is not { } row) return;
+        if (!SettledReadouts.ContainsKey(row)) { AwaitStateRowConfirmation(buttonKey, row, announcer); return; }
         if (!GetVariables().TryGetValue(buttonKey, out var def)) return;
         _settleAnnouncer = announcer;
         long token = _pressAwait.Await(row, $"{def.DisplayName} pressed");
@@ -102,6 +103,31 @@ public partial class SkywardC680Definition
             if (_pressAwait.Expire(row, token) is { } pressed) announcer.Announce(pressed);
         });
     }
+
+    /// <summary>
+    /// A press whose confirmation is a state row's change (AT and the autothrottle state, a STARTER and its starter, an
+    /// acknowledge and its master lamp, EXT PWR and its light): if the row's value has not moved within
+    /// <see cref="C680PressAwait.NoDeliveryMs"/>, "&lt;name&gt; pressed" is said, as for a settled row, so a press the
+    /// aircraft refuses (AT with the engines off, live check 2026-12-14) is still heard once ([C680-25]). Left out: a
+    /// button that speaks its own result or has its own unchanged line (Speed Units, <see cref="SpeedUnitsUnchangedLine"/>),
+    /// the FMA's pseudo row, a row the batch does not keep current, an unread row, and a First Officer write
+    /// (<see cref="ScreenReaderAnnouncer.OwnerMute"/>: the step's line is the one voice).
+    /// </summary>
+    private void AwaitStateRowConfirmation(string buttonKey, string row, ScreenReaderAnnouncer announcer)
+    {
+        if (announcer.OwnerMute || !AwaitsStateRow(buttonKey, row) || !GetVariables().TryGetValue(buttonKey, out var def)) return;
+        if (RowNow(row) is not { } before) return;
+        long token = _pressAwait.Await(row, $"{def.DisplayName} pressed", before);
+        After(C680PressAwait.NoDeliveryMs, () =>
+        {
+            if (_pressAwait.Expire(row, token) is { } pressed) announcer.Announce(pressed);
+        });
+    }
+
+    /// <summary>Whether a press confirmed by <paramref name="row"/> waits on its value (<see cref="AwaitStateRowConfirmation"/>). For the tests too.</summary>
+    internal bool AwaitsStateRow(string buttonKey, string row)
+        => row != buttonKey && row != FmaMuteKey && buttonKey != SpeedUnitsKey && !SettledReadouts.ContainsKey(row)
+           && GetVariables().TryGetValue(row, out var rowDef) && rowDef.UpdateFrequency == UpdateFrequency.Continuous;
 
     // ==================================================================================
     // The standby baro in the unit the standby shows ([C680-45])
