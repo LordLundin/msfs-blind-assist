@@ -25,14 +25,17 @@ namespace VirtualPilot.Approach;
 /// <paramref name="ProfileOverride"/> flies an aircraft definition's own profile in place of the default.
 /// With <paramref name="FlarePullDeg"/> the pilot, at the flare's start, pulls to that pitch and holds it
 /// <paramref name="FlarePullS"/> seconds whatever the tones say, then follows them again: a balloon (the C680 at KJFK 13L,
-/// 2026-12-13, pulled to 7°).
+/// 2026-12-13, pulled to 7°). With <paramref name="EarPilot"/> the pilot flies the pitch by what the one tone conveys
+/// (<see cref="TonePilot"/>, the ear pilot), not by the cue's number. With <paramref name="DescentEndsAtFlare"/> a scripted
+/// descent that never levels (a fast final) ends when the flare starts.
 /// </summary>
 sealed record ApproachScenario(string Name, ApproachRunway Runway, ApproachAircraftKind Kind, double AlongNm, double CrossNm,
     double HeadingRelDeg, double HeightOffsetFt, double WindFromRelDeg, double WindKt, int Fps, double ReactionDelayS,
     double? PitchStepAtS, double? TasKt, bool SensorNoise = false, double GustBankDeg = 0, bool BankBySpeech = false,
     double StartBankDeg = 0, IReadOnlyList<(double AtS, double ToRelHeadingDeg)>? Turns = null, bool StartLevel = false,
     ApproachVerticalScript? Descent = null, ApproachSlowing? Slowing = null, double GroundBelowFt = 0,
-    double? BounceGroundS = null, VisualGuidanceProfile? ProfileOverride = null, double? FlarePullDeg = null, double FlarePullS = 0);
+    double? BounceGroundS = null, VisualGuidanceProfile? ProfileOverride = null, double? FlarePullDeg = null, double FlarePullS = 0,
+    bool EarPilot = false, bool DescentEndsAtFlare = false);
 
 /// <summary>The scenario matrix: 291 approaches (docs/virtual-pilot.md, "Approaches").</summary>
 static class ApproachScenarios
@@ -155,6 +158,11 @@ static class ApproachScenarios
     /// runway A: the jet's wheels on the runway 1.7 s (the C680's 1.66) or 2.5 s, then airborne again; guidance
     /// must stay on through it and switch off only once the second touchdown has stayed down.
     /// </summary>
+    // How long the KMIA runs hold the 7° pull (VP_KMIA_PULL_S sweeps it): the model climbs faster at 7° than the
+    // aircraft did, so the length is the one that gives the flight's balloon, about 40 ft.
+    private static readonly double KmiaPullS =
+        double.TryParse(Environment.GetEnvironmentVariable("VP_KMIA_PULL_S"), NumberStyles.Float, CultureInfo.InvariantCulture, out double p) ? p : 4.5;
+
     private static void AddTouchdownFamilies(List<ApproachScenario> list)
     {
         var a = ApproachRunways.A;
@@ -176,6 +184,29 @@ static class ApproachScenarios
         }
         list.Add(new("ENGM-C680-pull7-d0.5", a, c680K, 0.312, 0, 0, 10.9, 0, 0, 30, 0.5, null, 102.7,
             ProfileOverride: c680, FlarePullDeg: 7.0, FlarePullS: 2.5));
+        // The C680's landing of 2026-12-14 at KMIA 09 (one tone): a fast final, 1,000 fpm down to the flare against about
+        // 630 wanted, 120 kt into 8 kt of headwind (112 kt over the ground), started 0.38 nm out 80 ft above the path.
+        // `fast`: the pilot then follows the cue. `fast-pull7`: the pilot pulls to 7° and holds it 10 s from the flare's
+        // start, as flown (a balloon from 42 to 81 ft), then follows. `-ear`: the pilot hears only what the one tone
+        // conveys. And the ear pilot on the earlier C680 landings and on a C680, a jet and a light final.
+        var fast = new ApproachVerticalScript(-1000, -10000);
+        foreach (bool ear in new[] { false, true })
+            foreach (double d in Delays)
+            {
+                string tail = (ear ? "-ear" : "") + "-" + DelayName(d);
+                list.Add(new($"KMIA-C680-fast{tail}", a, c680K, 0.38, 0, 0, 80, 0, 8, 30, d, null, 120.0,
+                    ProfileOverride: c680, Descent: fast, DescentEndsAtFlare: true, EarPilot: ear));
+                list.Add(new($"KMIA-C680-fast-pull7{tail}", a, c680K, 0.38, 0, 0, 80, 0, 8, 30, d, null, 120.0,
+                    ProfileOverride: c680, Descent: fast, DescentEndsAtFlare: true, EarPilot: ear, FlarePullDeg: 7.0, FlarePullS: KmiaPullS));
+            }
+        foreach (double d in Delays)
+        {
+            list.Add(new($"KJFK-C680-ear-{DelayName(d)}", a, c680K, -0.0139, 0.0018, 0, 11.2, 0, 0, 30, d, null, 106.0, ProfileOverride: c680, EarPilot: true));
+            list.Add(new($"ENGM-C680-ear-{DelayName(d)}", a, c680K, 0.312, 0, 0, 10.9, 0, 0, 30, d, null, 102.7, ProfileOverride: c680, EarPilot: true));
+            list.Add(new($"EAR-A-C680-{DelayName(d)}", a, c680K, 2.0, 0, 0, 0, 0, 0, 30, d, null, 106.0, ProfileOverride: c680, EarPilot: true));
+            list.Add(Final($"EAR-A-JET-{DelayName(d)}", a, ApproachAircraftKind.Jet, 0, 0, d) with { AlongNm = 3.0, EarPilot = true });
+            list.Add(Final($"EAR-A-LIGHT-{DelayName(d)}", a, ApproachAircraftKind.Light, 0, 0, d) with { AlongNm = 2.0, EarPilot = true });
+        }
         foreach (double s in new[] { 1.7, 2.5 })
             list.Add(Final($"BOUNCE-A-JET-s{Inv(s, "0.0")}", a, ApproachAircraftKind.Jet, 0, 0, 0.5) with { BounceGroundS = s });
     }
