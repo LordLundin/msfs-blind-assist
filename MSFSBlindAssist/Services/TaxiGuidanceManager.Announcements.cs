@@ -11,6 +11,13 @@ public partial class TaxiGuidanceManager
     /// <summary>Uncharted crossings shorter than this skip the spoken entering/exit
     /// narration — the hop is over before the sentence finishes.</summary>
     private const double UNCHARTED_ANNOUNCE_MIN_M = 40.0;
+
+    /// <summary>
+    /// Exit guidance holds the flare/rollout cue window (CUE-1) while it is in <see cref="TaxiGuidanceState.LandingRollout"/>
+    /// and the aircraft has not come to a stop on the runway (CUE-3, <c>_rolloutStandstill</c>): a rollout that stopped
+    /// ("Stopped on the runway") lets go until the aircraft rolls again. Read from any thread: two fields.
+    /// </summary>
+    public bool HoldsRolloutCueWindow => _state == TaxiGuidanceState.LandingRollout && !_rolloutStandstill;
     private void CheckUpcomingAnnouncements(double distToTargetM, TaxiRouteSegment currentSeg, double arrivalRadius)
     {
         if (_route == null) return;
