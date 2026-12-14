@@ -219,6 +219,47 @@ public static class C680GtcRows
     }
 
     /// <summary>
+    /// Where the button just pressed is in the list after the press, so the cursor stays on it: the row whose label
+    /// reads as the pressed one's once a state word is set aside ("Units tab" is "Units tab, selected" after the press),
+    /// nearest the old row; -1 when it is gone (a press that opened another page) or was a bar's button (Home, Back,
+    /// which go on to another page by design). A tab's page can change its text rows above the tabs, and its title
+    /// (Waypoint Info's tabs), so the old row number pointed elsewhere and the cursor left the tab (the user,
+    /// 2026-12-11; seen again 2026-12-14). Pure.
+    /// </summary>
+    public static int PressedRowAfter(IReadOnlyList<GtcRow> before, int pressedIndex, IReadOnlyList<GtcRow> after)
+    {
+        if (pressedIndex < 0 || pressedIndex >= before.Count || before[pressedIndex].Kind != Kind.Button || InBar(before, pressedIndex)) return -1;
+        string core = Stateless(before[pressedIndex].Label);
+        int best = -1;
+        for (int i = 0; i < after.Count; i++)
+        {
+            if (after[i].Kind != Kind.Button || InBar(after, i) || Stateless(after[i].Label) != core) continue;
+            if (best < 0 || Math.Abs(i - pressedIndex) < Math.Abs(best - pressedIndex)) best = i;
+        }
+        return best;
+    }
+
+    private static readonly string[] StateSuffixes = { ", selected", ", on", ", off" };
+
+    private static string Stateless(string label)
+    {
+        foreach (var s in StateSuffixes)
+            if (label.EndsWith(s, StringComparison.Ordinal)) return label.Substring(0, label.Length - s.Length);
+        return label;
+    }
+
+    /// <summary>True when row <paramref name="i"/> follows a "Radio bar:" or "Bottom bar:" marker (before any knob row).</summary>
+    private static bool InBar(IReadOnlyList<GtcRow> rows, int i)
+    {
+        for (int k = i - 1; k >= 0; k--)
+        {
+            if (rows[k].Kind == Kind.Knob) return false;
+            if (rows[k].Kind == Kind.Text && (rows[k].Raw == "Radio bar:" || rows[k].Raw == "Bottom bar:")) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// How a row reads when it is spoken on its own: its label with the " | " cell separators as
     /// commas, a greyed-out button ending ", disabled".
     /// </summary>
