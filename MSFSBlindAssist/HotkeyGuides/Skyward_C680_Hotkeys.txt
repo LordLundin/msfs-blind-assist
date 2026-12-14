@@ -332,7 +332,7 @@ PANEL NOTES - what a control does that its name and positions do not say
                  AT, AT Disconnect and TO/GA (on the levers) are here too.
   Flaps and Speedbrake   SPEEDBRAKE Lever: 0 is stowed, 100 fully extended. The
                  Speedbrakes row is where they are, said once they settle.
-  Landing Gear   (Right Tilt Panel) The aircraft keeps the gear handle down on the ground; BA
+  Landing Gear   (Tilt Panels) The aircraft keeps the gear handle down on the ground; BA
                  says so. The gravity gear, nitrogen blowdown and emergency brake handles are here.
   Control Lock and Trim   Control Disconnect Handle: Norm, Roll, Pitch and Roll, Pitch. A pull
                     lets go of the other seat's half; the Roll Controls and Pitch Controls rows
@@ -341,7 +341,8 @@ PANEL NOTES - what a control does that its name and positions do not say
                     (manual mode) for as long as it is selected. Select Center to let go.
   Fuel              CROSSFEED feeds both engines from the named tank: its boost pump runs and
                     the crossfeed valve opens.
-  Right Audio and Dimming   ELT: On transmits; the aircraft reports only whether it transmits.
+  Audio and Dimming (Tilt Panels)   ELT: On transmits; the aircraft reports only whether it
+                    transmits.
   Crew Seat (Cabin and Options)   Which touchscreens the windows open on and which altimeter
                     the readouts use. Saved between sessions.
   Aircraft Options (Cabin and Options)   Three of the EFB's options, with no cockpit switch.
@@ -350,14 +351,14 @@ PANEL NOTES - what a control does that its name and positions do not say
                     separate tiller axis, so keep it Off unless you have a tiller axis bound.
 
 COLD AND DARK TO APU, IN THE CHECKLIST'S ORDER
-  Left Tilt Panel, Electrical: STBY PWR Test (held three seconds; the green light shows a good
+  Tilt Panels, Electrical: STBY PWR Test (held three seconds; the green light shows a good
   test, then the switch springs to Off), STBY PWR On, Left and Right BATT on, Left and Right
   AVN on.
   Pedestal, APU: APU knob On; wait a few seconds for its self test, then Start (it springs back
   to On); watch RPM to 100 percent.
-  Left Tilt Panel, Electrical: APU GEN On.
+  Tilt Panels, Electrical: APU GEN On.
   Pedestal, APU: APU BLEED AIR on.
-  Left Tilt Panel, Electrical: INTERIOR on. The bus tie closes itself on the ground.
+  Tilt Panels, Electrical: INTERIOR on. The bus tie closes itself on the ground.
   The touchscreens and the CAS come alive once the avionics have power.
 
 Volanta (app-wide):

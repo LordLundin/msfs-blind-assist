@@ -32,7 +32,7 @@ public class C680PanelStructureTests
     [Fact]
     public void SectionsFollowTheCockpit()
     {
-        var expected = new[] { "Overhead", "Glareshield", "Instrument Panel", "Left Tilt Panel", "Right Tilt Panel", "Pedestal",
+        var expected = new[] { "Overhead", "Glareshield", "Instrument Panel", "Tilt Panels", "Pedestal",
             "Circuit Breakers", "Cabin and Options" };
         Assert.Equal(expected, Def().GetPanelStructure().Keys.ToArray());
     }
@@ -44,6 +44,7 @@ public class C680PanelStructureTests
     {
         var s = Def().GetPanelStructure();
         Assert.Equal(new[] { "Standby Instrument", "Yoke" }, s["Instrument Panel"]);
+        Assert.Equal(new[] { "Electrical", "Audio and Dimming", "Landing Gear", "Anti-Ice" }, s["Tilt Panels"]);
         var pedestal = s["Pedestal"];
         Assert.Equal(pedestal.IndexOf("Pressurization and Bleed") + 1, pedestal.IndexOf("Oxygen"));
         Assert.Equal(new[] { "Cabin Lights and Music", "Aircraft Options", "Crew Seat" }, s["Cabin and Options"]);
@@ -61,18 +62,18 @@ public class C680PanelStructureTests
     [InlineData("C680_MASTER_WARN_ACK", "Glareshield", "Master Warning and Caution")]
     [InlineData("C680_SAI_BARO_SET", "Instrument Panel", "Standby Instrument")]
     [InlineData("C680_CABIN_INTERNET", "Instrument Panel", "Standby Instrument")]
-    [InlineData("C680_BATT_L", "Left Tilt Panel", "Electrical")]
-    [InlineData("C680_PASS_OXY", "Left Tilt Panel", "Left Audio and Dimming")]
-    [InlineData("C680_COM1_121", "Left Tilt Panel", "Left Audio and Dimming")]
-    [InlineData("C680_KNOB_MFD", "Left Tilt Panel", "Left Audio and Dimming")]
-    [InlineData("C680_KNOB_GTC_MFD", "Left Tilt Panel", "Left Audio and Dimming")]
-    [InlineData("C680_GEAR", "Right Tilt Panel", "Landing Gear")]
-    [InlineData("C680_EMER_BRAKE", "Right Tilt Panel", "Landing Gear")]
-    [InlineData("C680_GRAV_GEAR_MAIN", "Right Tilt Panel", "Landing Gear")]
-    [InlineData("C680_GRAV_GEAR_NOSE", "Right Tilt Panel", "Landing Gear")]
-    [InlineData("C680_PITOT_L", "Right Tilt Panel", "Anti-Ice")]
-    [InlineData("C680_ELT", "Right Tilt Panel", "Right Audio and Dimming")]
-    [InlineData("C680_KNOB_PFD_R", "Right Tilt Panel", "Right Audio and Dimming")]
+    [InlineData("C680_BATT_L", "Tilt Panels", "Electrical")]
+    [InlineData("C680_PASS_OXY", "Tilt Panels", "Audio and Dimming")]
+    [InlineData("C680_COM1_121", "Tilt Panels", "Audio and Dimming")]
+    [InlineData("C680_KNOB_MFD", "Tilt Panels", "Audio and Dimming")]
+    [InlineData("C680_KNOB_GTC_MFD", "Tilt Panels", "Audio and Dimming")]
+    [InlineData("C680_GEAR", "Tilt Panels", "Landing Gear")]
+    [InlineData("C680_EMER_BRAKE", "Tilt Panels", "Landing Gear")]
+    [InlineData("C680_GRAV_GEAR_MAIN", "Tilt Panels", "Landing Gear")]
+    [InlineData("C680_GRAV_GEAR_NOSE", "Tilt Panels", "Landing Gear")]
+    [InlineData("C680_PITOT_L", "Tilt Panels", "Anti-Ice")]
+    [InlineData("C680_ELT", "Tilt Panels", "Audio and Dimming")]
+    [InlineData("C680_KNOB_PFD_R", "Tilt Panels", "Audio and Dimming")]
     [InlineData("C680_BOOST_L", "Pedestal", "Fuel")]
     [InlineData("C680_TRIM_NU", "Pedestal", "Pitch Trim and Rudder Bias")]
     [InlineData("C680_RUDDER_BIAS", "Pedestal", "Pitch Trim and Rudder Bias")]

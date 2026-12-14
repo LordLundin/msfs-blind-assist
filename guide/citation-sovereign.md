@@ -48,13 +48,12 @@ Two settings are worth a look before the first flight:
 
 Press Ctrl+1 for the Sections list and Ctrl+2 for the Panels list. Each control is in the section for where it sits in the cockpit, and the controls are named in the words of the aircraft's own checklist. The sections go from the overhead down to the pedestal, front to back, then the circuit breakers, then the cabin and the options. Within a panel, the controls go from left to right, then front to back.
 
-Coming from an airliner: the Citation's overhead holds only lights and signs. The systems an airliner has on the overhead are on the tilt panels and the pedestal: electrical on the Left Tilt Panel, anti-ice and the gear on the Right Tilt Panel, fuel, hydraulics, engine start, APU and pressurization on the Pedestal.
+Coming from an airliner: the Citation's overhead holds only lights and signs. The systems an airliner has on the overhead are on the tilt panels and the pedestal: electrical, anti-ice and the gear in the Tilt Panels section; fuel, hydraulics, engine start, APU and pressurization on the Pedestal.
 
 - **Overhead**: Exterior Lights (LDG, TAXI, RECOG, PULSE, ANTI COLL, WING, TAIL FLOOD); Cockpit Lighting (the PANEL, FLOOD and AUX knobs, and the Left and Right Cockpit Light knobs); Emergency Lights and Passenger Signs (EMER LTS, PAX SAFETY, SEAT BELTS).
 - **Glareshield**: Autopilot and Flight Director (the autopilot controller and both COURSE knobs); Engine Fire (both ENG FIRE buttons and their bottles); Master Warning and Caution.
 - **Instrument Panel**: Standby Instrument (its menu, knob and baro), with the Cabin Internet button beside it; Yoke (AP Disconnect, CWS, IDENT).
-- **Left Tilt Panel**: Electrical (BATT, STBY PWR, AVN, ELEC, TRU, GEN, EXT PWR, APU GEN, BUS TIE, INTERIOR); Left Audio and Dimming (PASS OXY, COM 1 121.5, the left MIC button, and the display dimmers: left PFD, left touchscreen and left map, then the MFD and its touchscreens).
-- **Right Tilt Panel**: Landing Gear (the gear handle, then the handles below the tilt panels: both gravity gear handles, the nitrogen blowdown and the emergency brake); Anti-Ice (PITOT/STATIC, the engine and wing anti-ice, WING XFLOW, the windshield fan); Right Audio and Dimming (ELT, COM 2 121.5, the right MIC button, the right PFD, touchscreen and map dimmers).
+- **Tilt Panels**, left to right: Electrical (BATT, STBY PWR, AVN, ELEC, TRU, GEN, EXT PWR, APU GEN, BUS TIE, INTERIOR); Audio and Dimming (both sides in one panel: first the left side's PASS OXY, COM 1 121.5, the left MIC button and the display dimmers, left PFD, left touchscreen and left map, then the MFD and its touchscreens; then the right side's ELT, COM 2 121.5, the right MIC button, the right PFD, touchscreen and map dimmers); Landing Gear (the gear handle, then the handles below the tilt panels: both gravity gear handles, the nitrogen blowdown and the emergency brake); Anti-Ice (PITOT/STATIC, the engine and wing anti-ice, WING XFLOW, the windshield fan).
 - **Pedestal**, front to back: Fuel (the boost pumps and crossfeed); Pitch Trim and Rudder Bias (the pitch trim, the secondary trim, rudder bias); Thrust and Autothrottle (the thrust and reverser levers, and AT, AT Disconnect and TO/GA on the levers); Flaps and Speedbrake; Hydraulics; Engine Start (the starters, RUN/STOP, STARTER DISENG, FADEC RESET, T/R EMER STOW); APU (the APU knob, APU BLEED AIR, MAX COOL); APU and Baggage Fire (APU FIRE, BAGGAGE FIRE, Second Bag Bottle, BAG HEAT); Pressurization and Bleed; Oxygen (the oxygen test buttons and the crew masks, from the side consoles); Cockpit Voice Recorder; Temperature (the cockpit and cabin temperatures); Control Lock and Trim (the control lock, aileron and rudder trim, the control disconnect handle, the parking brake).
 - **Circuit Breakers** (MSFS 2024 only): one panel per bus, with every breaker on it, the left sidewall's buses first, then the right's.
 - **Cabin and Options**: Cabin Lights and Music (the cabin overhead lights and their brightness, the entry light and the music volume, as on the touchscreen's cabin page, then the vanity and baggage bay lights); Aircraft Options (three options the aircraft sets on its EFB, with no cockpit switch: Lock Throttle On Autothrottle, Separate Tiller Axis, Second Oxygen Bottle); Crew Seat.
@@ -76,11 +75,11 @@ There are no panels for what the aircraft operates on a touchscreen or on its EF
 
 In the checklist's order:
 
-1. **Left Tilt Panel, Electrical**: STBY PWR Test (held three seconds; then it springs to Off), STBY PWR On, Left and Right BATT on, Left and Right AVN on.
+1. **Tilt Panels, Electrical**: STBY PWR Test (held three seconds; then it springs to Off), STBY PWR On, Left and Right BATT on, Left and Right AVN on.
 2. **Pedestal, APU**: the APU knob On. Wait a few seconds for its self test, then Start. Watch its RPM reach 100 percent on this panel's status display.
-3. **Left Tilt Panel, Electrical**: APU GEN On.
+3. **Tilt Panels, Electrical**: APU GEN On.
 4. **Pedestal, APU**: APU BLEED AIR on.
-5. **Left Tilt Panel, Electrical**: INTERIOR on.
+5. **Tilt Panels, Electrical**: INTERIOR on.
 
 The touchscreens and the CAS come alive once the avionics have power. The [First Officer](#c680-first-officer) can do all of this for you.
 
