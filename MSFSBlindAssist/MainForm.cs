@@ -1393,10 +1393,19 @@ public partial class MainForm : Form
     /// value-matched gate as a combo pick (CORE-8, CORE-9), so a change the pilot did not cause with this press
     /// still speaks. Nothing is marked while disconnected (no press is sent) or while the light is unread. The Fenix
     /// ND window's EFIS buttons use it too (FenixA320Definition.PanelPressEcho), so a press there is heard once.
+    /// A button whose label state the definition composes (the C680's "Speed Units: Mach") names its row and the value
+    /// through <see cref="BaseAircraftDefinition.PanelPressEcho"/> (given <paramref name="buttonKey"/>), marked the same way.
     /// </summary>
-    internal void MarkStateLightEchoForPress(SimVarDefinition buttonDef)
+    internal void MarkStateLightEchoForPress(SimVarDefinition buttonDef, string? buttonKey = null)
     {
-        if (simConnectManager is not { IsConnected: true } || string.IsNullOrEmpty(buttonDef.StateVariable)) return;
+        if (simConnectManager is not { IsConnected: true }) return;
+        if (buttonKey != null && currentAircraft is BaseAircraftDefinition composed
+            && composed.PanelPressEcho(buttonKey) is { } echo)
+        {
+            MarkUiSet(echo.row, echo.expected);
+            return;
+        }
+        if (string.IsNullOrEmpty(buttonDef.StateVariable)) return;
         double? cached = currentSimVarValues.TryGetValue(buttonDef.StateVariable, out double lit) ? lit : null;
         if (buttonDef.StateVariableAfterPress(cached) is double expected)
             MarkUiSet(buttonDef.StateVariable, expected);

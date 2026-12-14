@@ -135,6 +135,42 @@ public partial class SkywardC680Definition
     private static void ShowsState(Dictionary<string, SimVarDefinition> v, string buttonKey, string row, Func<double, string?>? describe = null)
         => ShowsState(v, buttonKey, new[] { row }, describe == null ? null : x => describe(x[0]));
 
+    /// <summary>
+    /// A stateful button whose press moves the very row its label reads, so the screen reader reads the new label
+    /// ("Speed Units (knots or Mach): Mach") and the row's own announcement ("Speed Units: Mach") would say it again
+    /// (CORE-7). <paramref name="after"/> gives the value the press leaves the row at from the value it has now, null
+    /// when the press's result is not known (nothing is marked). A panel press marks the row in MainForm's echo
+    /// window (<see cref="PanelPressEcho"/>), and a focused Ctrl+P press does the same (<c>PressAutopilotButton</c>);
+    /// the echo gate is value-matched, so a press that does not take, or a change from elsewhere, still speaks.
+    /// </summary>
+    private static void ReaderReadsPress(Dictionary<string, SimVarDefinition> v, string buttonKey, Func<double, double?> after)
+    {
+        if (!v.ContainsKey(buttonKey) || !ButtonStates.TryGetValue(buttonKey, out var s) || s.rows.Length != 1)
+            throw new ArgumentException($"{buttonKey} shows no one-row state to read back", nameof(buttonKey));
+        PressLabelEchoes[buttonKey] = (s.rows[0], after);
+    }
+
+    // Filled as each definition builds its variables (definitions can be built on several threads at once).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string row, Func<double, double?> after)> PressLabelEchoes = new(StringComparer.Ordinal);
+
+    /// <summary>For the tests: the row a press of the button is marked on, or null for a button with none.</summary>
+    internal static string? PressLabelEchoRowOf(string buttonKey) => PressLabelEchoes.TryGetValue(buttonKey, out var e) ? e.row : null;
+
+    /// <summary>
+    /// The row and the value a press of <paramref name="buttonKey"/> should leave it at, from the row's value now
+    /// (<paramref name="now"/>); null for a button with none, an unread row, or a press whose result is not known. Pure.
+    /// </summary>
+    internal static (string row, double expected)? PressLabelEcho(string buttonKey, double? now)
+        => PressLabelEchoes.TryGetValue(buttonKey, out var e) && now is { } x && e.after(x) is { } expected
+            ? (e.row, expected) : null;
+
+    /// <summary>A panel press of a button its label reads back: MainForm marks the row (<see cref="ReaderReadsPress"/>).</summary>
+    public override (string row, double expected)? PanelPressEcho(string buttonKey)
+        => PressLabelEchoes.TryGetValue(buttonKey, out var e) ? PressLabelEcho(buttonKey, RowNow(e.row)) : null;
+
+    /// <summary>A row's value now: the cache first (MainForm's copy leads the definition's), else the definition's own; null unread.</summary>
+    private double? RowNow(string row) => _mirrorTarget?.GetCachedVariableValue(row) ?? (Has(row) ? Live(row) : null);
+
     /// <summary>A cockpit light in the fire panel's lamp words, for a button whose state row speaks a phrase.</summary>
     private static string LightWords(bool lit) => lit ? "Lit" : "Out";
 

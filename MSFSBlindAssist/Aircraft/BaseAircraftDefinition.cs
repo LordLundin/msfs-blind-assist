@@ -659,6 +659,15 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
         return false;
     }
 
+    /// <summary>
+    /// For a panel button whose label shows a state the definition composes (<see cref="TryDescribeControlState"/>):
+    /// the row its label reads and the value a panel press should leave it at, so MainForm marks that row in its echo
+    /// window before the press (<c>MarkStateLightEchoForPress</c>), as it marks a <see cref="SimVarDefinition.StateVariable"/>
+    /// light: the screen reader reads the button's new label, and the row's own announcement would repeat it (CORE-7).
+    /// Default null: nothing marked.
+    /// </summary>
+    public virtual (string row, double expected)? PanelPressEcho(string buttonKey) => null;
+
     /// <summary>Default: every panel control shows what the simulator last read.</summary>
     public virtual bool TryGetLocalControlValue(string varKey, out double value)
     {
