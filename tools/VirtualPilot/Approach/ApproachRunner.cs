@@ -238,6 +238,24 @@ static class ApproachRunner
     }
 
     /// <summary>
+    /// The aircraft where a scenario starts: its position, height, heading, wind, speed, flight path and bank. Shared
+    /// by <see cref="RunOne"/> and the flare trainer (<see cref="FlareTrainer"/>), so both start from the same state.
+    /// </summary>
+    public static ApproachAircraft StartAircraft(ApproachScenario sc, VisualGuidanceProfile profile)
+    {
+        var rwy = sc.Runway;
+        var (lat, lon) = ApproachRunways.PointOnApproach(rwy, sc.AlongNm, sc.CrossNm);
+        double alt = ApproachRunways.PathMslFt(rwy, sc.AlongNm, profile) + sc.HeightOffsetFt;
+        double course = rwy.Runway.Heading;
+        double startGamma = StartGammaDeg(sc);
+        // Headings are relative to the centreline's direction where the aircraft starts; the
+        // wind is relative to the threshold's course.
+        return new ApproachAircraft(sc.Kind, rwy, lat, lon, alt, ApproachRunways.LocalCourse(rwy, lat, lon) + sc.HeadingRelDeg,
+            course + sc.WindFromRelDeg, sc.WindKt, sc.TasKt, startGamma, sc.StartBankDeg)
+            { GroundBelowThresholdFt = sc.GroundBelowFt };
+    }
+
+    /// <summary>
     /// Flies one scenario to its end. With <paramref name="trace"/>, prints a frame every 0.5 simulated
     /// seconds; with <paramref name="record"/>, receives the flight recording's lines (VP-2); with
     /// <paramref name="onFeed"/>, every frame fed to visual guidance, as fed; with <paramref name="afterFeed"/>, every
@@ -261,15 +279,7 @@ static class ApproachRunner
             vg.Toggle();
             vg.Initialize(rwy.Runway, rwy.Airport, HandFlyWaveType.Triangle, 0.0, HandFlyWaveType.Sine, 0.0, false, profile);
 
-            var (lat, lon) = ApproachRunways.PointOnApproach(rwy, sc.AlongNm, sc.CrossNm);
-            double alt = ApproachRunways.PathMslFt(rwy, sc.AlongNm, profile) + sc.HeightOffsetFt;
-            double course = rwy.Runway.Heading;
-            double startGamma = StartGammaDeg(sc);
-            // Headings are relative to the centreline's direction where the aircraft starts; the
-            // wind is relative to the threshold's course.
-            var ac = new ApproachAircraft(sc.Kind, rwy, lat, lon, alt, ApproachRunways.LocalCourse(rwy, lat, lon) + sc.HeadingRelDeg,
-                course + sc.WindFromRelDeg, sc.WindKt, sc.TasKt, startGamma, sc.StartBankDeg)
-                { GroundBelowThresholdFt = sc.GroundBelowFt };
+            var ac = StartAircraft(sc, profile);
             int contacts = 0;
             double groundSince = 0;
             double? flareAt = null;

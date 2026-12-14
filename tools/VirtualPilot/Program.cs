@@ -19,6 +19,7 @@ using MSFSBlindAssist.Settings;
 //     approach mode (visual guidance): --selftest, --scenario NAME, --trace NAME,
 //           --capture-gain K, --vertical name=value[,name=value...],
 //           --replay RECORDING [--approach N] [--aircraft TYPE] [--record FILE]
+//     flare mode: the flare trainer, real time with visual guidance's tone and speech (keys: F1 in it)
 //     --airports N          busiest N airports by taxi-path count (default 100)
 //     --clear-first-crossing  taxi, turnpicks: every flight is flown again with the first runway its route
 //                           crosses cleared (LoadRoute's clearedCrossings), and checked: no stop there, the
@@ -42,6 +43,12 @@ using MSFSBlindAssist.Settings;
 
 var opt = Options.Parse(args);
 if (opt == null) return 2;
+#if !MAINAPP
+// The flare trainer is the one mode with sound and real time: the pilot flies the flare by ear against the
+// real visual guidance (docs/virtual-pilot.md, "Flare trainer"), so it runs before the harness's hooks are set.
+// `flare --selftest` prints each start and the ear pilot's landing from it, with no window and no sound.
+if (opt.Mode == "flare") return opt.SelfTest ? VirtualPilot.Approach.FlareTrainer.Check() : VirtualPilot.Approach.FlareTrainer.Run();
+#endif
 
 var simNow = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
 MSFSBlindAssist.Utils.SimClock.Override = () => simNow;
