@@ -490,8 +490,11 @@
   // The bar's Enter (WT's `enter-button`, labelled by the page through enterButtonLabel) belongs to
   // the page that shows it, so it is listed with the page's buttons and Ctrl+R's hidden bars never
   // take it away: a lookup could not be confirmed with the bars hidden (live, 2026-12-03).
+  // So is INIT (WT's `init-button`, in Home's slot while the preflight Initialization is not accepted): with the bars
+  // hidden an Initialization left open showed nowhere (the user, 2026-12-14). Both are WT's own class names for the
+  // page's buttons in the bar, never labels.
   function barOf(e) {
-    if (ancestorWith(e, "enter-button")) return "";
+    if (ancestorWith(e, "enter-button") || ancestorWith(e, "init-button")) return "";
     var p = e.parentNode;
     while (p && p !== document) {
       if (hasClass(p, "gtc-nav-com-top-bar")) return "top";
@@ -751,6 +754,34 @@
     }
     return (name ? name + " slider" : "Slider") + ": " + pct + "%" + (mark ? ", at " + mark : "") + (hasClass(s, "touch-slider-disabled") ? ", disabled" : "");
   }
+  // Running text with inline highlights is read whole, one row per line (<br>): the Airport Text NOTAM Weather page
+  // writes each NOTAM into one .acars-list-content-text with its keywords in <b> ("A3779/26 - <b>RWY 08L</b> PAPI
+  // <b>U/S</b><br>…"); read by element, every bold word became a row of its own and the text was left with holes
+  // (2026-12-14, 189 <b> and 325 <br> in one message). A paragraph is an element holding text of its own beside a
+  // highlight (<b>, <strong>, <i>, <em>, <u>).
+  var INLINE = /^(B|STRONG|I|EM|U|SMALL|SPAN)$/;
+  function richParagraph(e) {
+    var p = /^(B|STRONG|I|EM|U|SMALL)$/.test(e.tagName) ? e.parentNode : e;
+    if (!p || p.nodeType !== 1) return null;
+    var own = false, inline = false;
+    for (var c = p.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType === 3 && clean(c.nodeValue)) own = true;
+      else if (c.nodeType === 1 && /^(B|STRONG|I|EM|U)$/.test(c.tagName)) inline = true;   // a <br> alone keeps "Nassau<br>BAHAMAS" one row
+    }
+    return own && inline ? p : null;
+  }
+  function paraLines(p) {
+    var lines = [], cur = "";
+    (function walk(n) {
+      for (var c = n.firstChild; c; c = c.nextSibling) {
+        if (c.nodeType === 3) cur += c.nodeValue;
+        else if (c.nodeType === 1 && c.tagName === "BR") { if (clean(cur)) lines.push(clean(cur)); cur = ""; }
+        else if (c.nodeType === 1 && INLINE.test(c.tagName) && visible(c)) walk(c);
+      }
+    })(p);
+    if (clean(cur)) lines.push(clean(cur));
+    return lines;
+  }
   // Text outside buttons, one line per screen row, an open popup's text first. Built from text
   // nodes (see labelOf); a popup's own .gtc-panel-title is the page title and is not repeated.
   // A caption with its value, a section of them, and an arithmetic row are each one row of their own
@@ -816,6 +847,8 @@
     while ((n = w.nextNode())) {
       var t = clean(n.nodeValue); if (!t) continue;
       var e = n.parentNode; if (!e || e.nodeType !== 1) continue;
+      var para = richParagraph(e);
+      if (para) { if (para.__msfsbaPara === pairStamp) continue; para.__msfsbaPara = pairStamp; e = para; }
       var prev = items.length ? items[items.length - 1] : null;
       if (prev && prev.p === e && n.previousSibling && n.previousSibling.nodeType === 3) { prev.t = clean(prev.t + n.nodeValue); continue; }   // one element's adjacent text nodes run together
       var r = e.getBoundingClientRect(); if (r.width === 0 || r.height === 0) continue;
@@ -830,6 +863,11 @@
       // An entry field draws one element per character slot (`.cursor-input-slots`): typed EGLL read
       // "E | G | L | L | blank | blank" and a frequency "1 | 2 | 4 | . | 8 | 5 | 0" (measured
       // 2026-12-03). The field is ONE item, its characters joined, its empty "_" slots dropped.
+      if (para) {
+        var pls = paraLines(para);
+        for (var pk = 0; pk < pls.length; pk++) items.push({ t: pls[pk], x: Math.round(r.left), xr: Math.round(r.right), y: Math.round(r.top + r.height / 2), pop: inPopup(e) ? 0 : 1, p: e, o: items.length, solo: true });
+        continue;
+      }
       var slots = ancestorWith(e, "cursor-input-slots");
       if (slots) {
         var ch = t === "blank" ? "" : t, f = null;

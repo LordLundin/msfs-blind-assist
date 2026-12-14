@@ -66,6 +66,33 @@ test('a slider reads its name, its position and the mark it sits on', () => {
   assert.ok(!rows(load('audio-radios').A).some(r => /slider/.test(r)), 'a radio row\'s volume is said on its button');
 });
 
+// ---- Other --------------------------------------------------------------------------------------------------------
+
+// The Airport Text NOTAM Weather page could not be reached parked (no airport, no data); its message is built here in
+// the shape read over the dev server in flight on 2026-12-14 (C680-BUGS.md): one .acars-list-content-text whose
+// keywords are <b> and whose NOTAMs end in <br>, inside a live GTC view.
+test('a NOTAM message is read whole, one row per line, bold words in place', () => {
+  const R = (l, t, w, h) => ' data-r="' + [l, t, w, h].join(',') + '"';
+  const html = '<body' + R(0, 0, 480, 640) + '><div class="gtc-view"' + R(0, 125, 480, 413) + '>' +
+    '<div class="acars-content-msg notams"' + R(109, 300, 257, 200) + '><div class="acars-list-content-text"' + R(116, 300, 245, 200) + '>' +
+    'A3779/26 - <b' + R(160, 300, 60, 19) + '>RWY 08L</b> PAPI <b' + R(260, 300, 30, 19) + '>U/S</b><br' + R(0, 0, 0, 0) + '><br' + R(0, 0, 0, 0) + '>' +
+    'A3782/26 - <b' + R(160, 340, 90, 19) + '>RWY 08L/26R</b> <b' + R(260, 340, 40, 19) + '>CLSD</b><br' + R(0, 0, 0, 0) + '>' +
+    '</div></div></div></body>';
+  const r = rows(loadHtml(html).A);
+  assert.deepStrictEqual(r.filter(x => /^A37/.test(x)), ['A3779/26 - RWY 08L PAPI U/S', 'A3782/26 - RWY 08L/26R CLSD']);
+  assert.ok(!r.includes('RWY 08L') && !r.includes('CLSD'), r.join('\n'));
+});
+
+test('INIT stays listed with the page\'s buttons when it shows in the bar', () => {
+  const fs = require('fs'), path = require('path');
+  // pfd-home as captured, with the bar's INIT shown in Home's slot as Initialization shows it.
+  const html = fs.readFileSync(path.join(__dirname, 'fixtures', 'gtc', 'pfd-home.html'), 'utf8')
+    .replace(/class="touch-button touch-button-img slot-2 init-button touch-button-hidden" data-r="0,0,0,0" data-none="1"><div class="touch-button-label" data-r="0,0,0,0">/,
+      'class="touch-button touch-button-img slot-2 init-button" data-r="87,538,67,67"><div class="touch-button-label" data-r="89,583,63,19">');
+  const r = rows(loadHtml(html).A);
+  assert.ok(r.indexOf('[INIT]') >= 0 && r.indexOf('[INIT]') < r.indexOf('Bottom bar:'), r.join('\n'));
+});
+
 // ---- Selection state ----------------------------------------------------------------------------------------------
 
 test('the current choice in a list of choices says so', () => {
