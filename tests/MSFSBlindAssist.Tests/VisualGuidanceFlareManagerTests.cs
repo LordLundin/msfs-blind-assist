@@ -144,35 +144,36 @@ public class VisualGuidanceFlareManagerTests
             $"the cue went from {balloonPitch:0.00}° to {rig.Pitch:0.00}° in one frame");
     }
 
-    // A balloon to 30 ft, climbing 200 fpm, after the wheels were at 10 ft: the cue asks the flare attitude (by default
-    // the level attitude less the 150 fpm touchdown sink's angle), never a push below it, however long the climb lasts,
-    // and says "Hold" once (VG-27, 2026-12-13). On KJFK 13L (2026-12-13) the cue asked +0.2° through the C680's balloon,
-    // 3.2° under its level attitude; before that the stage 6 final review found a two-sided correction asking 4.7° under it.
+    // A balloon to 30 ft, climbing 200 fpm, after the wheels were at 10 ft (VG-27, 2026-12-14): the cue asks the attitude
+    // that flies the recovery sink for that height (330 fpm at 30 ft), the flare attitude less the angle of the 180 fpm
+    // that is above the touchdown sink: 0.7° under the flare attitude at 140 kt, a clear way down, never the 4.7° push
+    // of stage 6's two-sided correction. "Hold" is never said: on KMIA 09 (2026-12-14) the pilot held 7° on that word,
+    // climbing 400 fpm. Until 2026-12-14 the cue asked the flare attitude or more through a balloon.
     [Fact]
-    public void A_balloon_asks_the_flare_attitude_and_says_hold()
+    public void A_balloon_asks_the_recovery_attitude_and_never_says_hold()
     {
         var lines = new List<string>();
         var rig = OnFinalRecorded(lines);
         Step(rig, 54);
-        double startCue = rig.Pitch;
         Step(rig, 53);
         rig.FlyFor(1, 30, _ => AtWheel(rig, 10));
         double trim = 2.0 - VisualGuidanceVertical.FlightPathAngleDeg(-742, Gs);
         double flareAttitude = trim - VisualGuidanceFlare.DescentDeg(Touchdown, Gs);
-        double ramp = startCue + (flareAttitude - startCue) * (1 - 10.0 / 53);
-        double kept = Math.Max(ramp, flareAttitude);
-        double lowest = double.MaxValue;
-        rig.FlyFor(3, 30, _ => AtWheel(rig, 30, +200), _ => lowest = Math.Min(lowest, rig.Pitch));
+        double recovery = flareAttitude - VisualGuidanceFlare.DescentDeg(
+            VisualGuidanceFlare.RecoverySinkFpm(30, Touchdown, 10, 450) - Touchdown, Gs);
+        rig.FlyFor(3, 30, _ => AtWheel(rig, 30, +200));
         Assert.Equal("Flare", rig.Phase);
-        Assert.Equal(kept, rig.Pitch, 0.1);
-        Assert.True(lowest >= ramp - 0.1, $"the cue went down to {lowest:0.00}°, below the ramp's {ramp:0.00}°");
-        Assert.Single(Spoken(lines), "Hold");
+        Assert.Equal(recovery, rig.Pitch, 0.1);
+        Assert.InRange(flareAttitude - rig.Pitch, 0.5, 1.0);
+        Assert.DoesNotContain("Hold", Spoken(lines));
     }
 
-    // After a balloon the target sink never steepens again (VG-27, 2026-12-13): on KJFK 13L a balloon to 42 ft took the
-    // law's target back to 528 fpm. Down to 10 ft, then up to 40 climbing: the target is the touchdown sink's.
+    // After a balloon the target sink is the recovery sink for the height (VG-27, 2026-12-14), never the start's law
+    // again: on KJFK 13L a balloon to 42 ft took the law's target back to 528 fpm. Down to 10 ft, then up to 40 climbing:
+    // 390 fpm (150 + 40 ft over 10 s), where the start's law asks 595. Until 2026-12-14 it stayed at the touchdown
+    // sink, and a balloon to 80 ft was asked to stay there (KMIA 09).
     [Fact]
-    public void A_balloon_never_steepens_the_target()
+    public void A_balloon_is_asked_down_at_the_recovery_sink()
     {
         var rig = OnFinal();
         Step(rig, 53);
@@ -180,7 +181,23 @@ public class VisualGuidanceFlareManagerTests
         Assert.True(rig.TargetDescent > VisualGuidanceFlare.DescentDeg(Touchdown, Gs));
         rig.FlyFor(2, 30, _ => AtWheel(rig, 40, +300));
         Assert.Equal("Flare", rig.Phase);
-        Assert.Equal(VisualGuidanceFlare.DescentDeg(Touchdown, Gs), rig.TargetDescent, 0.05);
+        Assert.Equal(VisualGuidanceFlare.DescentDeg(390, Gs), rig.TargetDescent, 0.05);
+    }
+
+    // The flare's words (VG-33, 2026-12-14): 7° of pitch against a cue near 4° in a balloon is "Nose down", said again
+    // 2.5 s on while it lasts; the nose well under the cue is "Nose up".
+    [Fact]
+    public void Well_off_the_cue_the_way_is_said()
+    {
+        var lines = new List<string>();
+        var rig = OnFinalRecorded(lines);
+        Step(rig, 54);
+        Step(rig, 53);
+        rig.FlyFor(4, 30, _ => rig.Place(0.0, 0, 0, vsFpm: +300, altOffsetFt: 40 + Bias - PathBiasFt, pitchDeg: 7.0));
+        Assert.Equal(2, Spoken(lines).Count(l => l == "Nose down"));
+        int upBefore = Spoken(lines).Count(l => l == "Nose up");
+        rig.FlyFor(1, 30, _ => rig.Place(0.0, 0, 0, vsFpm: -600, altOffsetFt: 30 + Bias - PathBiasFt, pitchDeg: 0.0));
+        Assert.Equal(upBefore + 1, Spoken(lines).Count(l => l == "Nose up"));
     }
 
     // The profile's flare attitude above the level attitude (the C680's, VG-27): at the ground the ramp asks the level

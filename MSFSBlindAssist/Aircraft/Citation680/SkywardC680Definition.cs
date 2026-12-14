@@ -193,6 +193,8 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         TypicalApproachAoaDeg = 4.0, ReferenceVrefKnots = 110.0, MaxPitchRateDegPerSec = 2.5, MaxBankRateDegPerSec = 4.0,
         GlideslopeAltitudeBiasFt = 50.0, FlareAltitudeBiasFt = 4.5, FlareTriggerWheelHeightFt = 30.0,
         TonePitchRangeDeg = 10.0, FlareAboveLevelDeg = 0.5,
+        // The fit of its eight recorded approaches (docs/virtual-pilot.md, "The C680 flare"): pitch − flight path = −3.35° + 64,562 / V².
+        ZeroLiftAttitudeDeg = -3.35,
     };
 
     /// <summary>Pilot / Copilot, from the saved setting.</summary>

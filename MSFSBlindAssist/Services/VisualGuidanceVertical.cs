@@ -82,7 +82,27 @@ internal sealed record VisualGuidanceVerticalTuning
     /// linear in height, under 1 asks the attitude sooner. Picked in the approach harness on the C680 model.
     /// </summary>
     public double FlareRampPower { get; init; } = 1.0;
-    /// <summary>In the flare, "Hold" when climbing faster than this, fpm (smoothed): a balloon (KJFK 13L 2026-12-13, +305 fpm).</summary>
+    /// <summary>
+    /// In the flare the one tone's pitch scale, degrees (VG-34, 2026-12-14): the error at its highest or lowest
+    /// frequency and at its fastest beep, never wider than the profile's own. On the C680's 10° scale a 1° to 3° error
+    /// was 30 to 90 Hz and 2.6 to 3.8 beeps a second; at 3° it is 100 to 300 Hz and 4 to 8 beeps a second.
+    /// </summary>
+    public double FlareTonePitchRangeDeg { get; init; } = 3.0;
+    /// <summary>The recovery sink (<see cref="VisualGuidanceFlare.RecoverySinkFpm"/>) rises with the wheel height over this time, s.</summary>
+    public double FlareRecoveryTauS { get; init; } = 10.0;
+    /// <summary>The recovery sink's most, fpm: what a floating or ballooning aircraft is asked back down at from high in the flare's band.</summary>
+    public double FlareRecoverySinkFpm { get; init; } = 450.0;
+    /// <summary>The cue reaches the recovery attitude once the aircraft's sink is this far under the recovery sink, fpm.</summary>
+    public double FlareRecoveryBandFpm { get; init; } = 200.0;
+    /// <summary>In the flare, "Nose up" or "Nose down" when the pitch is this far off the cue, degrees (<see cref="VisualGuidanceNoseCallGate"/>).</summary>
+    public double FlareNoseCallDeg { get; init; } = 1.5;
+    /// <summary>The nose call is said again after this long while the pitch stays that far off, s.</summary>
+    public double FlareNoseCallRepeatS { get; init; } = 2.5;
+    /// <summary>In the flare, "Add power" once the ground speed is this far under the flare's start speed, kt, above <see cref="FlareAddPowerWheelFt"/>.</summary>
+    public double FlareAddPowerLossKt { get; init; } = 10.0;
+    /// <summary>"Add power" only with the wheels above this, ft: lower, the speed is meant to go.</summary>
+    public double FlareAddPowerWheelFt { get; init; } = 15.0;
+    /// <summary>Until 2026-12-14 "Hold" was said climbing faster than this in the flare; F still reads a balloon by it.</summary>
     public double FlareHoldClimbFpm { get; init; } = 50.0;
     /// <summary>In the flare, under <see cref="FlareSinkingWheelFt"/>, "Sinking" when sinking faster than this, fpm (smoothed): the owner, 2026-12-13.</summary>
     public double FlareSinkingFpm { get; init; } = 400.0;

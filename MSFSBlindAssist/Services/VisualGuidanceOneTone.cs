@@ -25,6 +25,18 @@ public sealed class VisualGuidanceOneTone
 
     private bool onTarget;
 
+    /// <summary>
+    /// The flare's pitch scale (2026-12-14): the tuning's, never wider than the profile's own, and never under the
+    /// on-target tolerance's leaving edge. On the C680's 10° scale a 1° to 3° flare error was 30 to 90 Hz and 2.6 to 3.8
+    /// beeps a second, and the pilot could not tell how far or which way.
+    /// </summary>
+    public static double FlarePitchRangeDeg(double profileRangeDeg, double flareRangeDeg)
+    {
+        double profile = double.IsFinite(profileRangeDeg) && profileRangeDeg > 0 ? profileRangeDeg : 1.0;
+        if (!double.IsFinite(flareRangeDeg) || flareRangeDeg <= 0) return profile;
+        return Math.Min(profile, Math.Max(flareRangeDeg, PitchOnTargetDeg * LeaveFactor * 2.0));
+    }
+
     /// <summary>Starts a new approach off target.</summary>
     public void Reset() => onTarget = false;
 

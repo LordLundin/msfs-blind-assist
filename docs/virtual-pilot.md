@@ -1372,6 +1372,31 @@ tone, on every frame of the bounce above 5 ft visual guidance is in the flare wi
 stand-by ends 5 s later without a word. The self-check `bounce-hands-over` (39 checks) pins it. The 291
 older runs are again unchanged.
 
+### The KMIA flare (2026-12-14)
+
+The C680's KMIA 09 landing (one tone): a final at 1,000 fpm, a balloon from 42 to 81 ft with "Hold" said at 7° of pitch, the speed spent at idle (113 to 89 kt), a touchdown at 535 to 733 fpm. The harness changed first (0f04391f7), then the app (VG-27, VG-34, VG-35).
+
+- **The ear pilot** (`TonePilot`'s `ear`, a scenario's `EarPilot`): the pitch flown by what the one tone conveys, not by the cue's number. Steady inside 0.5° (0.75° once steady): it holds. Beeping, it knows the way only when the tone is 60 Hz or more off its centre (`DirectionJndHz`; on the C680's 10° scale that is 2°, on the flare's 3° scale 0.6°); nearer, it keeps moving the way it was, or the way the last word said ("Flare", "Sinking", "Nose up": up; "Nose down": down) for 2 s. How far off it is it knows only by the beep rate, to 1 beep a second, and it moves at that coarse error over 0.7 s. "Hold" it obeys for 4 s, as the flight shows. All after the reaction delay. The bank is the tone pilot's. The two thresholds are judgements, not measurements of a person; the model is there to show a change in what the sound carries, and it is kinder than the flight was (it pushes over as soon as it hears the way).
+- **Scenarios** (18, 320 in all): `KMIA-C680-fast[-pull7][-ear]-d{0.5,1.0}`: 0.38 nm out, 80 ft above the path, 120 kt into 8 kt of headwind, a scripted 1,000 fpm to the flare's start (`DescentEndsAtFlare`); `pull7` holds 7° for 4.5 s from the flare's start (`VP_KMIA_PULL_S` sweeps it; 4.5 s gives the flight's 42 ft balloon in the model, which climbs faster at 7° than the aircraft did). `KJFK-C680-ear`, `ENGM-C680-ear`, `EAR-A-{C680,JET,LIGHT}`: the ear pilot on the earlier C680 starts and on a C680, jet and light final.
+- **Measures**: `flareBalloonFt` (the most the wheels rose above the lowest they had been in the flare), `flareS`, `flarePitchErrRmsDeg`, `flareWords` (the flare's advice lines).
+
+Before (the app at 0f04391f7) and after, 320 runs each, `compare_approach.py`: `BETTER` touchdownVsFpm on 5 runs, `WORSE` none on touchdown, every jet and light run of the earlier 302 unchanged.
+
+| Run | Touchdown fpm before | after | Balloon ft before | after | Touchdown from the threshold ft before | after |
+| --- | --- | --- | --- | --- | --- | --- |
+| KMIA-C680-fast-pull7-d0.5 / d1.0 | 432 / 435 | 158 / 200 | 42 / 42 | 35 / 35 | 4,769 / 4,750 | 4,946 / 5,092 |
+| KMIA-C680-fast-pull7-ear-d0.5 / d1.0 | 1,144 / 1,266 | 138 / 246 | 67 / 67 | 34 / 33 | 3,468 / 3,435 | 4,923 / 4,991 |
+| KMIA-C680-fast-d0.5 / d1.0 | 121 / 100 | 121 / 100 | 0 | 0 | 2,196 / 2,267 | 2,196 / 2,267 |
+| KMIA-C680-fast-ear-d0.5 / d1.0 | 158 / 287 | 164 / 192 | 1.7 / 2.3 | 0 / 0 | 3,334 / 3,689 | 2,142 / 2,380 |
+| KJFK-C680-pull7-d0.5 / d1.0 | 276 / 271 | 124 / 250 | 2.4 | 2.4 | 2,563 / 2,482 | 2,207 / 2,081 |
+| ENGM-C680-pull7-d0.5 | 287 | 336 | 1.5 | 1.5 | 1,911 | 1,877 |
+| KJFK / ENGM / EAR-A-C680-ear-d1.0 | 353 / 346 / 353 | 281 / 281 / 280 | 5.1 / 4.8 / 5.1 | 0 | 2,116 / 2,050 / 1,920 | 1,598 / 1,553 / 1,402 |
+| EAR-A-JET-d0.5 / d1.0 | 137 / 229 | 213 / 195 | 0 / 1.9 | 0 / 0 | 1,502 / 2,203 | 1,400 / 1,683 |
+
+The ear pilot before the change, sent into the balloon and told "Hold", left the flare's band and came down at over 1,100 fpm; after it, it lands the same balloon at 138 to 246. Without the scripted pull it no longer balloons and no longer floats (1,200 ft shorter on the KMIA start). The balloon runs still float about 30 s and land 4,900 to 5,100 ft down the runway: the model has no thrust, and the speed is spent in the air; "Add power" is said in each of them. The ENGM balloon (287 to 336) and the jet at 0.5 s (137 to 213) land a little harder, both under the 350 the earlier stages accepted.
+
+Two versions on the way: the level attitude at the speed now from the flare's start (the C680 held off and floated 2,300 to 2,900 ft further, touching down at 2 fpm), and never in the ramp (the balloons landed at 262 to 393 fpm); the app uses it in the ramp only after the aircraft has climbed in the flare.
+
 ### The C680 flare (2026-12-13)
 
 The C680's KJFK 13L landing (hand flown, a balloon to 42 ft, about 600 fpm at touchdown) and the vectoring before it (a dive to 251 ft 16 nm out, nothing said) changed the flare and added the warnings (VG-27, VG-33). The harness changed first:

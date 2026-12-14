@@ -157,6 +157,48 @@ internal static class VisualGuidanceFlare
                ? gain * Math.Max(0.0, actualDescentDeg - targetDescentDeg) : 0.0);
 
     /// <summary>
+    /// The level attitude at the speed now (VG-27, 2026-12-14): the one learned before the flare at
+    /// <paramref name="learnedGsKt"/>, raised as the aircraft slows, since lift goes with the speed squared: the
+    /// attitude above the profile's zero-lift attitude grows by (learned speed ÷ speed now)². With no zero-lift
+    /// attitude (an aircraft not measured) or no speed it is the learned one. The C680 at KMIA 09 slowed from 113 to
+    /// 89 kt at idle in its balloon: its level attitude rose about 3.5°, and a cue built on the learned one asked for
+    /// a descent the pilot could not hear as one.
+    /// </summary>
+    public static double LevelAttitudeAtSpeed(double learnedDeg, double learnedGsKt, double gsKt, double? zeroLiftAttitudeDeg)
+    {
+        if (zeroLiftAttitudeDeg is not double zero || !double.IsFinite(zero) || !double.IsFinite(learnedDeg) || learnedDeg <= zero
+            || !(learnedGsKt > VisualGuidanceVertical.MinGroundSpeedKt) || !(gsKt > VisualGuidanceVertical.MinGroundSpeedKt))
+            return learnedDeg;
+        double ratio = Math.Clamp(learnedGsKt / gsKt * (learnedGsKt / gsKt), 0.7, 2.0);
+        return zero + (learnedDeg - zero) * ratio;
+    }
+
+    /// <summary>
+    /// The least sink the flare wants at this wheel height, fpm + down (VG-27, 2026-12-14): the touchdown sink on the
+    /// ground, rising with the height over <paramref name="tauS"/> to at most <paramref name="capFpm"/>. An aircraft
+    /// floating or ballooning above the runway is asked back down at it: 450 fpm from 80 ft, 270 at 20 ft, 210 at 10 ft.
+    /// </summary>
+    public static double RecoverySinkFpm(double wheelFt, double touchdownFpm, double tauS, double capFpm)
+    {
+        double h = double.IsFinite(wheelFt) ? Math.Max(0.0, wheelFt) : 0.0;
+        double law = tauS > 0 && double.IsFinite(tauS) ? touchdownFpm + h * 60.0 / tauS : touchdownFpm;
+        return Math.Max(touchdownFpm, Math.Min(law, double.IsFinite(capFpm) ? capFpm : law));
+    }
+
+    /// <summary>
+    /// The flare's cue floating or ballooning (VG-27, 2026-12-14): as the aircraft's sink falls under the recovery sink
+    /// (<see cref="RecoverySinkFpm"/>), by <paramref name="bandFpm"/> for the whole of it, the cue comes down from
+    /// <paramref name="cueDeg"/> to <paramref name="recoveryAttitudeDeg"/>, the attitude that flies the recovery sink at
+    /// the speed now; never up. Sinking at the recovery sink or faster it is the cue unchanged.
+    /// </summary>
+    public static double BalloonCueDeg(double cueDeg, double recoveryAttitudeDeg, double actualSinkFpm, double recoverySinkFpm, double bandFpm)
+    {
+        if (!double.IsFinite(actualSinkFpm) || !double.IsFinite(recoveryAttitudeDeg) || !(bandFpm > 0)) return cueDeg;
+        double w = Math.Clamp((recoverySinkFpm - actualSinkFpm) / bandFpm, 0.0, 1.0);
+        return cueDeg - w * Math.Max(0.0, cueDeg - recoveryAttitudeDeg);
+    }
+
+    /// <summary>
     /// The flare's target sink, fpm + down, that never steepens again (VG-27, 2026-12-13): the law's sink at this wheel
     /// height, but never more than the least it has asked since the flare started (<paramref name="leastSoFarFpm"/>,
     /// +∞ at the start), nor than the aircraft's own sink once that is gentler (<paramref name="actualSinkFpm"/>, smoothed),

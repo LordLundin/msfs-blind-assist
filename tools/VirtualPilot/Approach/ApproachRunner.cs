@@ -123,6 +123,13 @@ static class ApproachRunner
     private static readonly System.Reflection.PropertyInfo? StableGateProperty = typeof(VisualGuidanceProfile).GetProperty("StableGateFt");
     internal static readonly System.Reflection.PropertyInfo? VerticalTuningHook = typeof(VisualGuidanceManager).GetProperty("VerticalTuningForHarness", Hidden);
 
+    /// <summary>The flare's own one-tone pitch scale (the tuning's FlareTonePitchRangeDeg), null against an app without one.</summary>
+    public static double? FlareToneRangeOf(VisualGuidanceManager vg)
+    {
+        object? tuning = VerticalTuningHook?.GetValue(vg);
+        return tuning?.GetType().GetProperty("FlareTonePitchRangeDeg")?.GetValue(tuning) is double r && r > 0 ? r : null;
+    }
+
     /// <summary>--vertical's tuning (a <c>VisualGuidanceVerticalTuning</c>, by reflection), for the whole run; null leaves the app's default.</summary>
     public static object? VerticalTuning { get; set; }
 
@@ -266,7 +273,7 @@ static class ApproachRunner
             int contacts = 0;
             double groundSince = 0;
             double? flareAt = null;
-            var pilot = new TonePilot(sc.Kind, profile, sc.ReactionDelayS, sc.StartBankDeg, ac.PitchDeg, sc.BankBySpeech);
+            var pilot = new TonePilot(sc.Kind, profile, sc.ReactionDelayS, sc.StartBankDeg, ac.PitchDeg, sc.BankBySpeech, sc.EarPilot);
             var turns = sc.Turns != null ? new ApproachScriptedTurns(sc.Turns) : null;
             var descent = sc.Descent?.Start();
             var spec = ApproachAircraftSpecs.For(sc.Kind);
@@ -305,7 +312,10 @@ static class ApproachRunner
                     ac.Idle();
                     if (sc.FlarePullDeg is double pullDeg) trace?.Invoke($"      pilot pulls to {pullDeg.ToString("0.0", Inv)}° for {sc.FlarePullS.ToString("0.0", Inv)} s");
                 }
+                if (sc.DescentEndsAtFlare && flareAt != null) scriptedPitch = null;
                 if (sc.FlarePullDeg is double pull && flareAt is double fa && t < fa + sc.FlarePullS) scriptedPitch = pull;
+                // The one tone's pitch scale this frame: the flare's own where the app has one (the ear pilot hears through it).
+                pilot.TonePitchRangeDeg = vg.PhaseForHarness == "Flare" && FlareToneRangeOf(vg) is double flareRange ? flareRange : profile.TonePitchRangeDeg;
                 metrics.Record(t, ac, vg, scripted != null, scriptedPitch != null);   // the state and the command it produced, same frame
                 // Checked after recording, so the step's 10 s sample exists for selfFeedback10s.
                 if (sc.PitchStepAtS is double stepEnd && t >= stepEnd + StepRunAfterS) { endReason = "stepDone"; break; }

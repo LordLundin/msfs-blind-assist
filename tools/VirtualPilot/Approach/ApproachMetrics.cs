@@ -22,7 +22,7 @@ sealed class ApproachMetrics
 
     private readonly record struct Sample(double T, double Along, double Cross, double TrackErr, double PathErr, double Vs,
         double DesiredPitch, double DesiredBank, double Bank, string Phase, string? Decision, bool Scripted,
-        double AglFt, double AltMslFt, string? VerticalMode, double? TargetDescentDeg, bool ScriptedPitch);
+        double AglFt, double AltMslFt, string? VerticalMode, double? TargetDescentDeg, bool ScriptedPitch, double Pitch);
 
     // Stage 5's spoken lines the vertical measures count.
     private const string TooHigh = "Too high", TooLow = "Too low", HighAtFinal = "You'll be";
@@ -68,7 +68,7 @@ sealed class ApproachMetrics
         double pathErr = ac.AltMslFt - ApproachRunways.PathMslFt(r, along, _profile);
         _samples.Add(new Sample(t, along, cross, trackErr, pathErr, ac.VsFpm, vg.DesiredPitchForHarness, vg.DesiredBankForHarness, ac.BankStdDeg,
             vg.PhaseForHarness, ApproachRunner.DecisionOf(vg), scripted, ac.AglFt, ac.AltMslFt,
-            ApproachRunner.VerticalModeOf(vg), ApproachRunner.TargetDescentOf(vg), scriptedPitch));
+            ApproachRunner.VerticalModeOf(vg), ApproachRunner.TargetDescentOf(vg), scriptedPitch, ac.PitchDeg));
     }
 
     /// <summary>Ends the run and computes every measure.</summary>
@@ -155,6 +155,15 @@ sealed class ApproachMetrics
         }
         Put("flareCallWheelFt", callWheel, "0.0");
         Put("flareCalls", speech.Count(l => l.Text == FlareLine), "0");
+        // The balloon: the most the wheels rose above the lowest they had been in the flare, ft; the flare's length, s;
+        // the RMS of the pitch the pilot was off the cue in it; the flare's spoken lines (2026-12-14, the C680 at KMIA 09).
+        double low = double.PositiveInfinity, balloon = 0;
+        foreach (var s in flare) { low = Math.Min(low, s.AglFt); balloon = Math.Max(balloon, s.AglFt - low); }
+        Put("flareBalloonFt", flare.Count > 0 ? balloon : null, "0.0");
+        Put("flareS", flare.Count > 0 ? flare[^1].T - flare[0].T : null, "0.0");
+        Put("flarePitchErrRmsDeg", flare.Count > 0 ? Math.Sqrt(flare.Average(s => (s.DesiredPitch - s.Pitch) * (s.DesiredPitch - s.Pitch))) : null, "0.00");
+        double flareT0 = flare.Count > 0 ? flare[0].T : double.PositiveInfinity;
+        Put("flareWords", speech.Count(l => l.T >= flareT0 && l.Text is "Hold" or "Sinking" or "Nose up" or "Nose down" or "Add power"), "0");
         // The largest climb the flare's cue asked for (negative: it always asked for a descent).
         var withTarget = flare.Where(s => s.TargetDescentDeg.HasValue).ToList();
         Put("maxFlareClimbDeg", hasMode && withTarget.Count > 0 ? withTarget.Max(s => -s.TargetDescentDeg!.Value) : null, "0.00");

@@ -111,6 +111,13 @@ public sealed class VisualGuidanceProfile
     /// attitude less the descent angle of the 150 fpm touchdown sink. Measure it per aircraft; never a guess.</summary>
     public double? FlareAboveLevelDeg { get; init; }
 
+    /// <summary>The attitude at which the aircraft makes no lift in its landing configuration, degrees (the intercept
+    /// of pitch − flight path against 1 ÷ speed², fitted from recorded approaches): with it the flare's level attitude
+    /// rises as the aircraft slows at idle (VG-27, <c>VisualGuidanceFlare.LevelAttitudeAtSpeed</c>). Null (the default,
+    /// an aircraft not measured, or one whose autothrust holds the speed to touchdown) keeps the attitude learned
+    /// before the flare. Measure it per aircraft; never a guess.</summary>
+    public double? ZeroLiftAttitudeDeg { get; init; }
+
     /// <summary>Wheel heights (ft) visual guidance speaks as the aircraft comes down through them ("50", "30", …), once
     /// per approach. Empty (the default) for an aircraft that calls its own radio heights, so they are never said twice.</summary>
     public IReadOnlyList<int> RadioHeightCalloutsFt { get; init; } = Array.Empty<int>();
