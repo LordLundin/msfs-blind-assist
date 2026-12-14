@@ -254,6 +254,24 @@ public class C680AuditFixTests
     public void RudderBiasNeedsItsCoverOpen()
         => Assert.Equal("(L:HANDLING_Push_RudderBias_Cover) 1 == if{ 1 (>L:HANDLING_Push_RudderBias) }", C680Commands.For("C680_RUDDER_BIAS", 1, C680Sim.Fs2024).Single().Code);
 
+    /// <summary>
+    /// The vendor's button is inverted: 0 is the bias working (SOV_Logic.xml's "(L:HANDLING_Push_RudderBias) !",
+    /// the MFD plugin's rudderBiasNorm), 1 is the bias pushed off. The row reads it so, and a pick writes its own value.
+    /// </summary>
+    [Theory]
+    [InlineData(0, "On")]
+    [InlineData(1, "Off")]
+    public void RudderBiasReadsZeroAsOn(double value, string word)
+    {
+        Assert.Equal(word, Vars["C680_RUDDER_BIAS"].ValueDescriptions![value]);
+        Assert.Equal($"(L:HANDLING_Push_RudderBias_Cover) 1 == if{{ {value} (>L:HANDLING_Push_RudderBias) }}",
+                     C680Commands.For("C680_RUDDER_BIAS", value, C680Sim.Fs2024).Single().Code);
+    }
+
+    [Fact]
+    public void SecondaryPitchTrimReadsOneAsOn()   // the plugin's secTrimOn is the switch itself, not inverted
+        => Assert.Equal("On", Vars["C680_SEC_TRIM"].ValueDescriptions![1]);
+
     [Theory]
     // A raw unit away first, then the target: the plugin's trim subject passes on only a change (C680-FINDINGS batch-typed-hotkeys 4).
     [InlineData(2.07, "4914 (>K:ELEVATOR_TRIM_SET) 4915 (>K:ELEVATOR_TRIM_SET)")]   // degrees nose up ([C680-49])

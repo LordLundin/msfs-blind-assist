@@ -111,7 +111,9 @@ public partial class SkywardC680Definition
         // ---- Flight Controls
         AddSwitch(v, "C680_CONTROL_LOCK", "SW_SOV_CONTROL_LOCK", "Control Lock", "Off", "On");
         AddSwitch(v, "C680_RUDDER_BIAS_COVER", "HANDLING_Push_RudderBias_Cover", "Rudder Bias Cover", "Closed", "Open");
-        AddSwitch(v, "C680_RUDDER_BIAS", "HANDLING_Push_RudderBias", "Rudder Bias");
+        // Inverted: 0 is the bias working, the button's normal position (SOV_Logic.xml applies the bias with
+        // "(L:HANDLING_Push_RudderBias) !", the MFD plugin's rudderBiasNorm is the switch === false); a push toggles it to 1, off.
+        AddSwitch(v, "C680_RUDDER_BIAS", "HANDLING_Push_RudderBias", "Rudder Bias", off: "On", on: "Off");
         AddSelector(v, "C680_CSF_DISC", "SW_SOV_CSF_Disconnect", "Control Disconnect Handle", new[] { "Connected", "Pulled 1", "Pulled 2", "Pulled 3" });
         AddSwitch(v, "C680_TILLER", "SW_SOV_USE_TILLER_AXIS", "Separate Tiller Axis");
         AddFlag(v, "C680_RB_POWERED", "SW_SOV_RUDDER_BIAS_IS_POWERED", "Rudder Bias Power", "Off", "On");
