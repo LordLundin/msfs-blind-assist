@@ -57,6 +57,15 @@ test('a list row with a dash in it is not read a second time as arithmetic', () 
   assert.ok(r.includes('[BVI9596, KJFK-KMIA, Ready for Import, Import]'));
 });
 
+// ---- Sliders ------------------------------------------------------------------------------------------------------
+
+test('a slider reads its name, its position and the mark it sits on', () => {
+  has('cabin-pressure', 'Cabin Rate slider: 17%, at Normal');   // vertical, to-top; named by its own class
+  has('temperature', 'Cockpit slider: 20%');                     // horizontal; named by the zone over it
+  has('temperature', 'Cabin slider: 20%');
+  assert.ok(!rows(load('audio-radios').A).some(r => /slider/.test(r)), 'a radio row\'s volume is said on its button');
+});
+
 // ---- Selection state ----------------------------------------------------------------------------------------------
 
 test('the current choice in a list of choices says so', () => {

@@ -724,6 +724,33 @@
     return Math.round(a.bt / 14) - Math.round(b.bt / 14);
   }
 
+  // A slider (WT TouchSlider: .touch-slider, its thumb .touch-slider-slider-thumb inside .touch-slider-slider-container)
+  // was not read at all: Temperature's Cockpit and Cabin sliders, Cabin Pressure's rate (measured 2026-12-14). It is
+  // one row: its name, where its thumb sits as a share of the travel (to-top: 100% at the top; to-right: at the
+  // right), and the mark the thumb sits on ("Normal" beside the rate slider). Its name is its own class
+  // (cabin-rate-slider: "Cabin Rate"), else the heading over it. A radio row's volume slider is said on the row's
+  // first button already ("volume 100%") and is not repeated.
+  function sliderText(s) {
+    if (!visible(s) || inDeadView(s) || inChrome(s)) return "";
+    var item = ancestorWith(s, "list-item"); if (item && item.querySelector(".vol-label")) return "";
+    var box = s.querySelector(".touch-slider-slider-container") || s, thumb = s.querySelector(".touch-slider-slider-thumb");
+    if (!thumb) return "";
+    var rc = box.getBoundingClientRect(), rt = thumb.getBoundingClientRect(), vertical = hasClass(s, "touch-slider-vertical");
+    var travel = vertical ? rc.height - rt.height : rc.width - rt.width; if (!(travel > 0)) return "";
+    var share = vertical ? (rc.bottom - rt.bottom) / travel : (rt.left - rc.left) / travel;
+    if (hasClass(s, "touch-slider-to-bottom") || hasClass(s, "touch-slider-to-left")) share = 1 - share;
+    var pct = Math.max(0, Math.min(100, Math.round(share * 100)));
+    var own = [], cls = String(s.className).split(/\s+/);
+    for (var i = 0; i < cls.length; i++) if (/-slider$/.test(cls[i]) && !/^touch-/.test(cls[i])) own = cls[i].replace(/-slider$/, "").split("-");
+    var name = own.length ? own.join(" ").replace(/\b\w/g, function (c) { return c.toUpperCase(); }) : headingOver(s);
+    var mark = "", ts = placeTexts(), lo = vertical ? rt.top : rt.left, hi = vertical ? rt.bottom : rt.right;
+    for (var j = 0; j < ts.length && !mark; j++) {
+      var r = ts[j].r, mid = vertical ? (r.top + r.bottom) / 2 : (r.left + r.right) / 2;
+      var gap = vertical ? Math.max(rc.left - r.right, r.left - rc.right) : Math.max(rc.top - r.bottom, r.top - rc.bottom);
+      if (mid >= lo && mid <= hi && gap <= 80 && viewOf(ts[j].el) === viewOf(s)) mark = ts[j].t;
+    }
+    return (name ? name + " slider" : "Slider") + ": " + pct + "%" + (mark ? ", at " + mark : "") + (hasClass(s, "touch-slider-disabled") ? ", disabled" : "");
+  }
   // Text outside buttons, one line per screen row, an open popup's text first. Built from text
   // nodes (see labelOf); a popup's own .gtc-panel-title is the page title and is not repeated.
   // A caption with its value, a section of them, and an arithmetic row are each one row of their own
@@ -771,6 +798,8 @@
       var pr = pairs[pj]; pr.lab.__msfsbaPair = pairStamp; pr.val.__msfsbaPair = pairStamp;
       if (merged.indexOf(pr) < 0) add(pr.cap + ": " + pr.v, pr.lab, true);
     }
+    var sl = main().querySelectorAll(".touch-slider");
+    for (var sk = 0; sk < sl.length; sk++) { var st2 = sliderText(sl[sk]); if (st2) add(st2, sl[sk], true); }
     var ow = document.createTreeWalker(main(), NodeFilter.SHOW_TEXT, null, false), on;
     while ((on = ow.nextNode())) {
       if (!OPERATORS.hasOwnProperty(String(on.nodeValue || "").trim())) continue;
