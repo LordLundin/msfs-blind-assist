@@ -283,7 +283,12 @@ PANEL NOTES - what a control does that its name and positions do not say
                  COM swap and 121.5 the new frequency, a COURSE knob the course, a trim button
                  the trim, the standby knob the baro or STD. With the standby's menu open
                  the knob says "pressed": the standby shows its menu cursor nowhere BA can read.
-  Covers         A guarded control acts only with its cover open: both ENG FIRE buttons, DUMP,
+                 A button with a light or state shows it after its name: COM 1 121.5 and
+                 COM 2 121.5 "On" while that COM is on 121.5, AT and AT Disconnect the
+                 autothrottle state, VNAV, Speed Units, EXT PWR "Connected", each ENGINE STARTER
+                 "Cranking", STARTER DISENG, FADEC RESET, the MASTER WARNING and MASTER CAUTION
+                 buttons, and the fire and bottle buttons "Lit" or "Out".
+  Covers        A guarded control acts only with its cover open: both ENG FIRE buttons, DUMP,
                  the Left and Right Engine Hydraulic Pump switches, Rudder Bias, Secondary
                  Pitch Trim, APU FIRE, BAGGAGE FIRE and Second Bag Bottle. Open the cover row
                  first. A switch picked with its cover closed says so and where it stays

@@ -81,8 +81,8 @@ public partial class SkywardC680Definition
         AddSelector(v, "C680_PASS_OXY", "Mask_Selector_Position", "PASS OXY Knob", new[] { "OFF", "AUTO (NORM)", "ON" });
         AddSwitch(v, "C680_MASK_L", "Mask_Oxygen_L", "Left Crew Mask", "Stowed", "Donned");
         AddSwitch(v, "C680_MASK_R", "Mask_Oxygen_R", "Right Crew Mask", "Stowed", "Donned");
-        AddButton(v, "C680_OXY_TEST_L", "Left Oxygen Test Button");
-        AddButton(v, "C680_OXY_TEST_R", "Right Oxygen Test Button");
+        AddButton(v, "C680_OXY_TEST_L", "Left Oxygen Test");
+        AddButton(v, "C680_OXY_TEST_R", "Right Oxygen Test");
         AddSwitch(v, "C680_OXY_TWO", "SW_SOV_OXYGEN_TWO_BOTTLES", "Second Oxygen Bottle", "Not installed", "Installed");
         AddReadout(v, "C680_OXY_L_PSI", "Oxygen_Tank_L_Gauge", "Left Oxygen Pressure", "psi", "F0");
         AddReadout(v, "C680_OXY_R_PSI", "Oxygen_Tank_R_Gauge", "Right Oxygen Pressure", "psi", "F0");
@@ -154,7 +154,7 @@ public partial class SkywardC680Definition
     // The CVR's held buttons: a button and its light are named from one constant ([VAR-1]).
     private const string CvrTest = "CVR Test";
     private const string CvrErase = "CVR Erase";
-    private const string HeldButtonSuffix = " Button (hold)";
+    private const string HeldButtonSuffix = " (hold)";   // a WinForms button: the screen reader says "button"
     /// <summary>After the release, before the "done": the release write has landed (the BlueBird 757's held buttons wait as long).</summary>
     private const int HeldReleaseReadBackMs = 250;
 

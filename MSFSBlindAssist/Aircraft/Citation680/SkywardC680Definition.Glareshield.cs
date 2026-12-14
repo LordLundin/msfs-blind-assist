@@ -38,14 +38,14 @@ public partial class SkywardC680Definition
         AddSimSwitch(v, "C680_AP_ALT", "AUTOPILOT ALTITUDE LOCK", "ALT Button", "Off", "Holding or capturing");
         AddSimSwitch(v, "C680_AP_VS", "AUTOPILOT VERTICAL HOLD", "VS Button");
         AddSimSwitch(v, "C680_AP_FLC", "AUTOPILOT FLIGHT LEVEL CHANGE", "FLC Button");
-        AddButton(v, "C680_AP_VNAV", "VNAV Button", "Turns VNAV on or off; the armed vertical mode reads on the PFD flight mode annunciator.");
+        AddButton(v, "C680_AP_VNAV", "VNAV", "Turns VNAV on or off; the armed vertical mode reads on the PFD flight mode annunciator.");
         // The VNAV manager's own state (VNavState): Disabled, Enabled_Inactive (VNAV off, as after power-up), Enabled_Active (on).
         AddStateReadout(v, "C680_AP_VNAV_STATE", "WTAP_VNav_State", "VNAV",
             new Dictionary<double, string> { [0] = "Disabled", [1] = "Off", [2] = "On" });
         Speak(v, "C680_AP_VNAV_STATE");
         foreach (var mode in new[] { "C680_AP_HDG", "C680_AP_NAV", "C680_AP_APR", "C680_AP_BC", "C680_AP_ALT", "C680_AP_VS", "C680_AP_FLC", "C680_AP_VNAV_STATE" })
             FmaModeRow(v, mode);   // the FMA line speaks these modes while it reads ([C680-20], CORE-7)
-        AddButton(v, "C680_AT_ARM", "AT Button", "Arms the autothrottle, or disconnects it when it is armed or on.");
+        AddButton(v, "C680_AT_ARM", "AT", "Arms the autothrottle, or disconnects it when it is armed or on.");
         AddButton(v, "C680_AT_DISC", "AT Disconnect (throttle)");
         AddSwitch(v, "C680_XFR", "XMLVAR_PushXFR", "XFR Button", "Left side", "Right side");
         AddButton(v, "C680_CRS1_DEC", "Left COURSE Knob, one degree left");
@@ -63,7 +63,7 @@ public partial class SkywardC680Definition
         AddTyped(v, "C680_AP_HDG_SET", "Heading Bug", "degrees", currentKey: "C680_AP_HDG_BUG");
         AddTyped(v, "C680_AP_VS_SET", "Vertical Speed Target", "feet per minute", currentKey: "C680_AP_VS_TGT");
         AddTyped(v, "C680_AP_SPD_SET", "Speed Target", "knots or Mach", currentKey: "C680_AP_SPD_TGT");
-        AddButton(v, "C680_TOGA", "TO/GA Button");
+        AddButton(v, "C680_TOGA", "TO/GA");
         AddButton(v, "C680_AP_DISC", "AP Disconnect (yoke)");
         AddSwitch(v, "C680_CWS", "SW_SOV_AUTOPILOT_CVS", "CWS Button (yoke)", "Off", "On");
         AddSimReadout(v, "C680_AP_ALT_SEL", "AUTOPILOT ALTITUDE LOCK VAR", "Altitude Preselect", "feet", "F0");
@@ -97,16 +97,16 @@ public partial class SkywardC680Definition
         AddAnnounced(v, "C680_MASTER_CAUT", C680SwitchMirror.MasterCaut, "Master Caution", "Master caution out", "Master caution");
         AddSwitch(v, "C680_FIRE_L_COVER", "SAFETY_Push_Extinguisher_1_Cover", "Left ENG FIRE Cover", "Closed", "Open");
         AddSwitch(v, "C680_FIRE_L", "SAFETY_Push_Extinguisher_1", "Left ENG FIRE Button", "Normal", "Pushed");
-        AddButton(v, "C680_BOTTLE_L", "Left BOTTLE ARMED Button (discharge)");
+        AddButton(v, "C680_BOTTLE_L", "Left BOTTLE ARMED (discharge)");
         AddSwitch(v, "C680_FIRE_R_COVER", "SAFETY_Push_Extinguisher_2_Cover", "Right ENG FIRE Cover", "Closed", "Open");
         AddSwitch(v, "C680_FIRE_R", "SAFETY_Push_Extinguisher_2", "Right ENG FIRE Button", "Normal", "Pushed");
-        AddButton(v, "C680_BOTTLE_R", "Right BOTTLE ARMED Button (discharge)");
+        AddButton(v, "C680_BOTTLE_R", "Right BOTTLE ARMED (discharge)");
         AddSwitch(v, "C680_FIRE_APU_COVER", "SAFETY_Push_Extinguisher_APU_Cover", "APU FIRE Cover", "Closed", "Open");
-        AddButton(v, "C680_FIRE_APU", "APU FIRE Button");
+        AddButton(v, "C680_FIRE_APU", "APU FIRE");
         AddSwitch(v, "C680_BAG_FIRE_COVER", "SAFETY_Push_Baggage_Fire_Cover", "BAGGAGE FIRE Cover", "Closed", "Open");
-        AddButton(v, "C680_BAG_FIRE", "BAGGAGE FIRE Button");
+        AddButton(v, "C680_BAG_FIRE", "BAGGAGE FIRE");
         AddSwitch(v, "C680_BAG_BOTTLE_COVER", "SAFETY_Push_Sec_Bag_Bottle_Cover", "Second Bag Bottle Cover", "Closed", "Open");
-        AddButton(v, "C680_BAG_BOTTLE", "Second Bag Bottle Button");
+        AddButton(v, "C680_BAG_BOTTLE", "Second Bag Bottle");
         // The fire panel's lights. The 1.0.7 CAS posts its own fire warnings (SovereignMfdPlugins.js registers
         // ENGINE FIRE L and R, APU FIRE and BAGGAGE FIRE; checked 2026-12-06, the 2026-12-04 note that it had none
         // was wrong), so a fire light whose fire the CAS says stays readable and leaves the fire to the CAS line,
@@ -178,6 +178,22 @@ public partial class SkywardC680Definition
         ConfirmedBy(v, "C680_SAI_KNOB_DEC", "C680_SAI_BARO", "C680_SAI_MENU", null);
         ConfirmedBy(v, "C680_SAI_KNOB_INC", "C680_SAI_BARO", "C680_SAI_MENU", null);
         ConfirmedBy(v, "C680_SAI_KNOB_PUSH", "C680_SAI_STD", "C680_SAI_MENU", null);
+
+        // Buttons whose cockpit logic gives them a state show it in their label ("AT: Armed"). AT and AT Disconnect: the
+        // vendor's autothrottle state their template reads (SOV_Subtemplates.xml SW_Sovereign_Autothrottle_*_Button_Template,
+        // GET_STATE_EXTERNAL; the plugin writes it as SW_SOV_Autothrottle_Status). VNAV and Speed Units: the state the
+        // Ctrl+P window's buttons show (C680ModeButtons). The master and fire pushes: their own lights (the master lamps'
+        // IS_STATE_ACTIVE, SOV_Subtemplates.xml SW_SOV_SAFETY_Push_Warning/Caution_Template; the fire and bottle pushes'
+        // emissive *_LIT, SOV_Logic.xml). TO/GA, AP Disconnect, the COURSE knobs and the standby knob have none.
+        ShowsState(v, "C680_AT_ARM", "C680_AT_STATUS");
+        ShowsState(v, "C680_AT_DISC", "C680_AT_STATUS");
+        ShowsState(v, "C680_AP_VNAV", "C680_AP_VNAV_STATE");
+        ShowsState(v, SpeedUnitsKey, SpeedUnitsRowKey);
+        ShowsState(v, "C680_MASTER_WARN_ACK", "C680_MASTER_WARN", x => LightWords(x >= 0.5));
+        ShowsState(v, "C680_MASTER_CAUT_ACK", "C680_MASTER_CAUT", x => LightWords(x >= 0.5));
+        foreach (var (button, light) in new[] { ("C680_BOTTLE_L", "C680_BOTTLE_L_LIT"), ("C680_BOTTLE_R", "C680_BOTTLE_R_LIT"),
+                     ("C680_FIRE_APU", "C680_FIRE_APU_LIT"), ("C680_BAG_FIRE", "C680_BAG_FIRE_LIT"), ("C680_BAG_BOTTLE", "C680_BAG_BOTTLE_LIT") })
+            ShowsState(v, button, light);
         return v;
     }
 

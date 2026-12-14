@@ -452,7 +452,14 @@ gauge shows only its needle (the number is the blind pilot's needle).
   swap and 121.5 and the active frequency, a COURSE knob and the course, the aileron and rudder trim
   buttons and their trims, the standby knob and the baro or STD; with the standby's menu open the
   knob says "pressed", as the standby publishes its menu cursor nowhere), and the
-  CVR buttons say "… done". A typed field says the default "Type a value and press Enter to set",
+  CVR buttons say "… done". A momentary button is a WinForms button, whose role the screen reader
+  says, so no C680 button name ends in "Button" (2026-12-14; `C680ButtonStateTests`). A button whose
+  cockpit logic gives it a state shows it in its label (`ShowsState`, `TryDescribeControlState`,
+  relabelled on its rows' deliveries through `StateVariables`): COM n 121.5 "On" while COM n's active
+  frequency is 121.500 MHz (`C680Commands.IsOnCom121`, the model's own light test), AT and AT
+  Disconnect the autothrottle state, VNAV, Speed Units, EXT PWR, the STARTER buttons, STARTER DISENG
+  (either starter), FADEC RESET, the master acknowledges and the fire and bottle pushes their lights.
+  The label never changes how the press is confirmed. BUS TIE keeps its `StateVariable`. A typed field says the default "Type a value and press Enter to set",
   as on every aircraft; its units and range, and what a combo or switch does beyond its name, are in
   the hotkey guide's PANEL NOTES (`C680PanelHelpTests` checks every typed field is listed there).
 - **The shared call-outs** work as on every aircraft, since the definition builds on the base
