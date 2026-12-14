@@ -86,8 +86,15 @@ public partial class SkywardC680Definition
         AddSwitch(v, "C680_OXY_TWO", "SW_SOV_OXYGEN_TWO_BOTTLES", "Second Oxygen Bottle", "Not installed", "Installed");
         AddReadout(v, "C680_OXY_L_PSI", "Oxygen_Tank_L_Gauge", "Left Oxygen Pressure", "psi", "F0");
         AddReadout(v, "C680_OXY_R_PSI", "Oxygen_Tank_R_Gauge", "Right Oxygen Pressure", "psi", "F0");
-        AddReadout(v, "C680_OXY_FLOW", "Oxy_Flow", "Oxygen Flow", "number", "F1");
-        Settle(v, "C680_OXY_FLOW");   // where the flow comes to rest: a mask test's or a mask's result ([C680-45])
+        // The PASSENGER oxygen, which only the PASS OXY knob writes (SOV_Logic.xml Oxygen_Mask_Selector, 1246-1261): L:Oxy_Flow
+        // is 1 at NORM and L:Oxy_Flow_Force 1 at ON. NORM flows (drains the bottles) only above a 14,500 ft cabin, ON always
+        // (Masks_Automatic_Deployement, 1270-1297). The crew masks and the OXY TEST buttons never write either; a donned
+        // mask drains its bottle on its own (Masks_Manual_Deployement). The row says the flow in those words
+        // (PassengerOxygenWords), spoken once it settles after a knob turn ([C680-45]).
+        AddReadout(v, "C680_OXY_FLOW", "Oxy_Flow", "Passenger Oxygen Flow", "number", "F0");
+        Settle(v, "C680_OXY_FLOW");
+        AddReadout(v, "C680_OXY_FLOW_FORCE", "Oxy_Flow_Force", "Passenger Oxygen Forced", "number", "F0");
+        Cache(v, "C680_OXY_FLOW_FORCE");
         AddSwitch(v, "C680_CVR_HEADSET", "SW_SOV_CVR_headset_button", "CVR Headset Button");
         AddButton(v, "C680_CVR_TEST", CvrTest + HeldButtonSuffix);
         AddButton(v, "C680_CVR_ERASE", CvrErase + HeldButtonSuffix);
@@ -105,6 +112,41 @@ public partial class SkywardC680Definition
     }
 
     // The panel's writes, the CVR holds among them, are built in C680Commands ([C680-1]).
+
+    /// <summary>The cabin altitude above which PASS OXY at NORM flows (SOV_Logic.xml Masks_Automatic_Deployement).</summary>
+    internal const double PassengerOxygenCabinFt = 14500;
+
+    /// <summary>
+    /// The passenger oxygen as the model's own logic runs it (SOV_Logic.xml 1246-1297): <paramref name="forced"/>
+    /// (L:Oxy_Flow_Force, PASS OXY ON) always flows; <paramref name="normFlow"/> (L:Oxy_Flow, PASS OXY NORM) flows only
+    /// above a 14,500 ft cabin, else it waits for one; neither is off. Invariant culture (CORE-21). Pure.
+    /// </summary>
+    internal static string PassengerOxygenWords(double normFlow, double forced, double cabinAltitudeFt)
+    {
+        if (forced >= 0.5) return "Flowing";
+        if (normFlow < 0.5) return "Off";
+        return cabinAltitudeFt > PassengerOxygenCabinFt
+            ? FormattableString.Invariant($"Flowing, cabin above {PassengerOxygenCabinFt:#,0} feet")
+            : FormattableString.Invariant($"Automatic, flows above a {PassengerOxygenCabinFt:#,0} foot cabin");
+    }
+
+    /// <summary>
+    /// The second oxygen bottle's gauge reads nothing real while the aircraft carries one bottle: the model covers it
+    /// (SOV_Logic.xml Oxygen_Cover_for_2, shown without L:SW_SOV_OXYGEN_TWO_BOTTLES) and every draw comes from the left
+    /// bottle. Pure.
+    /// </summary>
+    internal static string? RightOxygenWords(bool twoBottles) => twoBottles ? null : "No second bottle";
+
+    private bool TryOxygenDisplay(string varKey, double value, out string displayText)
+    {
+        displayText = varKey switch
+        {
+            "C680_OXY_FLOW" => PassengerOxygenWords(value, Live("C680_OXY_FLOW_FORCE"), Live("C680_CABIN_ALT")),
+            "C680_OXY_R_PSI" when Has("C680_OXY_TWO") => RightOxygenWords(Live("C680_OXY_TWO") >= 0.5) ?? string.Empty,
+            _ => string.Empty
+        };
+        return displayText.Length > 0;
+    }
 
     // The hydraulic pump switches and their covers, named from one constant each ([VAR-1]).
     private const string LeftHydPump = "Left Engine Hydraulic Pump", RightHydPump = "Right Engine Hydraulic Pump", CoverSuffix = " Cover";

@@ -156,6 +156,8 @@ public partial class SkywardC680Definition
         [TemperaturePanel] = new() { "C680_CKPT_TMP_SEL", "C680_CKPT_TMP", "C680_CABIN_TMP_SEL", "C680_CABIN_TMP", "C680_CKPT_FAN", "C680_AVN_FAN" },
         [AftPedestalPanel] = new() { "C680_TRIM_AIL", "C680_TRIM_RUD", "C680_AIL_DISC", "C680_ELEV_DISC", "C680_PARK_BRAKE_STATE" },
         [YokePanel] = new() { "C680_WHO_FLIES", "C680_SHAKER_L", "C680_SHAKER_R" },
-        [OxygenPanel] = new() { "C680_OXY_L_PSI", "C680_OXY_R_PSI", "C680_OXY_FLOW" },
+        // The passenger oxygen flow is the PASS OXY knob's, on the Left Audio and Dimming panel beside it.
+        [LeftAudioPanel] = new() { "C680_OXY_FLOW" },
+        [OxygenPanel] = new() { "C680_OXY_L_PSI", "C680_OXY_R_PSI" },
     };
 }

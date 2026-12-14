@@ -355,6 +355,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         if (TrySimulationDisplay(varKey, out displayText)) return true;
         if (TryFmaDisplay(varKey, out displayText)) return true;
         if (TryAnnounceDisplay(varKey, value, out displayText)) return true;
+        if (TryOxygenDisplay(varKey, value, out displayText)) return true;
         if (TryStandbyBaroDisplay(varKey, value, out displayText)) return true;
         if (TryGearDisplay(varKey, out displayText)) return true;
         if (TryTrimDisplay(varKey, value, out displayText)) return true;

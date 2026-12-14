@@ -192,7 +192,8 @@ WHAT BA SAYS BY ITSELF - each has its own row in Ctrl+M
   G3000 itself): COM 1 and COM 2 active and standby ("COM 1 Active: 118.300"), NAV 1 and 2
   active, the squawk, both PFD baros, both PFD courses, the standby baro,
   the altitude preselect, heading bug, vertical speed and speed target (the one in use, knots
-  or Mach), the aileron and rudder trims, the APU's RPM where it comes to rest, oxygen flow,
+  or Mach), the aileron and rudder trims, the APU's RPM where it comes to rest, the passenger
+  oxygen flow after a PASS OXY turn ("Passenger Oxygen Flow: Flowing"),
   each thrust reverser ("Left Reverser: Deployed" / "Stowed", the doors as the engine
   strip's T/R DEPLOY shows them) and the speedbrakes, moved from the panel lever, a joystick
   or the cockpit lever ("Speedbrakes: 50 percent", "Speedbrakes: Retracted"; with no
@@ -206,8 +207,8 @@ WHAT BA SAYS BY ITSELF - each has its own row in Ctrl+M
   they leave, then "Gear down" or "Gear up"; a leg that stops short is said per leg ("Gear:
   nose down, left in transit, right down"). Ctrl+M row "Gear". The handle is not what is said.
   Lights and states: the transponder mode, the speed units, the glideslope armed and captured
-  rows (only while the FMA is muted or unreadable), standby STD, the ailerons and elevators
-  connected, the FADEC RESET lights, the emergency lights, and on MSFS 2024 each generator on line.
+  rows (only while the FMA is muted or unreadable), standby STD, the roll and pitch controls
+  connected or disconnected, the EXT PWR AVAIL light, the FADEC RESET lights, the emergency lights, and on MSFS 2024 each generator on line.
   Lights the CAS also says: the ENG FIRE, APU FIRE, BAGGAGE FIRE, Second Bag Bottle and BUS TIE
   lights stay quiet while the CAS shows their message (ENGINE FIRE, APU FIRE, BAGGAGE FIRE,
   SEC BAG BOTTLE, BUS TIE CLOSED). With the CAS call-outs off (Ctrl+E), that CAS class muted or
@@ -289,8 +290,12 @@ PANEL NOTES - what a control does that its name and positions do not say
                  ("Left Engine Hydraulic Pump Cover closed, Left Engine Hydraulic Pump stays ON").
   Hydraulics     Each engine pump's switch is ON in normal flight; UNLOAD takes that pump's
                  load off. Fuel: BOOST PUMP NORM runs the pump when the aircraft needs it,
-                 ON keeps it running. PASS OXY AUTO (the model's NORM) drops the masks by
-                 itself above a 14,500 ft cabin. INTERIOR NORM powers the cabin.
+                 ON keeps it running. PASS OXY AUTO (the model's NORM) gives the passengers
+                 oxygen by itself above a 14,500 ft cabin, ON gives it at any cabin; the
+                 Passenger Oxygen Flow row beside the knob says which ("Automatic, flows above
+                 a 14,500 foot cabin", "Flowing", "Off"). INTERIOR NORM powers the cabin.
+  Oxygen         With one oxygen bottle fitted (Aircraft Options, Second Oxygen Bottle), the
+                 Right Oxygen Pressure row says "No second bottle".
   MSFS 2020      The 2020 aircraft has no DUMP cover BA can reach, no working Cabin Internet
                  button and no circuit breakers, so those rows and the Circuit Breakers section
                  are left out there. DUMP acts directly.
@@ -324,8 +329,9 @@ PANEL NOTES - what a control does that its name and positions do not say
                  Speedbrakes row is where they are, said once they settle.
   Landing Gear   (Right Tilt Panel) The aircraft keeps the gear handle down on the ground; BA
                  says so. The gravity gear, nitrogen blowdown and emergency brake handles are here.
-  Control Lock and Trim   Control Disconnect Handle has four detents; the Ailerons and
-                    Elevators rows say which axis has let go.
+  Control Lock and Trim   Control Disconnect Handle: Norm, Roll, Pitch and Roll, Pitch. A pull
+                    lets go of the other seat's half; the Roll Controls and Pitch Controls rows
+                    say which axis has let go, from either seat.
   Pressurization and Bleed   CABIN ALT Switch is spring-loaded: Up or Down drives the cabin
                     (manual mode) for as long as it is selected. Select Center to let go.
   Fuel              CROSSFEED feeds both engines from the named tank: its boost pump runs and

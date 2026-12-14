@@ -325,7 +325,8 @@ gauge shows only its needle (the number is the blind pilot's needle).
   switch mirror's course, formerly cached silent because it updates every second; the settle says
   only where it rests), the standby baro, the selected altitude, heading bug,
   vertical speed and the speed target in use (knots or Mach by `AUTOPILOT MANAGED SPEED IN
-  MACH`), the aileron and rudder trims, the APU's RPM, oxygen flow, the reversers and the
+  MACH`), the aileron and rudder trims, the APU's RPM, the passenger oxygen flow (`L:Oxy_Flow`, which only the PASS OXY knob writes,
+  said in the model's own terms with `L:Oxy_Flow_Force` and the cabin altitude: `PassengerOxygenWords`), the reversers and the
   speedbrakes ("Speedbrakes: 50 percent" / "Retracted", from `SPOILERS HANDLE POSITION`, which the
   plugin drives from its hydraulic model and every source moves: the panel lever, a joystick's
   SPOILERS events, the cockpit lever; the lever L:var is no reading of it, `K:SPOILERS_ON` left it
@@ -375,8 +376,9 @@ gauge shows only its needle (the number is the blind pilot's needle).
   the YD. The hotkey guide's PANEL NOTES say how to turn it off and what Separate Tiller Axis does
   (Off: the rudder steers up to 78 degrees; On: the rudder gets 3.5 degrees, the tiller axis 78).
 - **Lights and states on the generic path**: the transponder mode, the speed units, the
-  glideslope rows (while the FMA is muted or unread), standby STD, ailerons and elevators
-  connected, FADEC RESET L/R (`L:FADEC_EXT_RESET_L/R`, the fault lights; no CAS message), the
+  glideslope rows (while the FMA is muted or unread), standby STD, the roll and pitch controls
+  connected (`C680SwitchMirror.RollDisconnect` / `PitchDisconnect`: either side's flag, since a pull lets go of
+  the other seat's half), the EXT PWR AVAIL light (`L:SW_SOV_EXT_GEN_AVAIL`, out once the GPU connects), FADEC RESET L/R (`L:FADEC_EXT_RESET_L/R`, the fault lights; no CAS message), the
   emergency lights (`L:SW_SOV_SAFETY_LIGHTS_ON`, Emergency Lights and Passenger Signs panel) and, on MSFS 2024,
   each generator on line (2020's GEN controls already speak the line). A key only one simulator
   reads has no Ctrl+M row on the other (`C680ElectricalSources.IsShownIn`, [C680-37]).
