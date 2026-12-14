@@ -81,7 +81,10 @@ public partial class SkywardC680Definition
         AddFlag(v, "C680_GEN_R_ON", "LINE CONNECTION ON:86", "Right Generator", "Off line", "On line", simvar: true);
         AddFlag(v, "C680_EXT_PWR_ON", "LINE CONNECTION ON:637", "External Power", "Disconnected", "Connected", simvar: true);
         AddReadout(v, "C680_EXT_PWR_V", "SW_SOV_EXT_POWER_VOLTS", "External Power Volts", "number", "F1");
-        AddLamp(v, "C680_EXT_PWR_AVAIL", "SW_SOV_EXT_GEN_AVAIL", "External Power Available", "No", "Yes");
+        // The EXT PWR button's AVAIL legend: the plugin sets it while the GPU is placed, its door and latch open, on the
+        // ground and stopped, AND not connected (SovereignMfdPlugins.js isGpuAvailable; SOV_Logic.xml lights the legend
+        // from it, 4378-4390), so it goes out as the GPU connects. Read as the light: "No" read wrong with the GPU on line.
+        AddLamp(v, "C680_EXT_PWR_AVAIL", "SW_SOV_EXT_GEN_AVAIL", ExtPwr + " AVAIL" + LightSuffix, "Out", "Lit");
         // The EXT PWR button's ON legend reads this (SOV_Logic.xml, ELECTRICAL_Switch_ExternalPower_1);
         // the External Power row reads the bus line instead on 2024 (C680ElectricalSources).
         AddLamp(v, "C680_EXT_PWR_LIGHT", "SW_SOV_EXT_GEN_CONN", "External Power", "Disconnected", "Connected");

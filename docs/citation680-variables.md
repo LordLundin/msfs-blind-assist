@@ -157,7 +157,7 @@ debugger (`tools/coherent-eval.ps1 -Title WTG3000_MFD -ExprFile …` with
 | Park brake | `L:SW_SOV_PARKING_BRAKE` (1) → `BRAKE PARKING POSITION` (1) | the click code toggles the L:var. `BRAKE PARKING POSITION` is the plugin's "brakes applied" (handle latched with pressure, or chocks), never the handle; MSFS 2020 package 1.0.7 read 2026-12-05, see [C680-23]. |
 | Gear lever | `L:SW_SOV_LANDING_GEAR_LEVER` 1 = down | the click code toggles it under the model's own conditions; MSFSBA refuses Up while `SIM ON GROUND`. `SW_SOV_HANDLING_GEAR_LOCKED:1..3` 1, `GEAR_POWER_ON` 1. |
 | Flaps | stock `FLAPS HANDLE INDEX` 0..3 (`FLAPS NUM HANDLE POSITIONS` 3) ← `FLAPS_UP/1/2/DOWN` | the stock `ASOBO_HANDLING_Lever_Flaps_Template`; not exercised. |
-| Control disconnect handle | `L:SW_SOV_CSF_Disconnect` 0..3 | `ASOBO_GT_Switch_4States`; the axis flags are `Skyward_Ailerons_Disconnected`, `Skyward_Elevator_L/R_Disconnected`. |
+| Control disconnect handle | `L:SW_SOV_CSF_Disconnect` 0..3 | `ASOBO_GT_Switch_4States`; detents 0 Norm, 1 Roll, 2 Pitch and Roll, 3 Pitch (SOV_Logic.xml comments). The axis flags `Skyward_Ailerons_Disconnected`, `Skyward_Spoiler_Disconnected`, `Skyward_Elevator_L/R_Disconnected` free the OTHER seat's half by `L:SW_SOV_Pilot_CoPilot_Control` (left seat: Roll sets Spoiler, Pitch sets Elevator_R); they only hold surface animations. The switch mirror ORs each axis. |
 | Control lock | `L:SW_SOV_CONTROL_LOCK` 1 at the gate (CAS "CONTROL LOCK ON"). | |
 | Anti-skid | `CIRCUIT ON:126` 1 (MSFS 2024, as recorded; no source was given for 126). | MSFS 2020: circuit 40 (`Anti_skid`, bus 12 L_EMER, systems.cfg line 143); its 126 is `Weather_off`. On 2024, 126 is suspected wrong: the vendor's 2024 circuit table (in the 2020 package's G3000 plugins) names 126 `ENG_AI_TEMP_SENSOR_TD001` and the anti-skid controller 275. Open check, see citation680.md "MSFS 2020 package gaps". `C680ElectricalSources.AntiSkidCircuit`, copied by the switch mirror. |
 | Passenger briefing | `L:Takeoff_English` … `Landing_Spanish` (ten trigger L:vars) | not a selector; not exposed. |
@@ -248,7 +248,7 @@ Every row below was measured on the live aircraft and is what `C680Commands` now
 | TAIL FLOOD | `SW_SOV_LIGHTS_LOGO` (the plugin's `tail_flood_sw`); `SW_SOV_LIGHTS_FLOOD_ON` holds no write. |
 | MFD touchscreens backlight | Writes `L:WTG3000_Gtc_Backlight:2` and `:3` together (the knob's `LVAR_NAME` and `LVAR_2_NAME`). |
 | PRESS SOURCE | 0 EMER / 1 L / 2 NORM / 3 R / 4 OFF. BLEED AIR knobs OFF / LP / NORM / HP. |
-| PASS OXY | 0 OFF / 1 NORM / 2 ON, and the knob also writes `Oxy_Flow` / `Oxy_Flow_Force` (0/0, 1/0, 0/1). |
+| PASS OXY | 0 OFF / 1 NORM / 2 ON, and the knob also writes `Oxy_Flow` / `Oxy_Flow_Force` (0/0, 1/0, 0/1). Nothing else writes them (not the crew masks, not OXY TEST; `Oxy_Flow` is 0 at load until the knob turns). NORM drains the bottles only above a 14,500 ft `SW_SOV_CABIN_ALT`, ON always; a donned crew mask drains its own bottle (Masks_Manual_Deployement). |
 | DUMP | Cover `1 (>B:PRESSURIZATION_Dump_Cover_Set)`, push `N (>B:PRESSURIZATION_Dump_Set)`, state `PRESSURIZATION DUMP SWITCH`. |
 | Hydraulic switches | Act only with `L:HYDRAULICS_Switch_n_Cover` = 1 (the model's click code). |
 | ECS temperature buttons | `B:SOV_ECS_n_Temp_Inc/Dec` change nothing; the MFD touchscreen owns cabin temperature. |
