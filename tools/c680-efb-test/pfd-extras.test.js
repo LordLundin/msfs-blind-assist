@@ -123,6 +123,30 @@ test('the speed bugs are said as the tape draws their numbers: off-scale labels,
   assert.deepStrictEqual(extras('<div class="airspeed"><div class="airspeed-tape-container">' + onTape + '</div></div>').rows, []);
 });
 
+// garminsdk MetricIndicatedAltDisplay / MetricSelectedAltitudeDisplay: each a NumberUnitDisplay (number span, unit span)
+// inside a root that is display:none while the PFD Settings Meters Overlay is off. Seen 2026-12-14: 13108 M, 13106 M.
+test('the Meters Overlay\'s metric altitude and preselect are read as shown, and not at all when hidden', () => {
+  const metric = (hidden, selUnset) => '<div class="altimeter">' +
+    '<div class="altimeter-metric-indicatedalt' + (hidden ? ' gone' : '') + '" data-y="10"><div class="altimeter-metric-indicatedalt-value">' +
+    '<span class="numberunit-num" data-x="1">13108</span><span class="numberunit-unit-big" data-x="2">M</span></div></div>' +
+    '<div class="altimeter-metric-selectedalt' + (hidden ? ' gone' : '') + '" data-y="1">' +
+    '<div class="altimeter-metric-selectedalt-text' + (selUnset ? ' gone' : '') + '"><div class="altimeter-metric-selectedalt-value">' +
+    '<span class="numberunit-num" data-x="1">13106</span><span class="numberunit-unit-big" data-x="2">M</span></div></div>' +
+    '<div class="altimeter-metric-selectedalt-default' + (selUnset ? '' : ' gone') + '">––––</div></div></div>';
+  const read = html => JSON.parse(extras(html).window.__MSFSBA_C680_PFD.extras());
+  let r = read(metric(false, false));
+  assert.strictEqual(r.metricAlt, '13108 M');
+  assert.strictEqual(r.metricPreselect, '13106 M');
+  assert.deepStrictEqual(r.rows, []);
+  r = read(metric(true, false));
+  assert.strictEqual(r.metricAlt, '');
+  assert.strictEqual(r.metricPreselect, '');
+  // The selected box drawing its dashes: no metric preselect.
+  r = read(metric(false, true));
+  assert.strictEqual(r.metricAlt, '13108 M');
+  assert.strictEqual(r.metricPreselect, '');
+});
+
 test('the AOA gauge, the VSPEEDS box and a preselect shown as dashes are read (measured 2026-12-12, KICT)', () => {
   // The advanced gauge turns its needle from 0 degrees at 0.2 to -180 at 1.0: -72 degrees is 0.52.
   const aoa = '<div class="aoa aoa-advanced aoa-caution"><div class="aoa-label">AOA</div><div class="aoa-gauge">' +

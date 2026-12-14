@@ -123,6 +123,12 @@
       // 'alt_select_is_initialized'); the SimVar then still reads 0, so the readout is told (measured 2026-12-12).
       var dashes = root.querySelector(".altimeter-selectedalt-default"), selText = root.querySelector(".altimeter-selectedalt-text");
       var preselectSet = dashes && visible(dashes) ? false : (selText && visible(selText) ? true : null);
+      // The Meters Overlay (PFD Settings) shows the indicated and the selected altitude in metres beside the tape
+      // (garminsdk MetricIndicatedAltDisplay, MetricSelectedAltitudeDisplay: display:none while the overlay is off).
+      // Their own text, number and unit ("13108 M"); "" when hidden. A selected box showing its dashes is not read:
+      // the preselect row already says not set.
+      var metricAlt = one(root, ".altimeter-metric-indicatedalt-value");
+      var metricPreselect = one(root, ".altimeter-metric-selectedalt-text");
       var kids = root.children;
       for (var i = 0; i < kids.length; i++) {
         var b = kids[i]; if (!visible(b)) continue;
@@ -183,7 +189,7 @@
         }
         var time = one(bottom, ".time-info"); if (time) rows.push(time);
       }
-      return JSON.stringify({ ok: true, rows: rows, preselectSet: preselectSet });
+      return JSON.stringify({ ok: true, rows: rows, preselectSet: preselectSet, metricAlt: metricAlt, metricPreselect: metricPreselect });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
   };
   window.__MSFSBA_C680_PFD = A;

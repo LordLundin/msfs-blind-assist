@@ -77,6 +77,33 @@ public class C680DisplayTextTests
         finally { CultureInfo.CurrentCulture = saved; }
     }
 
+    // Seen 2026-12-14 in flight with the Meters Overlay on: 13108 M beside the tape, 13106 M under the preselect.
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("sv-SE")]
+    public void TheMetersOverlayFollowsTheAltitudeAndPreselectRowsAsTheScreenShowsThem(string culture)
+    {
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            var readout = new[] { "Speed: 250 knots", "Altitude: 43005 feet", "Altitude preselect: 43000 feet", "Vertical speed: level" };
+            Assert.Equal(new[] { "Speed: 250 knots", "Altitude: 43005 feet", "Metric altitude: 13108 M", "Altitude preselect: 43000 feet",
+                    "Metric preselect: 13106 M", "Vertical speed: level", "RA 5" },
+                C680DisplayText.PfdDisplay(readout, """{"ok":true,"rows":["RA 5"],"preselectSet":true,"metricAlt":"13108 M","metricPreselect":"13106 M"}"""));
+            // Overlay off (both empty) or an older agent (no fields): nothing added.
+            Assert.Equal(readout.Append("RA 5"),
+                C680DisplayText.PfdDisplay(readout, """{"ok":true,"rows":["RA 5"],"preselectSet":true,"metricAlt":"","metricPreselect":""}"""));
+            Assert.Equal(readout.Append("RA 5"), C680DisplayText.PfdDisplay(readout, """{"ok":true,"rows":["RA 5"],"preselectSet":true}"""));
+            // A failed reply adds nothing.
+            Assert.Equal(readout, C680DisplayText.PfdDisplay(readout, """{"ok":false,"metricAlt":"13108 M","rows":[]}"""));
+            // The preselect unset (dashes, so no metric preselect): only the altitude's metres.
+            Assert.Equal(new[] { "Speed: 250 knots", "Altitude: 43005 feet", "Metric altitude: 13108 M", C680PfdReadout.PreselectNotSet, "Vertical speed: level" },
+                C680DisplayText.PfdDisplay(readout, """{"ok":true,"rows":[],"preselectSet":false,"metricAlt":"13108 M","metricPreselect":""}"""));
+        }
+        finally { CultureInfo.CurrentCulture = saved; }
+    }
+
     [Fact]
     public void TheHeadingBugAtNorthReads360AsThePfdDraws()
     {
