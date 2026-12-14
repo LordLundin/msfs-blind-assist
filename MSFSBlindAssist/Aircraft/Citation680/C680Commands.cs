@@ -578,8 +578,17 @@ public static class C680Commands
             ? "Gear handle stays down. The anti-retraction solenoid is not energised."
             : null;
 
+    /// <summary>The frequency the 121.5 pushes tune, in Hz, as the model's click code and its lights compare it (SOV_Logic.xml NAVCOM_Push_COM_n_Tune).</summary>
+    public const int Com121Hz = 121_500_000;
+
+    /// <summary>
+    /// Whether COM n's active frequency (the MHz row) is the 121.5 push's frequency: the model lights the push's on
+    /// legend (SEQ2) while <c>(A:COM ACTIVE FREQUENCY:n, Hz) 121500000 ==</c>, and its next press tunes the saved one back.
+    /// </summary>
+    public static bool IsOnCom121(double activeMHz) => Math.Round(activeMHz * 1000) == Com121Hz / 1000;
+
     private static string Com121(int n, string setEvent)
-        => $"(A:COM ACTIVE FREQUENCY:{n}, Hz) 121500000 != if{{ (A:COM ACTIVE FREQUENCY:{n}, Hz) (>L:SW_SOV_COM_{n}_Prev, HZ) 121500000 (>K:{setEvent}) }} " +
+        => $"(A:COM ACTIVE FREQUENCY:{n}, Hz) {Com121Hz} != if{{ (A:COM ACTIVE FREQUENCY:{n}, Hz) (>L:SW_SOV_COM_{n}_Prev, HZ) {Com121Hz} (>K:{setEvent}) }} " +
            $"els{{ (L:SW_SOV_COM_{n}_Prev, HZ) 0 == if{{ 124850000 (>K:{setEvent}) }} els{{ (L:SW_SOV_COM_{n}_Prev, HZ) (>K:{setEvent}) }} }}";
 
     private static string Pct(double v) => Math.Round(Math.Clamp(v, -100, 100), 1).ToString("0.#", CultureInfo.InvariantCulture);

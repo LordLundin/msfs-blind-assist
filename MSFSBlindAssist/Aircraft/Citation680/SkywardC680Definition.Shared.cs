@@ -113,6 +113,60 @@ public partial class SkywardC680Definition
     /// <summary>For the tests: sets a delivered value, as ProcessSimVarUpdate would.</summary>
     internal void SetLiveForTest(string key, double value) => _live[key] = value;
 
+    /// <summary>
+    /// A momentary button whose cockpit logic gives it a readable state (its light, or a latched state its template
+    /// reads) shows it in its label, "&lt;name&gt;: &lt;state&gt;", as BUS TIE shows its light and the MD-11's buttons theirs:
+    /// MainForm relabels it whenever one of <paramref name="rows"/> is delivered (<see cref="SimVarDefinition.StateVariables"/>,
+    /// <see cref="TryDescribeControlState"/>). <paramref name="describe"/> turns the rows' values into the words, null for
+    /// the one row's own words. The press confirmation is unchanged ([C680-25]): the label is read when the button is
+    /// focused, never spoken for the press.
+    /// </summary>
+    private static void ShowsState(Dictionary<string, SimVarDefinition> v, string buttonKey, string[] rows, Func<double[], string?>? describe = null)
+    {
+        if (!v.TryGetValue(buttonKey, out var def) || !def.IsMomentary)
+            throw new ArgumentException($"no momentary button {buttonKey} to show a state on", nameof(buttonKey));
+        if (rows.Length == 0 || (describe == null && rows.Length != 1))
+            throw new ArgumentException("a state from several rows needs its words", nameof(describe));
+        def.StateVariables = rows;
+        ButtonStates[buttonKey] = (rows, describe);
+    }
+
+    /// <summary>As <see cref="ShowsState(Dictionary{string, SimVarDefinition}, string, string[], Func{double[], string?}?)"/>, from one row.</summary>
+    private static void ShowsState(Dictionary<string, SimVarDefinition> v, string buttonKey, string row, Func<double, string?>? describe = null)
+        => ShowsState(v, buttonKey, new[] { row }, describe == null ? null : x => describe(x[0]));
+
+    /// <summary>A cockpit light in the fire panel's lamp words, for a button whose state row speaks a phrase.</summary>
+    private static string LightWords(bool lit) => lit ? "Lit" : "Out";
+
+    // Filled as each definition builds its variables (definitions can be built on several threads at once).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string[] rows, Func<double[], string?>? describe)> ButtonStates = new(StringComparer.Ordinal);
+
+    /// <summary>For the tests: the rows a button's label state is read from, or null for a plain button.</summary>
+    internal static IReadOnlyList<string>? ButtonStateRowsOf(string buttonKey) => ButtonStates.TryGetValue(buttonKey, out var s) ? s.rows : null;
+
+    /// <summary>A stateful button's label state now, or null while a row it reads is undelivered (the label stays the plain name).</summary>
+    internal string? ButtonStateText(string buttonKey)
+    {
+        if (!ButtonStates.TryGetValue(buttonKey, out var s)) return null;
+        var values = new double[s.rows.Length];
+        for (int i = 0; i < s.rows.Length; i++)
+        {
+            // MainForm relabels before the definition's own copy is updated, so the cache is read first.
+            double? x = _mirrorTarget?.GetCachedVariableValue(s.rows[i]) ?? (Has(s.rows[i]) ? Live(s.rows[i]) : null);
+            if (x is not { } value) return null;
+            values[i] = value;
+        }
+        if (s.describe != null) return s.describe(values);
+        return GetVariables().TryGetValue(s.rows[0], out var row)
+               && row.ValueDescriptions.TryGetValue(Math.Round(values[0]), out var words) ? words : null;
+    }
+
+    public override bool TryDescribeControlState(string varKey, out string stateText)
+    {
+        stateText = ButtonStateText(varKey) ?? "";
+        return stateText.Length > 0;
+    }
+
     /// <summary>Marks a momentary button whose handler speaks its own result (the CVR's "… done").</summary>
     private static void SpeaksOwnResult(Dictionary<string, SimVarDefinition> v, string buttonKey) => ConfirmedBy(v, buttonKey, buttonKey);
 

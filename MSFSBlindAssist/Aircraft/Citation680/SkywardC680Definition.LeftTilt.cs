@@ -37,9 +37,9 @@ public partial class SkywardC680Definition
         // The switch positions live in B: input events the app cannot read; C680SwitchMirror copies them into these L:vars.
         AddSelector(v, "C680_GEN_L", C680SwitchMirror.GenLeft, "Left GEN Switch", new[] { "On", "Off", "Reset" });
         AddSelector(v, "C680_GEN_R", C680SwitchMirror.GenRight, "Right GEN Switch", new[] { "On", "Off", "Reset" });
-        AddButton(v, "C680_EXT_PWR", ExtPwr + ButtonSuffix, "Connects or disconnects external power. Needs the GPU cart placed (Ground Equipment) and its door open.");
+        AddButton(v, "C680_EXT_PWR", ExtPwr,"Connects or disconnects external power. Needs the GPU cart placed (Ground Equipment) and its door open.");
         AddSelector(v, "C680_APU_GEN", C680SwitchMirror.ApuGen, "APU GEN Switch", new[] { "On", "Off", "Reset" });
-        AddButton(v, "C680_BUS_TIE", BusTie + ButtonSuffix, "The aircraft only answers this button airborne; on the ground the bus tie is automatic.");
+        AddButton(v, "C680_BUS_TIE", BusTie,"The aircraft only answers this button airborne; on the ground the bus tie is automatic.");
         // 1 powers the interior buses (SOV_Logic.xml, the plugin's interior_sw): the checklist's NORM.
         AddSwitch(v, "C680_INTERIOR", "SW_SOV_ELEC_CABIN_PWR", Interior + ButtonSuffix, "Off", "NORM");
         // The push-button lights, as the vendor's MFD plugin sets them (SovereignMfdPlugins.js, both
@@ -104,9 +104,9 @@ public partial class SkywardC680Definition
         // valve open, 2026-12-06). The CAS line is the valve's voice; the APU BLEED AIR Button row shows the switch.
 
         // ---- Engine Start
-        AddButton(v, "C680_STARTER_L", "Left ENGINE STARTER Button", "Cranks the left engine; at 9 percent N2 press the left RUN/STOP to Run. The starter drops out itself.");
-        AddButton(v, "C680_STARTER_R", "Right ENGINE STARTER Button", "Cranks the right engine; at 9 percent N2 press the right RUN/STOP to Run. The starter drops out itself.");
-        AddButton(v, "C680_STARTER_DISENG", "STARTER DISENG Button");
+        AddButton(v, "C680_STARTER_L", "Left ENGINE STARTER", "Cranks the left engine; at 9 percent N2 press the left RUN/STOP to Run. The starter drops out itself.");
+        AddButton(v, "C680_STARTER_R", "Right ENGINE STARTER", "Cranks the right engine; at 9 percent N2 press the right RUN/STOP to Run. The starter drops out itself.");
+        AddButton(v, "C680_STARTER_DISENG", "STARTER DISENG");
         // MSFS 2024: the model's RunStop state is the mixture lever (0 Stop / 100 Run); the fuel valve reads 1 at rest.
         // MSFS 2020 reads the plugin's run input instead (C680_RUN_L_FS2020, below): there the mixture stays 100 at Stop.
         AddSimState(v, "C680_RUN_L", "GENERAL ENG MIXTURE LEVER POSITION:1", "Left RUN/STOP Button",
@@ -115,8 +115,8 @@ public partial class SkywardC680Definition
             new() { [0] = "Stop", [1] = "Run" }, "percent");
         v["C680_RUN_L"].ValueToDescriptionKey = RunStopKey;
         v["C680_RUN_R"].ValueToDescriptionKey = RunStopKey;
-        AddButton(v, "C680_FADEC_RESET_L", "Left FADEC RESET Button");
-        AddButton(v, "C680_FADEC_RESET_R", "Right FADEC RESET Button");
+        AddButton(v, "C680_FADEC_RESET_L", "Left FADEC RESET");
+        AddButton(v, "C680_FADEC_RESET_R", "Right FADEC RESET");
         // The FADEC RESET fault lights (SOV_Logic.xml FADEC_RESET_L/R SEQ1 emissive), which the plugin sets when a
         // FADEC fails; the CAS has no FADEC message, so these speak.
         AddLamp(v, "C680_FADEC_RESET_L_LIGHT", "FADEC_EXT_RESET_L", "Left FADEC RESET Light", "Out", "Lit");
@@ -230,6 +230,16 @@ public partial class SkywardC680Definition
         ConfirmedBy(v, "C680_STARTER_R", "C680_STARTER_R_ON");
         ConfirmedBy(v, "C680_STARTER_DISENG", "C680_STARTER_L_ON");   // a running starter's light goes out
 
+        // Buttons whose cockpit logic gives them a light show it in their label ("Left ENGINE STARTER: Cranking"):
+        // EXT PWR its connected legend (SOV_Logic.xml ELECTRICAL_Switch_ExternalPower_1 SEQ1, SW_SOV_EXT_GEN_CONN), each
+        // STARTER its engine's starter and STARTER DISENG either (the sources above), FADEC RESET its fault light.
+        ShowsState(v, "C680_EXT_PWR", "C680_EXT_PWR_LIGHT");
+        ShowsState(v, "C680_STARTER_L", "C680_STARTER_L_ON");
+        ShowsState(v, "C680_STARTER_R", "C680_STARTER_R_ON");
+        ShowsState(v, "C680_STARTER_DISENG", new[] { "C680_STARTER_L_ON", "C680_STARTER_R_ON" }, x => LightWords(x[0] >= 0.5 || x[1] >= 0.5));
+        ShowsState(v, "C680_FADEC_RESET_L", "C680_FADEC_RESET_L_LIGHT");
+        ShowsState(v, "C680_FADEC_RESET_R", "C680_FADEC_RESET_R_LIGHT");
+
         AddFs2020ElectricalVariables(v);
         return v;
     }
@@ -293,7 +303,9 @@ public partial class SkywardC680Definition
 
     private static readonly string[] LineWords = { "Off line", "On line" };
 
-    // A push button and its light are named from one constant ([VAR-1]'s pair rule).
+    // A push button and its light are named from one constant ([VAR-1]'s pair rule). A momentary push is a WinForms
+    // button, whose role the screen reader says, so its name is the constant alone; a latching push is a combo box
+    // and keeps the suffix.
     private const string ButtonSuffix = " Button";
     private const string LightSuffix = " Light";
     private const string ElecLeft = "Left ELEC";

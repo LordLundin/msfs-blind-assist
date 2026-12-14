@@ -55,7 +55,7 @@ public partial class SkywardC680Definition
             new Dictionary<double, string> { [0] = "Up", [1] = "1", [2] = "2", [3] = "Full" });
         // The slider speaks only its number, so the unit is in the name, as "APU RPM Percent" has it.
         AddKnob(v, "C680_SPEEDBRAKE", "SW_SOV_HANDLING_SPOILER_LEVER", "SPEEDBRAKE Lever Percent");
-        AddButton(v, "C680_FLAPS_RESET", "Flaps Reset Button (hold)");
+        AddButton(v, "C680_FLAPS_RESET", "Flaps Reset (hold)");
         AddButton(v, "C680_TRIM_NU", "Pitch Trim Nose Up");
         AddButton(v, "C680_TRIM_ND", "Pitch Trim Nose Down");
         AddButton(v, "C680_TRIM_AIL_L", "Aileron Trim Left");
@@ -128,14 +128,18 @@ public partial class SkywardC680Definition
         AddFlag(v, "C680_OVERSPEED", "SW_SOV_OVERSPEED", "Overspeed", "No", "Yes");
 
         // ---- Yoke
-        AddButton(v, "C680_IDENT", "IDENT Button");
+        AddButton(v, "C680_IDENT", "IDENT");
         AddSwitch(v, "C680_MIC_L", "INSTRUMENT_Push_Microphone_1", "Left MIC Button");
         AddSwitch(v, "C680_MIC_R", "INSTRUMENT_Push_Microphone_2", "Right MIC Button");
-        AddButton(v, "C680_COM1_121", "COM 1 121.5 Button", "Tunes COM 1 to 121.5; press again for the frequency it replaced.");
-        AddButton(v, "C680_COM2_121", "COM 2 121.5 Button", "Tunes COM 2 to 121.5; press again for the frequency it replaced.");
+        AddButton(v, "C680_COM1_121", "COM 1 121.5", "Tunes COM 1 to 121.5; press again for the frequency it replaced.");
+        AddButton(v, "C680_COM2_121", "COM 2 121.5", "Tunes COM 2 to 121.5; press again for the frequency it replaced.");
         // The active frequency the press tunes speaks ([C680-25]; the row is the Avionics panel's).
         ConfirmedBy(v, "C680_COM1_121", "C680_COM1_ACT");
         ConfirmedBy(v, "C680_COM2_121", "C680_COM2_ACT");
+        // On while COM n's active frequency is 121.5, the model's own test for the push's lights (SOV_Logic.xml
+        // NAVCOM_Push_COM_n_Tune SEQ1/SEQ2): "COM 2 121.5: On".
+        foreach (var n in new[] { "1", "2" })
+            ShowsState(v, "C680_COM" + n + "_121", "C680_COM" + n + "_ACT", mhz => C680Commands.IsOnCom121(mhz) ? "On" : "Off");
         AddFlag(v, "C680_GEAR_SOLENOID", "SW_SOV_SOLENOID_ENERGIZED", "Gear Anti-Retraction Solenoid", "Locked (on ground)", "Released");
         Cache(v, "C680_GEAR_SOLENOID");
         AddFlag(v, "C680_WHO_FLIES", "SW_SOV_Pilot_CoPilot_Control", "Control Seat", "Pilot", "Copilot");
