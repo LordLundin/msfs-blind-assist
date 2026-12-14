@@ -21,6 +21,10 @@ public partial class MainForm
 {
     private void OnHotkeyTriggered(object? sender, HotkeyEventArgs e)
     {
+        // Whatever this press says (the aircraft's HandleHotkeyAction readouts included) is the pilot's own answer:
+        // the flare/rollout cue hold never holds it (CUE-3).
+        using var pilotAsked = announcer.PilotAsked();
+
         // Actions that don't require SimConnect connection (can be used offline)
         var offlineActions = new HashSet<HotkeyAction>
         {
@@ -493,8 +497,10 @@ public partial class MainForm
         }
     }
 
+    // The bracket keys' echoes answer the pilot's own press: never held by the cue hold (CUE-3).
     private void OnOutputHotkeyModeChanged(object? sender, HotkeyModeEventArgs e)
     {
+        using var pilotAsked = announcer.PilotAsked();
         if (e.Status == HotkeyModeStatus.Activated)
             announcer.AnnounceImmediate("output");
         else if (e.Status == HotkeyModeStatus.Cancelled)
@@ -503,6 +509,7 @@ public partial class MainForm
 
     private void OnInputHotkeyModeChanged(object? sender, HotkeyModeEventArgs e)
     {
+        using var pilotAsked = announcer.PilotAsked();
         if (e.Status == HotkeyModeStatus.Activated)
             announcer.AnnounceImmediate("input");
         else if (e.Status == HotkeyModeStatus.Cancelled)

@@ -1034,9 +1034,12 @@ public partial class MainForm
         // current-altitude readouts (A = MSL, Q = AGL) speak metres instead of feet. Gated to
         // the A380 by both the aircraft-type check and the MetricAlt flag — no other aircraft
         // and no non-metric A380 state reach this branch, so feet behaviour is unchanged.
+        // These answers (to the next ILS_GUIDANCE) come back from a request only a hotkey makes (MainForm.Hotkeys.cs):
+        // the pilot's own readout, never held by the flare/rollout cue hold (CUE-3).
         if ((e.VarName == "ALTITUDE_MSL" || e.VarName == "ALTITUDE_AGL")
             && currentAircraft is Aircraft.FlyByWireA380Definition a380Alt)
         {
+            using var pilotAsked = announcer.PilotAsked();
             // Metric on -> "X meters"; metric off -> "X feet". Previously the off case fell
             // through and spoke just the number with no unit — now it says "feet" for
             // consistency with the "meters" suffix.
@@ -1055,6 +1058,7 @@ public partial class MainForm
             e.VarName == "OUTSIDE_TEMP" || e.VarName == "SQUAWK_CODE" ||
             e.VarName == "LOCAL_TIME_SECONDS" || e.VarName == "ZULU_TIME_SECONDS")
         {
+            using var pilotAsked = announcer.PilotAsked();
             announcer.AnnounceImmediate(e.Description);
             return true;
         }
@@ -1062,6 +1066,7 @@ public partial class MainForm
         // Handle destination runway distance announcements
         if (e.VarName == "DISTANCE_TO_RUNWAY")
         {
+            using var pilotAsked = announcer.PilotAsked();
             announcer.AnnounceImmediate(e.Description);
             return true;
         }
@@ -1069,6 +1074,7 @@ public partial class MainForm
         // Handle ILS guidance announcements
         if (e.VarName == "ILS_GUIDANCE")
         {
+            using var pilotAsked = announcer.PilotAsked();
             announcer.AnnounceImmediate(e.Description);
             return true;
         }

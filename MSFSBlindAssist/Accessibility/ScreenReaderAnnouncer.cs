@@ -224,6 +224,47 @@ public class ScreenReaderAnnouncer : IDisposable
         // Set by Announce(string, HeldLine) for the length of its own call, on its own thread (CUE-2).
         [ThreadStatic] private static HeldLine? heldLine;
 
+        // Set by PilotAsked() on its own thread: when the pilot's key press began, null outside one (CUE-3).
+        [ThreadStatic] private static DateTime? pilotAskedSince;
+
+        /// <summary>
+        /// How long after the key press a line spoken inside <see cref="PilotAsked"/> still counts as the pilot's
+        /// answer (CUE-3). A readout composed on the press takes milliseconds; a hotkey that opens a modal window keeps
+        /// its scope open while the window's message loop runs, and lines from elsewhere spoken then must not pass as
+        /// the pilot's. One second covers the first and ends the second.
+        /// </summary>
+        internal static readonly TimeSpan PilotAskedSpan = TimeSpan.FromSeconds(1);
+
+        /// <summary>
+        /// Marks every line spoken on this thread until the returned scope is disposed as the pilot's own answer to a
+        /// key they pressed (a hotkey readout, the bracket keys' mode echo): the flare/rollout window never holds it
+        /// (CUE-3, <see cref="GuidanceCuePriority.Asked"/>). For a line spoken in the press's own call, within
+        /// <see cref="PilotAskedSpan"/> of it.
+        /// </summary>
+        public PilotAskedScope PilotAsked()
+        {
+            var outer = pilotAskedSince;
+            pilotAskedSince = DateTime.UtcNow;
+            return new PilotAskedScope(outer);
+        }
+
+        /// <summary>When the open <see cref="PilotAsked"/> scope on this thread began; null outside one.</summary>
+        internal static DateTime? PilotAskedSince => pilotAskedSince;
+
+        /// <summary>Whether a line spoken at <paramref name="now"/> in a scope begun at <paramref name="since"/> is the
+        /// pilot's own answer (CUE-3).</summary>
+        internal static bool CountsAsAsked(DateTime? since, DateTime now) =>
+            since.HasValue && now - since.Value <= PilotAskedSpan;
+
+        /// <summary>Ends a <see cref="PilotAsked"/> scope.</summary>
+        public readonly struct PilotAskedScope : IDisposable
+        {
+            private readonly DateTime? outer;
+            private readonly bool active;   // false for default(PilotAskedScope): no scope, nothing to end
+            internal PilotAskedScope(DateTime? outer) { this.outer = outer; active = true; }
+            public void Dispose() { if (active) pilotAskedSince = outer; }
+        }
+
         /// <summary>
         /// <see cref="Announce(string)"/>, with what becomes of the line if the flare/rollout window holds it
         /// (CUE-2): replaced by a newer line with the same key, dropped as a passing reading, or dropped once its
@@ -271,6 +312,7 @@ public class ScreenReaderAnnouncer : IDisposable
         {
             double? cue = cueHoldSeconds;
             HeldLine? held = heldLine;
+            DateTime? asked = pilotAskedSince;
             lock (cueSpeakLock)
             {
                 var now = DateTime.UtcNow;
@@ -278,6 +320,11 @@ public class ScreenReaderAnnouncer : IDisposable
                 {
                     Deliver(message, cuePriority.Cue(message, interrupt, cue.Value, now));
                     ReleaseDue(now);
+                }
+                else if (CountsAsAsked(asked, now))
+                {
+                    // The pilot's own answer: never held, ahead of any waiting line (CUE-3).
+                    Deliver(message, cuePriority.Asked(message, interrupt, now));
                 }
                 else
                 {

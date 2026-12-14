@@ -323,7 +323,7 @@ public class GuidanceCuePriorityTests
     {
         var g = new GuidanceCuePriority(_ => 1.0);
         g.AddHolder(() => throw new InvalidOperationException());
-        Assert.False(g.IsOpen);
+        Assert.False(g.IsOpenAt(At(0)));
         g.Cue("Flare", false, 0.6, At(0));
         Assert.True(g.Other("RETARD", false, At(0.1)));
     }
@@ -648,7 +648,9 @@ public class GuidanceCuePriorityTests
 /// </summary>
 internal static class CueTimeline
 {
-    public sealed record Line(double T, string Text, bool Cue, bool Interrupt, double Hold = 0, HeldLine? Held = null);
+    /// <param name="Asked">A line the pilot asked for with a key (CUE-3): handed over through <see cref="GuidanceCuePriority.Asked"/>.</param>
+    public sealed record Line(double T, string Text, bool Cue, bool Interrupt, double Hold = 0, HeldLine? Held = null,
+        bool Asked = false);
     public sealed record Spoken(string Text, bool Cue, double HandedAt, double Start, double End, bool Cut, bool Released = false);
     public sealed record Report(List<(string Text, double DelayS)> DelayedCues, List<string> CuesCutByOthers,
         List<string> NeverHeardInFull);
@@ -686,6 +688,10 @@ internal static class CueTimeline
                 {
                     handed.Add((l.Text, true, g.Cue(l.Text, l.Interrupt, l.Hold, T0.AddSeconds(l.T)), l.T, Seconds(l.Text, true), false));
                     Release(l.T);
+                }
+                else if (l.Asked)
+                {
+                    handed.Add((l.Text, false, g.Asked(l.Text, l.Interrupt, T0.AddSeconds(l.T)), l.T, length(l.Text), false));
                 }
                 else
                 {

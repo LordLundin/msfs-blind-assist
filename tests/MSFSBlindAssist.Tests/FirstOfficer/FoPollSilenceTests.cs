@@ -24,9 +24,10 @@ namespace MSFSBlindAssist.Tests.FirstOfficer;
 
 public class FoPollSilenceTests
 {
-    // A HandleSpecialAnnouncements branch whose body opens by speaking the delivery's own text.
+    // A HandleSpecialAnnouncements branch whose body opens by speaking the delivery's own text (marked first, for a
+    // hotkey readout, as the pilot's own answer: CUE-3's `using var pilotAsked = announcer.PilotAsked();`).
     private static readonly Regex SpeaksDescription = new(
-        @"if\s*\((?<cond>[^{]*?)\)\s*\{\s*announcer\.(?:AnnounceImmediate|Announce|AnnounceWithQueue)\(e\.Description\);",
+        @"if\s*\((?<cond>[^{]*?)\)\s*\{\s*(?:using\s+var\s+\w+\s*=\s*announcer\.PilotAsked\(\);\s*)?announcer\.(?:AnnounceImmediate|Announce|AnnounceWithQueue)\(e\.Description\);",
         RegexOptions.Singleline);
 
     private static readonly Regex VarNameTest = new(@"e\.VarName\s*==\s*""(?<name>[^""]+)""");
