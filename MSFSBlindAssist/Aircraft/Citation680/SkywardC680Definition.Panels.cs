@@ -2,8 +2,8 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 
 /// <summary>
 /// The panel tree: which section and panel each control and status row sits on. Sections are the cockpit's
-/// areas in the order a pilot's eye takes them (overhead, glareshield, instrument panel, the left and right tilt
-/// panels with the handles below them, the pedestal forward to aft; the yoke sits with the instrument panel and the
+/// areas in the order a pilot's eye takes them (overhead, glareshield, instrument panel, both tilt panels as one
+/// section with the handles below them, the pedestal forward to aft; the yoke sits with the instrument panel and the
 /// side consoles' oxygen with pressurization), then the breakers on the sidewalls, then the cabin and the options
 /// (the EFB's aircraft options, BA's Crew Seat). Within a panel, rows follow
 /// the cockpit from left to right, then forward to aft. Each control's place was measured on the model
@@ -25,8 +25,8 @@ public partial class SkywardC680Definition
             ["Glareshield"] = new() { AutopilotPanel, EngineFirePanel, MasterWarningPanel },
             // The yoke's controls with the instrument panel, as the MD-11 places its Yokes panel.
             ["Instrument Panel"] = new() { StandbyPanel, YokePanel },
-            ["Left Tilt Panel"] = new() { ElectricalPanel, LeftAudioPanel },
-            ["Right Tilt Panel"] = new() { GearPanel, AntiIcePanel, RightAudioPanel },
+            // Both tilt panels in one section, so the left and right audio controls (COM 1 and COM 2 121.5) share a panel.
+            ["Tilt Panels"] = new() { ElectricalPanel, AudioPanel, GearPanel, AntiIcePanel },
             // Oxygen (the side consoles' OXY TEST buttons and masks) beside pressurization.
             ["Pedestal"] = new() { FuelPanel, PitchTrimPanel, ThrustPanel, FlapsPanel, HydraulicsPanel, StartPanel, ApuPanel,
                 ApuBaggageFirePanel, PressPanel, OxygenPanel, CvrPanel, TemperaturePanel, AftPedestalPanel },
@@ -45,8 +45,8 @@ public partial class SkywardC680Definition
         SignsPanel = "Emergency Lights and Passenger Signs",
         AutopilotPanel = "Autopilot and Flight Director", EngineFirePanel = "Engine Fire", MasterWarningPanel = "Master Warning and Caution",
         StandbyPanel = "Standby Instrument",
-        ElectricalPanel = "Electrical", LeftAudioPanel = "Left Audio and Dimming",
-        GearPanel = "Landing Gear", AntiIcePanel = "Anti-Ice", RightAudioPanel = "Right Audio and Dimming",
+        ElectricalPanel = "Electrical", AudioPanel = "Audio and Dimming",
+        GearPanel = "Landing Gear", AntiIcePanel = "Anti-Ice",
         FuelPanel = "Fuel", PitchTrimPanel = "Pitch Trim and Rudder Bias", ThrustPanel = "Thrust and Autothrottle",
         FlapsPanel = "Flaps and Speedbrake", HydraulicsPanel = "Hydraulics", StartPanel = "Engine Start", ApuPanel = "APU",
         ApuBaggageFirePanel = "APU and Baggage Fire", PressPanel = "Pressurization and Bleed", CvrPanel = "Cockpit Voice Recorder",
@@ -87,17 +87,18 @@ public partial class SkywardC680Definition
         (MasterWarningPanel, new[] { "C680_MASTER_WARN_ACK", "C680_MASTER_CAUT_ACK" }),
         // ---- Instrument Panel (Cabin Internet: right of the standby instrument, MSFS 2024 only)
         (StandbyPanel, new[] { "C680_SAI_MENU", "C680_SAI_KNOB_DEC", "C680_SAI_KNOB_INC", "C680_SAI_KNOB_PUSH", "C680_SAI_BARO_SET", "C680_CABIN_INTERNET" }),
-        // ---- Left Tilt Panel
+        // ---- Tilt Panels: the left one's Electrical, both audio and dimming panels as one, then the right one's
         (ElectricalPanel, new[] { "C680_BATT_L", "C680_BATT_R", "C680_STBY_PWR", "C680_AVN_L", "C680_AVN_R", "C680_ELEC_L", "C680_ELEC_R",
             "C680_TRU_L", "C680_TRU_R", "C680_GEN_L", "C680_GEN_L_FS2020", "C680_GEN_R", "C680_GEN_R_FS2020", "C680_EXT_PWR",
             "C680_APU_GEN", "C680_APU_GEN_FS2020", "C680_BUS_TIE", "C680_INTERIOR" }),
-        // The pilot's display dimmers, then the centre ones (MFD and its touchscreens, on the forward pedestal): the dimmers together.
-        (LeftAudioPanel, new[] { "C680_PASS_OXY", "C680_COM1_121", "C680_MIC_L", "C680_KNOB_PFD_L", "C680_KNOB_GTC_L", "C680_KNOB_MAP_L",
-            "C680_KNOB_MFD", "C680_KNOB_GTC_MFD" }),
-        // ---- Right Tilt Panel (the gear handle; the emergency gear and brake handles below the tilt panels)
+        // The left side's (the pilot's display dimmers, then the centre ones: MFD and its touchscreens, on the forward pedestal,
+        // with the other dimmers), then the right side's.
+        (AudioPanel, new[] { "C680_PASS_OXY", "C680_COM1_121", "C680_MIC_L", "C680_KNOB_PFD_L", "C680_KNOB_GTC_L", "C680_KNOB_MAP_L",
+            "C680_KNOB_MFD", "C680_KNOB_GTC_MFD",
+            "C680_ELT", "C680_COM2_121", "C680_MIC_R", "C680_KNOB_PFD_R", "C680_KNOB_GTC_R", "C680_KNOB_MAP_R" }),
+        // The gear handle; the emergency gear and brake handles below the tilt panels.
         (GearPanel, new[] { "C680_GEAR", "C680_GRAV_GEAR_NOSE", "C680_GRAV_GEAR_MAIN", "C680_GEAR_BLOWDOWN", "C680_EMER_BRAKE" }),
         (AntiIcePanel, new[] { "C680_PITOT_L", "C680_PITOT_R", "C680_AI_ENG_L", "C680_AI_ENG_R", "C680_AI_WING_L", "C680_AI_WING_R", "C680_WING_XFLOW", "C680_WS_FAN" }),
-        (RightAudioPanel, new[] { "C680_ELT", "C680_COM2_121", "C680_MIC_R", "C680_KNOB_PFD_R", "C680_KNOB_GTC_R", "C680_KNOB_MAP_R" }),
         // ---- Pedestal, forward to aft
         (FuelPanel, new[] { "C680_BOOST_L", "C680_BOOST_R", "C680_CROSSFEED" }),
         (PitchTrimPanel, new[] { "C680_TRIM_NU", "C680_TRIM_ND", "C680_TRIM_PITCH_SET", "C680_SEC_TRIM_COVER", "C680_SEC_TRIM", "C680_RUDDER_BIAS_COVER", "C680_RUDDER_BIAS" }),
@@ -156,8 +157,8 @@ public partial class SkywardC680Definition
         [TemperaturePanel] = new() { "C680_CKPT_TMP_SEL", "C680_CKPT_TMP", "C680_CABIN_TMP_SEL", "C680_CABIN_TMP", "C680_CKPT_FAN", "C680_AVN_FAN" },
         [AftPedestalPanel] = new() { "C680_TRIM_AIL", "C680_TRIM_RUD", "C680_AIL_DISC", "C680_ELEV_DISC", "C680_PARK_BRAKE_STATE" },
         [YokePanel] = new() { "C680_WHO_FLIES", "C680_SHAKER_L", "C680_SHAKER_R" },
-        // The passenger oxygen flow is the PASS OXY knob's, on the Left Audio and Dimming panel beside it.
-        [LeftAudioPanel] = new() { "C680_OXY_FLOW" },
+        // The passenger oxygen flow is the PASS OXY knob's, on the Audio and Dimming panel beside it.
+        [AudioPanel] = new() { "C680_OXY_FLOW" },
         [OxygenPanel] = new() { "C680_OXY_L_PSI", "C680_OXY_R_PSI" },
     };
 }
