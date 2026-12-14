@@ -23,7 +23,8 @@
   var OPERATORS = { "+": "plus", "-": "minus", "–": "minus", "−": "minus", "=": "equals", "@": "at" };
   function clean(s) {
     var t = String(s || "").replace(/̸/g, "").replace(/Ð/g, "Direct To")
-      .replace(/_+(?:[.:]_+)*/g, " blank ").replace(/[–—-]{3,}/g, " blank ")   // "–––" is a field with no data (Airport Information Time / Fuel)
+      .replace(/_+(?:[.:]_+)*/g, " blank ").replace(/[–—-]{2,}(?:[.:][–—-]{2,})+/g, " blank ")   // "––:––", PFD Settings' Time Offset with none set (2026-12-14)
+      .replace(/[–—-]{3,}/g, " blank ")   // "–––" is a field with no data (Airport Information Time / Fuel)
       .replace(/ @ /g, " at ").replace(/\s+/g, " ").trim();
     return OPERATORS.hasOwnProperty(t) ? OPERATORS[t] : t;
   }
@@ -80,9 +81,12 @@
   function isButton(e) { return hasClass(e, "touch-button") || hasClass(e, "bg-img-touch-button") || hasClass(e, "gtc-tab"); }
   function isDisabled(e) { return hasClass(e, "touch-button-disabled") || hasClass(e, "gtc-tab-disabled"); }
   function isHidden(e) { return hasClass(e, "touch-button-hidden") || !visible(e) || inDeadView(e); }
+  // Inside a button the list names. A "button" that holds buttons is a group, not a button (the list keeps the
+  // innermost): Temperature's Cockpit and Cabin zones are touch-buttons holding their − and + and, outside those, the
+  // zone name and its Selected / Current / Supply readouts, which were dropped as button text (measured 2026-12-14).
   function insideButton(e) {
     var p = e.parentNode;
-    while (p && p !== document) { if (isButton(p)) return true; p = p.parentNode; }
+    while (p && p !== document) { if (isButton(p) && !p.querySelector(BUTTONS)) return true; p = p.parentNode; }
     return false;
   }
   function inChrome(e) {
@@ -148,7 +152,11 @@
     while ((n = w.nextNode())) {
       var raw = String(n.nodeValue || ""); if (!clean(raw)) continue;
       var p = n.parentNode; if (!keep(p)) continue;
-      if (p === lastParent && out.length && n.previousSibling && n.previousSibling.nodeType === 3) out[out.length - 1] += raw;   // "Wind REQ<br>ALT" keeps its space
+      var prev = n.previousSibling;
+      if (p === lastParent && out.length && prev && prev.nodeType === 3) out[out.length - 1] += raw;   // "Wind REQ<br>ALT" keeps its space
+      // A line break inside one caption is a space, whatever joins the parts: a list row read
+      // "Altitude/Vertical, Speed" for Avionics Settings' "Altitude/Vertical<br>Speed" (measured 2026-12-14).
+      else if (p === lastParent && out.length && prev && prev.nodeName === "BR" && prev.previousSibling && prev.previousSibling.nodeType === 3) out[out.length - 1] += " " + raw;
       else out.push(raw);
       lastParent = p;
     }
@@ -234,7 +242,7 @@
       if (sbar) label += lit ? ", on" : ", off";
     }
     var item = ancestorWith(e, "list-item");
-    if (item && item.querySelector(".touch-button") === e) {
+    if (item && liveRowButtons(item)[0] === e) {
       var vol = item.querySelector(".vol-label");
       if (vol && visible(vol) && txt(vol)) label += ", volume " + txt(vol);
     }
@@ -310,10 +318,17 @@
       return !!p && p.nodeType === 1 && visible(p) && !isButton(p) && !insideButton(p) && !hasClass(p, "vol-label");
     }, ", ").replace(/, (°)/g, "$1").replace(/, (NM|FT|KT|LB|LBS|GAL|MHZ|MHz|KHZ|kHz|MIN|SEC|%|FPM|M)(?=,|$)/g, " $1");
   }
+  // A list row's buttons the pilot can see and touch, in order. A row whose only button is hidden is text: PFD
+  // Settings' "Time Offset ––:––" keeps a display:none offset button, and the whole row went unread (2026-12-14).
+  function liveRowButtons(item) {
+    var bs = item.querySelectorAll(".touch-button, .bg-img-touch-button"), out = [];
+    for (var i = 0; i < bs.length; i++) if (!isHidden(bs[i]) && !bs[i].querySelector(BUTTONS)) out.push(bs[i]);
+    return out;
+  }
   // A list row's text is spoken on its buttons (see decorate), so the text rows drop it.
   function ownedByRowButton(e) {
     var item = ancestorWith(e, "list-item");
-    return !!(item && item.querySelector(".touch-button"));
+    return !!(item && liveRowButtons(item).length);
   }
 
   // Every page carries two persistent bars — the radio bar on top (.gtc-nav-com-top-bar: Audio &
@@ -471,13 +486,33 @@
   // Weight" beside wf-unit-value (measured 2026-12-03, MSFS 2020, WT G3000 1.2.3; the WT source names
   // every caption -label, -title or -name and every value -value). Read apart, the captions lined up
   // in one row and the values in the next ("Headwind | R-XWIND", "3 | KT | 1 | KT").
-  var CAPTION = /(^|\s)(label|[\w-]+-(label|title|name))(\s|$)/;
+  // Measured 2026-12-14, the Sovereign's own pages and more WT ones name them otherwise, and read apart as well
+  // ("BRG | DIS" over "182 ° | 0.6 NM", "Status" over "Ready To Execute", "Hours" over "41"):
+  // - a caption may also be a <label> (Temperature's "Selected"), a "subheading" (Propulsion) or end in -header
+  //   (Direct To's waypoint-bearing-header);
+  // - its value may be an element with no class at all (Airport Information's -field-title "Elev" over a bare div
+  //   holding "13 FT", Airport Weather's -row-title rows), or one whose class is the caption's without "-label"
+  //   (System Tests' system-test-status-label "Status" beside system-test-status).
+  var CAPTION = /(^|\s)(label|subheading|heading|[\w-]+-(label|title|name|header))(\s|$)/;
+  var CAPTIONS = "label, [class*='label'], [class*='title'], [class*='name'], [class*='head']";
   var VALUE = /(^|\s)(data|value|[\w-]+-value)(\s|$)/;
+  function isCaption(e) { return e.tagName === "LABEL" || CAPTION.test(String(e.className)); }
   function liveText(e) { return !(isButton(e) || insideButton(e) || inDeadView(e) || !visible(e) || inChrome(e) || ancestorWith(e, "gtc-panel-title")); }
+  function hasCaptionInside(e) { var cs = e.querySelectorAll(CAPTIONS); for (var i = 0; i < cs.length; i++) if (isCaption(cs[i])) return true; return false; }
   function valueOf(cap) {
     var v = cap.nextElementSibling;
-    if (!v || !VALUE.test(String(v.className)) || isButton(v) || v.querySelector(BUTTONS) || !visible(v)) return null;
-    return v;
+    if (!v || isButton(v) || v.querySelector(BUTTONS) || !visible(v)) return null;
+    var vc = String(v.className);
+    if (VALUE.test(vc)) return v;
+    var stems = String(cap.className).split(/\s+/);
+    for (var i = 0; i < stems.length; i++) if (/-label$/.test(stems[i]) && hasClass(v, stems[i].replace(/-label$/, ""))) return v;
+    // A bare value, or the one other element with text in the caption's own field (the bearing box beside "BRG";
+    // its arrow picture has none).
+    var withText = 0;
+    for (var c = cap.parentNode && cap.parentNode.firstElementChild; c; c = c.nextElementSibling) if (c !== cap && clean(c.textContent)) withText++;
+    var only = withText === 1;
+    if ((!vc.replace(/\s+/g, "") || (only && !isCaption(v))) && !hasCaptionInside(v) && textOf(v)) return v;
+    return null;
   }
   function textOf(e) { return collect(e, function (p) { return !(p && p !== e && !visible(p)); }, " "); }
   // A row whose text is arithmetic around buttons (Weight and Fuel: "[Passengers 8] @ [WT Each 210 LB]
@@ -550,10 +585,10 @@
       var it = { t: t, x: Math.round(r.left), y: Math.round(r.top + r.height / 2), pop: inPopup(el) ? 0 : 1, p: el, o: items.length, solo: !!solo };
       items.push(it); return it;
     }
-    var caps = main().querySelectorAll("[class*='label'], [class*='title'], [class*='name']"), pairs = [];
+    var caps = main().querySelectorAll(CAPTIONS), pairs = [];
     for (var li = 0; li < caps.length; li++) {
       var lab = caps[li];
-      if (!CAPTION.test(String(lab.className)) || !liveText(lab) || lab.querySelector(BUTTONS)) continue;
+      if (!isCaption(lab) || !liveText(lab) || lab.querySelector(BUTTONS)) continue;
       var val = valueOf(lab); if (!val) continue;
       var lt = textOf(lab); if (!lt) continue;
       pairs.push({ lab: lab, val: val, cap: lt, v: textOf(val) || "blank" });
@@ -588,6 +623,10 @@
     while ((on = ow.nextNode())) {
       if (!OPERATORS.hasOwnProperty(String(on.nodeValue || "").trim())) continue;
       var oe = on.parentNode; if (!oe || oe.nodeType !== 1 || !liveText(oe) || ancestorWithProp(oe, "__msfsbaPair", pairStamp)) continue;
+      // An operator is a cell of its own. The "-" between EGNX and EKCH is a text node inside "EGNX-EKCH"
+      // (the ACARS request list): read as arithmetic, every list row came out a second time as a text row,
+      // "BVI9601 KMIA minus MYNN Ready for Import Import" (measured 2026-12-14). A list row is read on its button.
+      if (clean(oe.textContent) !== clean(on.nodeValue) || ownedByRowButton(oe)) continue;
       var mr = mathRow(oe); if (!mr || mr.__msfsbaPair === pairStamp) continue;
       mr.__msfsbaPair = pairStamp;
       add(mathText(mr), mr, true);
@@ -617,7 +656,7 @@
         if (f) { f.t = f.t === "blank" ? (ch || "blank") : f.t + ch; continue; }
         t = ch || "blank";
       }
-      items.push({ t: t, x: Math.round(r.left), y: Math.round(r.top + r.height / 2), pop: inPopup(e) ? 0 : 1, p: e, o: items.length, slots: slots });
+      items.push({ t: t, x: Math.round(r.left), xr: Math.round(r.right), y: Math.round(r.top + r.height / 2), pop: inPopup(e) ? 0 : 1, p: e, o: items.length, slots: slots });
     }
     for (var pl = 0; pl < items.length; pl++) place(items[pl]);
     // Popup first, then block (column), then screen row; same parent keeps document order (x ties
@@ -625,7 +664,7 @@
     items.sort(function (a, b) {
       return (a.pop - b.pop) || blockOrder(a, b) || (Math.round(a.y / 14) - Math.round(b.y / 14)) || (a.p === b.p ? a.o - b.o : a.x - b.x);
     });
-    var lines = []; var cur = null; var cy = -999; var cp = -1; var lastP = null; var cb = null; var cs = false;
+    var lines = []; var cur = null; var cy = -999; var cp = -1; var lastP = null; var lastIt = null; var cb = null; var cs = false;
     for (var j = 0; j < items.length; j++) {
       var it = items[j];
       if (cur === null || it.solo || cs || it.pop !== cp || it.blk !== cb || Math.abs(it.y - cy) > 14) {
@@ -637,8 +676,11 @@
       // runway length read "12008 | FT", measured 2026-12-03). A hidden element between them does
       // not count: NumberUnitDisplay keeps a display:none numberunit-unit-big there (measured live
       // 2026-12-04, "10802 | FT").
+      // A time drawn as touching spans of one parent ("22" ":05" ":21" "UTC", the Avionics Settings clock, measured
+      // 2026-12-14) runs together where the next part starts with its own separator: "22:05:21 UTC".
+      else if (lastIt && lastIt.p.parentNode === it.p.parentNode && it.x - lastIt.xr <= 2 && it.x >= lastIt.x && /^[:.]/.test(it.t)) cur += it.t;
       else cur += (it.p === lastP || (lastP && visiblePrev(it.p) === lastP && UNIT.test(it.t) && /(\d|blank)$/.test(cur)) ? " " : " | ") + it.t;
-      lastP = it.p;
+      lastP = it.p; lastIt = it;
     }
     if (cur !== null) lines.push(cur);
     return lines;
