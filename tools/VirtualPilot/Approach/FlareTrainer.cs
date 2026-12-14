@@ -609,12 +609,21 @@ sealed class FlareTrainer : Form
                 Log.Redirect = (_, _) => { };
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+                // An exception in the window's own events is logged and said, and the trainer flies on: WinForms'
+                // own dialog for it is easy to close by a key meant for the trainer, which quits it with no trace.
+                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
                 using var announcer = new ScreenReaderAnnouncer(IntPtr.Zero);
+                Application.ThreadException += (_, e) =>
+                {
+                    WriteLog(TryLog, $"ERROR|{e.Exception}");
+                    announcer.AnnounceImmediate("Trainer error, logged. Space for another try.");
+                };
                 Application.Run(new FlareTrainer(announcer));
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"flare trainer: {ex}");
+                try { WriteLog(TryLog, $"ERROR|{ex}"); } catch (Exception) { }
                 code = 1;
             }
             finally
