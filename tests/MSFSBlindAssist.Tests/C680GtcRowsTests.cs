@@ -287,4 +287,38 @@ public class C680GtcRowsTests
         Assert.Equal("", C680GtcRows.CursorRowChange(Row("EGKA | Shoreham"), Row("EGKA | Shoreham")));   // the lookup filled the same match back in
         Assert.Equal("Import, disabled", C680GtcRows.RowSpeech(Row("[Import] (disabled)")));
     }
+
+    // Avionics Settings as the live agent read it 2026-12-14 (MYNN): the Units tab adds two text rows above the tabs.
+    private static readonly string[] AlertsTab =
+    {
+        "Page: Avionics Settings", "Layer: 0", "14–Dec–2026 | 22:07:36 | UTC", "[System tab]", "[Units tab]", "[Alerts tab, selected]",
+        "[MFD Fields tab]", "[Audio tab]", "[Arrival Alert, off] (disabled)", "Bottom bar:", "[Back]", "[Home]",
+    };
+    private static readonly string[] UnitsTab =
+    {
+        "Page: Avionics Settings", "Layer: 0", "14–Dec–2026 | 22:07:34 | UTC", "Magnetic Variance | 0°E", "Cockpit/Cabin Temperature | Fahrenheit ( ° ) | F",
+        "[System tab]", "[Units tab, selected]", "[Alerts tab]", "[MFD Fields tab]", "[Audio tab]", "[Nav Angle, Magnetic( ° )]",
+        "Bottom bar:", "[Back]", "[Home]",
+    };
+
+    [Fact]
+    public void ThePressedTabKeepsTheCursorWhereverItsPageMovesIt()
+    {
+        var before = C680GtcRows.Listed(C680GtcRows.Parse(AlertsTab));
+        var after = C680GtcRows.Listed(C680GtcRows.Parse(UnitsTab));
+        int pressed = before.ToList().FindIndex(r => r.Label == "Units tab");
+        int now = C680GtcRows.PressedRowAfter(before, pressed, after);
+        Assert.Equal("Units tab, selected", after[now].Label);
+        Assert.NotEqual(pressed, now);   // the old row number now names another row
+    }
+
+    [Fact]
+    public void ABarButtonOrAButtonGoneFromThePageDoesNotHoldTheCursor()
+    {
+        var before = C680GtcRows.Listed(C680GtcRows.Parse(AlertsTab));
+        var after = C680GtcRows.Listed(C680GtcRows.Parse(UnitsTab));
+        Assert.Equal(-1, C680GtcRows.PressedRowAfter(before, before.ToList().FindIndex(r => r.Label == "Home"), after));   // a bar's button
+        var home = C680GtcRows.Listed(C680GtcRows.Parse(new[] { "Page: MFD Home", "[Map Settings]", "[Traffic]", "Bottom bar:", "[MSG]" }));
+        Assert.Equal(-1, C680GtcRows.PressedRowAfter(before, before.ToList().FindIndex(r => r.Label == "Units tab"), home));
+    }
 }

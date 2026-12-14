@@ -1003,9 +1003,20 @@
   }
   // The slot's button as the list reads it, " (disabled)" when greyed out; "" with none showing.
   A.messageSlot = function () { var b = messageSlotButton(); return b ? b.label + (b.enabled ? "" : " (disabled)") : ""; };
+  // An overlay popup (Audio & Radios slides out over every page, in the overlay stack) stays on top of whatever the
+  // slot opens in the main stack: Ctrl+G from it said "MSG" and the touchscreen still showed Audio & Radios, the
+  // Notifications page opened underneath (measured 2026-12-14; the bar's Back then closed the slide-out and showed
+  // it). So the slide-out is closed first, by the bar's slot-1 button (Back), as the pilot would.
   A.pressMessageSlot = function () {
     var b = messageSlotButton(); if (!b) return "none";
     if (!b.enabled) return "disabled";
+    var top = A._top;
+    if (top && ancestorWith(top, "gtc-overlay-view-stack")) {
+      for (var i = 0; i < A._buttons.length; i++) {
+        var k = A._buttons[i];
+        if (k.bar === "bottom" && k.enabled && ancestorWith(k.el, "slot-1")) { clickEl(k.el); break; }
+      }
+    }
     clickEl(b.el); return "ok";
   };
   // A typed character the keyboard does not show on its current layout: flip the layout with its

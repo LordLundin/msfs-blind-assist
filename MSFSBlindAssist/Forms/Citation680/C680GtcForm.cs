@@ -645,6 +645,7 @@ public sealed class C680GtcForm : Form
         if (client == null) return false;
         _acting = true;
         int countBefore = _rows.Count;
+        var rowsBefore = _rows;
         string layerBefore = C680GtcRows.LayerOf(_page);
         try
         {
@@ -667,6 +668,13 @@ public sealed class C680GtcForm : Form
             _lastTitle = title;
             // A popup that opened under the same title ("Remove LARGA?" over Waypoint Options): its own text.
             string layer = C680GtcRows.LayerOf(_page);
+            // The pressed button still on the same layer (a tab, a toggle): the cursor stays on it, wherever its page
+            // moved it (C680GtcRows.PressedRowAfter). A popup that opened or closed starts at its top, as before.
+            if (layer == layerBefore)
+            {
+                int stay = C680GtcRows.PressedRowAfter(rowsBefore, pressedIndex, _rows);
+                if (stay >= 0 && stay < _list.Items.Count) _list.SelectedIndex = stay;
+            }
             string popupText = layer != layerBefore && layer is not ("" or "0") ? C680GtcRows.FirstText(_rows) : "";
             if (!speak) return true;
             if (titleChanged && speakTitleChange) SayResult(title);

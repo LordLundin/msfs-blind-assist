@@ -93,6 +93,17 @@ test('INIT stays listed with the page\'s buttons when it shows in the bar', () =
   assert.ok(r.indexOf('[INIT]') >= 0 && r.indexOf('[INIT]') < r.indexOf('Bottom bar:'), r.join('\n'));
 });
 
+// ---- Focus --------------------------------------------------------------------------------------------------------
+
+test('Ctrl+G from the Audio & Radios slide-out closes it first, then presses the message slot', () => {
+  let g = load('audio-radios');
+  assert.strictEqual(g.A.pressMessageSlot(), 'ok');
+  assert.deepStrictEqual(g.pressed, ['Back', 'MSG']);
+  g = load('pfd-home');                                  // no slide-out: the slot alone
+  assert.strictEqual(g.A.pressMessageSlot(), 'ok');
+  assert.deepStrictEqual(g.pressed, ['MSG']);
+});
+
 // ---- Selection state ----------------------------------------------------------------------------------------------
 
 test('the current choice in a list of choices says so', () => {
