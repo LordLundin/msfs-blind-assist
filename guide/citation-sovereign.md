@@ -143,7 +143,7 @@ A PFD touchscreen's Display starts with the PFD itself, top to bottom:
 - The course pointer for the PFD's nav source, and the glideslope or glidepath pointer, in dots as the PFD draws them, for example *"Glideslope: pointer 1.2 dots above"*. A pointer above means the glideslope is above you: fly up.
 - The baro, the minimums, and while VNAV has a path its target altitude, required vertical speed and the top of descent.
 
-After those come the rest of the PFD screen: the angle-of-attack gauge (*"AOA 0.35"*, with amber or red when the gauge shows it), the VSPEEDS flag while not every V-speed bug is shown, the active leg, the HSI's nav source and its boxes, the bearing pointers when they are on, the wind, true airspeed and ground speed, the radios, the timer and the clock.
+After those come the rest of the PFD screen: the angle-of-attack gauge (*"AOA 0.35"*, with amber or red when the gauge shows it), the VSPEEDS flag while not every V-speed bug is shown, the V-speed bug numbers the speed tape shows (*"Speed bugs: 105 AP, 99 RF"* on the ground), the active leg, the HSI's nav source and its boxes, the bearing pointers when they are on, the wind, true airspeed and ground speed, the radios, the timer and the clock.
 
 ### The MFD {#c680-displays-mfd}
 
