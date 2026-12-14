@@ -34,7 +34,7 @@ public class C680AnnounceSpeedbrakeTests
         Assert.DoesNotContain(Key, SkywardC680Definition.SilentCachedReadoutKeys);
         Assert.Contains(Key, CtrlMRows("FS2020"));
         Assert.Contains(Key, CtrlMRows("FS2024"));
-        Assert.Contains(Key, Def.GetPanelDisplayVariables()["Flaps Speedbrakes and Trim"]);
+        Assert.Contains(Key, Def.GetPanelDisplayVariables()["Flaps and Speedbrake"]);
     }
 
     [Theory]

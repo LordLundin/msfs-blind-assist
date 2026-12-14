@@ -70,7 +70,7 @@ public sealed class C680BaseVariablesTests : IDisposable
     public void The_gear_panel_ground_row_is_the_base_ground_state()
     {
         var def = new SkywardC680Definition();
-        Assert.Contains("SIM_ON_GROUND", def.GetPanelDisplayVariables()["Gear and Brakes"]);
+        Assert.Contains("SIM_ON_GROUND", def.GetPanelDisplayVariables()["Landing Gear"]);
         Assert.False(def.GetVariables().ContainsKey("C680_ON_GROUND"));
     }
 
@@ -177,7 +177,7 @@ public sealed class C680BaseVariablesTests : IDisposable
     public void The_pitch_trim_row_is_the_base_trim_read_out_in_degrees()
     {
         var def = new SkywardC680Definition();
-        Assert.Contains("MON_ElevatorTrim", def.GetPanelDisplayVariables()["Flaps Speedbrakes and Trim"]);
+        Assert.Contains("MON_ElevatorTrim", def.GetPanelDisplayVariables()["Pitch Trim and Rudder Bias"]);
         Assert.Equal("Pitch Trim", def.GetVariables()["MON_ElevatorTrim"].DisplayName);
         Assert.False(def.GetVariables().ContainsKey("C680_TRIM_PITCH"));
         Assert.Equal("MON_ElevatorTrim", def.GetVariables()["C680_TRIM_PITCH_SET"].CurrentValueSourceKey);

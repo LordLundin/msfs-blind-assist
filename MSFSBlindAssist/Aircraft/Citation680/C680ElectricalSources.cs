@@ -51,7 +51,7 @@ public static class C680ElectricalSources
     public static int AuxHydPumpCircuit(C680Sim sim) => sim == C680Sim.Fs2020 ? 81 : 120;
 
     /// <summary>
-    /// The anti-skid's electrical circuit, the Gear and Brakes panel's "Anti-Skid Circuit" row: 40 in MSFS 2020, whose
+    /// The anti-skid's electrical circuit, the Landing Gear panel's "Anti-Skid Circuit" row: 40 in MSFS 2020, whose
     /// systems.cfg (package 1.0.7, line 143) names circuit 40 Anti_skid on bus 12 L_EMER (its circuit 126 is
     /// Weather_off, the weather radar's). 126 in MSFS 2024 is kept as it was recorded (citation680-variables.md),
     /// though it is suspected wrong: the vendor's own 2024 circuit table, shipped in the 2020 package's G3000 plugins,

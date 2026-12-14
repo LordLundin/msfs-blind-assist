@@ -3,8 +3,8 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.Citation680;
 
 /// <summary>
-/// Glareshield: the GMC 7200 autopilot controller, the master warning / caution and fire
-/// panel, and the GH-3900 standby instrument's menu. Measured 2026-09-10 (docs/citation680-variables.md):
+/// The variables of the GMC 7200 autopilot controller, the master warning / caution and fire
+/// pushes, and the GH-3900 standby instrument's menu (each control's panel is in the .Panels.cs partial). Measured 2026-09-10 (docs/citation680-variables.md):
 /// the autopilot is the stock G3000 autopilot on stock K: events; the vendor plugin INTERCEPTS
 /// AUTOPILOT_OFF and the AUTO_THROTTLE_* keys and owns the yoke AP DISC buttons through their
 /// _Pressed L:vars; VNAV is the Working Title H:AS1000_VNAV_TOGGLE; the autothrottle status is
@@ -187,13 +187,6 @@ public partial class SkywardC680Definition
         v[key].UpdateFrequency = UpdateFrequency.Continuous;
         v[key].IsAnnounced = true;
     }
-
-    private static readonly List<string> AutopilotControls = new() { "C680_XFR", "C680_CRS1_DEC", "C680_CRS1_INC", "C680_CRS1_SYNC", "C680_CRS2_DEC", "C680_CRS2_INC", "C680_CRS2_SYNC", "C680_AP_MASTER", "C680_AP_YD", "C680_AP_FD_L", "C680_AP_FD_R", "C680_AP_HDG", "C680_AP_NAV", "C680_AP_APR", "C680_AP_BC", "C680_AP_ALT", "C680_AP_VS", "C680_AP_FLC", "C680_AP_VNAV", "C680_AT_ARM", "C680_AT_DISC", "C680_AP_ALT_SET", "C680_AP_HDG_SET", "C680_AP_VS_SET", "C680_AP_SPD_SET", "C680_AP_SPD_MANUAL", SpeedUnitsKey, "C680_TOGA", "C680_AP_DISC", "C680_CWS" };
-    private static readonly List<string> AutopilotDisplay = new() { FmaStateKey, "C680_CRS1", "C680_CRS2", "C680_AP_ALT_SEL", "C680_AP_HDG_BUG", "C680_AP_VS_TGT", "C680_AP_SPD_TGT", "C680_AP_MACH_TGT", "C680_AP_SPD_IS_MACH", "C680_AP_SPD_MANUAL", "C680_AP_VNAV_STATE", "C680_AT_STATUS", "C680_AP_GS_ARMED", "C680_AP_GS" };
-    private static readonly List<string> WarningControls = new() { "C680_MASTER_WARN_ACK", "C680_MASTER_CAUT_ACK", "C680_FIRE_L_COVER", "C680_FIRE_L", "C680_BOTTLE_L", "C680_FIRE_R_COVER", "C680_FIRE_R", "C680_BOTTLE_R", "C680_FIRE_APU_COVER", "C680_FIRE_APU", "C680_BAG_FIRE_COVER", "C680_BAG_FIRE", "C680_BAG_BOTTLE_COVER", "C680_BAG_BOTTLE" };
-    private static readonly List<string> WarningDisplay = new() { "C680_MASTER_WARN", "C680_MASTER_CAUT", "C680_FIRE_L_LIT", "C680_BOTTLE_L_LIT", "C680_FIRE_R_LIT", "C680_BOTTLE_R_LIT", "C680_FIRE_APU_LIT", "C680_BAG_FIRE_LIT", "C680_BAG_BOTTLE_LIT", "C680_TEST_ANNUN" };
-    private static readonly List<string> StandbyControls = new() { "C680_SAI_MENU", "C680_SAI_KNOB_DEC", "C680_SAI_KNOB_INC", "C680_SAI_KNOB_PUSH", "C680_SAI_BARO_SET" };
-    private static readonly List<string> StandbyDisplay = new() { "C680_SAI_BARO", "C680_SAI_STD", StandbyBaroUnitsKey };
 
     // The panel's writes (the GMC 7200's conditional toggles, the typed targets, the speed target's switch to
     // Manual, AP DISC's pulse) are built in C680Commands ([C680-1]).

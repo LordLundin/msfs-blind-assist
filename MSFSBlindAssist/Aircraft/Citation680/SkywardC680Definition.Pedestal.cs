@@ -4,8 +4,9 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.Citation680;
 
 /// <summary>
-/// Pedestal: thrust levers and reversers, flaps / speedbrake / trims, gear and brakes, the
-/// flight-control handles, the yoke buttons and the passenger signs and cabin lights.
+/// The variables of the thrust levers and reversers, flaps / speedbrake / trims, gear and brakes, the
+/// flight-control handles, the yoke buttons and the passenger signs and cabin lights (built here as they were on the
+/// first panel tree; each control's panel, by where it sits in the cockpit, is in the .Panels.cs partial).
 /// The speedbrake lever, park brake, gear lever, control lock and signs are the vendor's own
 /// L:vars (its plugin drives the stock systems from them); flaps and trims are the stock
 /// handles on stock events. Owner's rule: nothing here moves the gear on the ground — the
@@ -157,18 +158,6 @@ public partial class SkywardC680Definition
         // the one Ctrl+M row "Gear" ([C680-46]); the lever and the lock L:vars are never what is announced.
         return v;
     }
-
-    private static readonly List<string> ThrustControls = new() { "C680_THR_SET", "C680_THR_L_SET", "C680_THR_R_SET", "C680_REV_L", "C680_REV_R", "C680_AT_LOCK" };
-    private static readonly List<string> ThrustDisplay = new() { "C680_THR_L", "C680_THR_R", "C680_REV_L_DOOR", "C680_REV_R_DOOR", "C680_N1_TGT_L", "C680_N1_TGT_R", "C680_AT_STATUS" };
-    private static readonly List<string> FlapsControls = new() { "C680_FLAPS", "C680_SPEEDBRAKE", "C680_FLAPS_RESET", "C680_TRIM_NU", "C680_TRIM_ND", "C680_TRIM_AIL_L", "C680_TRIM_AIL_R", "C680_TRIM_RUD_L", "C680_TRIM_RUD_R", "C680_TRIM_PITCH_SET", "C680_TRIM_AIL_SET", "C680_TRIM_RUD_SET", "C680_SEC_TRIM_COVER", "C680_SEC_TRIM" };
-    private static readonly List<string> FlapsDisplay = new() { "C680_FLAP_DEG", "C680_SPOILER", ElevatorTrimKey, "C680_TRIM_AIL", "C680_TRIM_RUD" };
-    private static readonly List<string> GearControls = new() { "C680_GEAR", "C680_PARK_BRAKE", "C680_EMER_BRAKE", "C680_GRAV_GEAR_MAIN", "C680_GRAV_GEAR_NOSE", "C680_GEAR_BLOWDOWN" };
-    private static readonly List<string> GearDisplay = new() { GearStateKey, "C680_GEAR_C", "C680_GEAR_LOCK_C", "C680_GEAR_L", "C680_GEAR_LOCK_L", "C680_GEAR_R", "C680_GEAR_LOCK_R", "C680_GEAR_POWER", "C680_PARK_BRAKE_STATE", "C680_GEAR_SOLENOID", "C680_ANTISKID", "SIM_ON_GROUND" };
-    private static readonly List<string> FlightControlsControls = new() { "C680_CONTROL_LOCK", "C680_RUDDER_BIAS_COVER", "C680_RUDDER_BIAS", "C680_CSF_DISC", "C680_TILLER" };
-    private static readonly List<string> FlightControlsDisplay = new() { "C680_RB_POWERED", "C680_AIL_DISC", "C680_ELEV_DISC", "C680_SHAKER_L", "C680_SHAKER_R", "C680_OVERSPEED" };
-    private static readonly List<string> YokeControls = new() { "C680_IDENT", "C680_MIC_L", "C680_MIC_R", "C680_COM1_121", "C680_COM2_121" };
-    private static readonly List<string> YokeDisplay = new() { "C680_WHO_FLIES" };
-    private static readonly List<string> SignsControls = new() { "C680_SEAT_BELTS", "C680_PAX_SAFETY", "C680_CABIN_OVERHEAD", "C680_CABIN_OVERHEAD_BRT", "C680_LIGHT_VANITY", "C680_LIGHT_BAG", "C680_MUSIC_VOL" };
 
     // The panel's writes are built in C680Commands ([C680-1]); the plain switches' are C680Commands.PlainLVarKeys.
 

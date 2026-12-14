@@ -3,7 +3,8 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.Citation680;
 
 /// <summary>
-/// Left Tilt Panel: Electrical, APU, Engine Start, Anti-Ice, Exterior Lights, Interior Lighting.
+/// The variables of Electrical, APU, Engine Start, Anti-Ice, Exterior Lights and the lighting knobs (built here as
+/// they were on the first panel tree; each control's panel, by where it sits in the cockpit, is in the .Panels.cs partial).
 ///
 /// The vendor checklist's own words name every control (BATT buttons, STBY PWR switch, ELEC
 /// NORM/EMER, TRU, GEN, EXT PWR, APU GEN, BUS TIE, INTERIOR, EMER LTS; APU knob OFF/ON/START,
@@ -67,7 +68,7 @@ public partial class SkywardC680Definition
         // Whether the cabin emergency lights are on: SOV_Logic.xml's EMER_LIGHTS sets it from the switch, and while
         // armed from the ELEC and EMER buses losing power, PAX SAFETY or a 5 g load. Not paired with the switch: the
         // switch has three positions and the lights two, and whether they came on is the system's answer, not the pick.
-        // Its row is on the Oxygen and Emergency panel.
+        // Its row is on the Emergency Lights and Passenger Signs panel, beside the switch.
         AddLamp(v, "C680_EMER_LTS_ON", "SW_SOV_SAFETY_LIGHTS_ON", "Emergency Lights", "Off", "On");
         AddSwitch(v, "C680_CABIN_INTERNET", C680SwitchMirror.CabinInternet, "Cabin Internet Button");
         AddSimReadout(v, "C680_BATT_L_V", "ELECTRICAL BATTERY VOLTAGE:1", "Left Battery Volts", "volts", "F1");
@@ -297,32 +298,7 @@ public partial class SkywardC680Definition
     private const string ExtPwr = "EXT PWR";
     private const string Interior = "INTERIOR";
 
-    private static readonly List<string> ElectricalControls = new()
-    {
-        "C680_BATT_L", "C680_BATT_R", "C680_STBY_PWR", "C680_AVN_L", "C680_AVN_R", "C680_ELEC_L", "C680_ELEC_R",
-        "C680_TRU_L", "C680_TRU_R", "C680_GEN_L", "C680_GEN_L_FS2020", "C680_GEN_R", "C680_GEN_R_FS2020", "C680_EXT_PWR",
-        "C680_APU_GEN", "C680_APU_GEN_FS2020", "C680_BUS_TIE", "C680_INTERIOR", "C680_EMER_LTS", "C680_CABIN_INTERNET"
-    };
-    // Each *_FS2020 control above and below is its 2024 neighbour's MSFS 2020 form; the panel shows one of
-    // the two (C680ElectricalSources.Switches, IsPanelControlVisible).
     // The Electrical and APU status rows differ by simulator: C680ElectricalSources.Electrical / .Apu.
-    private static readonly List<string> ApuControls = new() { "C680_APU_KNOB", "C680_APU_BLEED", "C680_MAX_COOL" };
-    private static readonly List<string> StartControls = new()
-    {
-        "C680_STARTER_L", "C680_RUN_L", "C680_RUN_L_FS2020", "C680_STARTER_R", "C680_RUN_R", "C680_RUN_R_FS2020", "C680_STARTER_DISENG",
-        "C680_FADEC_RESET_L", "C680_FADEC_RESET_R", "C680_TR_STOW_L", "C680_TR_STOW_R"
-    };
-    // The lights' rows sit among the engine rows (StartDisplay); the emergency lights' among the Electrical status rows.
-    private static readonly List<string> StartDisplay = new()
-    {
-        "C680_COMB_L", "C680_STARTER_L_ON", "C680_N1_L", "C680_N2_L", "C680_ITT_L", "C680_FF_L", "C680_OIL_P_L", "C680_OIL_T_L", "C680_FADEC_TGT_L", "C680_FADEC_MAX_L", "C680_FADEC_RESET_L_LIGHT", "C680_ENG_RUN_L",
-        "C680_COMB_R", "C680_STARTER_R_ON", "C680_N1_R", "C680_N2_R", "C680_ITT_R", "C680_FF_R", "C680_OIL_P_R", "C680_OIL_T_R", "C680_FADEC_TGT_R", "C680_FADEC_MAX_R", "C680_FADEC_RESET_R_LIGHT", "C680_ENG_RUN_R"
-    };
-    private static readonly List<string> AntiIceControls = new() { "C680_PITOT_L", "C680_PITOT_R", "C680_AI_ENG_L", "C680_AI_ENG_R", "C680_AI_WING_L", "C680_AI_WING_R", "C680_WING_XFLOW", "C680_WS_FAN" };
-    private static readonly List<string> AntiIceDisplay = new() { "C680_PITOT_HEAT_L", "C680_PITOT_HEAT_R", "C680_ENG_AI_L", "C680_ENG_AI_R", "C680_STRUCT_AI", "C680_AI_BOOST_L", "C680_AI_BOOST_R", "C680_OAT" };
-    private static readonly List<string> ExteriorLightsControls = new() { "C680_LDG_L", "C680_LDG_R", "C680_TAXI", "C680_RECOG", "C680_PULSE", "C680_ANTI_COLL", "C680_WING_LT", "C680_TAIL_FLOOD" };
-    private static readonly List<string> ExteriorLightsDisplay = new() { "C680_LDG_STATE", "C680_TAXI_STATE", "C680_STROBE_STATE", "C680_NAV_LT", "C680_BEACON" };
-    private static readonly List<string> InteriorLightingControls = new() { "C680_KNOB_PANEL", "C680_KNOB_FLOOD", "C680_KNOB_AUX", "C680_KNOB_MAP_L", "C680_KNOB_MAP_R", "C680_KNOB_CKPT_L", "C680_KNOB_CKPT_R", "C680_KNOB_PFD_L", "C680_KNOB_PFD_R", "C680_KNOB_MFD", "C680_KNOB_GTC_L", "C680_KNOB_GTC_MFD", "C680_KNOB_GTC_R", "C680_LIGHT_ENTRY" };
 
     // The panel's writes, the plain switches' among them (C680Commands.PlainLVarKeys), are built in C680Commands ([C680-1]).
 

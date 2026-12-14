@@ -346,7 +346,7 @@ public class C680AuditFixTests
 
     [Fact]
     public void SectionsAreTheCockpitAreasTheBreakersAndTheSeat()
-        => Assert.Equal(new[] { "Glareshield", "Left Tilt Panel", "Right Tilt Panel", "Pedestal", "Circuit Breakers", "Simulation" },
+        => Assert.Equal(new[] { "Overhead", "Glareshield", "Instrument Panel", "Left Tilt Panel", "Right Tilt Panel", "Pedestal", "Yokes", "Side Consoles", "Cabin", "Circuit Breakers", "Simulation" },
                         new SkywardC680Definition().GetPanelStructure().Keys);
 
     [Theory]
