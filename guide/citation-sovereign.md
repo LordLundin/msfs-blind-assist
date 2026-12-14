@@ -146,7 +146,7 @@ A PFD touchscreen's Display starts with the PFD itself, top to bottom:
 
 - The flight mode annunciator, one line per slot, for example *"Lateral: HDG, LOC armed"*, then which of AP, YD and FD are on.
 - The speed tape: airspeed (with Mach as the PFD shows it), and the speed target with its source, for example *"Speed target: 250 knots, Manual"*.
-- The altitude tape: altitude, the altitude preselect (*"not set"* while the PFD shows dashes, until the preselect is first turned after power-up), the vertical speed, and the vertical speed target while VS holds one.
+- The altitude tape: altitude, the altitude preselect (*"not set"* while the PFD shows dashes, until the preselect is first turned after power-up), the vertical speed, and the vertical speed target while VS holds one. With Meters Overlay turned on in the PFD's settings, the altitude and the preselect are each followed by their metres as the PFD shows them, for example *"Metric altitude: 13108 M"* and *"Metric preselect: 13106 M"*.
 - Heading and the heading bug, north as 360 as the PFD shows it.
 - The course pointer for the PFD's nav source, and the glideslope or glidepath pointer, in dots as the PFD draws them, for example *"Glideslope: pointer 1.2 dots above"*. A pointer above means the glideslope is above you: fly up.
 - The baro, the minimums, and while VNAV has a path its target altitude, required vertical speed and the top of descent.

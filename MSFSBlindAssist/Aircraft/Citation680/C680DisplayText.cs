@@ -47,6 +47,8 @@ public static class C680DisplayText
         public bool ok { get; set; }
         public List<string>? rows { get; set; }
         public bool? preselectSet { get; set; }
+        public string? metricAlt { get; set; }
+        public string? metricPreselect { get; set; }
     }
 
     private sealed class PaneReply
@@ -101,20 +103,38 @@ public static class C680DisplayText
     /// <summary>
     /// A PFD Display stop: the readout's rows, then the PFD agent's lines. While the PFD draws dashes in its preselect
     /// box (the agent's <c>preselectSet</c> false: no preselect since power-up, the SimVar still 0) the readout's
-    /// preselect row says <see cref="C680PfdReadout.PreselectNotSet"/>, as the screen.
+    /// preselect row says <see cref="C680PfdReadout.PreselectNotSet"/>, as the screen. While the PFD's Meters Overlay
+    /// shows the altitude and the preselect in metres (the agent's <c>metricAlt</c>, <c>metricPreselect</c>: the
+    /// screen's own text, "13108 M"), each follows its row: "Metric altitude: 13108 M", "Metric preselect: 13106 M".
     /// </summary>
     public static List<string> PfdDisplay(IEnumerable<string> readoutRows, string? agentJson)
     {
-        bool notSet = false;
+        PfdReply? reply = null;
         if (!string.IsNullOrWhiteSpace(agentJson))
         {
-            try { notSet = JsonSerializer.Deserialize<PfdReply>(agentJson, Json) is { ok: true, preselectSet: false }; }
+            try { reply = JsonSerializer.Deserialize<PfdReply>(agentJson, Json); }
             catch (JsonException) { }
+            if (reply is not { ok: true }) reply = null;
         }
-        var lines = readoutRows.Select(r => notSet && C680PfdReadout.IsPreselectRow(r) ? C680PfdReadout.PreselectNotSet : r).ToList();
+        bool notSet = reply?.preselectSet == false;
+        string metricAlt = Clean(reply?.metricAlt), metricPreselect = Clean(reply?.metricPreselect);
+        var lines = new List<string>();
+        foreach (string r in readoutRows)
+        {
+            bool preselect = C680PfdReadout.IsPreselectRow(r);
+            lines.Add(notSet && preselect ? C680PfdReadout.PreselectNotSet : r);
+            if (metricAlt.Length > 0 && C680PfdReadout.IsAltitudeRow(r)) lines.Add(MetricAltitudePrefix + metricAlt);
+            if (metricPreselect.Length > 0 && preselect) lines.Add(MetricPreselectPrefix + metricPreselect);
+        }
         lines.AddRange(PfdExtras(agentJson));
         return lines;
     }
+
+    /// <summary>The Meters Overlay's indicated altitude row, before the screen's text.</summary>
+    public const string MetricAltitudePrefix = "Metric altitude: ";
+
+    /// <summary>The Meters Overlay's selected altitude row, before the screen's text.</summary>
+    public const string MetricPreselectPrefix = "Metric preselect: ";
 
     /// <summary>
     /// Which MFD half a touchscreen drives, from the GTC agent's <c>displayPane()</c> ("LeftMfd" → "left",

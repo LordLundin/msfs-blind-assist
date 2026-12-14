@@ -126,6 +126,9 @@ public static class C680PfdReadout
     /// <summary>Whether <paramref name="row"/> is the readout's preselect row (<see cref="AltitudeRows"/>).</summary>
     public static bool IsPreselectRow(string row) => row.StartsWith("Altitude preselect:", StringComparison.Ordinal);
 
+    /// <summary>Whether <paramref name="row"/> is the readout's altitude row (<see cref="AltitudeRows"/>).</summary>
+    public static bool IsAltitudeRow(string row) => row.StartsWith("Altitude:", StringComparison.Ordinal);
+
     /// <summary>Below this many feet per minute either way the vertical speed reads "level".</summary>
     public const double LevelFpm = 50;
 
