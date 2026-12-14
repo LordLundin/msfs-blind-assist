@@ -308,7 +308,7 @@ public class C680ElectricalSourcesTests
         def.AttachSimVersion(() => sim);
         var sections = def.GetPanelStructure();
         Assert.Equal(listed, sections.ContainsKey("Circuit Breakers"));
-        Assert.Equal("Simulation", sections.Keys.Last());
+        Assert.Equal("Cabin and Options", sections.Keys.Last());
         // The panels' control lists keep every breaker bus whatever the simulator: IsShownIn decides what shows.
         Assert.All(C680BreakerBuses.Panels(), p => Assert.Contains(p.Title, def.GetPanelControls().Keys));
     }

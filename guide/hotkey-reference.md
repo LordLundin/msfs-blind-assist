@@ -701,7 +701,7 @@ B reads both altimeters, L reads UP, T/O or LDG, Shift+G says "Fixed gear", F an
 
 ## Skyward Citation Sovereign+ {#hk-c680}
 
-Full explanations: [Skyward Citation Sovereign+](citation-sovereign.md). "Your seat" is the Crew Seat setting in the Simulation section.
+Full explanations: [Skyward Citation Sovereign+](citation-sovereign.md). "Your seat" is the Crew Seat setting in the Cabin and Options section.
 
 ### Output keys {#output-keys-c680}
 

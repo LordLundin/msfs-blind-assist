@@ -3,8 +3,9 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// <summary>
 /// The panel tree: which section and panel each control and status row sits on. Sections are the cockpit's
 /// areas in the order a pilot's eye takes them (overhead, glareshield, instrument panel, the left and right tilt
-/// panels with the handles below them, the pedestal forward to aft, the yokes, the side consoles), then what is
-/// not in the cockpit (the cabin, the breakers on the sidewalls, BA's own settings). Within a panel, rows follow
+/// panels with the handles below them, the pedestal forward to aft; the yoke sits with the instrument panel and the
+/// side consoles' oxygen with pressurization), then the breakers on the sidewalls, then the cabin and the options
+/// (the EFB's aircraft options, BA's Crew Seat). Within a panel, rows follow
 /// the cockpit from left to right, then forward to aft. Each control's place was measured on the model
 /// (C680-FINDINGS/panel-layout-2026-12-14.md, approved 2026-12-14). The partials build the variables; this file
 /// only places them.
@@ -22,24 +23,23 @@ public partial class SkywardC680Definition
         {
             ["Overhead"] = new() { ExteriorLightsPanel, CockpitLightingPanel, SignsPanel },
             ["Glareshield"] = new() { AutopilotPanel, EngineFirePanel, MasterWarningPanel },
-            ["Instrument Panel"] = new() { StandbyPanel },
+            // The yoke's controls with the instrument panel, as the MD-11 places its Yokes panel.
+            ["Instrument Panel"] = new() { StandbyPanel, YokePanel },
             ["Left Tilt Panel"] = new() { ElectricalPanel, LeftAudioPanel },
             ["Right Tilt Panel"] = new() { GearPanel, AntiIcePanel, RightAudioPanel },
+            // Oxygen (the side consoles' OXY TEST buttons and masks) beside pressurization.
             ["Pedestal"] = new() { FuelPanel, PitchTrimPanel, ThrustPanel, FlapsPanel, HydraulicsPanel, StartPanel, ApuPanel,
-                ApuBaggageFirePanel, PressPanel, CvrPanel, TemperaturePanel, AftPedestalPanel },
-            ["Yokes"] = new() { YokePanel },
-            ["Side Consoles"] = new() { OxygenPanel },
-            ["Cabin"] = new() { CabinPanel },
+                ApuBaggageFirePanel, PressPanel, OxygenPanel, CvrPanel, TemperaturePanel, AftPedestalPanel },
         };
         // The bus panels in the model's own order, which is the left sidewall's buses, then the right's (STBY EQUIP, which
         // names no side, is on the left panel); C680PanelStructureTests pins it.
         var breakerPanels = C680BreakerBuses.Panels().Where(p => p.Keys.Any(k => C680ElectricalSources.IsShownIn(k, Sim))).Select(p => p.Title).ToList();
         if (breakerPanels.Count > 0) structure[BreakersSection] = breakerPanels;
-        structure["Simulation"] = new() { SeatPanel, OptionsPanel };
+        structure[CabinOptionsSection] = new() { CabinPanel, OptionsPanel, SeatPanel };
         return structure;
     }
 
-    private const string BreakersSection = "Circuit Breakers";
+    private const string BreakersSection = "Circuit Breakers", CabinOptionsSection = "Cabin and Options";
 
     private const string ExteriorLightsPanel = "Exterior Lights", CockpitLightingPanel = "Cockpit Lighting",
         SignsPanel = "Emergency Lights and Passenger Signs",
@@ -112,12 +112,12 @@ public partial class SkywardC680Definition
         (CvrPanel, new[] { "C680_CVR_HEADSET", "C680_CVR_TEST", "C680_CVR_ERASE" }),
         (AftPedestalPanel, new[] { "C680_CONTROL_LOCK", "C680_TRIM_AIL_L", "C680_TRIM_AIL_R", "C680_TRIM_AIL_SET", "C680_TRIM_RUD_L", "C680_TRIM_RUD_R", "C680_TRIM_RUD_SET",
             "C680_CSF_DISC", "C680_PARK_BRAKE" }),
-        // ---- Yokes, side consoles, cabin
+        // ---- The yoke (Instrument Panel), oxygen (Pedestal), then Cabin and Options
         (YokePanel, new[] { "C680_AP_DISC", "C680_CWS", "C680_IDENT" }),
         (OxygenPanel, new[] { "C680_OXY_TEST_L", "C680_MASK_L", "C680_OXY_TEST_R", "C680_MASK_R" }),
         // The cabin page's own (the touchscreen's cabin page sets the first four), then the vanity and baggage bay switches.
         (CabinPanel, new[] { "C680_CABIN_OVERHEAD", "C680_CABIN_OVERHEAD_BRT", "C680_LIGHT_ENTRY", "C680_MUSIC_VOL", "C680_LIGHT_VANITY", "C680_LIGHT_BAG" }),
-        // ---- Simulation (the EFB's aircraft options: no cockpit switch)
+        // ---- Crew Seat, and the EFB's aircraft options (no cockpit switch)
         (SeatPanel, new[] { "C680_SEAT" }),
         (OptionsPanel, new[] { "C680_AT_LOCK", "C680_TILLER", "C680_OXY_TWO" }),
     };

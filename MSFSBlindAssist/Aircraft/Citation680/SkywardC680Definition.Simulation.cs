@@ -3,8 +3,8 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.Citation680;
 
 /// <summary>
-/// Simulation: the Crew Seat setting (which touchscreens the windows open on and which
-/// altimeter the readouts use). Its Aircraft Options panel holds three of the vendor EFB's options, which no cockpit
+/// The Crew Seat setting (which touchscreens the windows open on and which altimeter the readouts use), in the
+/// Cabin and Options section. That section's Aircraft Options panel holds three of the vendor EFB's options, which no cockpit
 /// switch has (lock throttle on autothrottle, separate tiller axis, second oxygen bottle; their variables are built
 /// with the pedestal's and the oxygen's); the rest are set in the EFB window's Settings page.
 /// </summary>

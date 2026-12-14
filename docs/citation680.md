@@ -77,23 +77,20 @@ never decides, gates or auto-completes a pilot action.
 
 Each control sits in the section and panel for where it is in the cockpit, measured on the model's node
 positions (C680-FINDINGS/panel-layout-2026-12-14.md, the owner's decisions of 2026-12-14). Sections run
-overhead, glareshield, instrument panel, the tilt panels, the pedestal forward to aft, the yokes, the side
-consoles, then what is not in the cockpit; within a panel, rows run left to right, then forward to aft. The
+overhead, glareshield, instrument panel (with the yoke), the tilt panels, the pedestal forward to aft (with the
+side consoles' oxygen), then the breakers, then the cabin and options; within a panel, rows run left to right, then forward to aft. The
 whole tree, controls and status rows, is one table in `SkywardC680Definition.Panels.cs`.
 
 | Section | Panels |
 |---|---|
 | Overhead | Exterior Lights, Cockpit Lighting (PANEL, FLOOD, AUX and both cockpit light knobs), Emergency Lights and Passenger Signs (EMER LTS, PAX SAFETY, SEAT BELTS, the emergency lights' status row) |
 | Glareshield | Autopilot and Flight Director (the GMC 7200, XFR, both COURSE knobs), Engine Fire (both ENG FIRE buttons and bottles), Master Warning and Caution (on the main panel just above each PFD, filed here by the owner's choice; its "Annunciator Test" is a silent status row: `L:SW_SOV_TEST_ANNUNCIATOR` is the output of the MFD touchscreen's System Tests annunciator test, which no cockpit control writes, so BA does not write it either; run the test on the touchscreen) |
-| Instrument Panel | Standby Instrument (MENU button and baro knob; the Cabin Internet button, beside it, MSFS 2024 only) |
+| Instrument Panel | Standby Instrument (MENU button and baro knob; the Cabin Internet button, beside it, MSFS 2024 only), Yoke (AP DISC, CWS, IDENT; here as the MD-11 files its Yokes panel, by the owner's choice) |
 | Left Tilt Panel | Electrical, Left Audio and Dimming (PASS OXY, COM 1 121.5, the left MIC, the left PFD, GTC and map dimmers, then the MFD and centre GTC dimmers, which sit on the forward pedestal but go with the other dimmers) |
 | Right Tilt Panel | Landing Gear (the gear handle, and the handles below the tilt panels: both gravity gear handles, the main one though it is on the cabin floor, nitrogen blowdown, emergency brake), Anti-Ice, Right Audio and Dimming (ELT, COM 2 121.5, the right MIC, the right dimmers) |
-| Pedestal | Fuel, Pitch Trim and Rudder Bias (the pitch trim rows, typed trim, SEC TRIM; only here, not on the Yoke panel), Thrust and Autothrottle (levers, reversers, AT, AT DISC, TOGA), Flaps and Speedbrake, Hydraulics, Engine Start, APU, APU and Baggage Fire (with BAG HEAT), Pressurization and Bleed (DUMP under its cover; on MSFS 2020 no cover row), Cockpit Voice Recorder, Temperature (status rows only), Control Lock and Trim (control lock, aileron and rudder trim, CSF DISCONNECT, PARK BRAKE) |
-| Yokes | Yoke (AP DISC, CWS, IDENT) |
-| Side Consoles | Oxygen (both OXY TEST buttons, both crew masks: their node is absent from the 2020 model, placed here by the owner's choice) |
-| Cabin | Cabin Lights and Music (the GTC cabin page's overhead lights, brightness, entry light and music volume; the vanity and baggage bay lights) |
+| Pedestal | Fuel, Pitch Trim and Rudder Bias (the pitch trim rows, typed trim, SEC TRIM; only here, not on the Yoke panel), Thrust and Autothrottle (levers, reversers, AT, AT DISC, TOGA), Flaps and Speedbrake, Hydraulics, Engine Start, APU, APU and Baggage Fire (with BAG HEAT), Pressurization and Bleed (DUMP under its cover; on MSFS 2020 no cover row), Oxygen (both OXY TEST buttons, both crew masks, from the side consoles: their node is absent from the 2020 model; placed after pressurization by the owner's choice), Cockpit Voice Recorder, Temperature (status rows only), Control Lock and Trim (control lock, aileron and rudder trim, CSF DISCONNECT, PARK BRAKE) |
 | Circuit Breakers | One panel per bus (Left ELEC Bus 3, Left EMER Bus 2, STBY EQUIP Bus, and so on), the left sidewall's buses, then the right's (the model's own order; `C680PanelStructureTests` pins it): all 111 breakers, generated from the model by `tools/c680-gen/gen-breakers.js` and grouped by `C680BreakerBuses`. MSFS 2024 only: the section is left out on 2020 |
-| Simulation | Crew Seat, Aircraft Options (the EFB's Lock Throttle On Autothrottle, Separate Tiller Axis and Second Oxygen Bottle: no cockpit node) |
+| Cabin and Options | Cabin Lights and Music (the GTC cabin page's overhead lights, brightness, entry light and music volume; the vanity and baggage bay lights), Aircraft Options (the EFB's Lock Throttle On Autothrottle, Separate Tiller Axis and Second Oxygen Bottle: no cockpit node), Crew Seat |
 
 Rules that hold everywhere: a combo shows the aircraft's live switch position (on MSFS 2020 the
 GEN and APU GEN controls, having none to read, show the line and are named for it); a spring-loaded
@@ -136,7 +133,7 @@ Access, Services, Payload and Settings tabs, in the EFB window (Shift+T).
 | Alt+E (output) | The CAS list (warnings first) above the engine strip, live. Above the list, "Acknowledge caution" (Alt+C) and "Acknowledge warning" (Alt+W) press the glareshield MASTER CAUTION and MASTER WARNING acknowledge buttons through the panel's own press (same write, same feedback); the focus stays on the list, where ", new" leaves the line. |
 | Alt+S (output) | The crew seat's MFD touchscreen window with its Display stop focused: the MFD half that touchscreen drives — a synoptic, the checklist, Traffic's labels and the intruders it draws, Weather's labels, or on the navigation map its labels and Flight Plan Text inset. Choose what the half shows on the touchscreen itself (MFD Home's Map, Traffic, Weather, Charts; Aircraft Systems' synoptics). |
 
-The Crew Seat setting (Simulation section, saved) decides which units the seat keys open and
+The Crew Seat setting (Cabin and Options section, saved) decides which units the seat keys open and
 which altimeter B reads. Its row is never read from the simulator (`UpdateFrequency.Never`): the
 combo takes its value from the setting through `TryGetLocalControlValue`, and a pick only saves it.
 

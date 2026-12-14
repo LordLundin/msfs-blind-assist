@@ -32,9 +32,21 @@ public class C680PanelStructureTests
     [Fact]
     public void SectionsFollowTheCockpit()
     {
-        var expected = new[] { "Overhead", "Glareshield", "Instrument Panel", "Left Tilt Panel", "Right Tilt Panel", "Pedestal", "Yokes",
-            "Side Consoles", "Cabin", "Circuit Breakers", "Simulation" };
+        var expected = new[] { "Overhead", "Glareshield", "Instrument Panel", "Left Tilt Panel", "Right Tilt Panel", "Pedestal",
+            "Circuit Breakers", "Cabin and Options" };
         Assert.Equal(expected, Def().GetPanelStructure().Keys.ToArray());
+    }
+
+    /// <summary>The yoke after the standby instrument, oxygen right after pressurization, and the cabin, then the
+    /// options, then the seat in the last section.</summary>
+    [Fact]
+    public void MovedPanelsSitInTheirOrder()
+    {
+        var s = Def().GetPanelStructure();
+        Assert.Equal(new[] { "Standby Instrument", "Yoke" }, s["Instrument Panel"]);
+        var pedestal = s["Pedestal"];
+        Assert.Equal(pedestal.IndexOf("Pressurization and Bleed") + 1, pedestal.IndexOf("Oxygen"));
+        Assert.Equal(new[] { "Cabin Lights and Music", "Aircraft Options", "Crew Seat" }, s["Cabin and Options"]);
     }
 
     /// <summary>Where a control sits in the cockpit (C680-FINDINGS/panel-layout-2026-12-14.md, approved 2026-12-14).</summary>
@@ -76,18 +88,18 @@ public class C680PanelStructureTests
     [InlineData("C680_CVR_TEST", "Pedestal", "Cockpit Voice Recorder")]
     [InlineData("C680_PARK_BRAKE", "Pedestal", "Control Lock and Trim")]
     [InlineData("C680_TRIM_AIL_L", "Pedestal", "Control Lock and Trim")]
-    [InlineData("C680_AP_DISC", "Yokes", "Yoke")]
-    [InlineData("C680_CWS", "Yokes", "Yoke")]
-    [InlineData("C680_IDENT", "Yokes", "Yoke")]
-    [InlineData("C680_OXY_TEST_L", "Side Consoles", "Oxygen")]
-    [InlineData("C680_MASK_L", "Side Consoles", "Oxygen")]
-    [InlineData("C680_CABIN_OVERHEAD", "Cabin", "Cabin Lights and Music")]
-    [InlineData("C680_LIGHT_ENTRY", "Cabin", "Cabin Lights and Music")]
-    [InlineData("C680_LIGHT_VANITY", "Cabin", "Cabin Lights and Music")]
-    [InlineData("C680_SEAT", "Simulation", "Crew Seat")]
-    [InlineData("C680_AT_LOCK", "Simulation", "Aircraft Options")]
-    [InlineData("C680_TILLER", "Simulation", "Aircraft Options")]
-    [InlineData("C680_OXY_TWO", "Simulation", "Aircraft Options")]
+    [InlineData("C680_AP_DISC", "Instrument Panel", "Yoke")]
+    [InlineData("C680_CWS", "Instrument Panel", "Yoke")]
+    [InlineData("C680_IDENT", "Instrument Panel", "Yoke")]
+    [InlineData("C680_OXY_TEST_L", "Pedestal", "Oxygen")]
+    [InlineData("C680_MASK_L", "Pedestal", "Oxygen")]
+    [InlineData("C680_CABIN_OVERHEAD", "Cabin and Options", "Cabin Lights and Music")]
+    [InlineData("C680_LIGHT_ENTRY", "Cabin and Options", "Cabin Lights and Music")]
+    [InlineData("C680_LIGHT_VANITY", "Cabin and Options", "Cabin Lights and Music")]
+    [InlineData("C680_SEAT", "Cabin and Options", "Crew Seat")]
+    [InlineData("C680_AT_LOCK", "Cabin and Options", "Aircraft Options")]
+    [InlineData("C680_TILLER", "Cabin and Options", "Aircraft Options")]
+    [InlineData("C680_OXY_TWO", "Cabin and Options", "Aircraft Options")]
     public void EachControlSitsWhereTheCockpitHasIt(string key, string section, string panel)
     {
         var def = Def();

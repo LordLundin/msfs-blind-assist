@@ -6,7 +6,7 @@ Application Navigation:
   Ctrl+3     Focus Status Display field of the current panel (refreshes it if empty)
 
 Tip: Press the same bracket key again to cancel a mode you activated by accident.
-Tip: The Crew Seat (Simulation section) decides which touchscreens open and which altimeter
+Tip: The Crew Seat (Cabin and Options section) decides which touchscreens open and which altimeter
      the readouts use. Both seats are always reachable: the "other seat" keys below.
 
 DISPLAY WINDOWS - Input mode (left bracket), unless marked Output
@@ -331,9 +331,9 @@ PANEL NOTES - what a control does that its name and positions do not say
   Fuel              CROSSFEED feeds both engines from the named tank: its boost pump runs and
                     the crossfeed valve opens.
   Right Audio and Dimming   ELT: On transmits; the aircraft reports only whether it transmits.
-  Crew Seat (Simulation)   Which touchscreens the windows open on and which altimeter the
-                    readouts use. Saved between sessions.
-  Aircraft Options (Simulation)   Three of the EFB's options, with no cockpit switch.
+  Crew Seat (Cabin and Options)   Which touchscreens the windows open on and which altimeter
+                    the readouts use. Saved between sessions.
+  Aircraft Options (Cabin and Options)   Three of the EFB's options, with no cockpit switch.
                     Separate Tiller Axis: Off (the default) steers the nosewheel with the rudder,
                     up to 78 degrees; On gives the rudder only 3.5 degrees and steers with a
                     separate tiller axis, so keep it Off unless you have a tiller axis bound.
