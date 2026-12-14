@@ -255,12 +255,29 @@
     // choices; the Exterior Lights <label> "Navigation" before On / Off) names them.
     var gl = groupLabel(e);
     if (gl) return gl + ": " + label;
+    // A list row of buttons with no text of its own: the first button names the others. A value beside a named
+    // setting said nothing by itself ("[60 seconds]", "[0+45]", "[Leg-Leg]", "[FL180]"; measured 2026-12-14), nor
+    // did a radio row's MIC and frequency.
+    if (item) {
+      var rbs = liveRowButtons(item);
+      // Not where a directory button (picture and caption, gtc-directory-button) leads or follows: Audio & Radios'
+      // last row holds Checklist and Services, which name only themselves.
+      if (rbs.length >= 2 && rbs.length <= 4 && rbs[0] !== e && sameLine(rbs[0], e) && !hasClass(e, "gtc-directory-button") && !hasClass(rbs[0], "gtc-directory-button")) {
+        var lead = labelOf(rbs[0]);
+        if (lead && base.indexOf(lead) < 0 && !BARE_VALUE.test(lead)) return lead + ": " + label;
+      }
+    }
+    // Where the button sits on the page: the section heading over it, and on a grid its column (see placeName).
+    var place = placeName(e, base);
+    if (place) return place + ": " + label;
     // A row of buttons with no text of its own: the first names the rest (Speed Bugs "Vapp" then
     // "117 KT"; map settings "Traffic" then "Settings", "Connext Radar" then "1000 NM"). ONLY for a
     // button that says nothing by itself — a bare value or a generic word: MFD Home lays its
     // directory buttons out four to a row, and "Map Settings: TAWS" is wrong (measured 2026-09-15).
+    // Nor for a button that carries its own picture and caption (a directory button): Utilities' "Setup" read
+    // "Screen Cleaning: Setup" (measured 2026-12-14).
     var row = item || e.parentNode;
-    if (row && row.nodeType === 1 && BARE_VALUE.test(base)) {
+    if (row && row.nodeType === 1 && BARE_VALUE.test(base) && !e.querySelector("img")) {
       var peers = row.querySelectorAll(".touch-button, .bg-img-touch-button");
       if (peers.length >= 2 && peers.length <= 4 && peers[0] !== e && sameLine(peers[0], e)) {
         var firstBase = labelOf(peers[0]);
@@ -310,13 +327,135 @@
     }
     return "";
   }
+  // ---- Where a button sits: section headings and grid columns ---------------------------------------------------
+  // Pages laid out as tables named nothing on their buttons (measured 2026-12-14): Propulsion lists "[A] [A]
+  // [Normal, selected] [On] [Off] [Normal, selected] …" under "FADEC In Control" and "Ignition" with the engines as
+  // columns "L | Engine | R"; Temperature's − and + sit under "Cockpit" and "Cabin"; Cabin Management's buttons
+  // under "Shades", "Lights", "Cabin Control"; Cabin Pressure's under "Mode" and "Landing Elevation".
+  // A heading is text of its own (outside every button and the bars) in an <h1>–<h6> or a <label>, or whose class
+  // ends in header, heading or title, or in label when it captions no value. It names the buttons it spans: the
+  // nearest such heading above a button whose width covers the button's.
+  // A column header is a cell of a header row: an element whose children are two or more short texts with a
+  // letter, on one line, with no buttons. It names a button that spans the centre of that cell and of no other.
+  // Only a terse button takes its column (a value, a state word, a letter: "A", "Normal"). Never on a keyboard or
+  // keypad page, whose keys typing presses by their own labels.
+  var HEADING_CLASS = /(^|\s)([\w-]+-)?(header|heading|subheading|title|label)(\s|$)/;
+  function ownText(el) { var s = ""; for (var c = el.firstChild; c; c = c.nextSibling) if (c.nodeType === 3) s += c.nodeValue; return clean(s); }
+  function placeTexts() {
+    if (A._placeFor === A._stamp) return A._place;
+    var out = [], all = main().getElementsByTagName("*");
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i], t = ownText(el); if (!t) continue;
+      if (isButton(el) || insideButton(el) || inChrome(el) || inDeadView(el) || !visible(el) || ancestorWith(el, "list-item") || ancestorWith(el, "gtc-panel-title")) continue;
+      var r = el.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) continue;
+      out.push({ el: el, t: textOf(el) || t, r: r });
+    }
+    A._place = out; A._placeFor = A._stamp; return out;
+  }
+  function isHeading(el) {
+    if (/^H[1-6]$/.test(el.tagName) || el.tagName === "LABEL") return true;
+    return HEADING_CLASS.test(String(el.className)) && !valueOf(el);   // a caption with a value is a readout
+  }
+  function keyboardPage() {
+    if (A._kbFor === A._stamp) return A._kb;
+    var seen = {}, bs = document.querySelectorAll(BUTTONS);
+    for (var i = 0; i < bs.length; i++) if (!isHidden(bs[i])) seen[labelOf(bs[i])] = true;
+    A._kb = (seen.A && seen.B && seen.C) || (seen["0"] && seen["1"]); A._kbFor = A._stamp; return A._kb;
+  }
+  function viewOf(e) { return ancestorWith(e, "gtc-view"); }
+  function headingOver(e) {
+    var rb = e.getBoundingClientRect(), best = null, ts = placeTexts(), v = viewOf(e);
+    for (var i = 0; i < ts.length; i++) {
+      var h = ts[i], r = h.r;
+      if (!isHeading(h.el) || viewOf(h.el) !== v || r.bottom > rb.top + 2 || r.left > rb.left + 4 || r.right < rb.right - 4) continue;
+      // Its own section only: PFD Home's "Scroll CAS" spans Minimums and PFD Settings below its Up / Down too.
+      if (!h.el.parentNode || !h.el.parentNode.contains(e)) continue;
+      if (!best || r.bottom > best.r.bottom) best = h;
+    }
+    return best ? best.t : "";
+  }
+  function headerCells(row) {
+    var cells = [];
+    for (var c = row.firstElementChild; c; c = c.nextElementSibling) {
+      if (!visible(c) || !(c.getBoundingClientRect().width > 0)) continue;
+      var t = textOf(c);
+      if (!t || t.length > 24 || !/[A-Za-z]/.test(t) || c.querySelector(BUTTONS) || isButton(c)) return null;
+      if (cells.length && !sameLine(cells[0].el, c)) return null;
+      cells.push({ el: c, t: t, r: c.getBoundingClientRect() });
+    }
+    return cells.length >= 2 ? cells : null;
+  }
+  // The one cell whose centre the span [left, right] covers, or null.
+  function cellOver(cells, left, right) {
+    var hit = null;
+    for (var i = 0; i < cells.length; i++) {
+      var mid = (cells[i].r.left + cells[i].r.right) / 2;
+      if (mid >= left && mid <= right) { if (hit) return null; hit = cells[i]; }
+    }
+    return hit;
+  }
+  function columnOver(e) {
+    var rb = e.getBoundingClientRect(), ts = placeTexts(), v = viewOf(e), rows = [], best = null;
+    for (var i = 0; i < ts.length; i++) { var p = ts[i].el.parentNode; if (p && rows.indexOf(p) < 0) rows.push(p); }
+    for (var j = 0; j < rows.length; j++) {
+      if (viewOf(rows[j]) !== v) continue;
+      var cells = headerCells(rows[j]); if (!cells || cells[0].r.bottom > rb.top + 2) continue;
+      var hit = cellOver(cells, rb.left, rb.right);
+      if (hit && (!best || hit.r.bottom > best.r.bottom)) best = hit;
+    }
+    return best ? best.t : "";
+  }
+  var TERSE = /^\S{1,3}$/;
+  function placeName(e, base) {
+    if (keyboardPage() || ancestorWith(e, "list-item")) return "";
+    var parts = [], h = headingOver(e); if (h) parts.push(h);
+    if (TERSE.test(base) || BARE_VALUE.test(base) || STATE_WORD.test(base)) { var col = columnOver(e); if (col && col !== h) parts.push(col); }
+    return parts.join(", ");
+  }
   // The visible text of a list row that sits outside every button (and is not a volume label).
   // A unit in an element of its own stays with its number: Nearest Airport rows are "100 | ° | 33.7 |
   // NM | VFR | 4950 | FT | EGFE Haverfordwest", read "100°, 33.7 NM, VFR, 4950 FT, EGFE Haverfordwest".
+  function rowKeep(p) { return !!p && p.nodeType === 1 && visible(p) && !isButton(p) && !insideButton(p) && !hasClass(p, "vol-label"); }
   function rowText(item) {
-    return collect(item, function (p) {
-      return !!p && p.nodeType === 1 && visible(p) && !isButton(p) && !insideButton(p) && !hasClass(p, "vol-label");
-    }, ", ").replace(/, (°)/g, "$1").replace(/, (NM|FT|KT|LB|LBS|GAL|MHZ|MHz|KHZ|kHz|MIN|SEC|%|FPM|M)(?=,|$)/g, " $1");
+    var cols = columnsFor(item);
+    if (cols) return columnText(item, cols);
+    return collect(item, rowKeep, ", ").replace(/, (°)/g, "$1").replace(/, (NM|FT|KT|LB|LBS|GAL|MHZ|MHz|KHZ|kHz|MIN|SEC|%|FPM|M)(?=,|$)/g, " $1");
+  }
+  // A list under a header row is a table: each row's text is read with its column's header (Nearest Airport,
+  // "Airport | BRG | DIS | APPR/RWY" over rows read "182°, 0.6 NM, ILS, 11129 FT, MYNN …"; measured 2026-12-14).
+  // The header row is found before the row or before one of its containers, above it on screen.
+  function columnsFor(item) {
+    var top = item.getBoundingClientRect().top;
+    for (var p = item, depth = 0; p && p !== document && depth < 10; p = p.parentNode, depth++) {   // Nearest's header is 7 levels up
+      for (var s = p.previousElementSibling; s; s = s.previousElementSibling) {
+        if (!visible(s)) continue;
+        var cand = [s]; for (var c = s.firstElementChild; c; c = c.nextElementSibling) cand.push(c);
+        for (var i = 0; i < cand.length; i++) {
+          // Named a header by the page (nearest-page-header): a row of text before a list is not one by its looks alone
+          // (Avionics Settings' "Magnetic Variance | 0°E" is a list row above the next).
+          if (!/header/i.test(String(cand[i].className))) continue;
+          var cells = headerCells(cand[i]);
+          if (cells && cells[0].r.bottom <= top + 2) return cells;
+        }
+      }
+    }
+    return null;
+  }
+  function columnText(item, cells) {
+    var groups = [], w = document.createTreeWalker(item, NodeFilter.SHOW_TEXT, null, false), n;
+    while ((n = w.nextNode())) {
+      var t = clean(n.nodeValue), p = n.parentNode; if (!t || !rowKeep(p)) continue;
+      var r = p.getBoundingClientRect(), mid = (r.left + r.right) / 2, col = null;
+      for (var i = 0; i < cells.length; i++) if (mid >= cells[i].r.left && mid <= cells[i].r.right) { col = cells[i]; break; }
+      var g = groups.length ? groups[groups.length - 1] : null;
+      if (g && g.col === col) g.parts.push(t); else groups.push({ col: col, parts: [t] });
+    }
+    var out = [];
+    for (var j = 0; j < groups.length; j++) {
+      var v = groups[j].parts.join(" ").replace(/ (°)/g, "$1"), h = groups[j].col ? groups[j].col.t : "";
+      out.push(h && h !== v ? h + " " + v : v);
+    }
+    return out.join(", ");
   }
   // A list row's buttons the pilot can see and touch, in order. A row whose only button is hidden is text: PFD
   // Settings' "Time Offset ––:––" keeps a display:none offset button, and the whole row went unread (2026-12-14).

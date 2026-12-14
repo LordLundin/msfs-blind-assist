@@ -13,7 +13,7 @@ const lacks = (name, row) => assert.ok(!rows(load(name).A).includes(row), name +
 
 test('a picture-only button is listed, named by its picture', () => {
   has('active-flight-plan', '[Direct To]');                       // icon_small_direct_to.png
-  has('audio-radios', '[Playback Backward] (disabled)');           // icon_playback_backward.png
+  has('audio-radios', '[Recorder: Playback Backward] (disabled)'); // icon_playback_backward.png, named by its row too
 });
 
 test('a picture-only button presses like any other', () => {
@@ -55,6 +55,49 @@ test('a list row with a dash in it is not read a second time as arithmetic', () 
   const r = rows(load('simbrief').A);
   assert.ok(!r.some(x => / minus /.test(x)), r.join('\n'));
   assert.ok(r.includes('[BVI9596, KJFK-KMIA, Ready for Import, Import]'));
+});
+
+// ---- Grids and rows -----------------------------------------------------------------------------------------------
+
+test('a table page names each button by its row heading and its column', () => {
+  const r = rows(load('propulsion').A);
+  for (const b of ['[FADEC In Control, L: A]', '[FADEC In Control, R: A]', '[Ignition, L: Normal, selected]', '[Ignition, L: Off]', '[Ignition, R: On]'])
+    assert.ok(r.includes(b), b + '\n' + r.join('\n'));
+  has('propulsion', '[Display Engine Digits, off]');   // under no heading of its own: as it was
+});
+
+test('a section heading names the buttons under it, and only its own', () => {
+  has('temperature', '[Cockpit: Minus]');
+  has('temperature', '[Cabin: Plus]');
+  has('cabin-management', '[Lights: Overhead, off]');
+  has('cabin-management', '[Shades: Open]');
+  has('cabin-pressure', '[Mode: Normal, selected]');
+  has('cabin-pressure', '[Landing Elevation: 13 FT MYNN Lynden Pindling Intl]');
+  has('pfd-home', '[Minimums]');                       // "Scroll CAS" spans it but heads only its Up / Down
+  has('pfd-home', '[Scroll CAS: Up] (disabled)');
+  has('mfd-home-traffic-pane', '[Aircraft Systems]');
+});
+
+test('a list under a header row reads each cell with its column', () => {
+  has('nearest-airport', '[BRG 182°, DIS 0.6 NM, APPR/RWY ILS 11129 FT, MYNN Lynden Pindling Intl]');
+  has('avionics-settings-units', 'Magnetic Variance | 0°E');   // a row above a list is no header
+});
+
+test('a list row\'s later buttons take the first one\'s name', () => {
+  has('map-settings-other', '[Track Vector: 60 seconds]');
+  has('map-settings-other', '[Fuel Rng (Rsv): 0+45] (disabled)');
+  has('map-settings-inset', '[Flight Plan Text: Leg-Leg]');
+  has('avionics-settings-alerts', '[BARO Transition LVL Descent: FL180] (disabled)');
+  has('audio-radios', '[COM1: MIC, on]');
+  has('audio-radios', '[COM1: 121.700, standby 119.500]');
+  has('audio-radios', '[COM1, on, volume 100%]');
+  has('map-settings-other', '[North Up Above: 1000 NM]');      // as before
+  has('audio-radios', '[Services]');                           // a directory button names only itself
+});
+
+test('a directory button is never named by its neighbour', () => {
+  has('utilities', '[Setup]');
+  lacks('utilities', '[Screen Cleaning: Setup]');
 });
 
 test('a labelled button whose picture is a level says the level', () => {
