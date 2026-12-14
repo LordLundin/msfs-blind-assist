@@ -48,6 +48,8 @@ Two settings are worth a look before the first flight:
 
 Press Ctrl+1 for the Sections list and Ctrl+2 for the Panels list. Each control is in the section for where it sits in the cockpit, and the controls are named in the words of the aircraft's own checklist. The sections go from the overhead down to the pedestal, front to back, then the circuit breakers, then the cabin and the options. Within a panel, the controls go from left to right, then front to back.
 
+Coming from an airliner: the Citation's overhead holds only lights and signs. The systems an airliner has on the overhead are on the tilt panels and the pedestal: electrical on the Left Tilt Panel, anti-ice and the gear on the Right Tilt Panel, fuel, hydraulics, engine start, APU and pressurization on the Pedestal.
+
 - **Overhead**: Exterior Lights (LDG, TAXI, RECOG, PULSE, ANTI COLL, WING, TAIL FLOOD); Cockpit Lighting (the PANEL, FLOOD and AUX knobs, and the Left and Right Cockpit Light knobs); Emergency Lights and Passenger Signs (EMER LTS, PAX SAFETY, SEAT BELTS).
 - **Glareshield**: Autopilot and Flight Director (the autopilot controller and both COURSE knobs); Engine Fire (both ENG FIRE buttons and their bottles); Master Warning and Caution.
 - **Instrument Panel**: Standby Instrument (its menu, knob and baro), with the Cabin Internet button beside it; Yoke (AP Disconnect, CWS, IDENT).
