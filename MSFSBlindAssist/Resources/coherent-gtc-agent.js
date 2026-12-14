@@ -157,7 +157,45 @@
   }
   function labelOf(e) {
     var t = collect(e, function (p) { return !(p && p !== e && !visible(p)); }, " ");   // hidden digit placeholders inside the frequency buttons are skipped
-    return t || txt(e);
+    return t || txt(e) || pictureName(e);
+  }
+  // A button that is only a picture is named by the picture's own file name, the one word the page gives it
+  // (measured 2026-12-14): the Flight Plan page's Direct To is icon_small_direct_to.png, Temperature's − and + are
+  // icon_minus_left / icon_plus_right, Cabin Management's overhead dimmer icon_volume_plus_up / _minus_down, the
+  // Recorder's arrows icon_playback_backward / _forward. They were dropped from the list (no text node). The file
+  // name's size and kind words are not names; a plus or minus picture is that sign, whatever arrow it also draws.
+  var PICTURE_NOISE = /^(icon|img|image|small|sm|large|lg|big|btn|button|buttonbar|png|svg)$/i;
+  function pictureWords(img) {
+    var file = String(img.getAttribute("src") || "").split(/[\/\\]/).pop().replace(/\.[a-z0-9]+$/i, "");
+    var words = file.split(/[_\-\s.]+/), out = [];
+    for (var i = 0; i < words.length; i++) if (words[i] && !PICTURE_NOISE.test(words[i])) out.push(words[i].toLowerCase());
+    return out;
+  }
+  function pictureName(e) {
+    var imgs = e.querySelectorAll("img");
+    for (var i = 0; i < imgs.length; i++) {
+      if (!visible(imgs[i])) continue;
+      var w = pictureWords(imgs[i]); if (!w.length) continue;
+      for (var j = 0; j < w.length; j++) if (w[j] === "plus" || w[j] === "minus") { w = [w[j]]; break; }
+      return w.join(" ").replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+    }
+    return "";
+  }
+  // A labelled button whose picture is a level (Map Detail's map_declutter_03.png: the only place the page shows the
+  // detail level, measured 2026-12-14) says it: the picture's words not already in the label, its number as a number.
+  // A picture without a number (a directory button's icon) repeats the label and is not read.
+  function pictureLevel(e, label) {
+    var imgs = e.querySelectorAll("img");
+    for (var i = 0; i < imgs.length; i++) {
+      if (!visible(imgs[i])) continue;
+      var w = pictureWords(imgs[i]), n = w.length ? w[w.length - 1] : "";
+      if (!/^\d+$/.test(n)) continue;
+      var lower = " " + label.toLowerCase() + " ", keep = [];
+      for (var j = 0; j < w.length - 1; j++) if (lower.indexOf(" " + w[j] + " ") < 0) keep.push(w[j]);
+      keep.push(String(parseInt(n, 10)));
+      return keep.join(" ");
+    }
+    return "";
   }
 
   // What the label alone does not say (measured 2026-09-15 on Audio & Radios):
@@ -168,6 +206,7 @@
   //   row's first button ("NAV1, on, volume 100%") and dropped from the text rows.
   function decorate(e, label) {
     var base = label;
+    var level = pictureLevel(e, label); if (level) label += ", " + level;
     var act = e.querySelector(".active-freq"), stby = e.querySelector(".stby-freq");
     if (act && stby) {
       // Whatever else the button says (the ADF button's "Mode ADF", a navaid ident) follows.
