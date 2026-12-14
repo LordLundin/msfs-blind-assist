@@ -3,7 +3,7 @@ using System.Globalization;
 namespace VirtualPilot.Approach;
 
 // The flare trainer's pure logic (docs/virtual-pilot.md, "Flare trainer"): the key ramp, the following
-// measure over the last 50 ft and the spoken verdict. No app or harness types, so the test project
+// measure over the last 50 ft, the spoken verdict, and the game controller's stick and throttle mapping. No app or harness types, so the test project
 // compiles this file in by link and pins it (FlareTrainerLogicTests).
 
 /// <summary>
@@ -213,4 +213,128 @@ static class FlareVerdict
     private static string Fpm(double v) => (Math.Round(v / 10.0) * 10).ToString("#,0", Inv);
     private static string Ft(double v) => (Math.Round(v / 10.0) * 10).ToString("#,0", Inv);
     private static string Deg(double v) => v.ToString("0.0", Inv);
+}
+
+/// <summary>
+/// The game controller's stick, as a real aircraft's: deflection commands a pitch or roll RATE, which the trainer
+/// integrates into the attitude, never an attitude itself. Let go, the rate falls to nothing and the attitude holds.
+/// </summary>
+static class StickMapping
+{
+    /// <summary>
+    /// Full aft stick: 5°/s nose up. The C680's recorded pilot pitched at about 3°/s in the flare (KJFK 13L,
+    /// <c>ApproachAircraftSpecs</c>, which the arrows' ramp tops out at), so that rate sits at 60 % of the stick's
+    /// travel, with room past it to stop a balloon.
+    /// </summary>
+    public const double PitchRateFullDegS = 5.0;
+
+    /// <summary>Full aileron: 10°/s of roll, twice the 5°/s the recorded pilot rolled at on final (<c>ApproachAircraftSpecs</c>).</summary>
+    public const double RollRateFullDegS = 10.0;
+
+    /// <summary>How fast the pitch rate follows the stick (the short period, a first-order lag), s; a judgement for a business jet at approach speed.</summary>
+    public const double PitchResponseS = 0.3;
+
+    /// <summary>How fast the roll rate follows the stick (the roll mode), s; a judgement.</summary>
+    public const double RollResponseS = 0.5;
+
+    /// <summary>The centre deadzone, a fraction of half the travel: small, so a gentle touch is felt.</summary>
+    public const double DeadzoneFrac = 0.05;
+
+    /// <summary>At start, a stick resting further than this from its centre is said once.</summary>
+    public const double OffCentreFrac = 0.10;
+
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+    /// <summary>A raw axis reading in its own range as −1 (the minimum) to +1 (the maximum), 0 at the middle.</summary>
+    public static double Normalize(int raw, int min, int max)
+        => max <= min ? 0 : Math.Clamp(2.0 * (raw - (double)min) / (max - (double)min) - 1.0, -1.0, 1.0);
+
+    /// <summary>
+    /// The deflection the model gets: nothing inside the deadzone, then rising from 0 at its edge to 1 at full
+    /// travel, so no step is felt leaving it.
+    /// </summary>
+    public static double Deflection(double normalized, double deadzone = DeadzoneFrac)
+    {
+        double a = Math.Abs(normalized);
+        if (double.IsNaN(a) || a <= deadzone) return 0;
+        return Math.Sign(normalized) * Math.Min(1.0, (a - deadzone) / (1.0 - deadzone));
+    }
+
+    /// <summary>
+    /// What a stick resting off its centre reads, said once at start; null when it rests near enough.
+    /// <paramref name="pitchAft"/> + is aft (the stick's maximum), <paramref name="rollRight"/> + is right, both −1 to 1.
+    /// </summary>
+    public static string? OffCentreNote(double pitchAft, double rollRight)
+    {
+        var parts = new List<string>();
+        if (Math.Abs(pitchAft) > OffCentreFrac) parts.Add($"{Percent(pitchAft)} percent {(pitchAft > 0 ? "aft" : "forward")}");
+        if (Math.Abs(rollRight) > OffCentreFrac) parts.Add($"{Percent(rollRight)} percent {(rollRight > 0 ? "right" : "left")}");
+        if (parts.Count == 0) return null;
+        return $"The stick rests {string.Join(" and ", parts)} of centre. Let go of it; if it stays there, calibrate it in Windows' game controller settings.";
+    }
+
+    /// <summary>A fraction as a whole percent, invariant (CORE-21).</summary>
+    public static string Percent(double frac) => Math.Round(Math.Abs(frac) * 100).ToString("0", Inv);
+}
+
+/// <summary>
+/// The rate one stick axis commands, following the stick through a first-order lag: <see cref="Step"/> returns the
+/// rate in degrees a second for the next frame.
+/// </summary>
+sealed class RateResponse
+{
+    public double FullRateDegS { get; }
+    public double ResponseS { get; }
+    public double Rate { get; private set; }
+
+    public RateResponse(double fullRateDegS, double responseS)
+    {
+        FullRateDegS = fullRateDegS;
+        ResponseS = responseS;
+    }
+
+    /// <summary>The rate a deflection asks for once settled.</summary>
+    public double Commanded(double deflection) => Math.Clamp(deflection, -1.0, 1.0) * FullRateDegS;
+
+    /// <summary>The rate after <paramref name="dt"/> seconds at <paramref name="deflection"/>.</summary>
+    public double Step(double deflection, double dt)
+    {
+        double k = ResponseS > 0 ? 1.0 - Math.Exp(-Math.Max(dt, 0) / ResponseS) : 1.0;
+        Rate += (Commanded(deflection) - Rate) * k;
+        return Rate;
+    }
+
+    public void Reset() => Rate = 0;
+}
+
+/// <summary>What the throttle lever asks of the model's power.</summary>
+public enum PowerCommand { None, Approach, Idle }
+
+/// <summary>
+/// A throttle lever over the C680 model's two thrust states (approach power, which holds the speed, and idle): once
+/// the lever has moved <see cref="MoveFrac"/> since its last decision, its forward half asks for approach power and
+/// its back half for idle. A lever left where it was does nothing, so the flare's own idle holds until the pilot
+/// moves it, and a lever resting at idle at the start does not take the approach power away.
+/// </summary>
+sealed class ThrottleLever
+{
+    public const double MoveFrac = 0.10, ApproachFromFrac = 0.5;
+    private double? _ref;
+
+    /// <summary>The lever's position as 0 (back) to 1 (full forward). Most throttles read their minimum full forward; <paramref name="reversed"/> flips that.</summary>
+    public static double ForwardFrac(double normalized, bool reversed)
+        => Math.Clamp(reversed ? (normalized + 1.0) / 2.0 : (1.0 - normalized) / 2.0, 0.0, 1.0);
+
+    /// <summary>Takes the lever's position as it is now as the one it has to move from (a new try); null: the next reading is that position.</summary>
+    public void Rebase(double? forwardFrac) => _ref = forwardFrac is double f && !double.IsNaN(f) ? f : null;
+
+    public PowerCommand Update(double forwardFrac, bool atIdle)
+    {
+        if (_ref is not double from) { _ref = forwardFrac; return PowerCommand.None; }
+        if (Math.Abs(forwardFrac - from) < MoveFrac) return PowerCommand.None;
+        _ref = forwardFrac;
+        bool wantIdle = forwardFrac < ApproachFromFrac;
+        if (wantIdle == atIdle) return PowerCommand.None;
+        return wantIdle ? PowerCommand.Idle : PowerCommand.Approach;
+    }
 }

@@ -12,7 +12,8 @@ namespace VirtualPilot.Approach;
 
 /// <summary>
 /// The `flare` mode (docs/virtual-pilot.md, "Flare trainer"): the pilot flies the C680 model's last 100 to 200 ft by
-/// ear, in real time, with the keyboard, against the REAL visual guidance: its own tone (the pilot's saved tone
+/// ear, in real time, with their own game controller (<see cref="GameControllerInput"/>: the stick commands pitch and
+/// roll rates, <see cref="StickMapping"/>) or the keyboard, against the REAL visual guidance: its own tone (the pilot's saved tone
 /// settings, on the saved output device) and its own lines, spoken through the app's own announcer (the screen
 /// reader through Prism, or Windows speech, as the saved announcement mode says). At touchdown it says the landing
 /// rate, where the wheels came down and how the nose followed the cue over the last 50 ft, against the harness's ear
@@ -67,6 +68,19 @@ sealed class FlareTrainer : Form
     private readonly KeyRamp _noseUp, _noseDown, _bankLeft, _bankRight;
     private bool _invertPitchKeys;
     private int _startIndex;
+
+    // The game controller (GameControllerInput): its stick commands pitch and roll rates (StickMapping), its throttle
+    // the power (ThrottleLever). Looked for at start, and again whenever Windows says a device came or went.
+    private GameControllerInput? _input;
+    private readonly System.Windows.Forms.Timer _inputTimer = new() { Interval = 250 };
+    private readonly RateResponse _pitchRate = new(StickMapping.PitchRateFullDegS, StickMapping.PitchResponseS);
+    private readonly RateResponse _rollRate = new(StickMapping.RollRateFullDegS, StickMapping.RollResponseS);
+    private readonly ThrottleLever _lever = new();
+    private StickReading? _stick;
+    private readonly Stopwatch _connectedFor = new();
+    private bool _centreChecked, _scanSoon;
+    private int _scanTicks;
+    private readonly FlareTrainerPrefs _prefs;
     private string _lastResult = "No try flown yet.";
 
     // The try in progress.
@@ -92,6 +106,8 @@ sealed class FlareTrainer : Form
         _noseDown = new KeyRamp(0.25, spec.PitchRateDegS);
         _bankLeft = new KeyRamp(1.0, spec.RollRateDegS);
         _bankRight = new KeyRamp(1.0, spec.RollRateDegS);
+        _prefs = headless ? new FlareTrainerPrefs() : FlareTrainerPrefs.Load();
+        _invertPitchKeys = _prefs.InvertArrows;
 
         Text = "Flare trainer";
         KeyPreview = true;
@@ -104,13 +120,31 @@ sealed class FlareTrainer : Form
         Controls.Add(_text);
         _announcer.AddGuidanceCueHolder(() => _vg?.HoldsFlareCuePriority == true);
         _timer.Tick += (_, _) => Tick();
+        _inputTimer.Tick += (_, _) => InputTick();
         Shown += (_, _) =>
         {
-            _announcer.Announce(KeyList());
-            AppendText(KeyList());
+            if (!_headless)
+            {
+                _input = new GameControllerInput(Handle);
+                _input.TryConnect();
+                if (_input.Connected) _connectedFor.Restart();
+                _inputTimer.Start();
+            }
+            string intro = ControllerLine() + " " + KeyList();
+            _announcer.Announce(intro);
+            AppendText(intro);
         };
         Deactivate += (_, _) => ReleaseKeys();
         FormClosing += (_, _) => StopTry(announce: false);
+        FormClosed += (_, _) => { _inputTimer.Stop(); _input?.Dispose(); _input = null; };
+    }
+
+    // What flies the aircraft: the controller by name, or the arrows.
+    private string ControllerLine()
+    {
+        if (_input is not { Connected: true }) return "No game controller found: the arrow keys fly. Plug one in at any time.";
+        string throttle = _input.HasThrottle ? " Its throttle sets the power: forward half approach power, back half idle." : "";
+        return $"Using {_input.Name}. The stick moves the nose and the wings as in the aircraft: hold it back and the nose keeps rising; let go and it stays where it is.{throttle}";
     }
 
     private string KeyList()
@@ -122,8 +156,84 @@ sealed class FlareTrainer : Form
              + "Left and right arrows bank. "
              + "T switches between approach power and idle. At the flare the power goes to idle by itself. Approach power holds the speed where it is; the nose sets the climb or sink. "
              + $"Space or Enter starts a try. Pick the start with {starts}. "
-             + "F says visual guidance's status, P says pitch, height and speed. R repeats the last result. "
-             + "I swaps the up and down arrows. F1 says these keys again. Escape quits.";
+             + "F says visual guidance's status, P says pitch, height and speed. R repeats the last result. C says the game controller and where its stick and throttle are. "
+             + "I swaps the up and down arrows. Shift I reverses the stick's pitch. Shift T reverses the throttle. These three are kept for next time. "
+             + "F1 says these keys again. Escape quits.";
+    }
+
+    // ---- The game controller ----------------------------------------------------------------------------------
+
+    // Windows says a device came or went: look for a controller on the next input tick.
+    protected override void WndProc(ref Message m)
+    {
+        const int WM_DEVICECHANGE = 0x0219;
+        if (m.Msg == WM_DEVICECHANGE) _scanSoon = true;
+        base.WndProc(ref m);
+    }
+
+    // Four times a second: find a controller when there is none (every two seconds, or at once on a device change),
+    // say a lost one, and check the stick's centre once, half a second after it is found.
+    private void InputTick()
+    {
+        if (_input == null) return;
+        if (!_input.Connected)
+        {
+            if (!_scanSoon && ++_scanTicks < 8) return;
+            _scanSoon = false; _scanTicks = 0;
+            if (!_input.TryConnect()) return;
+            _connectedFor.Restart();
+            _centreChecked = false;
+            _lever.Rebase(null);
+            _announcer.Announce(ControllerLine());
+            return;
+        }
+        if (!_flying) ReadStick();
+        if (!_centreChecked && _stick is { } s && _connectedFor.Elapsed.TotalSeconds >= 0.5)
+        {
+            _centreChecked = true;
+            if (StickMapping.OffCentreNote(s.PitchAft, s.RollRight) is { } note) _announcer.Announce(note);
+        }
+    }
+
+    private void ReadStick()
+    {
+        if (_input == null) return;
+        string? name = _input.Name;
+        _stick = _input.Read(out bool lost);
+        if (!lost) return;
+        _stick = null;
+        _pitchRate.Reset(); _rollRate.Reset();
+        _announcer.Announce($"{name} disconnected. The arrow keys fly.");
+    }
+
+    // The stick's pitch, aft positive (nose up), reversed by Shift I.
+    private double StickPitch => _stick is { } s ? StickMapping.Deflection(_prefs.InvertStickPitch ? -s.PitchAft : s.PitchAft) : 0;
+    private double StickRoll => _stick is { } s ? StickMapping.Deflection(s.RollRight) : 0;
+    private double? ThrottleForward => _stick is { Throttle: double t } ? ThrottleLever.ForwardFrac(t, _prefs.ReverseThrottle) : null;
+
+    // The power the throttle lever asks for, during a try.
+    private void FollowThrottle()
+    {
+        if (_ac == null || ThrottleForward is not double f) return;
+        switch (_lever.Update(f, _ac.AtIdle))
+        {
+            case PowerCommand.Approach: _ac.ApproachPower(); _powerAdded = true; _announcer.Announce("Approach power."); break;
+            case PowerCommand.Idle: _ac.Idle(); _announcer.Announce("Idle."); break;
+        }
+    }
+
+    private void SayController()
+    {
+        if (_input is not { Connected: true }) { Asked("No game controller found: the arrow keys fly."); return; }
+        if (!_flying) ReadStick();
+        if (_stick is not { } s) { Asked($"{_input.Name} is not answering."); return; }
+        string pitch = Math.Abs(s.PitchAft) <= StickMapping.DeadzoneFrac ? "pitch centred"
+            : $"{StickMapping.Percent(s.PitchAft)} percent {(s.PitchAft > 0 ? "back" : "forward")}";
+        string roll = Math.Abs(s.RollRight) <= StickMapping.DeadzoneFrac ? "roll centred"
+            : $"{StickMapping.Percent(s.RollRight)} percent {(s.RollRight > 0 ? "right" : "left")}";
+        string throttle = ThrottleForward is double f ? $", throttle {StickMapping.Percent(f)} percent forward" : "";
+        string reversed = (_prefs.InvertStickPitch ? " Pitch reversed." : "") + (_prefs.ReverseThrottle ? " Throttle reversed." : "");
+        Asked($"{_input.Name}: stick {pitch}, {roll}{throttle}.{reversed}");
     }
 
     // ---- Keys --------------------------------------------------------------------------------------------------
@@ -137,6 +247,23 @@ sealed class FlareTrainer : Form
         // (a held Space would restart the try over and over). Bit 30 of lParam: the key was already down.
         bool repeat = (msg.LParam.ToInt64() & 0x40000000) != 0;
         if (repeat && key is not (Keys.Up or Keys.Down or Keys.Left or Keys.Right)) return true;
+        bool shift = (keyData & Keys.Shift) != 0;
+        if (shift && key == Keys.I)
+        {
+            _prefs.InvertStickPitch = !_prefs.InvertStickPitch;
+            _prefs.Save();
+            _pitchRate.Reset();
+            Asked(_prefs.InvertStickPitch ? "Stick reversed: push to raise the nose." : "Stick normal: pull to raise the nose.");
+            return true;
+        }
+        if (shift && key == Keys.T)
+        {
+            _prefs.ReverseThrottle = !_prefs.ReverseThrottle;
+            _prefs.Save();
+            _lever.Rebase(null);
+            Asked(_prefs.ReverseThrottle ? "Throttle reversed." : "Throttle normal.");
+            return true;
+        }
         switch (key)
         {
             case Keys.Up: PressPitch(UpArrowRamp); return true;
@@ -148,8 +275,11 @@ sealed class FlareTrainer : Form
             case Keys.F: SayStatus(); return true;
             case Keys.P: SayAttitude(); return true;
             case Keys.R: Asked(_lastResult); return true;
+            case Keys.C: SayController(); return true;
             case Keys.I:
                 _invertPitchKeys = !_invertPitchKeys;
+                _prefs.InvertArrows = _invertPitchKeys;
+                _prefs.Save();
                 ReleaseKeys();
                 Asked(_invertPitchKeys ? "Down arrow raises the nose." : "Up arrow raises the nose.");
                 return true;
@@ -245,6 +375,8 @@ sealed class FlareTrainer : Form
         _maxBalloonFt = 0;
         _stats = new FlareFollowStats();
         _vg = null;
+        _pitchRate.Reset(); _rollRate.Reset();
+        _lever.Rebase(ThrottleForward);   // the lever where it rests now: only a move from here sets the power
         return $"{_start.Name}. {StartState(_start)}";
     }
 
@@ -288,6 +420,9 @@ sealed class FlareTrainer : Form
             StartGuidance();
         }
         double dt = 1.0 / Fps;
+        // The controller once a tick (100 times a second); the frames caught up below fly that reading.
+        ReadStick();
+        FollowThrottle();
         // Real time: catch up in fixed frames, never more than half a second at once (a stall is skipped, not raced).
         if (now - _t > 0.5) _t = now - 0.5;
         while (_flying && _t + dt <= now) Frame(dt);
@@ -321,6 +456,8 @@ sealed class FlareTrainer : Form
         // The balloon start: from the flare the nose goes to the scenario's pull at the pilot's pitch rate, then back to the pilot.
         bool pulling = sc.FlarePullDeg is double && _flareAt is double fa && _t < fa + sc.FlarePullS;
         double maxStep = ApproachAircraftSpecs.For(sc.Kind).PitchRateDegS * dt;
+        // The stick's rates follow it all along (a pull held through a balloon's takeover acts at the hand-back).
+        double stickPitchRate = _pitchRate.Step(StickPitch, dt), stickRollRate = _rollRate.Step(StickRoll, dt);
         if (pulling)
         {
             _pitch += Math.Clamp(sc.FlarePullDeg!.Value - _pitch, -maxStep, maxStep);
@@ -334,8 +471,8 @@ sealed class FlareTrainer : Form
                 _measureFromS = _t + FlareFollowStats.HandBackGraceS(ac.PitchDeg - vg.DesiredPitchForHarness, maxStep / dt);
                 _announcer.Announce("Your controls.");
             }
-            _pitch += _noseUp.Advance(dt) - _noseDown.Advance(dt);
-            _bank += _bankRight.Advance(dt) - _bankLeft.Advance(dt);
+            _pitch += _noseUp.Advance(dt) - _noseDown.Advance(dt) + stickPitchRate * dt;
+            _bank += _bankRight.Advance(dt) - _bankLeft.Advance(dt) + stickRollRate * dt;
         }
         _pitch = Math.Clamp(_pitch, MinPitchDeg, MaxPitchDeg);
         _bank = Math.Clamp(_bank, -MaxBankDeg, MaxBankDeg);
@@ -568,5 +705,37 @@ sealed class FlareTrainer : Form
         }
         typeof(SettingsManager).GetField("_currentSettings", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
             ?.SetValue(null, settings);
+    }
+}
+
+/// <summary>
+/// The trainer's own choices, kept between runs in <c>flare_trainer.json</c> beside the app's settings file (which the
+/// trainer never writes): the arrows swapped (I), the stick's pitch reversed (Shift I), the throttle reversed (Shift T).
+/// </summary>
+sealed class FlareTrainerPrefs
+{
+    public bool InvertArrows { get; set; }
+    public bool InvertStickPitch { get; set; }
+    public bool ReverseThrottle { get; set; }
+
+    private static string FilePath => Path.Combine(Path.GetDirectoryName(SettingsManager.GetSettingsFilePath())!, "flare_trainer.json");
+
+    public static FlareTrainerPrefs Load()
+    {
+        try
+        {
+            return File.Exists(FilePath) ? JsonSerializer.Deserialize<FlareTrainerPrefs>(File.ReadAllText(FilePath)) ?? new() : new();
+        }
+        catch (Exception) { return new(); }   // unreadable: the defaults, rewritten at the next change
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception) { }   // not kept this time; the choice still holds for this run
     }
 }

@@ -52,7 +52,7 @@ tools/VirtualPilot/bin/x64/Release/net10.0-windows/VirtualPilot.exe <mode> [opti
 | `all` | landings + taxi |
 | `departures` | per runway end: named (OSM) holding-point departures (`HP`, flown free and on a clearance), intersection departures (`IX`), full-length backtracks where the runway list would say "(backtrack required)" (`BT`); per airport: gate → gate taxis across the field (`G2G`) and ATC clearances with explicit "hold short of runway X" instructions (`HSCLR`) — each also voiced as a written and a spoken-NATO clearance and fed to the SayIntentions import's own parser (`CLR_*`) |
 | `approach` | visual guidance (Output Ctrl+V): 297 simulated approaches through the real `VisualGuidanceManager`, flown by a pilot who follows the two tones and the bank callouts, on four synthetic runways (no navdata database needed). See [Approaches](#approaches-visual-guidance) |
-| `flare` | the flare trainer: a person flies the C680's flare by ear in real time with the keyboard, against the real visual guidance with its tone and speech. See [Flare trainer](#flare-trainer-2026-12-14) |
+| `flare` | the flare trainer: a person flies the C680's flare by ear in real time with their own game controller (or the keyboard), against the real visual guidance with its tone and speech. See [Flare trainer](#flare-trainer-2026-12-14) |
 | `turnpicks` | per taxi plan, the clearance a controller would give, then, for every row and both sides, the Turn pick a pilot could set on that row (a Left onto or Right onto step for that Via step since the step list of 2026-11; a Turn list on the taxiway row before it): each is loaded as the planner loads it (`userTurnPicks`, keyed by the Via step's index) and what became of it is recorded (already made, charted, off-chart leg, or refused and why); a pick that changes the route is flown following the tone, and flown once more with the pilot taking the charted way at the junction instead. `turn_report.py runs/NAME` summarises it |
 | `legends` | Progressive Taxi legs that end "hold short of taxiway B", loaded as the form loads them (`FormLegEnd`, wingspan 36 m): the junction first by taxi distance from the node ahead of the aircraft, one it would have to turn round for ranked last (`ClearanceLegEnd.NearestAhead` with `NeedsReversal`, the start's heading facing its junction), as `CalculateLegWithNoDestination` picks it. Until 2026-11-30 the harness kept the pick the mode was written with (the nearest node, `TaxiwayHoldPlacement.NearestByTaxiDistance`, no heading) after the form moved to the new one on 2026-11-25; the run of 2026-11-30 below measured what the move changed. Per airport, up to K pairs (A, B), in a seeded order: "via A" from a node on A 250 to 600 m before the nearest junction, facing it; and, where A meets B on both sides of a T at M where taxiway Z joins A, "via Z, A" from Z 150 to 400 m before M with a Left onto A step, then a Right onto A step (`userTurnPicks` {1: side}; "the Turn on A set Left, then Right" on the taxiway rows before the step list of 2026-11). The pilot brakes on any line ending "Stop." (`VP_LEG_BRAKE_ON_SLOWDOWN=1`: on the leg end's own "… Slow down." too); the flight ends at a standstill after the leg has ended. Where the leg ended and where the aircraft stood are measured by the harness, along the route and on over the graph to the junction the app holds short of (its destination node, read by reflection). One row per leg in `<out>.legends.csv` (with the countdown lines heard, the last segment's length and taxiway, and the heading against it when the leg ended); the share ended and the standstill distances are printed and written into the findings footer |
 | `crossthenhold` | Progressive Taxi legs "cross runway R, hold short of taxiway B" (the KCLE shape: P across 24L, then L): per airport, up to K pairs (A, B) in a seeded order where the way along A to the A/B junction the form picks (the harness's `FormLegEnd`, as in `legends` above) crosses one runway R whose far pavement edge is 150 m or less before the junction. The start is a node on A 150 to 1,200 m before the junction, facing it, whose route as the form loads it ("via A", no destination, hold short of taxiway B, wingspan 36 m) crosses R first; the leg is flown with that crossing cleared (`clearedCrossings: [R]`) and measured as a `legends` leg, plus: HoldShort entered at R's stop, the "Crossing runway R" line, the "… cleared to cross." countdown, and where the stop for B lies against R (metres past its far edge, clear of every runway's margin, its 25 m approach clear). One row per leg in `<out>.crossthenhold.csv`; the summary is printed and written into the findings footer |
@@ -1413,7 +1413,7 @@ The replays (`--replay`, open loop, the C680 profile): 12:45 says "On final", "P
 
 ### Flare trainer (2026-12-14)
 
-`flare` is the one mode a person flies: the C680 model's last 150 to 250 ft, in real time, by ear, with the keyboard,
+`flare` is the one mode a person flies: the C680 model's last 150 to 250 ft, in real time, by ear, with their own game controller or the keyboard,
 against the REAL `VisualGuidanceManager` (not headless: its own tone, from the pilot's saved tone settings, on the
 saved output device) and its own lines, spoken through the app's own `ScreenReaderAnnouncer` (the screen reader through
 Prism, or Windows speech, as the saved announcement mode says). It answers one question about a landing gone wrong:
@@ -1422,6 +1422,7 @@ was it the guidance or the following?
 ```
 dotnet run --project tools/VirtualPilot -c Release -p:Platform=x64 -- flare
 dotnet run --project tools/VirtualPilot -c Release -p:Platform=x64 -- flare --selftest
+dotnet run --project tools/VirtualPilot -c Release -p:Platform=x64 -- flare --joystick
 ```
 
 A window (one read-only results box), not a console: a held key needs its key-up, and the announcer's queue its
@@ -1446,6 +1447,32 @@ recording (VP-2) to `flare_trainer_flight.log`, both in the app's logs folder; e
 and handed to `SettingsManager` in place of its own load (which can save a migration). `--selftest` prints each start,
 the ear pilot's landing from it, and the trainer's own loop flown headless on the cue and hands off. The pure logic is
 `FlareTrainerLogic.cs`, compiled into the tests by link (`FlareTrainerLogicTests`).
+
+**The game controller (2026-12-14).** The trainer flies with the pilot's own yoke, stick, HOTAS or gamepad, read
+through DirectInput (`GameControllerInput`, the `Vortice.DirectInput` package), which every flight controller speaks.
+It picks the first flight controller or joystick attached (a gamepad only if there is nothing else; wheels and rudder
+pedals are passed over), at start and again whenever Windows reports a device change (`WM_DEVICECHANGE`, plus a scan
+every two seconds while none is open), and says it by name ("Using T.Flight Hotas X."); a controller unplugged is
+said and the arrows fly on. It is read non-exclusive and in the background, so it keeps flying whichever window has
+the focus. X is roll and Y pitch; the throttle is the first slider, else the Z axis (none on a gamepad).
+
+The stick commands a RATE, as an elevator and ailerons do, never an attitude (`StickMapping`, `RateResponse`): full aft
+stick asks 5°/s nose up and full aileron 10°/s of roll, each reached through a first-order lag (0.3 s in pitch, a
+short period; 0.5 s in roll); let go, the rate dies away and the attitude holds. The gains are fitted to the C680
+model's own pilot rates (`ApproachAircraftSpecs`: 3°/s pitch in the flare, recorded at KJFK 13L; 5°/s roll on final):
+the recorded flare pitch rate is 60 % of the stick's travel, leaving room past it to stop a balloon. The centre
+deadzone is 5 % of the travel, rescaled so leaving it gives no step. Half a second after a controller is found, a
+stick resting more than 10 % off its centre is said once ("The stick rests 15 percent aft of centre…"). The arrows
+add to the stick, so either flies.
+
+The throttle (`ThrottleLever`) works the model's two thrust states: once it has moved 10 % from where it was, its
+forward half asks for approach power and its back half for idle ("Approach power." / "Idle." said). A lever left
+where it is changes nothing, so the flare's own idle holds until the pilot moves it, and a lever resting at idle at
+the start of a try does not take the approach power away. Most throttles read their minimum full forward; Shift T
+reverses that. Shift I reverses the stick's pitch; I still swaps the arrows; the three are kept between runs in
+`flare_trainer.json` beside the app's settings file (which the trainer never writes). C says the controller and where
+its stick and throttle are. `flare --joystick` prints every controller attached, which one the trainer would use,
+each axis's range and what it read over three seconds, with no window and no sound.
 
 ## Findings of the first run (2026-09-18, 100 busiest fs2020 airports)
 
