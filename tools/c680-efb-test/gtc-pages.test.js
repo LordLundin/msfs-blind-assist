@@ -42,6 +42,22 @@ test('a zone that is itself a touch button keeps its name and readouts', () => {
   assert.ok(r.indexOf('Cockpit') < r.indexOf('Selected: 21 ° C') && r.indexOf('Selected: 21 ° C') < r.indexOf('Cabin'), 'each zone, then its readouts');
 });
 
+// Live check 2026-12-14: "Cockpit: Plus" moved the cockpit's Selected temperature from 21 to 22 °C and the window said
+// only "Cockpit: Plus". The read-back (C680GtcRows.ValuesMovedByPress, C680GtcReadBackTests) compares the rows by
+// position inside the pressed button's zone: the page must keep its rows in place and change only that zone's row.
+test('a temperature step changes its own zone\'s Selected row in place', () => {
+  const { A, window } = load('temperature');
+  const before = rows(A);
+  window.document.querySelector('.sov-temp-display-cyan .numberunit-num').textContent = '22';   // the cockpit zone's Selected, first on the page
+  const after = rows(A);
+  assert.strictEqual(after.length, before.length);
+  const changed = after.map((r, i) => r !== before[i] ? i : -1).filter(i => i >= 0);
+  assert.deepStrictEqual(changed.map(i => after[i]), ['Selected: 22 ° C']);
+  const at = changed[0];
+  assert.ok(after.indexOf('Cockpit') < at && at < after.indexOf('Cabin'), 'the cockpit zone\'s row');
+  assert.ok(after.includes('[Cockpit: Plus]'), 'the button names its zone');
+});
+
 test('a clock drawn as touching spans reads as one time', () => {
   assert.ok(rows(load('avionics-settings-units').A).some(r => /\b\d\d:\d\d:\d\d\b/.test(r)), 'hh:mm:ss in one piece');
 });

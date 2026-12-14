@@ -680,7 +680,7 @@ public sealed class C680GtcForm : Form
             if (titleChanged && speakTitleChange) SayResult(title);
             else if (!speakTitleChange) { /* typed key: the screen reader already spoke the keystroke */ }
             else if (popupText.Length > 0) SayResult(popupText);
-            else SayResult(C680GtcRows.SpokenAfterPress(_rows, pressedIndex, spoken, countBefore));
+            else SayResult(C680GtcRows.SpokenAfterPress(_rows, pressedIndex, spoken, countBefore, layer == layerBefore ? rowsBefore : null));
             return true;
         }
         finally { _acting = false; }

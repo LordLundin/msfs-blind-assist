@@ -210,12 +210,55 @@ public static class C680GtcRows
     /// Only when the page kept its row count: a press that added or removed rows (a popup opening
     /// with no title of its own) shifted another button onto the index, and "Backspace" was spoken
     /// for Add Origin (measured 2026-12-03).
-    public static string SpokenAfterPress(IReadOnlyList<GtcRow> rows, int pressedIndex, string pressedLabel, int rowCountBefore = -1)
+    /// A button whose label stays as it was but whose press moved a value on the page (Temperature's "Cockpit: Plus":
+    /// the zone's slider and Selected temperature, 21 to 22 °C, live check 2026-12-14) reads back that value instead
+    /// (<see cref="ValuesMovedByPress"/>, given <paramref name="before"/>, the page before the press).
+    public static string SpokenAfterPress(IReadOnlyList<GtcRow> rows, int pressedIndex, string pressedLabel, int rowCountBefore = -1,
+        IReadOnlyList<GtcRow>? before = null)
     {
         if (rowCountBefore >= 0 && rowCountBefore != rows.Count) return pressedLabel;
         if (pressedIndex >= 0 && pressedIndex < rows.Count && rows[pressedIndex].Kind == Kind.Button && rows[pressedIndex].Label != pressedLabel)
             return rows[pressedIndex].Label;
+        if (before != null && ValuesMovedByPress(before, rows, pressedLabel) is { Length: > 0 } moved) return moved;
         return pressedLabel;
+    }
+
+    /// <summary>At most this many changed text rows are a press's read-back; more is a page that changed as a whole.</summary>
+    public const int MaxMovedValues = 3;
+
+    /// <summary>
+    /// The text rows a press changed on a page that kept its rows ("Cockpit slider: 30%. Selected: 22 ° C"), or "" for
+    /// none, a page whose rows moved, or more than <see cref="MaxMovedValues"/>. A button named for its group
+    /// ("Cockpit: Plus", the group title before ": ") whose title is a text row of the page reads only that group's rows:
+    /// those after the title, up to the next title (a text row with no ": ") or button. Rows compared by position, as the
+    /// page keeps them. Pure.
+    /// </summary>
+    public static string ValuesMovedByPress(IReadOnlyList<GtcRow> before, IReadOnlyList<GtcRow> after, string pressedLabel)
+    {
+        if (before.Count != after.Count) return "";
+        int from = 0, to = after.Count;
+        int colon = pressedLabel.IndexOf(": ", StringComparison.Ordinal);
+        if (colon > 0)
+        {
+            string group = pressedLabel.Substring(0, colon);
+            int title = -1;
+            for (int i = 0; i < after.Count; i++)
+                if (after[i].Kind == Kind.Text && after[i].Label == group) { title = i; break; }
+            if (title >= 0)
+            {
+                from = title + 1;
+                to = from;
+                while (to < after.Count && after[to].Kind == Kind.Text && after[to].Label.Contains(": ", StringComparison.Ordinal)) to++;
+            }
+        }
+        var moved = new List<string>();
+        for (int i = from; i < to; i++)
+        {
+            if (before[i].Kind != after[i].Kind) return "";
+            if (after[i].Kind != Kind.Text || after[i].Raw is "Radio bar:" or "Bottom bar:" || before[i].Display == after[i].Display) continue;
+            moved.Add(RowSpeech(after[i]));
+        }
+        return moved.Count is > 0 and <= MaxMovedValues ? string.Join(". ", moved) : "";
     }
 
     /// <summary>
