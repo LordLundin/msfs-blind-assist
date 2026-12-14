@@ -179,8 +179,7 @@ public class C680FoStructureTests
             Assert.Equal(side + "_STARTER", start[1].RunOnlyIfStepSent);
             Assert.True(C680FoActionExecutor.Starters.ContainsKey(start[0].EventName!));
         }
-        // Left first, and the holding brake is confirmed before either starter turns.
-        Assert.True(steps.FindIndex(s => s.Id == "BS_PARK_HOLDING") < steps.FindIndex(s => s.Id == "BS_L_STARTER"));
+        // Left first.
         Assert.True(steps.FindIndex(s => s.Id == "BS_L_IDLE") < steps.FindIndex(s => s.Id == "BS_R_STARTER"));
     }
 
@@ -201,40 +200,24 @@ public class C680FoStructureTests
     }
 
     [Fact]
-    public void A_cold_parking_brake_gets_the_aux_pump_on_a_bounded_wait_and_the_pump_off_before_the_holding_guard()
+    public void Engine_start_leaves_the_parking_brake_to_the_captain_as_required_and_goes_on_set_or_released()
     {
+        // Owner, 2026-12-14: a pushback start has the brake released, so the flow neither waits on it nor stops on it.
         var steps = C680FoTestData.Phases().Single(p => p.Id == C680FoProcedures.BeforeEngineStart).Steps;
-        int guard = steps.FindIndex(s => s.Id == "BS_PARK_HOLDING");
-        Assert.Equal(new[] { "BS_AUX_HYD_ON", "BS_AUX_HYD_BRAKE", "BS_AUX_HYD_OFF", "BS_PARK_HOLDING" }, steps.Skip(guard - 3).Take(4).Select(s => s.Id));
-        var (on, wait, off) = (steps[guard - 3], steps[guard - 2], steps[guard - 1]);
+        var park = steps.Single(s => s.ReminderText == "Parking brake: as required.");
+        Assert.Equal(FlowStepActionType.CaptainReminder, park.ActionType);
+        Assert.Null(park.SkipCondition);
+        Assert.Contains(C680FoReadback.LineId(C680FoProcedures.BeforeEngineStart, "PARK BRAKE"), park.AlsoCompletesChecklistItemIds);
 
-        Assert.Equal(C680FoActionExecutor.AuxPumpKey, on.EventName);
-        Assert.Equal(C680FoActionExecutor.AuxPumpKey, off.EventName);
-        // Flow-only: no action line could switch the pump on with nothing to switch it off.
-        Assert.All(C680FoTestData.Phases().SelectMany(p => p.Items), i => Assert.NotEqual(on.Id, i.Id));
-        // Unread: never switched on blind (FO-20's silent skip).
-        Assert.Null(on.TargetValueProvider!(new C680FoStateEvaluator()));
-        // The wait and the off follow only a pump this run switched on; the pump runs well under its two minutes.
-        Assert.Equal(on.Id, wait.RunOnlyIfStepSent);
-        Assert.Equal(on.Id, off.RunOnlyIfStepSent);
-        Assert.Equal(0, off.TargetValueProvider!(new C680FoStateEvaluator()));
-        Assert.Equal(FlowStepFailurePolicy.Skip, wait.FailurePolicy);
-        Assert.True(wait.TimeoutSeconds == C680FoProcedures.AuxPumpBrakeWaitSeconds && C680FoProcedures.AuxPumpBrakeWaitSeconds <= 60);
-        // A brake set without the toe brakes never holds on pressure (2026-12-13): the Captain is asked to set it again,
-        // well before the wait ends, and the wait goes on.
-        Assert.Equal("Parking brake not holding. Hold the toe brakes and set it again.", wait.CaptainPromptText);
-        Assert.Equal(C680FoProcedures.ParkBrakePromptSeconds, wait.CaptainPromptAfterSeconds);
-        Assert.True(wait.CaptainPromptAfterSeconds is > 0 and <= 15 && wait.TimeoutSeconds - wait.CaptainPromptAfterSeconds >= 30);
+        string[] brakeKeys = { "C680_HYD_AUX", "C680_PARK_BRAKE", "C680_PARK_BRAKE_STATE" };
+        foreach (var step in steps)
+        {
+            Assert.DoesNotContain(step.EventName, brakeKeys);
+            Assert.DoesNotContain(step.ConditionFieldName, brakeKeys);
+            Assert.DoesNotContain(step.MultiActions, m => brakeKeys.Contains(m.EventName));
+            Assert.Null(step.CaptainPromptText);
+        }
     }
-
-    [Theory]
-    [InlineData(0, 0, true)]          // released, pump off: on
-    [InlineData(0, double.NaN, true)] // released, pump unread: the write is gated on the switch itself
-    [InlineData(1, 0, false)]         // already holding: nothing added
-    [InlineData(0, 1, false)]         // the pilot's pump: left to the pilot
-    [InlineData(double.NaN, 0, false)]// unread brake: never blind
-    public void The_aux_pump_goes_on_only_for_a_brake_read_released(double brake, double pump, bool needed)
-        => Assert.Equal(needed, C680FoProcedures.AuxPumpNeeded(brake, pump));
 
     [Fact]
     public void Approach_reminds_the_minimums_before_the_altimeters_until_the_pfd_reads_them_set()
