@@ -89,6 +89,40 @@ test('beside the CAS agent it keeps that agent\'s scrape; alone it answers the p
   assert.strictEqual(JSON.parse(extras('').window.__MSFSBA_DISP.scrape()).rows.length, 0);
 });
 
+// Measured 2026-12-14 (MYNN, MSFS 2020): the tape holds both VSPEEDS boxes, the landing one first and hidden, the shown
+// takeoff one after it; the first-only read said nothing. Either box is said when it is the one shown.
+test('the VSPEEDS row says whichever annunciation box the tape shows, not only the first', () => {
+  const box = (kind, hidden) => '<div class="airspeed-bottom-display airspeed-vspeed-annunciation airspeed-vspeed-annunciation-' + kind +
+    (hidden ? ' gone' : '') + '"><div class="airspeed-vspeed-annunciation-box">VSPEEDS</div></div>';
+  assert.deepStrictEqual(extras('<div class="airspeed">' + box('landing', true) + box('takeoff', false) + '</div>').rows,
+    ['VSPEEDS flag: takeoff speed bugs not all shown']);
+  assert.deepStrictEqual(extras('<div class="airspeed">' + box('landing', false) + box('takeoff', true) + '</div>').rows,
+    ['VSPEEDS flag: landing speed bugs not all shown']);
+  assert.deepStrictEqual(extras('<div class="airspeed">' + box('landing', true) + box('takeoff', true) + '</div>').rows, []);
+});
+
+// garminsdk AirspeedIndicator: below the scale each set bug is an off-scale label (value, then the bug icon's label); on
+// the scale the landing bugs show a legend (name, then value). Seen 2026-12-14: "105 AP", "99 RF" with Vapp/Vref accepted.
+test('the speed bugs are said as the tape draws their numbers: off-scale labels, then legends', () => {
+  const off = (y, value, label, hidden) => '<div class="airspeed-vspeed-offscale-label airspeed-vspeed-color-cyan' + (hidden ? ' gone' : '') + '" data-y="' + y + '">' +
+    '<div class="airspeed-vspeed-offscale-label-value">' + value + '</div><div class="airspeed-vspeed-bug-icon" data-x="30"><svg class="airspeed-vspeed-bug-icon-arrow"><path></path></svg>' +
+    '<div class="airspeed-vspeed-bug-icon-label">' + label + '</div></div></div>';
+  // An on-tape bug draws only its label: never read.
+  const onTape = '<div class="airspeed-vspeed-bug-container"><div class="airspeed-speed-bug-translating"><div class="airspeed-speed-bug airspeed-vspeed-bug">' +
+    '<div class="airspeed-vspeed-bug-icon"><svg></svg><div class="airspeed-vspeed-bug-icon-label">AP</div></div></div></div></div>';
+  let r = extras('<div class="airspeed"><div class="airspeed-tape-container">' + onTape +
+    '<div class="airspeed-vspeed-offscale-container">' + off(110, '99', 'RF') + off(100, '105', 'AP') + off(120, '97', '1', true) + '</div></div></div>');
+  assert.deepStrictEqual(r.rows, ['Speed bugs: 105 AP, 99 RF']);
+  const legend = (y, name, value) => '<div class="airspeed-vspeed-legend" data-y="' + y + '"><div class="airspeed-vspeed-legend-name">' + name + '</div>' +
+    '<div class="airspeed-vspeed-legend-value" data-x="30">' + value + '</div></div>';
+  r = extras('<div class="airspeed"><div class="airspeed-tape-container"><div class="airspeed-tape-window"><div class="airspeed-vspeed-legend-container">' +
+    legend(200, 'RF', '102') + legend(190, 'AP', '109') + '</div></div>' + onTape +
+    '<div class="airspeed-vspeed-offscale-container gone">' + off(100, '109', 'AP') + '</div></div></div>');
+  assert.deepStrictEqual(r.rows, ['Speed bugs: AP 109, RF 102']);
+  // No bug set: no row.
+  assert.deepStrictEqual(extras('<div class="airspeed"><div class="airspeed-tape-container">' + onTape + '</div></div>').rows, []);
+});
+
 test('the AOA gauge, the VSPEEDS box and a preselect shown as dashes are read (measured 2026-12-12, KICT)', () => {
   // The advanced gauge turns its needle from 0 degrees at 0.2 to -180 at 1.0: -72 degrees is 0.52.
   const aoa = '<div class="aoa aoa-advanced aoa-caution"><div class="aoa-label">AOA</div><div class="aoa-gauge">' +

@@ -21,8 +21,11 @@ public readonly record struct C680ElecRow(string? Fs2024, string? Fs2020);
 /// package wires the generators straight to buses with no lines. There the rows read what the vendor's
 /// own MFD code reads on 2020 (SovereignMfdPlugins.js, its <c>is2024</c> branches):
 /// <c>ELECTRICAL GENALT BUS VOLTAGE/AMPS:n</c> (alternator 1 left, 2 right, 3 APU) and the bus-connection
-/// mirrors SOV_Logic.xml publishes (<c>L:SW_SOV_L_ELEC_BUS_TO_GEN</c> …), plus the battery amps the MFD
-/// computes and the main buses' own voltages, which 2020's stock bus model carries.
+/// mirrors SOV_Logic.xml publishes (<c>L:SW_SOV_L_ELEC_BUS_TO_GEN</c> …), plus the battery volts and amps the
+/// MFD shows and the main buses' own voltages, which 2020's stock bus model carries. The battery volts are the
+/// EIS's BATT V (<c>L:SW_SOV_ELECTRICAL_BATT_L/R_VOLTS</c>, the battery's bus while connected): the stock
+/// <c>ELECTRICAL BATTERY VOLTAGE:n</c> read 20.4 / 21.4 V against the EIS's 28 with the APU generator on line
+/// (measured 2026-12-14).
 ///
 /// Every key in both columns is registered whatever the simulator; each 2020-only key is an on-request
 /// readout on its own data definition, never in the shared batch, so a name the other sim refuses
@@ -69,8 +72,8 @@ public static class C680ElectricalSources
     /// <summary>The Electrical panel's status rows, in display order.</summary>
     public static IReadOnlyList<C680ElecRow> Electrical { get; } = new[]
     {
-        Both("C680_BATT_L_V"), Only2020("C680_BATT_L_A_FS2020"),
-        Both("C680_BATT_R_V"), Only2020("C680_BATT_R_A_FS2020"),
+        Split("C680_BATT_L_V"), Only2020("C680_BATT_L_A_FS2020"),
+        Split("C680_BATT_R_V"), Only2020("C680_BATT_R_A_FS2020"),
         Split("C680_GEN_L_ON"), Split("C680_GEN_L_V"), Split("C680_GEN_L_A"),
         Split("C680_GEN_R_ON"), Split("C680_GEN_R_V"), Split("C680_GEN_R_A"),
         Split("C680_APU_V"), Split("C680_APU_A"),

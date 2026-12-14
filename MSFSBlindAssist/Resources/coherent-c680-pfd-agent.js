@@ -99,6 +99,22 @@
     var col = hasCls(block, "aoa-warning") ? " red" : hasCls(block, "aoa-caution") ? " amber" : "";
     return "AOA " + value + col;
   }
+  // The V-speed bugs' numbers as the tape draws them (garminsdk AirspeedIndicator, WT G3000 PFD.js): below the tape's
+  // scale (on the ground) each set bug is an off-scale label, its value then its bug label ("105 AP"); with the speed
+  // on the scale the landing bugs (Vapp AP, Vref RF) also show a legend, its name then its value ("AP 105"). A bug
+  // drawn on the tape itself carries only its label, never a number, so it is not read. Each shown item is said as it
+  // reads, top to bottom.
+  function speedBugs(tape) {
+    var els = tape.querySelectorAll(".airspeed-vspeed-offscale-label, .airspeed-vspeed-legend"), items = [];
+    for (var i = 0; i < els.length; i++) {
+      if (!visible(els[i])) continue;
+      var t = shownLines(els[i]).replace(/,\s*/g, " "); if (!t) continue;
+      var r = els[i].getBoundingClientRect(); items.push({ t: t, x: r.left, y: r.top, i: i });
+    }
+    items.sort(function (a, c) { return (a.y - c.y) || (a.x - c.x) || (a.i - c.i); });
+    var out = []; for (var k = 0; k < items.length; k++) out.push(items[k].t);
+    return out.join(", ");
+  }
   A.extras = function () {
     try {
       var root = document.querySelector(".pfd-instrument-container"), rows = [];
@@ -113,9 +129,12 @@
         if (hasCls(b, "aoa")) { var ao = aoa(b); if (ao) rows.push(ao); continue; }
         if (hasCls(b, "airspeed")) {
           // The speed tape's VSPEEDS box (garminsdk AirspeedVSpeedAnnunciation): shown while not every takeoff V-speed
-          // bug is on (-takeoff) or, on an approach, not every landing one (-landing).
-          var vsa = b.querySelector(".airspeed-vspeed-annunciation");
-          if (vsa && visible(vsa)) rows.push("VSPEEDS flag: " + (hasCls(vsa, "airspeed-vspeed-annunciation-landing") ? "landing" : "takeoff") + " speed bugs not all shown");
+          // bug is on (-takeoff) or, on an approach, not every landing one (-landing). The tape renders one box per kind,
+          // each hiding itself with display:none, the landing one first (measured 2026-12-14): every box is checked.
+          var vsas = b.querySelectorAll(".airspeed-vspeed-annunciation");
+          for (var va = 0; va < vsas.length; va++)
+            if (visible(vsas[va])) rows.push("VSPEEDS flag: " + (hasCls(vsas[va], "airspeed-vspeed-annunciation-landing") ? "landing" : "takeoff") + " speed bugs not all shown");
+          var bugs = speedBugs(b); if (bugs) rows.push("Speed bugs: " + bugs);
           continue;
         }
         if (saidElsewhere(b)) continue;

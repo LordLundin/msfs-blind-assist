@@ -757,6 +757,19 @@
     if (/ syn-value-display-warning /.test(c)) return "amber";
     return limitColour(e);
   }
+  // Whether an element paints anything of its own: a size on screen and a background or a border in a colour that shows.
+  function paints(c) { return !!c && !/^transparent$/i.test(c) && !/^rgba\([^)]*,\s*0(\.0*)?\s*\)$/i.test(c); }
+  function drawsBox(e) {
+    if (!e || !visible(e)) return false;
+    try {
+      var cs = window.getComputedStyle(e);
+      if (paints(cs.backgroundColor)) return true;
+      var sides = ["Top", "Right", "Bottom", "Left"];
+      for (var s = 0; s < sides.length; s++)
+        if (parseFloat(cs["border" + sides[s] + "Width"]) > 0 && cs["border" + sides[s] + "Style"] !== "none" && paints(cs["border" + sides[s] + "Color"])) return true;
+    } catch (x) { }
+    return false;
+  }
   function summaryRows(root, rows) {
     var blocks = root.children;
     for (var b = 0; b < blocks.length; b++) {
@@ -778,8 +791,10 @@
         var parts = [];
         for (var k = 1; k < cols; k++) {
           var cell = rest[r + k], value = shownText(cell), col = colourWord(cell);
-          // A cell with no text is a coloured box (NO TAKEOFF's "active on previous takeoff"): only an alert colour is said.
-          if (!value) { if (col && col !== "green" && heads[k]) parts.push(heads[k].toLowerCase() + ": " + col); continue; }
+          // A cell with no text is said only when it draws a box (NO TAKEOFF's "active on previous takeoff"), and then only
+          // an alert colour. The vendor leaves the cell an empty 0 x 0 span carrying its row's colour class, which draws
+          // nothing (measured 2026-12-14: PARK BRAKE and FLAPS CHECK rows), so the class alone never speaks it.
+          if (!value) { if (col && col !== "green" && heads[k] && drawsBox(cell)) parts.push(heads[k].toLowerCase() + ": " + col); continue; }
           parts.push(value + (col && col !== "green" ? " " + col : ""));
         }
         rows.push(label + ": " + (parts.length ? parts.join(", ") : "none"));

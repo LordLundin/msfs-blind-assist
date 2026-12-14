@@ -15,9 +15,10 @@ function load(html) {
   const dom = new JSDOM('<!DOCTYPE html><html><body>' + html + '</body></html>');
   const { window } = dom;
   window.Element.prototype.getBoundingClientRect = function () {
-    return this.closest('.hide') ? { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } : { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 };
+    return this.closest('.hide, [data-size="0"]') ? { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } : { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 };
   };
-  window.getComputedStyle = () => ({ visibility: 'visible' });
+  // A fixture element paints a background only when it says so (data-bg), as the browser's transparent default.
+  window.getComputedStyle = e => ({ visibility: 'visible', backgroundColor: (e && e.getAttribute && e.getAttribute('data-bg')) || 'rgba(0, 0, 0, 0)' });
   global.window = window; global.document = window.document; global.NodeFilter = window.NodeFilter;
   assert.strictEqual(window.eval(AGENT), 'MSFSBA_DISP_INSTALLED');
   return window.__MSFSBA_C680_EIS;
@@ -121,11 +122,30 @@ test('the Summary synoptic reads each block as statements, columns and colours n
     '<div class="summary-no-takeoff-container"><div class="summary-block-title">NO TAKEOFF</div><div class="summary-three-col-grid">' +
     '<span class="title">MESSAGE<br>INPUT</span><span class="title"><br>CURRENT<br>STATUS</span><span class="title">ACTIVE ON<br>PREVIOUS<br>TAKEOFF</span>' +
     '<span>CABIN DOOR</span><span class="syn-value-display-green">OK</span><span class="syn-value-display-green"></span>' +
-    '<span>STABILIZER TRIM</span><span class="syn-value-display-warning">CHECK</span><span class="syn-value-display-warning"></span>' +
+    '<span>STABILIZER TRIM</span><span class="syn-value-display-warning">CHECK</span><span class="syn-value-display-warning" data-bg="rgb(255, 199, 96)"></span>' +
     '</div></div></div></div></div>');
   assert.deepStrictEqual(JSON.parse(A.pane('right')).rows, ['Pane: Summary', 'O2 PRESSURE: left 1800 PSI, right 1700 PSI',
     'LIGHTS', 'NAV: ON', 'BEACON: OFF',
     'NO TAKEOFF', 'CABIN DOOR: OK', 'STABILIZER TRIM: CHECK amber, active on previous takeoff: amber']);
+});
+
+// Measured 2026-12-14 (MYNN, MSFS 2020): the vendor leaves the "active on previous takeoff" cell an empty 0 x 0 span with
+// its row's colour class and no background or border; the screen draws nothing there, so nothing is said for it.
+test('the Summary says no colour for an empty cell that draws nothing, whatever its class', () => {
+  const grid = cells => '<div class="display-pane display-pane-right"><div class="display-pane-title-text">Summary</div><div class="display-pane-content">' +
+    '<div class="summary-synoptic-container"><div class="summary-no-takeoff-container"><div class="summary-block-title">NO TAKEOFF</div><div class="summary-three-col-grid">' +
+    '<span class="title">MESSAGE<br>INPUT</span><span class="title"><br>CURRENT<br>STATUS</span><span class="title">ACTIVE ON<br>PREVIOUS<br>TAKEOFF</span>' +
+    cells + '</div></div></div></div></div>';
+  let A = load(grid('<span>PARK BRAKE</span><span class="syn-value-display-warning">CHECK</span><span class="syn-value-display-warning" data-size="0"></span>' +
+    '<span>FLAPS</span><span class="syn-value-display-warning">CHECK</span><span class="syn-value-display-warning" data-size="0"></span>' +
+    '<span>CABIN DOOR</span><span class="syn-value-display-green">OK</span><span class="syn-value-display-green" data-size="0"></span>'));
+  assert.deepStrictEqual(JSON.parse(A.pane('right')).rows, ['Pane: Summary', 'NO TAKEOFF', 'PARK BRAKE: CHECK amber', 'FLAPS: CHECK amber', 'CABIN DOOR: OK']);
+  // A sized cell still says nothing while it paints no background or border (transparent).
+  A = load(grid('<span>PARK BRAKE</span><span class="syn-value-display-warning">CHECK</span><span class="syn-value-display-warning"></span>'));
+  assert.deepStrictEqual(JSON.parse(A.pane('right')).rows, ['Pane: Summary', 'NO TAKEOFF', 'PARK BRAKE: CHECK amber']);
+  // A painted box with no size draws nothing either.
+  A = load(grid('<span>PARK BRAKE</span><span class="syn-value-display-warning">CHECK</span><span class="syn-value-display-warning" data-size="0" data-bg="rgb(255, 199, 96)"></span>'));
+  assert.deepStrictEqual(JSON.parse(A.pane('right')).rows, ['Pane: Summary', 'NO TAKEOFF', 'PARK BRAKE: CHECK amber']);
 });
 
 test('the GPS Status pane reads its tables as rows and the satellites as one line (WT GpsStatusPane)', () => {

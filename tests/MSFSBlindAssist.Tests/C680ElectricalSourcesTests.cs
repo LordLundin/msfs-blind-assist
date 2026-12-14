@@ -84,6 +84,9 @@ public class C680ElectricalSourcesTests
     [InlineData("C680_APU_V_FS2020", "ELECTRICAL GENALT BUS VOLTAGE:3", SimVarType.SimVar)]
     [InlineData("C680_APU_A_FS2020", "ELECTRICAL GENALT BUS AMPS:3", SimVarType.SimVar)]
     [InlineData("C680_BATT_L_A_FS2020", "SW_SOV_ELECTRICAL_BATT_L_AMPS", SimVarType.LVar)]
+    // The EIS's BATT V (the battery's bus while connected): the stock ELECTRICAL BATTERY VOLTAGE:n read 20.4 V against its 28.5 (2026-12-14).
+    [InlineData("C680_BATT_L_V_FS2020", "SW_SOV_ELECTRICAL_BATT_L_VOLTS", SimVarType.LVar)]
+    [InlineData("C680_BATT_R_V_FS2020", "SW_SOV_ELECTRICAL_BATT_R_VOLTS", SimVarType.LVar)]
     [InlineData("C680_BUS_L_ELEC_V_FS2020", "ELECTRICAL MAIN BUS VOLTAGE:6", SimVarType.SimVar)]
     [InlineData("C680_BUS_R_EMER_V_FS2020", "ELECTRICAL MAIN BUS VOLTAGE:13", SimVarType.SimVar)]
     [InlineData("C680_BUS_R_AVN_V_FS2020", "ELECTRICAL MAIN BUS VOLTAGE:4", SimVarType.SimVar)]
@@ -323,6 +326,17 @@ public class C680ElectricalSourcesTests
         def.AttachSimVersion(() => "FS2024");
         Assert.Contains("C680_PRESS_DUMP_COVER", def.MonitorVariables().Keys);
         Assert.Contains(C680BreakerTable.Rows[0].Key, def.MonitorVariables().Keys);
+    }
+
+    // The First Officer's "BATT VOLTAGE 24 V minimum" check reads the row through SimKey: on 2020 the EIS's figure.
+    [Theory]
+    [InlineData("FS2020", "C680_BATT_L_V_FS2020")]
+    [InlineData("FS2024", "C680_BATT_L_V")]
+    public void TheBatteryVoltsReadersFollowTheSim(string sim, string expected)
+    {
+        var def = new SkywardC680Definition();
+        def.AttachSimVersion(() => sim);
+        Assert.Equal(expected, def.SimKey("C680_BATT_L_V"));
     }
 
     [Fact]

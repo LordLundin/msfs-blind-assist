@@ -259,6 +259,10 @@ public partial class SkywardC680Definition
         AddFlag(v, K("C680_APU_GEN_ON"), "SW_SOV_APU_GEN_CONN", "APU Generator", "Off line", "On line");
         AddFlag(v, K("C680_EXT_PWR_ON"), "SW_SOV_EXT_GEN_CONN", "External Power", "Disconnected", "Connected");
         AddFlag(v, K("C680_BUS_TIE_CONN"), "SW_SOV_BUS_TIE_CONN", "Bus Tie", "Open", "Closed");
+        // The MFD's battery volts: the battery's bus while it is connected (28.49 V with the APU generator on line, measured
+        // 2026-12-14), where the stock ELECTRICAL BATTERY VOLTAGE:n read the cell curve (20.4 / 21.4 V, capped at 25).
+        AddReadout(v, K("C680_BATT_L_V"), "SW_SOV_ELECTRICAL_BATT_L_VOLTS", "Left Battery Volts", "number", "F1");
+        AddReadout(v, K("C680_BATT_R_V"), "SW_SOV_ELECTRICAL_BATT_R_VOLTS", "Right Battery Volts", "number", "F1");
         // The MFD's battery amps (positive charging); the stock ELECTRICAL BATTERY LOAD:n read one shared -126.94 A for batteries 1, 2 and 4.
         AddReadout(v, "C680_BATT_L_A_FS2020", "SW_SOV_ELECTRICAL_BATT_L_AMPS", "Left Battery Amps", "number", "F0");
         AddReadout(v, "C680_BATT_R_A_FS2020", "SW_SOV_ELECTRICAL_BATT_R_AMPS", "Right Battery Amps", "number", "F0");
