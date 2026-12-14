@@ -33,8 +33,8 @@ internal readonly record struct VisualGuidanceStatus(VisualGuidanceReadoutPhase 
 /// <summary>The flare's call already said on final, before the flare starts: F repeats it (VG-22).</summary>
 internal enum VisualGuidanceFlareCall { None, Prepare, Flare }
 
-/// <summary>What the flare says as it stands now (2026-12-13): "Hold" climbing, "Sinking" sinking fast low down.</summary>
-internal enum VisualGuidanceFlareAdvice { None, Hold, Sinking }
+/// <summary>What the flare says as it stands now: "Nose down" or "Nose up" well off the cue (2026-12-14; "Hold" until then), "Sinking" sinking fast low down.</summary>
+internal enum VisualGuidanceFlareAdvice { None, NoseDown, Sinking, NoseUp }
 
 /// <summary>
 /// Composes F's sentence: the phase first, then where the aircraft is sideways, then where it is
@@ -65,7 +65,8 @@ internal static class VisualGuidanceStatusText
         if (s.PathLowFt is double low) w += $" {TooLowLine(low)}.";
         w += s.FlareAdvice switch
         {
-            VisualGuidanceFlareAdvice.Hold => " Hold.",
+            VisualGuidanceFlareAdvice.NoseDown => $" {NoseDownLine}.",
+            VisualGuidanceFlareAdvice.NoseUp => $" {NoseUpLine}.",
             VisualGuidanceFlareAdvice.Sinking => " Sinking.",
             _ => "",
         };
@@ -73,6 +74,8 @@ internal static class VisualGuidanceStatusText
     }
 
     /// <summary>"Sink rate": EGPWS Mode 1's outer boundary (2026-12-13).</summary>
+    /// <summary>The flare's spoken direction and its speed call (VG-33, 2026-12-14).</summary>
+    public const string NoseUpLine = "Nose up", NoseDownLine = "Nose down", AddPowerLine = "Add power";
     public const string SinkRateLine = "Sink rate";
 
     /// <summary>"Too low, terrain": under the terrain clearance floor (2026-12-13).</summary>

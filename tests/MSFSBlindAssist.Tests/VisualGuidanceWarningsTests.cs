@@ -180,8 +180,9 @@ public class VisualGuidanceWarningsTests
             Assert.EndsWith(" Sink rate. Too low, terrain.", VisualGuidanceStatusText.Compose(s));
             var v = new VisualGuidanceStatus(VisualGuidanceReadoutPhase.Vectoring, 14.2, 1.0, 0, 0, 2300, PathLowFt: -2150.4);
             Assert.EndsWith(" Too low, 2,150 feet below the path.", VisualGuidanceStatusText.Compose(v));
-            var f = new VisualGuidanceStatus(VisualGuidanceReadoutPhase.Flare, 0, 0, 0, -150, 30, FlareAdvice: VisualGuidanceFlareAdvice.Hold);
-            Assert.Equal("Flare, 30 feet. On the centreline. Target 150 down. Hold.", VisualGuidanceStatusText.Compose(f));
+            var f = new VisualGuidanceStatus(VisualGuidanceReadoutPhase.Flare, 0, 0, 0, -150, 30, FlareAdvice: VisualGuidanceFlareAdvice.NoseDown);
+            Assert.Equal("Flare, 30 feet. On the centreline. Target 150 down. Nose down.", VisualGuidanceStatusText.Compose(f));
+            Assert.EndsWith(" Nose up.", VisualGuidanceStatusText.Compose(f with { FlareAdvice = VisualGuidanceFlareAdvice.NoseUp }));
         }
         finally { CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = saved; }
     }

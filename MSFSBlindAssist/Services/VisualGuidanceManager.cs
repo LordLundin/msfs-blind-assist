@@ -150,8 +150,16 @@ public class VisualGuidanceManager : IDisposable
     // The flare's attitude ramp (VG-27, 2026-12-13), set when the flare starts: its start height and the cue then,
     // how far the ramp has come (never back), and the least target sink so far (it never steepens again).
     private double flareStartWheelFt = double.NaN, flareStartCueDeg = double.NaN, flareProgress, flareLeastSinkFpm = double.PositiveInfinity;
-    // The aircraft has stopped coming down since the flare started (a balloon): the cue never asks below the level attitude.
-    private bool flareStoppedDescending;
+    // The ground speed at the flare's start, where the level attitude was last learned (2026-12-14): the level attitude
+    // at the speed now and "Add power" are measured from it.
+    private double flareStartGsKt = double.NaN;
+    // The profile's zero-lift attitude (VisualGuidanceProfile.ZeroLiftAttitudeDeg); null keeps the learned level attitude.
+    private double? zeroLiftAttitudeDeg;
+    // The flare's spoken direction and "Add power" (VG-33, 2026-12-14).
+    private readonly VisualGuidanceNoseCallGate flareNoseCall = new();
+    private bool flareAddPowerSaid;
+    // The aircraft has climbed in this flare (a balloon): from then the ramp ends at the flare attitude of the speed now.
+    private bool flareBallooned;
     // The profile's flare attitude above the level attitude, degrees (VisualGuidanceProfile.FlareAboveLevelDeg).
     private double? flareAboveLevelDeg;
     // "Flare" and "Prepare to flare" have been said this approach; armed again only when climbing above the
@@ -223,7 +231,9 @@ public class VisualGuidanceManager : IDisposable
     // The warnings of 2026-12-13 (the C680 at KJFK 13L), measured the same way (2026-12-13).
     private const double HOLD_SINK_RATE_S = 1.0;           // "Sink rate" 0.80 s
     private const double HOLD_TOO_LOW_TERRAIN_S = 1.9;     // "Too low, terrain" 1.51 s
-    private const double HOLD_FLARE_HOLD_S = 0.8;          // "Hold" 0.59 s
+    private const double HOLD_NOSE_UP_S = 0.8;             // "Nose up" 0.69 s (2026-12-14)
+    private const double HOLD_NOSE_DOWN_S = 1.0;           // "Nose down" 0.84 s
+    private const double HOLD_ADD_POWER_S = 0.9;           // "Add power" 0.74 s
     private const double HOLD_SINKING_S = 1.0;             // "Sinking" 0.78 s
     private const double HOLD_RADIO_HEIGHT_S = 0.8;        // "50" 0.59 s, "20" 0.60 s, "30" 0.53 s, "10" 0.55 s
 
@@ -236,7 +246,7 @@ public class VisualGuidanceManager : IDisposable
     private readonly VisualGuidanceEnvelopeCall sinkRateCall = new();
     private readonly VisualGuidanceEnvelopeCall terrainCall = new();
     // In the flare (2026-12-13): "Hold" said for this balloon, "Sinking" said for this sink; armed again when it ends.
-    private bool flareHoldSaid, flareSinkingSaid;
+    private bool flareSinkingSaid;
     // The radio heights still to say on the way down (the profile's RadioHeightCalloutsFt); a go-around arms them again.
     private readonly SortedSet<int> armedRadioHeights = new();
     private double? previousWheelFt;
@@ -461,8 +471,9 @@ public class VisualGuidanceManager : IDisposable
                         && PlanFloorErrorFt(heightFt, status.DistanceNm).FloorErrorFt < -VisualGuidanceVertical.TooLowMarginFt(status.DistanceNm, glideslopeAngleDeg)
                 ? PlanFloorErrorFt(heightFt, status.DistanceNm).PathErrorFt : null,
             FlareAdvice = phase != VisualGuidanceReadoutPhase.Flare || touchdown.HasLanded ? VisualGuidanceFlareAdvice.None
-                : -sinkFpm > tuning.FlareHoldClimbFpm ? VisualGuidanceFlareAdvice.Hold
+                : previousDesiredPitch - currentPitch <= -tuning.FlareNoseCallDeg ? VisualGuidanceFlareAdvice.NoseDown
                 : sinkFpm > tuning.FlareSinkingFpm && wheelFt <= tuning.FlareSinkingWheelFt ? VisualGuidanceFlareAdvice.Sinking
+                : previousDesiredPitch - currentPitch >= tuning.FlareNoseCallDeg ? VisualGuidanceFlareAdvice.NoseUp
                 : VisualGuidanceFlareAdvice.None,
         };
         return VisualGuidanceStatusText.Compose(status);
@@ -634,7 +645,7 @@ public class VisualGuidanceManager : IDisposable
         tooLowPlanCall.Reset();
         sinkRateCall.Reset();
         terrainCall.Reset();
-        flareHoldSaid = flareSinkingSaid = false;
+        flareSinkingSaid = false;
         armedRadioHeights.Clear();
         foreach (int h in profile.RadioHeightCalloutsFt) armedRadioHeights.Add(h);
         previousWheelFt = null;
@@ -649,7 +660,11 @@ public class VisualGuidanceManager : IDisposable
         flareStartWheelFt = flareStartCueDeg = double.NaN;
         flareProgress = 0.0;
         flareLeastSinkFpm = double.PositiveInfinity;
-        flareStoppedDescending = false;
+        flareStartGsKt = double.NaN;
+        flareBallooned = false;
+        flareAddPowerSaid = false;
+        flareNoseCall.Reset();
+        zeroLiftAttitudeDeg = profile.ZeroLiftAttitudeDeg;
         flareAboveLevelDeg = profile.FlareAboveLevelDeg;
         flareCalled = false;
         flarePrepareCalled = false;
@@ -1170,11 +1185,16 @@ public class VisualGuidanceManager : IDisposable
             if (toneStyle == VisualGuidanceToneStyle.OneTone)
             {
                 // One tone (VG-34): the desired tone says the correction; the follower stays silent.
+                // In the flare the pitch error plays on the flare's own, narrower scale (2026-12-14): the tone was
+                // configured for the profile's range, so the error is stretched by the two ranges' ratio.
+                double toneRangeDeg = visualGuidanceProfile.TonePitchRangeDeg;
+                double pitchRangeDeg = currentPhase == GuidancePhase.Flare
+                    ? VisualGuidanceOneTone.FlarePitchRangeDeg(toneRangeDeg, VerticalTuningForHarness.FlareTonePitchRangeDeg) : toneRangeDeg;
                 var cue = oneTone.Update(desiredPitch - currentPitch, desiredBank - currentBankStandard,
-                                         visualGuidanceProfile.TonePitchRangeDeg, visualGuidanceProfile.ToneBankRangeDeg);
+                                         pitchRangeDeg, visualGuidanceProfile.ToneBankRangeDeg);
                 if (desiredAttitudeTone != null)
                 {
-                    desiredAttitudeTone.UpdatePitch(cue.PitchErrorDeg);
+                    desiredAttitudeTone.UpdatePitch(cue.PitchErrorDeg * toneRangeDeg / pitchRangeDeg);
                     ApplyBank(desiredAttitudeTone, cue.BankErrorDeg);
                     desiredAttitudeTone.SetPulseRate(cue.PulseHz);
                 }
@@ -1342,7 +1362,10 @@ public class VisualGuidanceManager : IDisposable
             flareStartCueDeg = hasPreviousCommand ? previousDesiredPitch : currentPitch;
             flareProgress = 0.0;
             flareLeastSinkFpm = double.PositiveInfinity;
-            flareStoppedDescending = false;
+            flareStartGsKt = currentGroundSpeedKnots;
+            flareBallooned = false;
+            flareAddPowerSaid = false;
+            flareNoseCall.Reset();
             SayFlareWhenDue(wheelHeightAGL, sinkFpm, tuning);
             return;
         }
@@ -1889,7 +1912,10 @@ public class VisualGuidanceManager : IDisposable
             flareLeastSinkFpm = VisualGuidanceFlare.TargetSinkNeverSteeper(
                 VisualGuidanceFlare.TargetSinkFpm(wheelFt, flareTauS, tuning.TouchdownSinkFpm), flareLeastSinkFpm,
                 actualSinkFpm, tuning.TouchdownSinkFpm);
-            double targetSinkFpm = flareLeastSinkFpm;
+            // Never under the recovery sink for this height (2026-12-14): a balloon to 80 ft is asked back down at
+            // 450 fpm, not held at the 150 fpm it had reached.
+            double recoverySinkFpm = VisualGuidanceFlare.RecoverySinkFpm(wheelFt, tuning.TouchdownSinkFpm, tuning.FlareRecoveryTauS, tuning.FlareRecoverySinkFpm);
+            double targetSinkFpm = Math.Max(flareLeastSinkFpm, recoverySinkFpm);
             lastTargetDescentDeg = VisualGuidanceFlare.DescentDeg(targetSinkFpm, currentGroundSpeedKnots);
             double actualDescentDeg = VisualGuidanceFlare.DescentDeg(actualSinkFpm, currentGroundSpeedKnots);
             flareProgress = VisualGuidanceFlare.RampProgress(flareProgress, wheelFt, flareStartWheelFt, tuning.FlareRampPower);
@@ -1897,10 +1923,21 @@ public class VisualGuidanceManager : IDisposable
             // sink's attitude). Once the aircraft has stopped coming down (a balloon) the ramp never asks below it again,
             // nor below the level attitude where the profile's flare attitude is above it (the C680).
             double aboveLevel = flareAboveLevelDeg ?? -VisualGuidanceFlare.DescentDeg(tuning.TouchdownSinkFpm, currentGroundSpeedKnots);
-            if (actualDescentDeg <= 0) flareStoppedDescending = true;
-            double attitude = VisualGuidanceFlare.AttitudeDeg(flareStartCueDeg, trimLearner.TrimDeg, aboveLevel, flareProgress);
-            if (flareStoppedDescending) attitude = Math.Max(attitude, trimLearner.TrimDeg + aboveLevel);
+            // The ramp ends at the flare attitude of the speed the flare started at: held as the aircraft slows, it
+            // settles onto the runway. Raised with the falling speed, the harness's C680 floated 2,300 to 2,900 ft further.
+            // The level attitude at the speed now (2026-12-14): slowing at idle it rises, where the profile measured how.
+            // Only after a balloon (the aircraft has climbed in this flare), when the speed is spent high up: asked the
+            // learned attitude 20 kt slower, the aircraft drops (the harness's balloons landed at 262 to 393 fpm).
+            if (actualSinkFpm <= 0) flareBallooned = true;
+            double levelDeg = VisualGuidanceFlare.LevelAttitudeAtSpeed(trimLearner.TrimDeg, flareStartGsKt, currentGroundSpeedKnots, zeroLiftAttitudeDeg);
+            double attitude = VisualGuidanceFlare.AttitudeDeg(flareStartCueDeg, flareBallooned ? levelDeg : trimLearner.TrimDeg, aboveLevel, flareProgress);
             double cue = VisualGuidanceFlare.RampCueDeg(attitude, lastTargetDescentDeg, actualDescentDeg, tuning.FlareCorrectionGain);
+            // Floating or ballooning (2026-12-14): the cue comes down to the attitude that flies the recovery sink, the
+            // flare attitude less the angle of what that sink is above the touchdown sink, so on the ground it is the
+            // flare attitude itself. Until then a balloon was asked the flare attitude or more, and "Hold".
+            double recoveryAttitude = levelDeg + aboveLevel
+                - VisualGuidanceFlare.DescentDeg(recoverySinkFpm - tuning.TouchdownSinkFpm, currentGroundSpeedKnots);
+            cue = VisualGuidanceFlare.BalloonCueDeg(cue, recoveryAttitude, actualSinkFpm, recoverySinkFpm, tuning.FlareRecoveryBandFpm);
             double flarePitch = Math.Clamp(RateLimited(previousDesiredPitch, cue, maxPitchRateDegPerSec), -12.0, 12.0);
             // F and the record give the target as a rate (+ a climb).
             lastCalculatedTargetFPM = -targetSinkFpm;
@@ -2197,17 +2234,24 @@ public class VisualGuidanceManager : IDisposable
     private void SayFlareAdvice(double wheelFt, double sinkFpm, VisualGuidanceVerticalTuning tuning)
     {
         if (!double.IsFinite(sinkFpm)) return;
-        if (sinkFpm >= 0) flareHoldSaid = false;
-        else if (!flareHoldSaid && -sinkFpm > tuning.FlareHoldClimbFpm)
-        {
-            flareHoldSaid = true;
-            Say("Hold", immediate: false, HOLD_FLARE_HOLD_S);
-        }
         if (sinkFpm < tuning.FlareSinkingFpm - FLARE_SINKING_REARM_FPM) flareSinkingSaid = false;
         else if (!flareSinkingSaid && sinkFpm > tuning.FlareSinkingFpm && wheelFt <= tuning.FlareSinkingWheelFt)
         {
             flareSinkingSaid = true;
+            flareNoseCall.Said(VisualGuidanceNoseCall.Up);
             Say("Sinking", immediate: false, HOLD_SINKING_S);
+        }
+        // The cue this update less the pitch flown (the cue is computed before the callouts).
+        switch (flareNoseCall.Next(previousDesiredPitch - currentPitch, frameSeconds, tuning.FlareNoseCallDeg, tuning.FlareNoseCallRepeatS))
+        {
+            case VisualGuidanceNoseCall.Up: Say(VisualGuidanceStatusText.NoseUpLine, immediate: false, HOLD_NOSE_UP_S); break;
+            case VisualGuidanceNoseCall.Down: Say(VisualGuidanceStatusText.NoseDownLine, immediate: false, HOLD_NOSE_DOWN_S); break;
+        }
+        if (!flareAddPowerSaid && VisualGuidanceAddPower.Due(flareStartGsKt, currentGroundSpeedKnots, wheelFt,
+                tuning.FlareAddPowerLossKt, tuning.FlareAddPowerWheelFt))
+        {
+            flareAddPowerSaid = true;
+            Say(VisualGuidanceStatusText.AddPowerLine, immediate: false, HOLD_ADD_POWER_S);
         }
     }
 
