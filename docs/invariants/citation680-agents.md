@@ -26,7 +26,8 @@ Each section is the complete text of one rule. Its one-line form, under the same
 
 ## C680-30
 
-- A group title is ONLY a `<label>` or a class ending in `title`, placed BEFORE the group's first button. "-label" classes are value captions (Landing Data's "Landing Weight" after its buttons, Weight and Fuel's `wf-label-value-row`) and named unrelated buttons when they were accepted. Split from C680-9 on 2026-12-06. → [citation680.md](../citation680.md)
+- A group title is ONLY a `<label>` or a class ending in `title`, placed BEFORE the group's first button. "-label" classes are value captions (Landing Data's "Landing Weight" after its buttons, Weight and Fuel's `wf-label-value-row`) and named unrelated buttons when they were accepted. Split from C680-9 on 2026-12-06.
+- Not a group title: the section heading and grid column the agent's `placeName` puts before a button (2026-12-14 audit). A "-label" heading counts there only when it captions no value and spans the button inside its own parent, so Landing Data's "Landing Weight" (a caption with a value) still names nothing. → [citation680.md](../citation680.md)
 
 ## C680-10
 

@@ -158,11 +158,36 @@ What the rows say beyond the button text (measured 2026-09-15):
   A row's second button that says nothing on its own takes the first button's name: "Vapp: 117
   KT", "Traffic: Settings", "Connext Radar: 1000 NM". Captions read with their values ("VS REQ:
   blank FPM"); Nearest lists keep units with numbers ("270°, 2.9 NM, ILS, 7015 FT, EICK Cork").
-- **Toggles say on or off** ("MIC, on", "Marker, off", "ACARS Enabled, on"); tabs are rows
+- **Toggles say on or off** ("COM1: MIC, on", "Marker, off", "ACARS Enabled, on"); tabs are rows
   ("Freqs tab, selected"); a list row's text names its button ("BVI4MF, EGNX-EKCH, Ready for
   Import, Import"); a radio row carries its volume ("COM1, on, volume 100%") and its frequency
-  button reads "124.850, standby 124.850"; Initialization tasks say "completed" or "not
+  button reads "COM1: 124.850, standby 124.850"; Initialization tasks say "completed" or "not
   completed".
+- **Added by the 2026-12-14 page audit** (C680-FINDINGS/touchscreen-audit-2026-12-14.md; pinned in
+  `tools/c680-efb-test/gtc-pages.test.js` against 24 pages captured live, `fixtures/gtc`):
+  - A picture-only button is named by its picture's file name ("Direct To", "Minus", "Plus"); a labelled
+    button whose picture is a level says it ("Map Detail, declutter 3").
+  - A caption pairs with a value however the page names them: a `<label>`, `subheading`, `-header`, `-title`
+    or `-label` caption; a `-value` value, a bare (unclassed) one, the one other element with text in the
+    caption's field, or one whose class is the caption's without "-label" ("Status: Ready To Execute").
+    A touch button that holds buttons is a group: its own text is read as text (Temperature's zones).
+  - A button takes the heading over it (an h1–h6, a `<label>`, or a class ending header, heading, title,
+    or label when it captions no value; nearest above, spanning the button, in the heading's own parent) and,
+    when terse (a value, a state word, up to three characters), the cell of a header row (two or more short
+    texts on one line, no buttons) whose centre it alone covers: "Ignition, L: Normal, selected". Never on a
+    keyboard or keypad page, never in a list row. This is a heading, not a group title ([C680-30]).
+  - A list under a row the page names a header (`nearest-page-header`) reads each cell with its column:
+    "BRG 182°, DIS 0.6 NM, APPR/RWY ILS 11129 FT, MYNN Lynden Pindling Intl". A list row's later buttons take
+    the first one's name ("Track Vector: 60 seconds"), unless either is a `gtc-directory-button`.
+  - `touch-button-highlight` (a choice list's current item) and `gtc-button-selected` (MFD Home's pane
+    selector) read ", selected"; a state-word toggle with no twin reads on or off ("Enable, on").
+  - A `.touch-slider` is a row: its own `-slider` class or the heading over it, the thumb's share of the
+    travel and the text the thumb sits on ("Cabin Rate slider: 17%, at Normal"). Read only.
+  - Text with inline highlights (`<b>`) is read one row per `<br>` line (NOTAMs). A lone operator is a
+    cell of its own; one inside "EGNX-EKCH" is not arithmetic. INIT (`init-button`) is listed with the
+    page's buttons, as Enter is. Ctrl+G with an overlay slide-out open presses the bar's slot-1 (Back)
+    first. After a press on the same layer the window keeps the cursor on the pressed button
+    (`C680GtcRows.PressedRowAfter`).
 - **Blank entry fields read "blank"** instead of a run of underscores or dashes, and the Weight
   and Fuel worksheet's operator cells read "plus", "minus", "equals", "at". The Garmin slashed
   zero and the direct-to glyph (Ð) are spoken as 0 and "Direct To".
