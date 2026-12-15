@@ -865,6 +865,7 @@ public partial class MainForm
         _goAroundConfirmToken++;
 
         // Update the aircraft instance
+        WireControlStateChanged(currentAircraft, newAircraft);
         currentAircraft = newAircraft;
         WatchPanelVariant();
 

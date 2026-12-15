@@ -254,9 +254,9 @@ public sealed class C680ModeButtonsTests
         => Assert.Equal(C680UnreadPressStep.Wait, C680FocusedPress.Step(new C680FocusedPress("C680_AP_YD", 1, null, 0), null, 500));
 
     [Theory]
-    [InlineData("C680_AP_MASTER", 0, "AP Button: Off")]
-    [InlineData("C680_AP_MASTER", 1, "AP Button: Engaged")]
-    [InlineData("C680_AP_YD", 1, "YD Button: On")]
+    [InlineData("C680_AP_MASTER", 0, "AP: Off")]
+    [InlineData("C680_AP_MASTER", 1, "AP: On")]
+    [InlineData("C680_AP_YD", 1, "YD: On")]
     public void AnUnreadPressIsSaidInItsRowsWords(string row, double value, string line)
     {
         var saved = CultureInfo.CurrentCulture;

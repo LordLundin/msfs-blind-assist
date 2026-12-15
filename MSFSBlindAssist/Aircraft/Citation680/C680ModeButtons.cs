@@ -34,7 +34,7 @@ internal sealed record C680FocusedPress(string? Row, double Expected, string? Fm
             : rowValue is { } v && Math.Abs(v - press.Expected) < 0.001 ? C680UnreadPressStep.Speak
             : C680UnreadPressStep.Wait;
 
-    /// <summary>The row's own line for the value, as its announcement says it: "AP Button: Engaged". Pure.</summary>
+    /// <summary>The row's own line for the value, as its announcement says it: "AP: On". Pure.</summary>
     public static string Line(SimVarDefinition row, double value)
         => $"{row.DisplayName}: {(row.ValueDescriptions.TryGetValue(Math.Round(value), out var word) ? word : value > 0.5 ? "On" : "Off")}";
 }
@@ -142,6 +142,50 @@ public static class C680ModeButtons
             parts.Add(Part(fma.VerticalActive, false));
         return string.Join(", ", parts);
     }
+
+    // The mode buttons whose state the FMA words: the GMC's modes (VNAV by its manager's state row).
+    private static readonly HashSet<string> ModeWordRows = new(StringComparer.Ordinal)
+        { Hdg.Key, Nav.Key, Apr.Key, Bc.Key, Alt.Key, Vs.Key, Flc.Key, Vnav.StateKey! };
+
+    /// <summary>Whether <paramref name="row"/> is a mode button's state, said in <see cref="Words"/>.</summary>
+    public static bool UsesModeWords(string row) => ModeWordRows.Contains(row);
+
+    /// <summary>The row a VNAV press is read from (the VNAV manager's state: 0 Disabled, 1 Off, 2 On).</summary>
+    public static string VnavStateKey => Vnav.StateKey!;
+
+    /// <summary>
+    /// A mode button's state as the panel button and the Ctrl+P window both say it (the owner, 2026-12-15: "armed, on or
+    /// off; look at approach for an example"): the FMA's own words where it has more to say (APR "LOC, GS armed", NAV
+    /// "FMS armed", ALT "ALTS", <see cref="StateFromFma"/>), else "Armed" while the FMA shows the mode armed only, "On"
+    /// while it is on, "Off" while it is off. VNAV is "On" while the FMA flies a VNAV vertical mode (VPATH, VALT …),
+    /// "Armed" while it is enabled and flies none, "Off", and "Disabled" as its manager names that. With the FMA unread
+    /// a mode that is on is "On". Pure.
+    /// </summary>
+    public static string Words(string key, double value, C680FmaReading? fma, bool approachOn, string approachVertical)
+    {
+        if (key == Vnav.StateKey)
+        {
+            int state = (int)Math.Round(value);
+            if (state <= 0) return "Disabled";
+            if (state == 1) return Off;
+            return fma is null || IsVnavActive(fma.VerticalActive) ? On : Armed;
+        }
+        if (value < 0.5) return Off;
+        if (fma is null) return On;
+        string modes = StateFromFma(key, fma, approachOn, approachVertical);
+        if (modes.Length > 0) return modes;
+        string label = key == Hdg.Key ? Hdg.Name : key == Vs.Key ? Vs.Name : key == Flc.Key ? Flc.Name : "";
+        bool armedOnly = label.Length > 0
+            && (fma.LateralArmed == label || fma.VerticalArmed == label)
+            && fma.LateralActive != label && fma.VerticalActive != label;
+        return armedOnly ? Armed : On;
+    }
+
+    private const string On = "On", Off = "Off", Armed = "Armed";
+
+    /// <summary>VNAV flies the vertical mode: the PFD draws its V before an active vertical mode ("VPATH"), never "VS" itself.</summary>
+    private static bool IsVnavActive(string verticalActive)
+        => verticalActive.Length > 1 && verticalActive[0] == 'V' && verticalActive != Vs.Name;
 
     /// <summary>
     /// The approach's vertical mode as last seen armed, kept while APR is on (the FMA's approach slot empties as the mode

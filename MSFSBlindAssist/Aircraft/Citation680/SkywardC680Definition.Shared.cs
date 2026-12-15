@@ -102,6 +102,7 @@ public partial class SkywardC680Definition
     /// <summary>The row that confirms a press now: the mode's row while the mode is on, else the mark; null when nothing does.</summary>
     private string? PressReadBackNow(string buttonKey)
     {
+        if (C680Pushes.ByKey(buttonKey) is { } push) return C680Pushes.StateRowIn(push, Sim);   // the running simulator's row
         if (!PressReadBackMarks.TryGetValue(buttonKey, out var row)) return null;
         return PressReadBackModes.TryGetValue(buttonKey, out var mode) && Live(mode.modeKey) >= 0.5 ? mode.row : row;
     }
@@ -164,9 +165,48 @@ public partial class SkywardC680Definition
         => PressLabelEchoes.TryGetValue(buttonKey, out var e) && now is { } x && e.after(x) is { } expected
             ? (e.row, expected) : null;
 
-    /// <summary>A panel press of a button its label reads back: MainForm marks the row (<see cref="ReaderReadsPress"/>).</summary>
+    /// <summary>
+    /// A panel press of a button its label reads back: MainForm marks the row (<see cref="ReaderReadsPress"/>). A latching
+    /// push (<see cref="C680Pushes"/>) marks its state row at the other state, as one push leaves it.
+    /// </summary>
     public override (string row, double expected)? PanelPressEcho(string buttonKey)
-        => PressLabelEchoes.TryGetValue(buttonKey, out var e) ? PressLabelEcho(buttonKey, RowNow(e.row)) : null;
+    {
+        if (C680Pushes.ByKey(buttonKey) is { } push)
+        {
+            string row = C680Pushes.StateRowIn(push, Sim);
+            return RowNow(row) is { } now && GetVariables().TryGetValue(row, out var def) && PushLeaves(def, now) is { } after
+                ? (row, after) : null;
+        }
+        return PressLabelEchoes.TryGetValue(buttonKey, out var e) ? PressLabelEcho(buttonKey, RowNow(e.row)) : null;
+    }
+
+    /// <summary>
+    /// The value one push leaves a latching push's two-state row at, from its value now: the other state. A row read
+    /// through a classifier (RUN/STOP's mixture lever, 0 or 100 percent, <see cref="SimVarDefinition.ValueToDescriptionKey"/>)
+    /// lands at the other end of the lever. Null for a row of more than two states. Pure.
+    /// </summary>
+    internal static double? PushLeaves(SimVarDefinition row, double now)
+    {
+        if (row.ValueDescriptions.Count != 2) return null;
+        bool on = row.DescriptionKeyFor(now) >= 0.5;
+        return row.ValueToDescriptionKey != null ? (on ? 0 : 100) : (on ? 0 : 1);
+    }
+
+    /// <summary>
+    /// Every latching push's panel button (<see cref="C680Pushes"/>): named as its state row, its label that row's state
+    /// ("Left BATT: On", the autopilot's in the FMA's words, <see cref="ButtonStateText"/>), its press confirmed by that
+    /// row (the reader reads the new label, the row is marked for the press: <see cref="PanelPressEcho"/>; a press that
+    /// moves nothing says "&lt;name&gt; pressed", <see cref="AwaitStateRowConfirmation"/>). Built after every panel's rows.
+    /// </summary>
+    private static void AddPushButtons(Dictionary<string, SimVarDefinition> v)
+    {
+        foreach (var push in C680Pushes.All)
+        {
+            AddButton(v, push.Key, v[push.StateKey].DisplayName);
+            v[push.Key].StateVariables = C680Pushes.StateRows(push);
+            ConfirmedBy(v, push.Key, push.StateKey);
+        }
+    }
 
     /// <summary>A row's value now: the cache first (MainForm's copy leads the definition's), else the definition's own; null unread.</summary>
     private double? RowNow(string row) => _mirrorTarget?.GetCachedVariableValue(row) ?? (Has(row) ? Live(row) : null);
@@ -178,11 +218,18 @@ public partial class SkywardC680Definition
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string[] rows, Func<double[], string?>? describe)> ButtonStates = new(StringComparer.Ordinal);
 
     /// <summary>For the tests: the rows a button's label state is read from, or null for a plain button.</summary>
-    internal static IReadOnlyList<string>? ButtonStateRowsOf(string buttonKey) => ButtonStates.TryGetValue(buttonKey, out var s) ? s.rows : null;
+    internal static IReadOnlyList<string>? ButtonStateRowsOf(string buttonKey)
+        => C680Pushes.ByKey(buttonKey) is { } push ? C680Pushes.StateRows(push)
+            : ButtonStates.TryGetValue(buttonKey, out var s) ? s.rows : null;
 
     /// <summary>A stateful button's label state now, or null while a row it reads is undelivered (the label stays the plain name).</summary>
     internal string? ButtonStateText(string buttonKey)
     {
+        if (C680Pushes.ByKey(buttonKey) is { } push)
+        {
+            string row = C680Pushes.StateRowIn(push, Sim);
+            return RowNow(row) is { } now ? RowStateWords(row, now) : null;
+        }
         if (!ButtonStates.TryGetValue(buttonKey, out var s)) return null;
         var values = new double[s.rows.Length];
         for (int i = 0; i < s.rows.Length; i++)
@@ -193,8 +240,19 @@ public partial class SkywardC680Definition
             values[i] = value;
         }
         if (s.describe != null) return s.describe(values);
-        return GetVariables().TryGetValue(s.rows[0], out var row)
-               && row.ValueDescriptions.TryGetValue(Math.Round(values[0]), out var words) ? words : null;
+        return RowStateWords(s.rows[0], values[0]);
+    }
+
+    /// <summary>
+    /// A state row's words for a button's label: an autopilot mode's in the FMA's words, armed, on or off
+    /// (<see cref="C680ModeButtons.Words"/>), as the Ctrl+P window says them; any other row's own words. Null when the
+    /// row has no word for the value.
+    /// </summary>
+    private string? RowStateWords(string row, double value)
+    {
+        if (C680ModeButtons.UsesModeWords(row)) return ModeButtonWords(row, value);
+        return GetVariables().TryGetValue(row, out var def)
+               && def.ValueDescriptions.TryGetValue(Math.Round(def.DescriptionKeyFor(value)), out var words) ? words : null;
     }
 
     public override bool TryDescribeControlState(string varKey, out string stateText)

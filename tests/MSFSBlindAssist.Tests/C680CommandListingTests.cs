@@ -31,9 +31,14 @@ public class C680CommandListingTests
 
     private static string? LVarOf(string key) => Vars.TryGetValue(key, out var d) && d.Type == SimVarType.LVar ? d.Name : null;
 
-    /// <summary>Every control on every panel, as the panels list them (both simulators' keys of a per-simulator control).</summary>
+    /// <summary>
+    /// Every control on every panel, as the panels list them (both simulators' keys of a per-simulator control), and the
+    /// state rows of the latching pushes (C680Pushes): the panel shows each as its push button, and the First Officer,
+    /// the hotkeys and the checklists still set the row to a position.
+    /// </summary>
     private static IEnumerable<string> ControlKeys()
-        => Def.GetPanelControls().Values.SelectMany(k => k).Distinct(StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal);
+        => Def.GetPanelControls().Values.SelectMany(k => k).Concat(C680Pushes.All.SelectMany(C680Pushes.StateRows))
+            .Distinct(StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal);
 
     private static IEnumerable<double> ValuesOf(string key)
     {

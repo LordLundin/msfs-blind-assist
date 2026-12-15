@@ -25,15 +25,16 @@ public partial class SkywardC680Definition
         var v = new Dictionary<string, SimVarDefinition>();
 
         // ---- Electrical
-        AddSwitch(v, "C680_BATT_L", "SW_SOV_ELEC_BATT_1", "Left BATT Button");
-        AddSwitch(v, "C680_BATT_R", "SW_SOV_ELEC_BATT_2", "Right BATT Button");
+        // The latching pushes' rows (C680Pushes): each panel button shows its row and presses as the cockpit push does.
+        AddSwitch(v, "C680_BATT_L", "SW_SOV_ELEC_BATT_1", "Left BATT");
+        AddSwitch(v, "C680_BATT_R", "SW_SOV_ELEC_BATT_2", "Right BATT");
         AddSelector(v, "C680_STBY_PWR", "XMLVAR_BatterySTBY_SwitchState", "STBY PWR Switch", new[] { "On", "Off", "Test" });
-        AddSwitch(v, "C680_AVN_L", "SW_SOV_ELEC_AVN_1", "Left AVN Button");
-        AddSwitch(v, "C680_AVN_R", "SW_SOV_ELEC_AVN_2", "Right AVN Button");
-        AddSwitch(v, "C680_ELEC_L", "SW_SOV_ELEC_ELEC_L", ElecLeft + ButtonSuffix, "Emer", "Norm");
-        AddSwitch(v, "C680_ELEC_R", "SW_SOV_ELEC_ELEC_R", ElecRight + ButtonSuffix, "Emer", "Norm");
-        AddSwitch(v, "C680_TRU_L", "SW_SOV_ELEC_TRU_1", "Left TRU Button");
-        AddSwitch(v, "C680_TRU_R", "SW_SOV_ELEC_TRU_2", "Right TRU Button");
+        AddSwitch(v, "C680_AVN_L", "SW_SOV_ELEC_AVN_1", "Left AVN");
+        AddSwitch(v, "C680_AVN_R", "SW_SOV_ELEC_AVN_2", "Right AVN");
+        AddSwitch(v, "C680_ELEC_L", "SW_SOV_ELEC_ELEC_L", ElecLeft, "Emer", "Norm");
+        AddSwitch(v, "C680_ELEC_R", "SW_SOV_ELEC_ELEC_R", ElecRight, "Emer", "Norm");
+        AddSwitch(v, "C680_TRU_L", "SW_SOV_ELEC_TRU_1", "Left TRU");
+        AddSwitch(v, "C680_TRU_R", "SW_SOV_ELEC_TRU_2", "Right TRU");
         // The switch positions live in B: input events the app cannot read; C680SwitchMirror copies them into these L:vars.
         AddSelector(v, "C680_GEN_L", C680SwitchMirror.GenLeft, "Left GEN Switch", new[] { "On", "Off", "Reset" });
         AddSelector(v, "C680_GEN_R", C680SwitchMirror.GenRight, "Right GEN Switch", new[] { "On", "Off", "Reset" });
@@ -41,7 +42,7 @@ public partial class SkywardC680Definition
         AddSelector(v, "C680_APU_GEN", C680SwitchMirror.ApuGen, "APU GEN Switch", new[] { "On", "Off", "Reset" });
         AddButton(v, "C680_BUS_TIE", BusTie,"The aircraft only answers this button airborne; on the ground the bus tie is automatic.");
         // 1 powers the interior buses (SOV_Logic.xml, the plugin's interior_sw): the checklist's NORM.
-        AddSwitch(v, "C680_INTERIOR", "SW_SOV_ELEC_CABIN_PWR", Interior + ButtonSuffix, "Off", "NORM");
+        AddSwitch(v, "C680_INTERIOR", "SW_SOV_ELEC_CABIN_PWR", Interior, "Off", "NORM");
         // The push-button lights, as the vendor's MFD plugin sets them (SovereignMfdPlugins.js, both
         // simulators): ELEC n from its ELEC-to-EMER bus connection, BUS TIE from the bus tie connection,
         // INTERIOR from interior power. What the lit legend says is not known from the package, so these
@@ -70,7 +71,7 @@ public partial class SkywardC680Definition
         // switch has three positions and the lights two, and whether they came on is the system's answer, not the pick.
         // Its row is on the Emergency Lights and Passenger Signs panel, beside the switch.
         AddLamp(v, "C680_EMER_LTS_ON", "SW_SOV_SAFETY_LIGHTS_ON", "Emergency Lights", "Off", "On");
-        AddSwitch(v, "C680_CABIN_INTERNET", C680SwitchMirror.CabinInternet, "Cabin Internet Button");
+        AddSwitch(v, "C680_CABIN_INTERNET", C680SwitchMirror.CabinInternet, "Cabin Internet");
         AddSimReadout(v, "C680_BATT_L_V", "ELECTRICAL BATTERY VOLTAGE:1", "Left Battery Volts", "volts", "F1");
         AddSimReadout(v, "C680_BATT_R_V", "ELECTRICAL BATTERY VOLTAGE:2", "Right Battery Volts", "volts", "F1");
         AddSimReadout(v, "C680_GEN_L_V", "ELECTRICAL GENERATOR VOLTAGE:1", "Left Generator Volts", "volts", "F1");
@@ -97,14 +98,14 @@ public partial class SkywardC680Definition
 
         // ---- APU
         AddSelector(v, "C680_APU_KNOB", "XMLVAR_APU_StarterKnob_Pos", "APU Knob", new[] { "Off", "On", "Start" });
-        AddSwitch(v, "C680_APU_BLEED", "SW_SOV_APU_BLEED", "APU BLEED AIR Button");
-        AddSwitch(v, "C680_MAX_COOL", "SW_SOV_MAX_COOL", "MAX COOL Button");
+        AddSwitch(v, "C680_APU_BLEED", "SW_SOV_APU_BLEED", "APU BLEED AIR");
+        AddSwitch(v, "C680_MAX_COOL", "SW_SOV_MAX_COOL", "MAX COOL");
         AddSimReadout(v, "C680_APU_RPM", "APU PCT RPM", "APU RPM Percent", "percent", "F0");
         AddFlag(v, "C680_APU_GEN_ON", "LINE CONNECTION ON:639", "APU Generator", "Off line", "On line", simvar: true);
         AddFlag(v, "C680_APU_FIRE", "SW_SOV_APU_FIRE_LIGHT", "APU FIRE Light", "Out", "Lit");
         // No APU bleed valve row: the valve's state is plugin-internal (a GSD pin the CAS reads for APU BLD VALVE OPEN /
         // CLOSED), and L:ELECTRICAL_APU_Bleed is only an enum entry in the plugin, never written (it read Closed with the
-        // valve open, 2026-12-06). The CAS line is the valve's voice; the APU BLEED AIR Button row shows the switch.
+        // valve open, 2026-12-06). The CAS line is the valve's voice; the APU BLEED AIR push button shows the switch.
 
         // ---- Engine Start
         AddButton(v, "C680_STARTER_L", "Left ENGINE STARTER", "Cranks the left engine; at 9 percent N2 press the left RUN/STOP to Run. The starter drops out itself.");
@@ -112,9 +113,9 @@ public partial class SkywardC680Definition
         AddButton(v, "C680_STARTER_DISENG", "STARTER DISENG");
         // MSFS 2024: the model's RunStop state is the mixture lever (0 Stop / 100 Run); the fuel valve reads 1 at rest.
         // MSFS 2020 reads the plugin's run input instead (C680_RUN_L_FS2020, below): there the mixture stays 100 at Stop.
-        AddSimState(v, "C680_RUN_L", "GENERAL ENG MIXTURE LEVER POSITION:1", "Left RUN/STOP Button",
+        AddSimState(v, "C680_RUN_L", "GENERAL ENG MIXTURE LEVER POSITION:1", "Left RUN/STOP",
             new() { [0] = "Stop", [1] = "Run" }, "percent");
-        AddSimState(v, "C680_RUN_R", "GENERAL ENG MIXTURE LEVER POSITION:2", "Right RUN/STOP Button",
+        AddSimState(v, "C680_RUN_R", "GENERAL ENG MIXTURE LEVER POSITION:2", "Right RUN/STOP",
             new() { [0] = "Stop", [1] = "Run" }, "percent");
         v["C680_RUN_L"].ValueToDescriptionKey = RunStopKey;
         v["C680_RUN_R"].ValueToDescriptionKey = RunStopKey;
@@ -124,8 +125,8 @@ public partial class SkywardC680Definition
         // FADEC fails; the CAS has no FADEC message, so these speak.
         AddLamp(v, "C680_FADEC_RESET_L_LIGHT", "FADEC_EXT_RESET_L", "Left FADEC RESET Light", "Out", "Lit");
         AddLamp(v, "C680_FADEC_RESET_R_LIGHT", "FADEC_EXT_RESET_R", "Right FADEC RESET Light", "Out", "Lit");
-        AddSwitch(v, "C680_TR_STOW_L", "SW_SOV_TR_EMER_STOW_L", "Left T/R EMER STOW Button");
-        AddSwitch(v, "C680_TR_STOW_R", "SW_SOV_TR_EMER_STOW_R", "Right T/R EMER STOW Button");
+        AddSwitch(v, "C680_TR_STOW_L", "SW_SOV_TR_EMER_STOW_L", "Left T/R EMER STOW");
+        AddSwitch(v, "C680_TR_STOW_R", "SW_SOV_TR_EMER_STOW_R", "Right T/R EMER STOW");
         // Each STARTER button's light is its engine's starter (SOV_Subtemplates.xml,
         // SW_SOV_ENGINE_Push_Starter_Template), and STARTER DISENG lights while either runs (SOV_Logic.xml,
         // SW_ENGINE_Push_Starter_Disengage_1_SEQ1). These two speak, which says the DISENG light too.
@@ -153,14 +154,14 @@ public partial class SkywardC680Definition
         AddFlag(v, "C680_ENG_RUN_R", "SW_SOV_ENGINE_RUN:2", "Right Engine Run Logic", "Stopped", "Run");
 
         // ---- Anti-Ice
-        AddSwitch(v, "C680_PITOT_L", "SW_SOV_AI_PITOT_L", "Left PITOT/STATIC Button");
-        AddSwitch(v, "C680_PITOT_R", "SW_SOV_AI_PITOT_R", "Right PITOT/STATIC Button");
-        AddSwitch(v, "C680_AI_ENG_L", "SW_SOV_AI_ENG_STAB_L", "Left ENG/STAB Anti-Ice Button");
-        AddSwitch(v, "C680_AI_ENG_R", "SW_SOV_AI_ENG_STAB_R", "Right ENG/STAB Anti-Ice Button");
-        AddSwitch(v, "C680_AI_WING_L", "SW_SOV_AI_WING_L", "Left WING Anti-Ice Button");
-        AddSwitch(v, "C680_AI_WING_R", "SW_SOV_AI_WING_R", "Right WING Anti-Ice Button");
-        AddSwitch(v, "C680_WING_XFLOW", "SW_SOV_WING_XFLOW", "WING XFLOW Button");
-        AddSwitch(v, "C680_WS_FAN", "SW_SOV_AI_WS_FAN", "Windshield Fan Button");
+        AddSwitch(v, "C680_PITOT_L", "SW_SOV_AI_PITOT_L", "Left PITOT/STATIC");
+        AddSwitch(v, "C680_PITOT_R", "SW_SOV_AI_PITOT_R", "Right PITOT/STATIC");
+        AddSwitch(v, "C680_AI_ENG_L", "SW_SOV_AI_ENG_STAB_L", "Left ENG/STAB Anti-Ice");
+        AddSwitch(v, "C680_AI_ENG_R", "SW_SOV_AI_ENG_STAB_R", "Right ENG/STAB Anti-Ice");
+        AddSwitch(v, "C680_AI_WING_L", "SW_SOV_AI_WING_L", "Left WING Anti-Ice");
+        AddSwitch(v, "C680_AI_WING_R", "SW_SOV_AI_WING_R", "Right WING Anti-Ice");
+        AddSwitch(v, "C680_WING_XFLOW", "SW_SOV_WING_XFLOW", "WING XFLOW");
+        AddSwitch(v, "C680_WS_FAN", "SW_SOV_AI_WS_FAN", "Windshield Fan");
         AddFlag(v, "C680_PITOT_HEAT_L", "PITOT HEAT SWITCH:1", "Left Pitot Heat", "Off", "On", simvar: true);
         AddFlag(v, "C680_PITOT_HEAT_R", "PITOT HEAT SWITCH:2", "Right Pitot Heat", "Off", "On", simvar: true);
         AddFlag(v, "C680_ENG_AI_L", "ENG ANTI ICE:1", "Left Engine Anti-Ice", "Off", "On", simvar: true);
@@ -316,10 +317,8 @@ public partial class SkywardC680Definition
 
     private static readonly string[] LineWords = { "Off line", "On line" };
 
-    // A push button and its light are named from one constant ([VAR-1]'s pair rule). A momentary push is a WinForms
-    // button, whose role the screen reader says, so its name is the constant alone; a latching push is a combo box
-    // and keeps the suffix.
-    private const string ButtonSuffix = " Button";
+    // A push button and its light are named from one constant ([VAR-1]'s pair rule). Every push, momentary or latching,
+    // is a WinForms button, whose role the screen reader says, so its name is the constant alone.
     private const string LightSuffix = " Light";
     private const string ElecLeft = "Left ELEC";
     private const string ElecRight = "Right ELEC";

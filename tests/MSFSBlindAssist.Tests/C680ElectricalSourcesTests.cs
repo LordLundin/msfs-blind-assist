@@ -196,6 +196,13 @@ public class C680ElectricalSourcesTests
         foreach (var row in C680ElectricalSources.Switches)
         {
             Assert.Equal(C680ElectricalSources.Fs2020Key(row.Fs2024!), row.Fs2020);
+            // A latching push (RUN/STOP) is one button in both simulators, reading the running one's row: neither row is listed.
+            if (C680Pushes.ByState(row.Fs2024!) is { } push)
+            {
+                Assert.Contains(controls, p => p.Value.Contains(push.Key));
+                Assert.DoesNotContain(controls, p => p.Value.Contains(row.Fs2024!) || p.Value.Contains(row.Fs2020!));
+                continue;
+            }
             var panel = controls.Single(p => p.Value.Contains(row.Fs2024!)).Value;
             Assert.Equal(panel.IndexOf(row.Fs2024!) + 1, panel.IndexOf(row.Fs2020!));
         }

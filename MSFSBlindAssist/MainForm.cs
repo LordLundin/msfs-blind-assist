@@ -511,6 +511,7 @@ public partial class MainForm : Form
         // Load last selected aircraft from settings
         var settings = MSFSBlindAssist.Settings.SettingsManager.Current;
         currentAircraft = LoadAircraftFromCode(settings.LastAircraft ?? "A320");
+        WireControlStateChanged(null, currentAircraft);
 
         // Wire distance formatter to the active settings unit.
         MSFSBlindAssist.Services.DistanceFormatter.UnitProvider =
