@@ -21,23 +21,25 @@ public partial class SkywardC680Definition
         var v = new Dictionary<string, SimVarDefinition>();
 
         // ---- Autopilot and Flight Director (GMC 7200)
-        AddSimSwitch(v, "C680_AP_MASTER", "AUTOPILOT MASTER", "AP Button", "Off", "Engaged");
-        AddSimSwitch(v, "C680_AP_YD", "AUTOPILOT YAW DAMPER", "YD Button");
-        AddSimSwitch(v, "C680_AP_FD_L", "AUTOPILOT FLIGHT DIRECTOR ACTIVE:1", "Left FD Button");
-        AddSimSwitch(v, "C680_AP_FD_R", "AUTOPILOT FLIGHT DIRECTOR ACTIVE:2", "Right FD Button");
+        // Every GMC button is a push (C680Pushes): these rows are the state its panel button shows, and what the First
+        // Officer, the hotkeys and Ctrl+M use. "On" as the owner words it (2026-12-15: "AP: on").
+        AddSimSwitch(v, "C680_AP_MASTER", "AUTOPILOT MASTER", "AP");
+        AddSimSwitch(v, "C680_AP_YD", "AUTOPILOT YAW DAMPER", "YD");
+        AddSimSwitch(v, "C680_AP_FD_L", "AUTOPILOT FLIGHT DIRECTOR ACTIVE:1", "Left FD");
+        AddSimSwitch(v, "C680_AP_FD_R", "AUTOPILOT FLIGHT DIRECTOR ACTIVE:2", "Right FD");
         // The mode buttons read what the WT G3000 autopilot itself writes (WT G3000 1.2.3 source, 2026-12-05): its
         // directors set HEADING LOCK (HDG, also TRK), BACKCOURSE HOLD (BC armed or active), ALTITUDE LOCK (ALT hold AND
         // the ALTS/ALTV capture), VERTICAL HOLD (VS, FPA) and FLIGHT LEVEL CHANGE (FLC); the Garmin layer writes the NAV
         // and APR buttons' own meaning, mode on whether armed or active (L:WTAP_Garmin_Nav_Mode_On / _Approach_Mode_On);
         // NAV1 LOCK is also on for an approach's LOC, and APPROACH HOLD / APPROACH ARM are never written. Armed versus
         // active, and every mode by its PFD name, is the FMA's (C680FmaMonitor).
-        AddSimSwitch(v, "C680_AP_HDG", "AUTOPILOT HEADING LOCK", "HDG Button");
-        AddSwitch(v, "C680_AP_NAV", "WTAP_Garmin_Nav_Mode_On", "NAV Button");
-        AddSwitch(v, "C680_AP_APR", "WTAP_Garmin_Approach_Mode_On", "APR Button");
-        AddSimSwitch(v, "C680_AP_BC", "AUTOPILOT BACKCOURSE HOLD", "BC Button");
-        AddSimSwitch(v, "C680_AP_ALT", "AUTOPILOT ALTITUDE LOCK", "ALT Button", "Off", "Holding or capturing");
-        AddSimSwitch(v, "C680_AP_VS", "AUTOPILOT VERTICAL HOLD", "VS Button");
-        AddSimSwitch(v, "C680_AP_FLC", "AUTOPILOT FLIGHT LEVEL CHANGE", "FLC Button");
+        AddSimSwitch(v, "C680_AP_HDG", "AUTOPILOT HEADING LOCK", "HDG");
+        AddSwitch(v, "C680_AP_NAV", "WTAP_Garmin_Nav_Mode_On", "NAV");
+        AddSwitch(v, "C680_AP_APR", "WTAP_Garmin_Approach_Mode_On", "APR");
+        AddSimSwitch(v, "C680_AP_BC", "AUTOPILOT BACKCOURSE HOLD", "BC");
+        AddSimSwitch(v, "C680_AP_ALT", "AUTOPILOT ALTITUDE LOCK", "ALT", "Off", "Holding or capturing");
+        AddSimSwitch(v, "C680_AP_VS", "AUTOPILOT VERTICAL HOLD", "VS");
+        AddSimSwitch(v, "C680_AP_FLC", "AUTOPILOT FLIGHT LEVEL CHANGE", "FLC");
         AddButton(v, "C680_AP_VNAV", "VNAV", "Turns VNAV on or off; the armed vertical mode reads on the PFD flight mode annunciator.");
         // The VNAV manager's own state (VNavState): Disabled, Enabled_Inactive (VNAV off, as after power-up), Enabled_Active (on).
         AddStateReadout(v, "C680_AP_VNAV_STATE", "WTAP_VNav_State", "VNAV",
@@ -47,7 +49,7 @@ public partial class SkywardC680Definition
             FmaModeRow(v, mode);   // the FMA line speaks these modes while it reads ([C680-20], CORE-7)
         AddButton(v, "C680_AT_ARM", "AT", "Arms the autothrottle, or disconnects it when it is armed or on.");
         AddButton(v, "C680_AT_DISC", "AT Disconnect (throttle)");
-        AddSwitch(v, "C680_XFR", "XMLVAR_PushXFR", "XFR Button", "Left side", "Right side");
+        AddSwitch(v, "C680_XFR", "XMLVAR_PushXFR", "XFR", "Left side", "Right side");
         AddButton(v, "C680_CRS1_DEC", "Left COURSE Knob, one degree left");
         AddButton(v, "C680_CRS1_INC", "Left COURSE Knob, one degree right");
         AddButton(v, "C680_CRS1_SYNC", "Left COURSE Knob Push (sync)");
@@ -65,7 +67,7 @@ public partial class SkywardC680Definition
         AddTyped(v, "C680_AP_SPD_SET", "Speed Target", "knots or Mach", currentKey: "C680_AP_SPD_TGT");
         AddButton(v, "C680_TOGA", "TO/GA");
         AddButton(v, "C680_AP_DISC", "AP Disconnect (yoke)");
-        AddSwitch(v, "C680_CWS", "SW_SOV_AUTOPILOT_CVS", "CWS Button (yoke)", "Off", "On");
+        AddSwitch(v, "C680_CWS", "SW_SOV_AUTOPILOT_CVS", "CWS (yoke)", "Off", "On");
         AddSimReadout(v, "C680_AP_ALT_SEL", "AUTOPILOT ALTITUDE LOCK VAR", "Altitude Preselect", "feet", "F0");
         AddSimReadout(v, "C680_AP_HDG_BUG", "AUTOPILOT HEADING LOCK DIR", "Heading Bug", "degrees", "000");
         AddSimReadout(v, "C680_AP_VS_TGT", "AUTOPILOT VERTICAL HOLD VAR", "Vertical Speed Target", "feet per minute", "F0");
@@ -96,10 +98,10 @@ public partial class SkywardC680Definition
         AddAnnounced(v, "C680_MASTER_WARN", C680SwitchMirror.MasterWarn, "Master Warning", "Master warning out", "Master warning");
         AddAnnounced(v, "C680_MASTER_CAUT", C680SwitchMirror.MasterCaut, "Master Caution", "Master caution out", "Master caution");
         AddSwitch(v, "C680_FIRE_L_COVER", "SAFETY_Push_Extinguisher_1_Cover", "Left ENG FIRE Cover", "Closed", "Open");
-        AddSwitch(v, "C680_FIRE_L", "SAFETY_Push_Extinguisher_1", "Left ENG FIRE Button", "Normal", "Pushed");
+        AddSwitch(v, "C680_FIRE_L", "SAFETY_Push_Extinguisher_1", "Left ENG FIRE", "Normal", "Pushed");
         AddButton(v, "C680_BOTTLE_L", "Left BOTTLE ARMED (discharge)");
         AddSwitch(v, "C680_FIRE_R_COVER", "SAFETY_Push_Extinguisher_2_Cover", "Right ENG FIRE Cover", "Closed", "Open");
-        AddSwitch(v, "C680_FIRE_R", "SAFETY_Push_Extinguisher_2", "Right ENG FIRE Button", "Normal", "Pushed");
+        AddSwitch(v, "C680_FIRE_R", "SAFETY_Push_Extinguisher_2", "Right ENG FIRE", "Normal", "Pushed");
         AddButton(v, "C680_BOTTLE_R", "Right BOTTLE ARMED (discharge)");
         AddSwitch(v, "C680_FIRE_APU_COVER", "SAFETY_Push_Extinguisher_APU_Cover", "APU FIRE Cover", "Closed", "Open");
         AddButton(v, "C680_FIRE_APU", "APU FIRE");
@@ -134,7 +136,7 @@ public partial class SkywardC680Definition
         AddFlag(v, "C680_TEST_ANNUN", "SW_SOV_TEST_ANNUNCIATOR", "Annunciator Test", "Off", "Testing");
 
         // ---- Standby Instrument (GH-3900; the EFB Settings page writes the same L:vars)
-        AddSwitch(v, "C680_SAI_MENU", "LW_SAI_MOD_MENU_OPEN", "Standby MENU Button", "Menu closed", "Menu open");
+        AddSwitch(v, "C680_SAI_MENU", "LW_SAI_MOD_MENU_OPEN", "Standby MENU", "Menu closed", "Menu open");
         // The knob sends what the cockpit knob sends (SOV_Logic.xml SW_SOV_LW_SAI, its SET_STATE_EXTERNAL). With the menu
         // open, C680_SAI.js moves its menu cursor in its own script variable and publishes it nowhere (it only resets
         // L:LW_SAI_MOD_SELECTION), so BA cannot say which item is selected: the turn and push say "pressed", and the

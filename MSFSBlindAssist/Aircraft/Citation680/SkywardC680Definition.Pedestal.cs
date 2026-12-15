@@ -134,8 +134,8 @@ public partial class SkywardC680Definition
 
         // ---- Yoke
         AddButton(v, "C680_IDENT", "IDENT");
-        AddSwitch(v, "C680_MIC_L", "INSTRUMENT_Push_Microphone_1", "Left MIC Button");
-        AddSwitch(v, "C680_MIC_R", "INSTRUMENT_Push_Microphone_2", "Right MIC Button");
+        AddSwitch(v, "C680_MIC_L", "INSTRUMENT_Push_Microphone_1", "Left MIC");
+        AddSwitch(v, "C680_MIC_R", "INSTRUMENT_Push_Microphone_2", "Right MIC");
         AddButton(v, "C680_COM1_121", "COM 1 121.5", "Tunes COM 1 to 121.5; press again for the frequency it replaced.");
         AddButton(v, "C680_COM2_121", "COM 2 121.5", "Tunes COM 2 to 121.5; press again for the frequency it replaced.");
         // The active frequency the press tunes speaks ([C680-25]; the row is the Avionics panel's).
@@ -150,8 +150,8 @@ public partial class SkywardC680Definition
         AddFlag(v, "C680_WHO_FLIES", "SW_SOV_Pilot_CoPilot_Control", "Control Seat", "Pilot", "Copilot");
 
         // ---- Passenger Signs and Cabin (checklist: SEAT BELTS and PAX SAFETY buttons)
-        AddSwitch(v, "C680_SEAT_BELTS", "SW_SOV_PASSENGER_SEAT_BELT", "SEAT BELTS Button");
-        AddSwitch(v, "C680_PAX_SAFETY", "SW_SOV_PASSENGER_SAFETY_PUSH", "PAX SAFETY Button");
+        AddSwitch(v, "C680_SEAT_BELTS", "SW_SOV_PASSENGER_SEAT_BELT", "SEAT BELTS");
+        AddSwitch(v, "C680_PAX_SAFETY", "SW_SOV_PASSENGER_SAFETY_PUSH", "PAX SAFETY");
         AddSwitch(v, "C680_CABIN_OVERHEAD", "SW_SOV_LIGHT_OVERHEAD", "Cabin Overhead Lights");
         AddKnob(v, "C680_CABIN_OVERHEAD_BRT", "SW_SOV_LIGHT_OVERHEAD_BRT", "Cabin Overhead Brightness", max: 1);
         AddSwitch(v, "C680_LIGHT_VANITY", "SW_SOV_LIGHT_VANITY", "Vanity Light");

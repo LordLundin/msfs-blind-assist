@@ -26,26 +26,44 @@ public partial class SkywardC680Definition
     private string _approachVertical = "";
 
     /// <summary>
-    /// A button's state: a mode button with its row on in the FMA's words while the FMA is read ("LOC, GS armed",
-    /// <see cref="C680ModeButtons.StateFromFma"/>), else in its row's own words ("On", "Engaged", "Armed"); "--" before
-    /// it is read, "" for none.
+    /// A button's state, as its panel button says it (<see cref="RowStateWords"/>): a mode button armed, on or off, in the
+    /// FMA's words where it has more ("LOC, GS armed", <see cref="C680ModeButtons.Words"/>), any other in its row's own
+    /// words ("On", "Armed"); "--" before it is read, "" for none.
     /// </summary>
     internal string AutopilotButtonState(SimConnectManager sc, C680ModeButton button)
+        => AutopilotButtonState(button, button.StateRow is { } key ? sc.GetCachedVariableValue(key) : null);
+
+    /// <summary>As <see cref="AutopilotButtonState(SimConnectManager, C680ModeButton)"/>, from its row's value (null unread).</summary>
+    internal string AutopilotButtonState(C680ModeButton button, double? value)
     {
         if (button.StateRow is not { } key) return "";
-        var v = sc.GetCachedVariableValue(key);
-        if (v == null) return "--";
-        if (_fmaMonitor?.Reading is { } fma && v.Value > 0.5)
-        {
-            bool approachOn = sc.GetCachedVariableValue(C680ModeButtons.ApproachKey) > 0.5;
-            _approachVertical = C680ModeButtons.ApproachVertical(_approachVertical, fma, approachOn);
-            string modes = C680ModeButtons.StateFromFma(key, fma, approachOn, _approachVertical);
-            if (modes.Length > 0) return modes;
-        }
-        if (GetVariables().TryGetValue(key, out var d) && d.ValueDescriptions is { } words
-            && words.TryGetValue(Math.Round(v.Value), out var word)) return word;
-        return v.Value > 0.5 ? "On" : "Off";
+        if (value is not { } v) return "--";
+        return RowStateWords(key, v) ?? (v > 0.5 ? "On" : "Off");
     }
+
+    /// <summary>A mode button's words now (<see cref="C680ModeButtons.Words"/>), from the FMA read and the APR row.</summary>
+    private string ModeButtonWords(string key, double value)
+    {
+        var fma = _fmaMonitor?.Reading;
+        bool approachOn = RowNow(C680ModeButtons.ApproachKey) > 0.5;
+        if (fma != null) _approachVertical = C680ModeButtons.ApproachVertical(_approachVertical, fma, approachOn);
+        return C680ModeButtons.Words(key, value, fma, approachOn, _approachVertical);
+    }
+
+    /// <summary>
+    /// The FMA changed: the buttons that word their state from it are relabelled (the panel's mode push buttons and VNAV;
+    /// the Ctrl+P window reads them on its own timer). Their rows' updates relabel them too, but an FMA change (a
+    /// capture, an arm) can move no row.
+    /// </summary>
+    private void OnFmaReadingChanged()
+    {
+        foreach (var key in ModeWordButtons) RaiseControlStateChanged(key);
+    }
+
+    /// <summary>The panel buttons whose label is a mode's words: each mode row's push, and VNAV.</summary>
+    private IEnumerable<string> ModeWordButtons
+        => C680Pushes.All.Where(p => C680ModeButtons.UsesModeWords(p.StateKey)).Select(p => p.Key)
+            .Concat(ButtonStates.Where(kv => kv.Value.rows.Length == 1 && C680ModeButtons.UsesModeWords(kv.Value.rows[0])).Select(kv => kv.Key));
 
     /// <summary>
     /// Presses a GMC button: a toggle writes the opposite of its row's state, any other press 1. With

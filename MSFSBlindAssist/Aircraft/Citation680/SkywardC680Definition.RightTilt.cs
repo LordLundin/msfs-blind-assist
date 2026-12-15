@@ -18,11 +18,11 @@ public partial class SkywardC680Definition
         AddSelector(v, "C680_PRESS_SRC", "SW_SOV_PRESS_SRC", "PRESS SOURCE Knob", new[] { "EMER", "L", "NORM", "R", "OFF" });
         AddSelector(v, "C680_BLEED_L", "SW_SOV_L_BLEED_AIR", "Left BLEED AIR Knob", new[] { "OFF", "LP", "NORM", "HP" });
         AddSelector(v, "C680_BLEED_R", "SW_SOV_R_BLEED_AIR", "Right BLEED AIR Knob", new[] { "OFF", "LP", "NORM", "HP" });
-        AddSwitch(v, "C680_PRESS_MODE", "SW_SOV_PRESS_MODE", "PRESS MODE Button", "Auto", "Manual");
+        AddSwitch(v, "C680_PRESS_MODE", "SW_SOV_PRESS_MODE", "PRESS MODE", "Auto", "Manual");
         AddSelector(v, "C680_CABIN_ALT_SW", "SW_SOV_CABIN_ALT_SWITCH_POS", "CABIN ALT Switch", new[] { "Center" });
         v["C680_CABIN_ALT_SW"].ValueDescriptions = new Dictionary<double, string> { [-1] = "Down", [0] = "Center", [1] = "Up" }; // the model stores -1/0/1
-        AddSwitch(v, "C680_PRESS_DUMP_COVER", C680SwitchMirror.DumpCover, "DUMP Button Cover", "Closed", "Open");
-        AddSimSwitch(v, "C680_PRESS_DUMP", "PRESSURIZATION DUMP SWITCH", "DUMP Button", "Normal", "Dump");
+        AddSwitch(v, "C680_PRESS_DUMP_COVER", C680SwitchMirror.DumpCover, "DUMP Cover", "Closed", "Open");
+        AddSimSwitch(v, "C680_PRESS_DUMP", "PRESSURIZATION DUMP SWITCH", "DUMP", "Normal", "Dump");
         AddKnob(v, "C680_PRESS_RATE", "SW_SOV_PRESSURIZATION_RATE", "Pressurization Rate Knob");
         AddReadout(v, "C680_CABIN_ALT", "SW_SOV_CABIN_ALT", "Cabin Altitude", "number", "F0");
         AddSimReadout(v, "C680_CABIN_RATE", "PRESSURIZATION CABIN ALTITUDE RATE", "Cabin Rate", "feet per minute", "F0");
@@ -38,7 +38,7 @@ public partial class SkywardC680Definition
         // ---- Cabin Environment (B:SOV_ECS_n_Temp_Inc/Dec drive the two temperature selectors)
         AddReadout(v, "C680_CKPT_TMP_SEL", "SW_SOV_CKPT_TMP_SEL", "Cockpit Temperature Select", "number", "F0");
         AddReadout(v, "C680_CABIN_TMP_SEL", "SW_SOV_CABIN_TMP_SEL", "Cabin Temperature Select", "number", "F0");
-        AddSwitch(v, "C680_BAG_HEAT", "SW_SOV_BLEED_BAGHEAT_MODE", "BAG HEAT Button");
+        AddSwitch(v, "C680_BAG_HEAT", "SW_SOV_BLEED_BAGHEAT_MODE", "BAG HEAT");
         AddReadout(v, "C680_CKPT_TMP", "SW_SOV_CKPT_TMP_CUR", "Cockpit Temperature", "number", "F0");
         AddReadout(v, "C680_CABIN_TMP", "SW_SOV_CABIN_TMP_CUR", "Cabin Temperature", "number", "F0");
         AddReadout(v, "C680_CKPT_FAN", "SW_SOV_Cockpit_Fan_1_Speed", "Cockpit Fan Speed", "number", "F0");
@@ -46,7 +46,7 @@ public partial class SkywardC680Definition
 
         // ---- Hydraulics (AUX PUMP is an electrical circuit, a different one in each simulator:
         // C680ElectricalSources.AuxHydPumpCircuit; C680SwitchMirror copies the running sim's into the L:var)
-        AddSwitch(v, "C680_HYD_AUX", C680SwitchMirror.AuxHydPump, "AUX HYD PUMP Button");
+        AddSwitch(v, "C680_HYD_AUX", C680SwitchMirror.AuxHydPump, "AUX HYD PUMP");
         // The engine-driven pumps' switches: ON (0, the pump pressurising, the plugin's default) and UNLOAD (1), the
         // plugin's own enum (SovereignMfdPlugins.js); switch 1 feeds its left-engine input, switch 2 its right.
         AddSwitch(v, "C680_HYD_SW_1_COVER", "HYDRAULICS_Switch_1_Cover", LeftHydPump + CoverSuffix, "Closed", "Open");
@@ -61,8 +61,8 @@ public partial class SkywardC680Definition
 
         // ---- Fuel (checklist: BOOST PUMP, CROSSFEED)
         // Out (0) the pump runs only when the plugin commands it, the checklist's NORM; in (1) it is selected ON.
-        AddSwitch(v, "C680_BOOST_L", "SW_SOV_FUEL_PUMP_1_ON_SWITCH", "Left BOOST PUMP Button", "NORM", "ON");
-        AddSwitch(v, "C680_BOOST_R", "SW_SOV_FUEL_PUMP_2_ON_SWITCH", "Right BOOST PUMP Button", "NORM", "ON");
+        AddSwitch(v, "C680_BOOST_L", "SW_SOV_FUEL_PUMP_1_ON_SWITCH", "Left BOOST PUMP", "NORM", "ON");
+        AddSwitch(v, "C680_BOOST_R", "SW_SOV_FUEL_PUMP_2_ON_SWITCH", "Right BOOST PUMP", "NORM", "ON");
         AddSelector(v, "C680_CROSSFEED", "SW_SOV_FUEL_TRANSFER", "CROSSFEED Knob", new[] { "Left Tank", "Off", "Right Tank" });
         AddSimReadout(v, "C680_FUEL_L_LB", "FUELSYSTEM TANK WEIGHT:1", "Left Tank", "pounds", "F0");
         AddSimReadout(v, "C680_FUEL_R_LB", "FUELSYSTEM TANK WEIGHT:2", "Right Tank", "pounds", "F0");
@@ -95,7 +95,8 @@ public partial class SkywardC680Definition
         Settle(v, "C680_OXY_FLOW");
         AddReadout(v, "C680_OXY_FLOW_FORCE", "Oxy_Flow_Force", "Passenger Oxygen Forced", "number", "F0");
         Cache(v, "C680_OXY_FLOW_FORCE");
-        AddSwitch(v, "C680_CVR_HEADSET", "SW_SOV_CVR_headset_button", "CVR Headset Button");
+        // The headset clickspot is a switch in the model (ASOBO_GT_Switch_Code, a two-position toggle), not a push: a combo.
+        AddSwitch(v, "C680_CVR_HEADSET", "SW_SOV_CVR_headset_button", "CVR Headset");
         AddButton(v, "C680_CVR_TEST", CvrTest + HeldButtonSuffix);
         AddButton(v, "C680_CVR_ERASE", CvrErase + HeldButtonSuffix);
         // Lit once the test button has been held more than 3 s (the vendor's CVR logic); it speaks as it changes.

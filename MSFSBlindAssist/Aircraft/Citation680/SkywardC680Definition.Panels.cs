@@ -65,7 +65,9 @@ public partial class SkywardC680Definition
         var controls = new Dictionary<string, List<string>>();
         foreach (var panels in GetPanelStructure().Values)
             foreach (var panel in panels) controls[panel] = new List<string>();
-        foreach (var (panel, keys) in PanelControlLists) controls[panel] = new(keys);
+        // A latching push's row is listed by its state key and shown as its push button (C680Pushes): "if a button, a
+        // button" (the owner, 2026-12-15). Its row stays the state the First Officer, the hotkeys and Ctrl+M use.
+        foreach (var (panel, keys) in PanelControlLists) controls[panel] = keys.Select(C680Pushes.PanelKey).Distinct().ToList();
         foreach (var bus in C680BreakerBuses.Panels()) controls[bus.Title] = new(bus.Keys);
         return controls;
     }
@@ -105,7 +107,8 @@ public partial class SkywardC680Definition
         (ThrustPanel, new[] { "C680_THR_SET", "C680_THR_L_SET", "C680_THR_R_SET", "C680_REV_L", "C680_REV_R", "C680_AT_ARM", "C680_AT_DISC", "C680_TOGA" }),
         (FlapsPanel, new[] { "C680_SPEEDBRAKE", "C680_FLAPS", "C680_FLAPS_RESET" }),
         (HydraulicsPanel, new[] { "C680_HYD_AUX", "C680_HYD_SW_1_COVER", "C680_HYD_SW_1", "C680_HYD_SW_2_COVER", "C680_HYD_SW_2" }),
-        (StartPanel, new[] { "C680_STARTER_L", "C680_RUN_L", "C680_RUN_L_FS2020", "C680_STARTER_DISENG", "C680_STARTER_R", "C680_RUN_R", "C680_RUN_R_FS2020",
+        // RUN/STOP: one push button in both simulators, reading the running simulator's row (C680Pushes.StateRowIn).
+        (StartPanel, new[] { "C680_STARTER_L", "C680_RUN_L", "C680_STARTER_DISENG", "C680_STARTER_R", "C680_RUN_R",
             "C680_FADEC_RESET_L", "C680_FADEC_RESET_R", "C680_TR_STOW_L", "C680_TR_STOW_R" }),
         (ApuPanel, new[] { "C680_APU_KNOB", "C680_APU_BLEED", "C680_MAX_COOL" }),
         (ApuBaggageFirePanel, new[] { "C680_FIRE_APU_COVER", "C680_FIRE_APU", "C680_BAG_FIRE_COVER", "C680_BAG_FIRE", "C680_BAG_BOTTLE_COVER", "C680_BAG_BOTTLE", "C680_BAG_HEAT" }),

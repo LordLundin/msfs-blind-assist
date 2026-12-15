@@ -370,6 +370,23 @@ public partial class MainForm
     }
 
     /// <summary>
+    /// Follows the current definition's <see cref="BaseAircraftDefinition.ControlStateChanged"/>: a composed state that
+    /// moved with no variable update (the C680's mode buttons, worded from its FMA) relabels its control.
+    /// </summary>
+    private void WireControlStateChanged(IAircraftDefinition? from, IAircraftDefinition to)
+    {
+        if (from is BaseAircraftDefinition old) old.ControlStateChanged -= OnControlStateChanged;
+        if (to is BaseAircraftDefinition next) next.ControlStateChanged += OnControlStateChanged;
+    }
+
+    private void OnControlStateChanged(string key)
+    {
+        if (!InvokeRequired) { RefreshDescribedState(key); return; }
+        try { if (!IsDisposed && IsHandleCreated) BeginInvoke(() => RefreshDescribedState(key)); }
+        catch (InvalidOperationException) { }   // the handle went between the check and the post
+    }
+
+    /// <summary>
     /// The controls a composed state can be shown on: a Button (its label) or a read-only TextBox
     /// (its text). Anything else — an entry box, a combo, a slider — shows its own value, so
     /// <see cref="RefreshDescribedState"/> composes nothing for it. Pinned by DescribedStateTargetTests.

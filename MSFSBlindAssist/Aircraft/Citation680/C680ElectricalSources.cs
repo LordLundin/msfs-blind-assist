@@ -131,7 +131,7 @@ public static class C680ElectricalSources
     /// </list>
     /// </summary>
     public static IReadOnlyList<C680ElecRow> Fs2024OnlyControls { get; } =
-        new[] { Only2024("C680_PRESS_DUMP_COVER"), Only2024("C680_CABIN_INTERNET") }
+        new[] { Only2024("C680_PRESS_DUMP_COVER"), Only2024("C680_CABIN_INTERNET"), Only2024("C680_CABIN_INTERNET" + C680Pushes.Suffix) }
             .Concat(C680BreakerTable.Rows.Select(r => Only2024(r.Key)))
             .ToArray();
 

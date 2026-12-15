@@ -104,7 +104,8 @@ public class C680PanelStructureTests
     public void EachControlSitsWhereTheCockpitHasIt(string key, string section, string panel)
     {
         var def = Def();
-        var holding = def.GetPanelControls().Where(p => p.Value.Contains(key)).Select(p => p.Key).ToList();
+        string shown = C680Pushes.PanelKey(key);   // a latching push's row sits on the panel as its push button
+        var holding = def.GetPanelControls().Where(p => p.Value.Contains(shown)).Select(p => p.Key).ToList();
         Assert.Equal(new[] { panel }, holding);
         Assert.Contains(panel, def.GetPanelStructure()[section]);
     }

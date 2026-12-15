@@ -668,6 +668,16 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     /// </summary>
     public virtual (string row, double expected)? PanelPressEcho(string buttonKey) => null;
 
+    /// <summary>
+    /// Raised when a control's composed state (<see cref="TryDescribeControlState"/>) changed with no variable update to
+    /// say so (the C680's mode buttons, worded from its FMA): MainForm relabels that control as it does on a dependency's
+    /// update. Raised on the UI thread.
+    /// </summary>
+    public event Action<string>? ControlStateChanged;
+
+    /// <summary>Raises <see cref="ControlStateChanged"/> for <paramref name="varKey"/>.</summary>
+    protected void RaiseControlStateChanged(string varKey) => ControlStateChanged?.Invoke(varKey);
+
     /// <summary>Default: every panel control shows what the simulator last read.</summary>
     public virtual bool TryGetLocalControlValue(string varKey, out double value)
     {

@@ -65,7 +65,15 @@ public sealed class C680FmaMonitor : IDisposable
     {
         if (_disposed) return;
         if (_feed.Next(_client.IsConnected, _clock.ElapsedMilliseconds, _isMuted()) is { } line) _announcer.Announce(line.Text, line.Held);
+        // The settled reading moved (or became read, or unread): what the mode buttons show follows it. On the UI thread.
+        var reading = _feed.Reading;
+        if (!Equals(reading, _lastReading)) { _lastReading = reading; ReadingChanged?.Invoke(); }
     }
+
+    private C680FmaReading? _lastReading;
+
+    /// <summary>Raised on the UI thread when the settled reading (<see cref="Reading"/>) changes.</summary>
+    public event Action? ReadingChanged;
 
     public void Dispose()
     {

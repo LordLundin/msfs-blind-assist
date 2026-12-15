@@ -288,11 +288,20 @@ PANEL NOTES - what a control does that its name and positions do not say
                  autothrottle state, VNAV, Speed Units, EXT PWR "Connected", each ENGINE STARTER
                  "Cranking", STARTER DISENG, FADEC RESET, the MASTER WARNING and MASTER CAUTION
                  buttons, and the fire and bottle buttons "Lit" or "Out".
-  Covers        A guarded control acts only with its cover open: both ENG FIRE buttons, DUMP,
+  Push buttons   Every cockpit push button is a button, every switch and knob a list. A push
+                 button that stays in or out shows where it is after its name ("Left BATT: On",
+                 "Left ELEC: Norm", "Left RUN/STOP: Run"); one press does what one push does in
+                 the cockpit. Your screen reader reads the new name; a press that changes
+                 nothing says "<name> pressed" after about three seconds. The autopilot's mode
+                 buttons say armed, on or off, in the flight mode annunciator's words where it
+                 has more: "APR: LOC, GS armed", "HDG: On", "FLC: Armed", "VNAV: Armed" while
+                 VNAV is enabled and "VNAV: On" while it flies its path, "AP: On".
+  Covers       A guarded control acts only with its cover open: both ENG FIRE buttons, DUMP,
                  the Left and Right Engine Hydraulic Pump switches, Rudder Bias, Secondary
                  Pitch Trim, APU FIRE, BAGGAGE FIRE and Second Bag Bottle. Open the cover row
                  first. A switch picked with its cover closed says so and where it stays
-                 ("Left Engine Hydraulic Pump Cover closed, Left Engine Hydraulic Pump stays ON").
+                 ("Left Engine Hydraulic Pump Cover closed, Left Engine Hydraulic Pump stays ON");
+                 a push button pressed with its cover closed says "<name> pressed".
   Hydraulics     Each engine pump's switch is ON in normal flight; UNLOAD takes that pump's
                  load off. Fuel: BOOST PUMP NORM runs the pump when the aircraft needs it,
                  ON keeps it running. PASS OXY AUTO (the model's NORM) gives the passengers
@@ -305,15 +314,16 @@ PANEL NOTES - what a control does that its name and positions do not say
                  button and no circuit breakers, so those rows and the Circuit Breakers section
                  are left out there. DUMP acts directly.
   Autopilot and Flight Director
-    AP Button        The G3000 refuses to engage on the ground. Engaging it turns the yaw
-                     damper on, and the AP Button (or Z) leaves the yaw damper on.
-    YD Button        Must be Off on the ground: while the yaw damper is on, the aircraft holds
+    AP               The G3000 refuses to engage on the ground. Engaging it turns the yaw
+                     damper on, and AP off (the button or Z) leaves the yaw damper on.
+    YD               Must be Off on the ground: while the yaw damper is on, the aircraft holds
                      the rudder itself and the rudder does not steer the nosewheel. Turn it off
-                     before taxi and after landing with the YD Button, or with AP Disconnect
+                     before taxi and after landing with YD, or with AP Disconnect
                      (yoke), which turns off both the autopilot and the yaw damper.
-    NAV, APR         On while that mode is armed or active; the FMA says which.
-    ALT Button       "Holding or capturing": on for ALT and for the ALTS / ALTV capture.
-    XFR Button       Which side's flight guidance the autopilot and flight directors couple to.
+    NAV, APR, BC     The modes the FMA shows for them, armed first ("NAV: FMS armed").
+    ALT              The mode it holds or captures ("ALT: ALTS"); its Ctrl+M row says "Holding
+                     or capturing" for ALT and for the ALTS / ALTV capture.
+    XFR              Which side's flight guidance the autopilot and flight directors couple to.
     Speed Source     FMS lets the G3000 compute the FLC speed and REFUSES every typed target;
                      Manual takes it. Setting a target switches to Manual.
   Engine Fire        ENG FIRE (cover open) arms the bottles and closes the fuel and hydraulic

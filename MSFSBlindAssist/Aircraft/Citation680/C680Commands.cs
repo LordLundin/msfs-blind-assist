@@ -93,6 +93,8 @@ public static class C680Commands
         // A control the 2020 package does not have (the DUMP cover, Cabin Internet, the breakers) is hidden there and
         // writes nothing: the 2020 cockpit cannot do it either (C680ElectricalSources.Fs2024OnlyControls).
         if (sim == C680Sim.Fs2020 && C680ElectricalSources.LacksFs2020Control(key)) return Array.Empty<C680Command>();
+        // A latching push button: one push, the cockpit click's own code (C680Pushes).
+        if (C680Pushes.ByKey(key) is { } push) return value < 0.5 ? Array.Empty<C680Command>() : Push(push, sim, lvarOf);
         // The 2020-only controls (C680ElectricalSources.Switches) exist for 2020 alone.
         if ((sim == C680Sim.Fs2020 || key.EndsWith(C680ElectricalSources.Fs2020Suffix, StringComparison.Ordinal))
             && Fs2020(key, value) is { } fs2020)
@@ -285,19 +287,10 @@ public static class C680Commands
 
             // ---- Glareshield: the GMC 7200 buttons are conditional stock toggles, fired only when the state differs
             // from the pick (a repeat is byte-identical, so unique: the state may have changed in the cockpit between).
-            case "C680_AP_MASTER": return One(ToggleTo("AUTOPILOT MASTER", on, "AP_MASTER"));
-            case "C680_AP_YD": return One(ToggleTo("AUTOPILOT YAW DAMPER", on, "YAW_DAMPER_TOGGLE"));
-            case "C680_AP_FD_L": return One($"(A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:1, Bool) {(on ? 0 : 1)} == if{{ 1 (>K:TOGGLE_FLIGHT_DIRECTOR) }}");
-            case "C680_AP_FD_R": return One($"(A:AUTOPILOT FLIGHT DIRECTOR ACTIVE:2, Bool) {(on ? 0 : 1)} == if{{ 2 (>K:TOGGLE_FLIGHT_DIRECTOR) }}");
-            case "C680_AP_HDG": return One(ToggleTo("AUTOPILOT HEADING LOCK", on, "AP_PANEL_HEADING_HOLD"));
-            // NAV and APR toggle on the Garmin mode flag their rows read (NAV1 LOCK is on for an approach's LOC too,
-            // APPROACH HOLD is never written, so a press keyed on either could be dropped or doubled).
-            case "C680_AP_NAV": return One(ToggleToLVar("WTAP_Garmin_Nav_Mode_On", on, "AP_NAV1_HOLD"));
-            case "C680_AP_APR": return One(ToggleToLVar("WTAP_Garmin_Approach_Mode_On", on, "AP_APR_HOLD"));
-            case "C680_AP_BC": return One(ToggleTo("AUTOPILOT BACKCOURSE HOLD", on, "AP_BC_HOLD"));
-            case "C680_AP_ALT": return One(ToggleTo("AUTOPILOT ALTITUDE LOCK", on, "AP_PANEL_ALTITUDE_HOLD"));
-            case "C680_AP_VS": return One(ToggleTo("AUTOPILOT VERTICAL HOLD", on, "AP_PANEL_VS_HOLD"));
-            case "C680_AP_FLC": return One(ToggleTo("AUTOPILOT FLIGHT LEVEL CHANGE", on, "FLIGHT_LEVEL_CHANGE"));
+            case "C680_AP_MASTER" or "C680_AP_YD" or "C680_AP_FD_L" or "C680_AP_FD_R" or "C680_AP_HDG" or "C680_AP_NAV"
+                or "C680_AP_APR" or "C680_AP_BC" or "C680_AP_ALT" or "C680_AP_VS" or "C680_AP_FLC":
+                var ap = ApToggles[key];
+                return One(ap.GateIsLVar ? ToggleToLVar(ap.Gate, on, ap.Event) : ToggleTo(ap.Gate, on, ap.Event, ap.Index));
             case "C680_AP_VNAV": return One("(>H:AS1000_VNAV_TOGGLE)");
             case "C680_AT_ARM": return One("(>K:AUTO_THROTTLE_ARM)");
             case "C680_AT_DISC": return One("(>K:AUTO_THROTTLE_DISCONNECT)");
@@ -476,8 +469,61 @@ public static class C680Commands
         => new[] { new C680Command(press), new C680Command($"0 (>L:{lvar})", HeldPushReleaseMs) };
 
     /// <summary>Conditional stock toggle: fires the event only when the Bool SimVar disagrees with the pick.</summary>
-    private static string ToggleTo(string simvar, bool on, string toggleEvent)
-        => $"(A:{simvar}, Bool) {(on ? 0 : 1)} == if{{ 1 (>K:{toggleEvent}) }}";
+    private static string ToggleTo(string simvar, bool on, string toggleEvent, int index = 1)
+        => $"(A:{simvar}, Bool) {(on ? 0 : 1)} == if{{ {index} (>K:{toggleEvent}) }}";
+
+    /// <summary>
+    /// The GMC 7200's buttons: the stock toggle each push sends (with its index) and what its pick is gated on. NAV and APR
+    /// are gated on the Garmin mode flag their rows read (NAV1 LOCK is on for an approach's LOC too, APPROACH HOLD is never
+    /// written, so a pick keyed on either could be dropped or doubled). A pick sends the toggle only when the gate differs
+    /// from it; a push of the panel button sends it as the cockpit push does (<see cref="Push"/>).
+    /// </summary>
+    private static readonly Dictionary<string, (string Gate, bool GateIsLVar, string Event, int Index)> ApToggles = new(StringComparer.Ordinal)
+    {
+        ["C680_AP_MASTER"] = ("AUTOPILOT MASTER", false, "AP_MASTER", 1),
+        ["C680_AP_YD"] = ("AUTOPILOT YAW DAMPER", false, "YAW_DAMPER_TOGGLE", 1),
+        ["C680_AP_FD_L"] = ("AUTOPILOT FLIGHT DIRECTOR ACTIVE:1", false, "TOGGLE_FLIGHT_DIRECTOR", 1),
+        ["C680_AP_FD_R"] = ("AUTOPILOT FLIGHT DIRECTOR ACTIVE:2", false, "TOGGLE_FLIGHT_DIRECTOR", 2),
+        ["C680_AP_HDG"] = ("AUTOPILOT HEADING LOCK", false, "AP_PANEL_HEADING_HOLD", 1),
+        ["C680_AP_NAV"] = ("WTAP_Garmin_Nav_Mode_On", true, "AP_NAV1_HOLD", 1),
+        ["C680_AP_APR"] = ("WTAP_Garmin_Approach_Mode_On", true, "AP_APR_HOLD", 1),
+        ["C680_AP_BC"] = ("AUTOPILOT BACKCOURSE HOLD", false, "AP_BC_HOLD", 1),
+        ["C680_AP_ALT"] = ("AUTOPILOT ALTITUDE LOCK", false, "AP_PANEL_ALTITUDE_HOLD", 1),
+        ["C680_AP_VS"] = ("AUTOPILOT VERTICAL HOLD", false, "AP_PANEL_VS_HOLD", 1),
+        ["C680_AP_FLC"] = ("AUTOPILOT FLIGHT LEVEL CHANGE", false, "FLIGHT_LEVEL_CHANGE", 1),
+    };
+
+    /// <summary>
+    /// One push of a latching push button (<see cref="C680Pushes"/>), as the model's click code runs it: a vendor push
+    /// flips its L:var (<c>(L:x) ! (&gt;L:x)</c>, SW_SOV_ELECTRICAL_Push_LVAR_Template and the Asobo pushes' LEFT_SINGLE_CODE),
+    /// a covered one only with its cover open (the ENG FIRE pushes, [C680-28]), a circuit push toggles its circuit
+    /// (SW_SOV_ELECTRICAL_Push_Circuit_Template), a GMC button sends its stock toggle. RUN/STOP and DUMP send per simulator
+    /// what their pick sends, keyed on the state the row reads ([C680-21]). Every one goes on the unique path ([C680-24]):
+    /// two pushes in a row are the same text.
+    /// </summary>
+    private static IReadOnlyList<C680Command> Push(C680Push push, C680Sim sim, Func<string, string?>? lvarOf)
+    {
+        string state = push.StateKey;
+        if (ApToggles.TryGetValue(state, out var ap)) return One($"{ap.Index} (>K:{ap.Event})");
+        switch (state)
+        {
+            case "C680_RUN_L" or "C680_RUN_R":
+                int n = state == "C680_RUN_L" ? 1 : 2;
+                if (sim == C680Sim.Fs2024) return One($"(>B:FUEL_RunStop_{n}_Toggle)");
+                // MSFS 2020: the B: toggle does nothing from outside the model; the run input says where it is.
+                return lvarOf?.Invoke(C680Pushes.StateRowIn(push, sim)) is { Length: > 0 } run
+                    ? One($"(L:{run}, Bool) if{{ {RunStopFs2020(n, false)} }} els{{ {RunStopFs2020(n, true)} }}")
+                    : Array.Empty<C680Command>();
+            case "C680_PRESS_DUMP":
+                return One(sim == C680Sim.Fs2020 ? "(>K:PRESSURIZATION_PRESSURE_DUMP_SWITCH)"
+                    : "(B:PRESSURIZATION_Dump_Cover) if{ (A:PRESSURIZATION DUMP SWITCH, Bool) ! (>B:PRESSURIZATION_Dump_Set) }");
+            case "C680_CABIN_INTERNET": return One($"'{CabinInternetCircuit}'_n (>K:ELECTRICAL_CIRCUIT_TOGGLE)");
+            case "C680_HYD_AUX": return One($"{C680ElectricalSources.AuxHydPumpCircuit(sim)} (>K:ELECTRICAL_CIRCUIT_TOGGLE)");
+        }
+        if (lvarOf?.Invoke(state) is not { Length: > 0 } lvar) return Array.Empty<C680Command>();
+        string flip = $"(L:{lvar}, Bool) ! (>L:{lvar}, Bool)";
+        return One(state is "C680_FIRE_L" or "C680_FIRE_R" ? $"(L:{lvar}_Cover) 1 == if{{ {flip} }}" : flip);
+    }
 
     /// <summary>As <see cref="ToggleTo"/>, keyed on an L:var 0/1.</summary>
     private static string ToggleToLVar(string lvar, bool on, string toggleEvent)

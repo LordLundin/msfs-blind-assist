@@ -51,6 +51,7 @@ public partial class SkywardC680Definition
             () => ReadNow(_mirrorTarget ?? simConnect, "C680_AVN_POWER") is { } p ? p >= 0.5 : null);
         _casMonitor.Start();
         _fmaMonitor = new C680FmaMonitor(announcer, MfdClient, () => IsFmaMuted);
+        _fmaMonitor.ReadingChanged += OnFmaReadingChanged;   // the mode buttons' labels follow the FMA
     }
 
     private SimConnectManager? _mirrorTarget;

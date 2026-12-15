@@ -49,7 +49,7 @@ public partial class SkywardC680Definition
     /// <summary>For the tests: raised with each mode press the FMA is told of.</summary>
     internal event Action<string>? FmaPressNoted;
 
-    /// <summary>The mode a row's button sets, as the PFD names it: the row's own name up to "Button" ("HDG Button" → "HDG").</summary>
+    /// <summary>The mode a row's button sets, as the PFD names it: the row's own name, its first word ("HDG").</summary>
     internal static string FmaEchoLabel(SimVarDefinition row) => row.DisplayName.Split(' ')[0];
 
     /// <summary>
