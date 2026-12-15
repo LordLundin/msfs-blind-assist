@@ -426,7 +426,7 @@ gauge shows only its needle (the number is the blind pilot's needle).
   2026-12-11, AP pressed and the window closed at once): nothing read it, so on closing the window
   hands the press to `ConfirmUnreadPresses`. A mode the FMA speaks is said in full by the FMA line
   (`C680FmaAnnouncer.ForgetPress`); a row the echo window holds back (AP, YD, AT, a mode row with
-  the FMA muted) is said by BA in the row's own words ("AP Button: Off") when it lands, until the
+  the FMA muted) is said by BA in the row's own words ("AP: Off") when it lands, until the
   3 s echo window ends and the row speaks for itself (`C680FocusedPress.Step`). As the MD-11
   confirms its window presses once they settle ([MD11-11]). AP (the AP button row, stock `AUTOPILOT MASTER`, also the disconnect), YD and the
   autothrottle's on/off ("Autothrottle: On", `L:SW_SOV_Autothrottle_Status`, which now speaks) are
@@ -452,11 +452,31 @@ gauge shows only its needle (the number is the blind pilot's needle).
   and the approach's vertical one ("LOC, GS armed", then "LOC, GS": the approach slot empties as GS captures, so the
   mode last seen armed while APR is on, `ApproachVertical`, tells its capture from another vertical mode; a window
   opened after the capture reads "LOC" until the next approach arms); NAV with APR on keeps its row's word; ALT the
-  vertical mode it holds or captures ("ALTS"). With the FMA unread, or the row off, the row's own words.
+  vertical mode it holds or captures ("ALTS"). Since 2026-12-15 ("the autopilot buttons should read their state:
+  armed, on or off; look at approach for an example", the owner) every mode button says armed, on or off where the FMA
+  has nothing more (`C680ModeButtons.Words`): HDG, VS and FLC "On", or "Armed" while the FMA shows them armed only;
+  VNAV "Armed" while enabled (`L:WTAP_VNav_State` 2) and "On" while the FMA flies a VNAV mode (its V before the active
+  vertical mode, "VPATH"), "Off", "Disabled"; with the FMA unread a mode that is on is "On". The panel's push buttons
+  and the windows say the same words through one path (`RowStateWords`); an FMA change relabels the panel's buttons
+  (`C680FmaMonitor.ReadingChanged`, `BaseAircraftDefinition.ControlStateChanged`), as a row's delivery does.
+- **Latching push buttons are buttons** (2026-12-15, the owner: "if a button, a button. if a switch, a switch"): every
+  cockpit push that stays in or out (the GMC 7200's eleven, XFR, CWS, both ENG FIRE, the standby MENU, BATT, AVN, ELEC,
+  TRU, INTERIOR, Cabin Internet, APU BLEED AIR, MAX COOL, RUN/STOP, T/R EMER STOW, PITOT/STATIC, the anti-ice pushes,
+  WING XFLOW, Windshield Fan, MIC, SEAT BELTS, PAX SAFETY, PRESS MODE, DUMP, BAG HEAT, AUX HYD PUMP, BOOST PUMP: 50,
+  `C680Pushes`, each with its model node and push template, pinned by `C680PushesTests` and checked against the
+  installed package) is a panel button `<row>_PUSH` in its row's place, named as the row. Its press sends the click's
+  own code once ([C680-54]): a vendor push flips its L:var, ENG FIRE only with its cover open, Cabin Internet and AUX
+  HYD PUMP toggle their circuit, a GMC button its stock toggle, RUN/STOP and DUMP per simulator. Its label is its row's
+  state ("Left BATT: On", RUN/STOP from the running simulator's row); the press marks the row (`PanelPressEcho`), so
+  the screen reader's read of the new name is the one voice, and a press that moves nothing says "<name> pressed"
+  (`AwaitStateRowConfirmation`). The rows keep their keys: the First Officer, the hotkeys, the checklists and Ctrl+M
+  set and mute them as before. The CVR headset clickspot is a switch in the model (`ASOBO_GT_Switch_Code`) and stays a
+  combo, as every Switch_, knob and multi-position selector does. The per-control table:
+  C680-FINDINGS/element-types-2026-12-15.md.
 - **Autopilot mode buttons** read what the WT G3000 itself writes: HDG `AUTOPILOT HEADING LOCK`,
   NAV `L:WTAP_Garmin_Nav_Mode_On` and APR `L:WTAP_Garmin_Approach_Mode_On` (mode on, armed or
   active; a press toggles on the same flag), BC `AUTOPILOT BACKCOURSE HOLD`, ALT `AUTOPILOT
-  ALTITUDE LOCK` ("Holding or capturing": on for ALT and for the ALTS/ALTV capture), VS `AUTOPILOT
+  ALTITUDE LOCK` (its row "Holding or capturing": on for ALT and for the ALTS/ALTV capture), VS `AUTOPILOT
   VERTICAL HOLD`, FLC `AUTOPILOT FLIGHT LEVEL CHANGE`, VNAV `L:WTAP_VNav_State` (Disabled, Off as
   after power-up, On), the glideslope or glidepath `AUTOPILOT GLIDESLOPE ARM` / `ACTIVE`. The old
   "Approach" row (`AUTOPILOT APPROACH ARM`) is gone: the G3000 never writes it, nor `APPROACH
