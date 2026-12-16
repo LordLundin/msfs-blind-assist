@@ -948,6 +948,25 @@
       return JSON.stringify(res);
     } catch (e) { return JSON.stringify({ ok: false, error: String(e) }); }
   };
+  // Cached values on the MFD's avionics event bus, by topic: the Working Title user settings the touchscreens set
+  // ("trafficOperatingMode", "cabinAltitudeMode") and the vendor's test results ("autopilot-state"). Measured
+  // 2026-12-16 on MSFS 2020: each is in the bus's cache under its own name; a setting's sync message
+  // (usersetting_sync_<name>, {value, syncTime}) is the fallback. One JSON object, topic to text; a topic the cache
+  // does not hold is left out.
+  A.bus = function (topics) {
+    try {
+      var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument);
+      if (!inst) return JSON.stringify({ ok: false, error: "no wtg3000-mfd" });
+      var out = {}, list = String(topics || "").split(",");
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i]; if (!t) continue;
+        var v = cached(inst.bus, t);
+        if (v === undefined) { var s = cached(inst.bus, "usersetting_sync_" + t); if (s && typeof s === "object" && "value" in s) v = s.value; }
+        if (v !== undefined && v !== null) out[t] = typeof v === "object" ? JSON.stringify(v) : String(v);
+      }
+      return JSON.stringify({ ok: true, values: out });
+    } catch (e) { return JSON.stringify({ ok: false, error: String(e) }); }
+  };
   window.__MSFSBA_C680_EIS = A; window.__MSFSBA_DISP = A;
   return "MSFSBA_DISP_INSTALLED";
 })();

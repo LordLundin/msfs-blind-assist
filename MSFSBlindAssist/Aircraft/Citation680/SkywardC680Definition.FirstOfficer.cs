@@ -113,4 +113,86 @@ public partial class SkywardC680Definition
         if (result.Length == 0)
             Utils.Logging.Log.Warn("C680", $"{varKey}: the MFD view did not take the avionics setting (not connected?)");
     }
+
+    // ==================================================================================
+    // What the First Officer's read-backs and tests read beside the SimConnect rows
+    // ==================================================================================
+
+    /// <summary>
+    /// The CAS messages the pilot's PFD shows now, as the CAS monitor reads them; null while it does not read (no power,
+    /// not connected, not yet baselined): an unread CAS is never taken for an empty one.
+    /// </summary>
+    public IReadOnlyList<string>? CasTextsNow
+        => _casMonitor is { IsReading: true } m ? m.Current.Select(c => c.text).ToList() : null;
+
+    /// <summary>How old a cached avionics bus value may be before a read asks for a fresh one.</summary>
+    internal const int BusRefreshMs = 1000;
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _busValues = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _busTopics = new(StringComparer.Ordinal);
+    private long _busReadAt = long.MinValue / 2;
+    private int _busReading;
+
+    /// <summary>
+    /// A value cached on the MFD's avionics event bus (a Working Title user setting such as the traffic mode, or a
+    /// vendor test result), as text; null until read. The read is asynchronous over the one MFD socket ([C680-4]):
+    /// asking names the topic, and the value arrives with the next read, about a second later. Measured 2026-12-16:
+    /// these live on the bus only, in no L:var.
+    /// </summary>
+    public string? AvionicsBusValue(string topic)
+    {
+        _busTopics.TryAdd(topic, 0);
+        long now = Environment.TickCount64;
+        // Only while the aircraft is current (Start ran): a definition built for a read opens no MFD socket.
+        if (_mirrorTarget != null && now - Interlocked.Read(ref _busReadAt) >= BusRefreshMs && Interlocked.Exchange(ref _busReading, 1) == 0)
+        {
+            Interlocked.Exchange(ref _busReadAt, now);
+            _ = RefreshBusAsync();
+        }
+        return _busValues.TryGetValue(topic, out var v) ? v : null;
+    }
+
+    private async Task RefreshBusAsync()
+    {
+        try
+        {
+            string topics = string.Join(",", _busTopics.Keys);
+            string raw = await MfdClient.InvokeAsync(
+                "__MSFSBA_C680_EIS && __MSFSBA_C680_EIS.bus ? __MSFSBA_C680_EIS.bus(" + System.Text.Json.JsonSerializer.Serialize(topics) + ") : ''");
+            foreach (var (topic, value) in ParseBusValues(raw)) _busValues[topic] = value;
+        }
+        catch (Exception ex) { Utils.Logging.Log.Debug("C680", $"avionics bus read: {ex.Message}"); }
+        finally { Interlocked.Exchange(ref _busReading, 0); }
+    }
+
+    /// <summary>The agent's <c>bus()</c> answer as topic and text pairs; none for an error or an empty answer. Pure.</summary>
+    internal static IReadOnlyList<(string Topic, string Value)> ParseBusValues(string raw)
+    {
+        var list = new List<(string, string)>();
+        if (string.IsNullOrWhiteSpace(raw)) return list;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(raw);
+            if (!doc.RootElement.TryGetProperty("values", out var values) || values.ValueKind != System.Text.Json.JsonValueKind.Object) return list;
+            foreach (var p in values.EnumerateObject())
+                if (p.Value.ValueKind == System.Text.Json.JsonValueKind.String) list.Add((p.Name, p.Value.GetString()!));
+        }
+        catch (System.Text.Json.JsonException) { }
+        return list;
+    }
+
+    /// <summary>
+    /// Runs an agent call on touchscreen <paramref name="gtcIndex"/>: over the touchscreen window's own socket when one
+    /// holds that touchscreen, else over a client of its own for <paramref name="work"/>'s length, closed after, so the
+    /// view never has two sockets ([C680-4], DBG-9).
+    /// </summary>
+    public async Task<T> WithTouchscreenAsync<T>(int gtcIndex, Func<Func<string, Task<string>>, Task<T>> work)
+    {
+        var window = _windows.Values.OfType<Forms.Citation680.C680GtcForm>().FirstOrDefault(f => !f.IsDisposed && f.GtcIndex == gtcIndex);
+        if (window != null) return await work(window.InvokeOnViewAsync);
+        using var client = new CoherentDisplayClient($"WTG3000_GTC_{gtcIndex}", 1000, "coherent-gtc-agent.js");
+        client.Start();
+        client.SetActive(false);
+        return await work(client.InvokeAsync);
+    }
 }

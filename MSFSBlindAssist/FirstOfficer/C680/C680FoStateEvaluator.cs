@@ -86,6 +86,68 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
     /// <summary><see cref="MinimumsSetField"/> from the minimums mode: 1 for baro or radio, 0 for Off, NaN unread. Pure.</summary>
     internal static double MinimumsSet(double mode) => One(mode, v => v > 0.5);
 
+    // ---- from the CAS the pilot's PFD shows (C680CasMonitor): NaN while the CAS is not read ----
+    /// <summary>The cabin door closed: the CAS shows no CABIN DOOR OPEN caution (the aircraft's own door sensing).</summary>
+    public const string CabinDoorClosedField = "FO_CABIN_DOOR_CLOSED";
+    /// <summary>Pitot static heat working: the CAS shows no P/S COLD advisory (it clears about 0.25 s after both
+    /// buttons go on, measured 2026-12-16).</summary>
+    public const string PitotColdClearField = "FO_PS_COLD_CLEAR";
+    /// <summary>The autopilot's own self-test passed: the CAS shows no AP FAIL advisory (measured 2026-12-16: it clears
+    /// about 15 s after power-up when the vendor's test passes, and stays when it fails).</summary>
+    public const string ApFailClearField = "FO_AP_FAIL_CLEAR";
+
+    // ---- from the altimeter rows ----
+    /// <summary>Pilot, copilot and standby altimeters agree within <see cref="AltimeterAgreeHpa"/>.</summary>
+    public const string AltimetersAgreeField = "FO_ALTIMETERS_AGREE";
+    public const double AltimeterAgreeHpa = 1;
+    private static readonly string[] Altimeters = { "C680_BARO_1", "C680_BARO_2", "C680_SAI_BARO" };
+
+    // ---- from the avionics bus (SkywardC680Definition.AvionicsBusValue): NaN until read ----
+    /// <summary>The traffic system at TA/RA: the touchscreen's traffic mode "Auto" (<see cref="C680AvionicsSettings"/>).</summary>
+    public const string TrafficTaRaField = "FO_TCAS_TA_RA";
+    /// <summary>The transponder at Altitude AND the traffic mode TA/RA: the Line Up line.</summary>
+    public const string TransponderTaRaField = "FO_XPDR_TA_RA";
+    /// <summary>The transponder at Standby with code 0000: the Parking line.</summary>
+    public const string TransponderParkedField = "FO_XPDR_PARKED";
+    /// <summary>The transponder state rows' values, as the definition's Transponder Mode row names them.</summary>
+    public const int XpdrStandby = 1, XpdrAltitude = 4;
+
+    /// <summary>Tests only: answers the CAS texts in place of the CAS monitor (null: not read).</summary>
+    internal Func<IReadOnlyList<string>?>? CasOverride { get; set; }
+    /// <summary>Tests only: answers an avionics bus topic in place of the MFD view.</summary>
+    internal Func<string, string?>? BusOverride { get; set; }
+
+    /// <summary>The CAS texts shown now; null while the CAS is not read.</summary>
+    public IReadOnlyList<string>? CasTexts => CasOverride != null ? CasOverride() : _def?.CasTextsNow;
+
+    /// <summary>An avionics bus value as text; null until read.</summary>
+    public string? Bus(string topic) => BusOverride != null ? BusOverride(topic) : _def?.AvionicsBusValue(topic);
+
+    /// <summary>1 when no shown CAS message starts with <paramref name="message"/>, 0 when one does, NaN unread. Pure.</summary>
+    internal static double CasAbsent(IReadOnlyList<string>? shown, string message)
+        => shown == null ? double.NaN : shown.Any(t => t.StartsWith(message, StringComparison.OrdinalIgnoreCase)) ? 0 : 1;
+
+    /// <summary>1 when the three altimeters agree within <see cref="AltimeterAgreeHpa"/>, 0 when not, NaN while any is
+    /// unread. Pure.</summary>
+    internal static double AltimetersAgree(double pilot, double copilot, double standby)
+    {
+        if (double.IsNaN(pilot) || double.IsNaN(copilot) || double.IsNaN(standby)) return double.NaN;
+        double max = Math.Max(pilot, Math.Max(copilot, standby)), min = Math.Min(pilot, Math.Min(copilot, standby));
+        return max - min <= AltimeterAgreeHpa ? 1 : 0;
+    }
+
+    /// <summary>The traffic mode's value for TA/RA: the touchscreen's own "Auto" (<see cref="C680AvionicsSettings.TrafficModes"/>).</summary>
+    internal static readonly string TrafficAuto = C680AvionicsSettings.TrafficModes[0];
+
+    /// <summary>1 for the traffic mode at TA/RA, 0 for another mode, NaN unread. Pure.</summary>
+    internal static double TrafficTaRa(string? mode) => mode == null ? double.NaN : string.Equals(mode, TrafficAuto, StringComparison.Ordinal) ? 1 : 0;
+
+    /// <summary>A row's value in the definition's own words ("Alt" for the transponder at 4, "1" for flaps 1); null
+    /// when the definition does not name it.</summary>
+    public string? Describe(string key, double value)
+        => _def != null && !double.IsNaN(value) && _def.GetVariables().TryGetValue(key, out var d)
+           && d.ValueDescriptions.TryGetValue(Math.Round(value), out var words) ? words : null;
+
     /// <summary>A trim within this many percent of zero reads zero.</summary>
     public const double TrimZeroPercent = 0.5;
     /// <summary>A reverser door at or below this reads stowed (0 stowed, -1 overstowed, 100 deployed).</summary>
@@ -136,12 +198,20 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
             "C680_BATT_L_V", "C680_BATT_R_V", "C680_NAV_LT", "C680_BUS_TIE_CONN", "C680_ANTISKID", "C680_RB_POWERED",
             "C680_REV_L_DOOR", "C680_REV_R_DOOR", "C680_TRIM_AIL", "C680_TRIM_RUD", "C680_PARK_BRAKE_STATE", OnGroundField,
             SkywardC680Definition.MinimumsModeKey,
+            // The read-backs' and the tests' reads: the altimeters, the transponder, fuel, cabin pressure, the test lamps.
+            "C680_BARO_1", "C680_BARO_2", "C680_SAI_BARO", "C680_XPDR_STATE", "C680_XPDR_CODE", "C680_FUEL_TOTAL_LB",
+            "C680_CABIN_ALT", "C680_CABIN_RATE", "C680_HYD_QTY", "C680_OXY_L_PSI", "C680_OXY_R_PSI", "C680_OXY_TWO", "C680_OAT",
+            "C680_CVR_IND", "C680_APU_FIRE", "C680_AP_FD_L", "C680_AP_FD_R",
+            SkywardC680Definition.DecisionAltitudeKey, SkywardC680Definition.DecisionHeightKey,
         }).Distinct().ToArray();
 
     // The pitch trim's reading: the row the definition's own pitch trim set reads back. Null until attached.
     private string? PitchTrimKey
         => _def != null && _def.GetVariables().TryGetValue(PitchTrimSetKey, out var set) && set.CurrentValueSourceKey.Length > 0
             ? set.CurrentValueSourceKey : null;
+
+    /// <summary>The row that reads the stabilizer trim in degrees; null until attached.</summary>
+    internal string? PitchTrimReadingKey => PitchTrimKey;
 
     /// <summary>Both batteries at or above the checklist's "MINIMUM 24 VOLTS".</summary>
     public const string BatteryVoltsField = "FO_BATT_VOLTS_OK";
@@ -250,6 +320,19 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
             case TrimsZeroField: value = AllOf(new[] { "C680_TRIM_AIL", "C680_TRIM_RUD" }, v => Math.Abs(v) <= TrimZeroPercent); return true;
             case IdleCooledField: value = IdleTimer.Cooled(Environment.TickCount64); return true;
             case MinimumsSetField: value = MinimumsSet(Read(SkywardC680Definition.MinimumsModeKey)); return true;
+            case CabinDoorClosedField: value = CasAbsent(CasTexts, CasMessage.CabinDoorOpen); return true;
+            case PitotColdClearField: value = CasAbsent(CasTexts, CasMessage.PitotCold); return true;
+            case ApFailClearField: value = CasAbsent(CasTexts, CasMessage.AutopilotFail); return true;
+            case AltimetersAgreeField: value = AltimetersAgree(Read(Altimeters[0]), Read(Altimeters[1]), Read(Altimeters[2])); return true;
+            case TrafficTaRaField: value = TrafficTaRa(Bus(BusTopic.TrafficMode)); return true;
+            case TransponderTaRaField:
+                value = Both(One(Read("C680_XPDR_STATE"), v => Math.Abs(v - XpdrAltitude) < 0.5), TrafficTaRa(Bus(BusTopic.TrafficMode)),
+                    (alt, tcas) => alt > 0.5 && tcas > 0.5);
+                return true;
+            case TransponderParkedField:
+                value = Both(One(Read("C680_XPDR_STATE"), v => Math.Abs(v - XpdrStandby) < 0.5), One(Read("C680_XPDR_CODE"), v => Math.Abs(v) < 0.5),
+                    (stby, code) => stby > 0.5 && code > 0.5);
+                return true;
         }
 
         // A definition key: the running simulator's own row.
@@ -268,6 +351,22 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
         => Both(Read(combustionKey), Read(starterKey), (burning, starter) => burning > 0.5 && starter < 0.5);
 
     private static double One(double v, Func<double, bool> test) => double.IsNaN(v) ? double.NaN : test(v) ? 1 : 0;
+
+    /// <summary>The CAS messages the First Officer reads, in the aircraft's own words (its PFD CAS list, measured
+    /// 2026-12-16; the vendor's EFB abnormal checklists name the same messages). A message is matched by its start, so
+    /// P/S COLD reads whichever probes it lists ("P/S COLD L-R-STBY").</summary>
+    public static class CasMessage
+    {
+        public const string CabinDoorOpen = "CABIN DOOR OPEN", PitotCold = "P/S COLD", AutopilotFail = "AP FAIL";
+    }
+
+    /// <summary>The avionics bus topics the First Officer reads (measured 2026-12-16): Working Title user settings the
+    /// touchscreens set, under their own names (the traffic mode is the name <see cref="C680AvionicsSettings"/> writes).</summary>
+    public static class BusTopic
+    {
+        public const string TrafficMode = C680AvionicsSettings.TrafficModeSetting, CabinAltitudeMode = "cabinAltitudeMode",
+            CabinLandingAltitude = "cabinLandingAltitude";
+    }
 
     // Every key read and true: NaN while any is unread (an unread input is not a pass).
     private double AllOf(IReadOnlyList<string> keys, Func<double, bool> test)

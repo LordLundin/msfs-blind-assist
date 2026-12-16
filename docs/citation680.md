@@ -614,6 +614,31 @@ and its tests:
   STBY PWR's closed loop (`C680StandbyPower`); the AUX HYD PUMP's circuit 81 and both PFD courses on
   `ActiveNavSource:1` (citation680-variables.md, the AUX HYD PUMP and Course knobs rows).
 
+- **Landing elevation row: unread.** `C680_LDG_ELEV` (`PRESSURIZATION LANDING ELEVATION`) is unknown to MSFS 2020:
+  SimConnect answers NAME_UNRECOGNIZED, so the row never reads there (measured 2026-12-16). The vendor keeps the value
+  in its own avionics settings (`cabinAltitudeMode`, "FMS" by default; `cabinLandingAltitude`, -9999 unset), which the
+  First Officer's Descent read-back reads from the MFD's avionics bus. Not fixed in the definition yet.
+
+## First Officer reads (2026-12-16)
+
+What the First Officer's read-backs and tests (docs/first-officer.md, FOC-8 and FOC-9) read beside the SimConnect rows,
+each from data the definition already holds:
+
+- **The CAS** (`SkywardC680Definition.CasTextsNow`): the shown messages from the CAS monitor, null while it does not read.
+  CABIN DOOR OPEN (the door; a door closed before the batteries came on also shows it, as the vendor's checklist says),
+  P/S COLD L-R-STBY (clears about 0.25 s after both pitot buttons go on, back about 2 s after they go off), AP FAIL
+  (the autopilot's own 15 s self-test after power-up; the autopilot still engages with it posted).
+- **The MFD's avionics bus** (`AvionicsBusValue`, the MFD agent's `bus()`): cached values on the WT event bus, read
+  over the one MFD socket about once a second while asked for. `trafficOperatingMode` ("Auto" is TA/RA),
+  `cabinAltitudeMode`, `cabinLandingAltitude`. No L:var or simvar holds the traffic or radar mode (searched the package
+  and WT G3000, 2026-12-16).
+- **A touchscreen for the System Tests** (`WithTouchscreenAsync`, `C680SystemTests`): the touchscreen window's socket
+  when one holds that touchscreen, else a client of its own for the run ([C680-4]). The page and its state words are
+  the vendor's (SovereignGtcPlugins.js); its buttons press like the window's.
+- **The vendor's figures** (`C680VendorLimits`): the hydraulic quantity range (120 to 700 cubic inches) and the oxygen
+  table, read from the installed `checklists.json` normal list. The oxygen gauges read psi in BA (the L:vars hold
+  pascals); the table is a full-bottle servicing table (953 psi read at 81 °F against its 1850).
+
 ## Development notes
 
 - Verify a write by reading it back through a Coherent view, not the SimConnect MCP's

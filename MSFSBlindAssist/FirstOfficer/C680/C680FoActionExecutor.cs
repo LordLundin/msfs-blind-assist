@@ -23,16 +23,20 @@ namespace MSFSBlindAssist.FirstOfficer.C680;
 /// and only a stop of that same run (its Stop, a failed step, the window closed mid-run) puts the start back,
 /// unless the engine runs. A finished run, a later flow and a checklist tick never do.
 ///
+/// The First Officer's tests (<see cref="C680FoTests"/>) are dispatched here too: a test key is no control, so it never
+/// reaches the definition; the test's own writes do, through <see cref="Apply"/> like every other ([FOC-9]).
+///
 /// A single gate and 200 ms pacing serialize every dispatch.
 /// </summary>
-public sealed class C680FoActionExecutor : IFoActionExecutor
+public sealed class C680FoActionExecutor : IFoActionExecutor, IC680TestHost
 {
     private const int WriteSpacingMs = 200;
 
-    /// <summary>The keys whose write is let speak: a refusal or a result the step label cannot carry.</summary>
+    /// <summary>The keys whose write is let speak: a refusal the step label cannot carry. (The voice recorder test's
+    /// "done" is no longer one: its test says passed or failed, [FOC-9].)</summary>
     public static readonly IReadOnlySet<string> SpeakingKeys = new HashSet<string>(StringComparer.Ordinal)
     {
-        "C680_GEAR", "C680_CVR_TEST",
+        "C680_GEAR",
     };
 
     /// <summary>The starter buttons, by engine (1 left, 2 right): a press of one starts tracking that engine's start.</summary>
@@ -178,6 +182,13 @@ public sealed class C680FoActionExecutor : IFoActionExecutor
         if (sc is not { IsConnected: true } || _def == null) return false;
 
         int value = target ?? 1;
+        // A test: its own writes and reads, under this same gate (FOC-9).
+        if (C680FoTests.Handles(name))
+        {
+            bool ran = await C680FoTests.RunAsync(name, this, run ?? CancellationToken.None);
+            _lastWriteUtc = DateTime.UtcNow;
+            return ran;
+        }
         bool ok = Apply(sc, name, value);
         // A starter a flow pressed: a stop of that run before the engine runs puts the start back (FOC-6).
         if (ok && value > 0 && run is { } flowRun && Starters.TryGetValue(name, out int engine))
@@ -213,6 +224,51 @@ public sealed class C680FoActionExecutor : IFoActionExecutor
             return claimed;
         }
         finally { announcer.OwnerMute = prior; }
+    }
+
+    // ---- IC680TestHost: what a test uses, called while its dispatch holds the gate ----
+
+    async Task<bool> IC680TestHost.WriteAsync(string key, int value)
+    {
+        await PaceAsync();
+        var sc = _sc;
+        if (sc is not { IsConnected: true } || _def == null || _announcer == null) return false;
+        bool ok = Apply(sc, key, value);
+        _lastWriteUtc = DateTime.UtcNow;
+        return ok;
+    }
+
+    double IC680TestHost.Read(string field) => _state?.GetValue(field) ?? double.NaN;
+
+    void IC680TestHost.Refresh(IEnumerable<string> keys)
+    {
+        if (_sc is not { IsConnected: true } sc || _state == null) return;
+        foreach (string key in keys) sc.RequestVariable(_state.Key(key));
+    }
+
+    void IC680TestHost.Say(string text) => _announcer?.Announce(text);
+
+    IReadOnlyList<string>? IC680TestHost.Cas => _state?.CasTexts;
+
+    async Task<bool> IC680TestHost.RunTouchscreenTestsAsync(CancellationToken stop)
+    {
+        var def = _def;
+        if (def == null) return false;
+        // The First Officer's own side: the other seat's MFD touchscreen, so the pilot's page never moves.
+        int gtc = C680Seat.GtcIndexFor(C680Seat.Other(def.CurrentSeat), isMfd: true);
+        return await def.WithTouchscreenAsync(gtc, invoke => C680SystemTests.RunAsync(invoke, t => _announcer?.Announce(t), stop));
+    }
+
+    private IReadOnlyList<C680ChecklistPage>? _normal;
+    private bool _normalLoaded;
+
+    IReadOnlyList<C680ChecklistPage>? IC680TestHost.NormalChecklists
+    {
+        get
+        {
+            if (!_normalLoaded) { _normal = C680ChecklistFile.Load(C680ChecklistFile.NormalList); _normalLoaded = true; }
+            return _normal;
+        }
     }
 
     private async Task PaceAsync()

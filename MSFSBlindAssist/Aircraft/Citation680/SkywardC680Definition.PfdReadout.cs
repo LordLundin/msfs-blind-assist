@@ -27,9 +27,10 @@ public partial class SkywardC680Definition
 
     /// <summary>The minimums mode (<c>L:WT_MINIMUMS_MODE</c>: 0 off, 1 baro, 2 radio), also the First Officer's Approach check.</summary>
     internal const string MinimumsModeKey = "C680_PFD_MINS_MODE";
+    /// <summary>The minimums' baro and radio values, also read by the First Officer's Approach line.</summary>
+    internal const string DecisionAltitudeKey = "C680_PFD_MINS_BARO", DecisionHeightKey = "C680_PFD_MINS_RADIO";
     private const string IasKey = "C680_PFD_IAS", MachKey = "C680_PFD_MACH", VsKey = "C680_PFD_VS", HeadingKey = "C680_PFD_HDG",
-        GroundSpeedReadKey = "C680_PFD_GS", DecisionAltitudeKey = "C680_PFD_MINS_BARO",
-        DecisionHeightKey = "C680_PFD_MINS_RADIO", VnavPathKey = "C680_VNAV_PATH", VnavTargetAltKey = "C680_VNAV_TARGET_ALT",
+        GroundSpeedReadKey = "C680_PFD_GS", VnavPathKey = "C680_VNAV_PATH", VnavTargetAltKey = "C680_VNAV_TARGET_ALT",
         VnavRequiredVsKey = "C680_VNAV_REQ_VS", TodKey = "C680_VNAV_TOD";
     private static string AltitudeKey(int pfd) => $"C680_PFD_ALT_{pfd}";
     private static string BaroStdKey(int pfd) => $"C680_PFD_STD_{pfd}";
