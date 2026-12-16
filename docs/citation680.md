@@ -634,7 +634,10 @@ each from data the definition already holds:
   and WT G3000, 2026-12-16).
 - **A touchscreen for the System Tests** (`WithTouchscreenAsync`, `C680SystemTests`): the touchscreen window's socket
   when one holds that touchscreen, else a client of its own for the run ([C680-4]). The page and its state words are
-  the vendor's (SovereignGtcPlugins.js); its buttons press like the window's.
+  the vendor's (SovereignGtcPlugins.js); its buttons press like the window's. Every test takes one press and ends by
+  itself (owner, 2026-12-16): the runner waits for its button, the page's Status and the test L:vars
+  (`L:SW_SOV_TEST_*`, read in the touchscreen's view) to stop saying it runs, reads PASS or FAIL off the page, and
+  never presses a test again; past 60 seconds it says "did not finish".
 - **The vendor's figures** (`C680VendorLimits`): the hydraulic quantity range (120 to 700 cubic inches) and the oxygen
   table, read from the installed `checklists.json` normal list. The oxygen gauges read psi in BA (the L:vars hold
   pascals); the table is a full-bottle servicing table (953 psi read at 81 °F against its 1850).

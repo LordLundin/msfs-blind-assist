@@ -9,10 +9,11 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// followed by its state in the page's own words (<c>renderSystemTestStateValue</c>): "___" not run (the agent reads
 /// "blank"), "Done" or "Pass" passed, "Fail", "In Progress" while it runs, "Completed".
 ///
-/// The tests are the buttons the page shows, in its order, never a list kept here. Most end by themselves (6 to 15
-/// seconds, then the stall warning's shaker check); Engine Fire and Smoke Detect run until the pilot presses them again,
-/// so a test still running after <see cref="EndsByItselfSeconds"/> is pressed once more to end it. Pressing a timed test
-/// while it runs would end it early as passed, so nothing is pressed again before then.
+/// The tests are the buttons the page shows, in its order, never a list kept here. Every test takes ONE press and ends
+/// by itself (the owner, from the sim, 2026-12-16): a test is never pressed a second time, which would stop it early.
+/// It has ended when its button, the page's Status and the vendor's test L:vars (<see cref="TestLVars"/>, 1 while a
+/// test runs) all stop saying it runs; one still running after <see cref="GiveUpSeconds"/> is said as "did not finish"
+/// and the next test goes on.
 /// </summary>
 internal static class C680SystemTests
 {
@@ -22,20 +23,33 @@ internal static class C680SystemTests
     /// Initialization and its System Tests task (the vendor's label, "System\nTests").</summary>
     public static readonly IReadOnlyList<string> PathToPage = new[] { "Home", "Utilities", "Initialization", PageTitle };
 
-    /// <summary>A timed test has ended by then; one still running waits for the pilot's second press.</summary>
-    public const int EndsByItselfSeconds = 30;
-    /// <summary>The longest a test may take after its second press.</summary>
+    /// <summary>The longest a test may run after its one press before it is said as "did not finish".</summary>
     public const int GiveUpSeconds = 60;
     public const int PollMs = 500, PressSettleMs = 700;
-    /// <summary>How long a pressed test may take to show "In Progress".</summary>
+    /// <summary>How long a pressed test may take to show it runs.</summary>
     public const int StartSeconds = 3;
+
+    /// <summary>The vendor's test outputs (SovereignMfdPlugins.js, read 2026-12-16): 1 while its test runs, set by the
+    /// avionics only, never written here. Not every test has one (Traffic, HF1, HF2 do not); those end by the page.</summary>
+    public static readonly IReadOnlyList<string> TestLVars = new[]
+    {
+        "L:SW_SOV_TEST_STICK_SHAKER", "L:SW_SOV_TEST_ENGINE_FIRE", "L:SW_SOV_TEST_SMOKE_DETECT",
+        "L:SW_SOV_TEST_ANNUNCIATOR", "L:SW_SOV_TEST_OVERSPEED",
+    };
+
+    /// <summary>The page Status words that mean a test runs (the avionics' VALIDATING, the page's Testing).</summary>
+    private static readonly string[] StatusRunningWords = { "Testing", "Validating", "In Progress" };
+
+    /// <summary>The highest of the test L:vars, read in the touchscreen's own view.</summary>
+    internal static readonly string TestLVarsExpression =
+        "String(Math.max(" + string.Join(", ", TestLVars.Select(v => $"SimVar.GetSimVarValue({JsonSerializer.Serialize(v)}, \"number\")")) + "))";
 
     public enum State { NotRun, Running, Passed, Failed }
 
     /// <summary>The page's state words, as the agent reads them ("___" reads "blank").</summary>
     private static readonly (string Word, State State)[] Words =
     {
-        ("In Progress", State.Running), ("blank", State.NotRun), ("Done", State.Passed), ("Pass", State.Passed),
+        ("In Progress", State.Running), ("Testing", State.Running), ("Validating", State.Running), ("blank", State.NotRun), ("Done", State.Passed), ("Pass", State.Passed),
         ("Completed", State.Passed), ("Fail", State.Failed),
     };
 
@@ -45,6 +59,15 @@ internal static class C680SystemTests
     /// <summary>The page title from a scrape's rows ("Page: System Tests"), "" when none. Pure.</summary>
     public static string TitleOf(IReadOnlyList<string> rows)
         => rows.FirstOrDefault(r => r.StartsWith("Page: ", StringComparison.Ordinal))?["Page: ".Length..].Trim() ?? "";
+
+    /// <summary>Whether the page's Status says a test runs ("Status Testing", "Status VALIDATING"). Pure.</summary>
+    public static bool StatusRunning(IReadOnlyList<string> rows)
+        => rows.Any(r => r.StartsWith("Status ", StringComparison.Ordinal)
+            && StatusRunningWords.Any(w => r.Contains(w, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>Whether the test L:vars' answer says a test runs; false for no answer. Pure.</summary>
+    public static bool LVarRunning(string answer)
+        => MSFSBlindAssist.Utils.NumberParsing.TryParseExternal(answer?.Trim('"'), out double v) && v > 0.5;
 
     /// <summary>The test buttons of a scrape's rows: every button whose label ends in a state word. Pure.</summary>
     public static IReadOnlyList<Test> TestsOf(IReadOnlyList<string> rows)
@@ -85,7 +108,7 @@ internal static class C680SystemTests
     {
         State.Passed => $"{name} test: passed.",
         State.Failed => $"{name} test: failed.",
-        State.Running => $"{name} test: still in progress.",
+        State.Running => $"{name} test: did not finish.",
         _ => $"{name} test: did not run.",
     };
 
@@ -93,7 +116,12 @@ internal static class C680SystemTests
     /// Opens the page and runs every test it shows, saying each result as it comes; then goes back Home. False (nothing
     /// said) when the page cannot be reached: the touchscreen not connected or not powered, or a button on the way missing.
     /// </summary>
-    public static async Task<bool> RunAsync(Func<string, Task<string>> invoke, Action<string> say, CancellationToken stop)
+    public static Task<bool> RunAsync(Func<string, Task<string>> invoke, Action<string> say, CancellationToken stop)
+        => RunAsync(invoke, say, stop, Task.Delay, () => DateTime.UtcNow);
+
+    /// <summary>The runner on a given clock: a test's clock can jump, so the time limit is reached at once.</summary>
+    internal static async Task<bool> RunAsync(Func<string, Task<string>> invoke, Action<string> say, CancellationToken stop,
+        Func<int, CancellationToken, Task> delay, Func<DateTime> utcNow)
     {
         async Task<IReadOnlyList<string>> Scrape() => RowsOf(await invoke("__MSFSBA_GTC.scrape()"));
         async Task<bool> Press(string label) => await invoke($"__MSFSBA_GTC.press({JsonSerializer.Serialize(label)})") == "ok";
@@ -105,39 +133,37 @@ internal static class C680SystemTests
             foreach (string button in PathToPage)
             {
                 if (!await Press(button) && button != PathToPage[0]) return false;
-                await Task.Delay(PressSettleMs, stop);
+                await delay(PressSettleMs, stop);
             }
             rows = await Scrape();
             if (TitleOf(rows) != PageTitle) return false;
         }
 
-        foreach (var first in TestsOf(rows))
+        foreach (var test in TestsOf(rows))
         {
             stop.ThrowIfCancellationRequested();
-            if (!first.Enabled) { say($"{first.Name} test: not available."); continue; }
-            if (!await Press(first.Label)) { say($"{first.Name} test: did not run."); continue; }
-            var start = DateTime.UtcNow;
-            bool pressedAgain = false, seenRunning = false;
+            if (!test.Enabled) { say($"{test.Name} test: not available."); continue; }
+            // ONE press: every test ends by itself, and a second press would stop it.
+            if (!await Press(test.Label)) { say($"{test.Name} test: did not run."); continue; }
+            var start = utcNow();
+            bool seenRunning = false;
             State state = State.Running;
             while (true)
             {
-                await Task.Delay(PollMs, stop);
-                var now = TestsOf(await Scrape()).FirstOrDefault(t => t.Name == first.Name);
+                await delay(PollMs, stop);
+                var page = await Scrape();
+                var now = TestsOf(page).FirstOrDefault(t => t.Name == test.Name);
                 if (now == null) { state = State.NotRun; break; }
-                state = now.State;
-                double elapsed = (DateTime.UtcNow - start).TotalSeconds;
-                seenRunning |= state == State.Running;
+                bool running = now.State == State.Running || StatusRunning(page) || LVarRunning(await invoke(TestLVarsExpression));
+                state = running ? State.Running : now.State;
+                double elapsed = (utcNow() - start).TotalSeconds;
+                seenRunning |= running;
                 // The button shows its last result until the press lands: a result counts once the test was seen
                 // running, or when it never showed running within StartSeconds.
-                if (state != State.Running && (seenRunning || elapsed > StartSeconds)) break;
-                if (elapsed > GiveUpSeconds) break;
-                if (state == State.Running && !pressedAgain && elapsed >= EndsByItselfSeconds && now.Enabled)
-                {
-                    pressedAgain = true;
-                    await Press(now.Label);
-                }
+                if (!running && (seenRunning || elapsed > StartSeconds)) break;
+                if (elapsed > GiveUpSeconds) { state = State.Running; break; }
             }
-            say(ResultLine(first.Name, state));
+            say(ResultLine(test.Name, state));
         }
         await Press(PathToPage[0]);
         return true;
