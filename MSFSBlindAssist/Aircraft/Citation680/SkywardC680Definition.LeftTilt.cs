@@ -20,6 +20,15 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// </summary>
 public partial class SkywardC680Definition
 {
+    /// <summary>The N1 the MFD's N1 gauge shows for an engine (1 left, 2 right): the EISPublisher's n1_n topic.</summary>
+    internal static string DisplayedN1(int engine) => $"TURB ENG CORRECTED N1:{engine}";
+
+    /// <summary>The N2 the MFD's N2 row shows for an engine: the EISPublisher's n2_n topic.</summary>
+    internal static string DisplayedN2(int engine) => $"TURB ENG CORRECTED N2:{engine}";
+
+    /// <summary>The ITT the MFD's ITT gauge shows for an engine: the EISPublisher's itt_n topic.</summary>
+    internal static string DisplayedItt(int engine) => $"TURB ENG ITT:{engine}";
+
     private static Dictionary<string, SimVarDefinition> BuildLeftTiltVariables()
     {
         var v = new Dictionary<string, SimVarDefinition>();
@@ -134,12 +143,15 @@ public partial class SkywardC680Definition
         AddLamp(v, "C680_STARTER_R_ON", "GENERAL ENG STARTER:2", "Right Starter", "Off", "Cranking", simvar: true);
         AddFlag(v, "C680_COMB_L", "GENERAL ENG COMBUSTION:1", "Left Engine", "Not running", "Running", simvar: true);
         AddFlag(v, "C680_COMB_R", "GENERAL ENG COMBUSTION:2", "Right Engine", "Not running", "Running", simvar: true);
-        AddSimReadout(v, "C680_N1_L", "TURB ENG N1:1", "Left N1", "percent", "F1");
-        AddSimReadout(v, "C680_N1_R", "TURB ENG N1:2", "Right N1", "percent", "F1");
-        AddSimReadout(v, "C680_N2_L", "TURB ENG N2:1", "Left N2", "percent", "F1");
-        AddSimReadout(v, "C680_N2_R", "TURB ENG N2:2", "Right N2", "percent", "F1");
-        AddSimReadout(v, "C680_ITT_L", "TURB ENG ITT:1", "Left ITT", "celsius", "F0");
-        AddSimReadout(v, "C680_ITT_R", "TURB ENG ITT:2", "Right ITT", "celsius", "F0");
+        // N1, N2 and ITT as the MFD engine strip draws them: its gauges take the EIS bus topics n1_n, n2_n and itt_n,
+        // which the G3000's EISPublisher (msfssdk.js) publishes from the CORRECTED N1 and N2 and from TURB ENG ITT.
+        // The uncorrected N1 read 92 at FL430 while the strip showed 101.0 (2026-12-16).
+        AddSimReadout(v, "C680_N1_L", DisplayedN1(1), "Left N1", "percent", "F1");
+        AddSimReadout(v, "C680_N1_R", DisplayedN1(2), "Right N1", "percent", "F1");
+        AddSimReadout(v, "C680_N2_L", DisplayedN2(1), "Left N2", "percent", "F1");
+        AddSimReadout(v, "C680_N2_R", DisplayedN2(2), "Right N2", "percent", "F1");
+        AddSimReadout(v, "C680_ITT_L", DisplayedItt(1), "Left ITT", "celsius", "F0");
+        AddSimReadout(v, "C680_ITT_R", DisplayedItt(2), "Right ITT", "celsius", "F0");
         AddSimReadout(v, "C680_FF_L", "TURB ENG FUEL FLOW PPH:1", "Left Fuel Flow", "pounds per hour", "F0");
         AddSimReadout(v, "C680_FF_R", "TURB ENG FUEL FLOW PPH:2", "Right Fuel Flow", "pounds per hour", "F0");
         AddSimReadout(v, "C680_OIL_P_L", "GENERAL ENG OIL PRESSURE:1", "Left Oil Pressure", "psi", "F0");

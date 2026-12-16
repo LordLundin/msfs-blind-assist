@@ -47,8 +47,9 @@ public partial class SkywardC680Definition
         Settle(v, "C680_REV_L_DOOR");
         Settle(v, "C680_REV_R_DOOR");
         AddSwitch(v, "C680_AT_LOCK", "SW_SOV_CONFIG_LOCK_THROTTLE_ON_AT", "Lock Throttle On Autothrottle");
-        AddSimReadout(v, "C680_N1_TGT_L", "TURB ENG N1:1", "Left N1", "percent", "F1");
-        AddSimReadout(v, "C680_N1_TGT_R", "TURB ENG N1:2", "Right N1", "percent", "F1");
+        // The Thrust panel's N1 rows show what the MFD's N1 gauges show (DisplayedN1).
+        AddSimReadout(v, "C680_N1_TGT_L", DisplayedN1(1), "Left N1", "percent", "F1");
+        AddSimReadout(v, "C680_N1_TGT_R", DisplayedN1(2), "Right N1", "percent", "F1");
 
         // ---- Flaps, Speedbrakes and Trim (stock flap lever, 0 Up / 1 / 2 / 3 Full; the speedbrake lever is the vendor's percent L:var)
         AddSimState(v, "C680_FLAPS", "FLAPS HANDLE INDEX", "Flap Selector",
