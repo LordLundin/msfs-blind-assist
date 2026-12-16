@@ -23,7 +23,7 @@ One tone is a flight director by ear. The desired tone plays the correction, `Vi
 
 In the flare the pitch error plays on its own scale, `VisualGuidanceVerticalTuning.FlareTonePitchRangeDeg` (3°, never wider than the profile's; `VisualGuidanceOneTone.FlarePitchRangeDeg`): the error is stretched by the two ranges' ratio before `UpdatePitch`, and the beep rate runs over the flare's range. On the C680 (10°) a 2° error goes from 60 Hz and 3.2 beeps a second to 200 Hz and 6. After the C680's KMIA 09 landing (2026-12-14), where 1° to 3° errors could not be told apart. The flare's cue itself (the ramp, the recovery from a float or balloon, the level attitude at the speed now) is VG-27; its words VG-35.
 
-Visual guidance's tones play a sawtooth without `AudioToneGenerator`'s 1,200 Hz low-pass (`SetSawtoothFilter(false)` in `NewTone`): filtered, it sounded nearly like the sine beside it. Hand fly and the other tones keep the filter.
+The one tone plays a sawtooth without `AudioToneGenerator`'s 1,200 Hz low-pass (`VisualGuidanceOneTone.SawtoothFiltered`, set in `NewTone`), with its full buzz. Two tones keep the filter, the sound they always had (2026-12-16), as hand fly and the other tones do.
 
 ## Two tones
 
@@ -296,8 +296,10 @@ Desired pitch = the learned trim − the target descent angle, rate limited at t
 `MaxPitchRateDegPerSec`, within ±12°.
 
 - The learned trim (`VisualGuidanceTrimLearner`) is the aircraft's pitch minus its flight path angle
-  (atan(vertical speed / ground speed), smoothed over 1 s), smoothed over 6 s, so a push or a pull
-  barely moves it. The first update at 40 kt or more sets it; before that the profile's
+  (atan(vertical speed / ground speed), smoothed over 1 s), smoothed over 20 s, so a push or a pull
+  barely moves it (6 s until 2026-12-16: a fifth to a third of the pilot's own pitch swings on final
+  reached the cue). The first update at 40 kt or more sets it, and it fades at 6 s for the learner's
+  first 6 s, then at the time learned, up to the 20 s; before that the profile's
   `TypicalApproachAoaDeg` stands in. The live angle of attack is not used, nor the vertical speed's
   rate of change (VG-25): the old law built on them moved the command away from a pilot who
   followed it.
@@ -411,7 +413,8 @@ The vertical path (stage 5) steers a flight path angle: desired pitch = learned 
 | `CorrectionTimeConstantS` | 27 s | The height error is removed over about this long: the correction is atan(error / (this × ground speed)). FlyByWire's glideslope uses 17 to 27 s; the spec said 20, and the harness picked 27, where a light aircraft's cue moves less with the pilot ([virtual-pilot.md](virtual-pilot.md), "Stage 5") |
 | `PathLimitDeg` | 2.0° | The target stays at most this steeper than the glide path angle; on the shallow side it stops at level (VG-26) |
 | `CorrectionFloorWheelFt` | 60 ft | Under this wheel height the correction stops and the target is the glide path angle (FlyByWire's) |
-| `TrimTimeConstantS` | 6 s | The trim learner's smoothing of pitch minus flight path |
+| `TrimTimeConstantS` | 20 s | The trim learner's smoothing of pitch minus flight path |
+| `TrimStartTimeConstantS` | 6 s | The same for the learner's first seconds, so a first sample taken in a pitch change fades as fast as it always did |
 | `PathAngleTimeConstantS` | 1 s | The flight path angle's smoothing |
 | `VisualGuidanceVertical.MinGroundSpeedKt` | 40 kt | Below it the angles use 40 kt, and the trim learner skips the sample (a slew, a pause) |
 | `VisualGuidanceTrimLearner.MinValidDeg`, `MaxValidDeg` | −5°, 20° | A trim sample outside this band is a sim glitch and skipped |

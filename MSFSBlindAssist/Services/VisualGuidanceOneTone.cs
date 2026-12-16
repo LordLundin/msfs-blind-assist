@@ -37,6 +37,13 @@ public sealed class VisualGuidanceOneTone
         return Math.Min(profile, Math.Max(flareRangeDeg, PitchOnTargetDeg * LeaveFactor * 2.0));
     }
 
+    /// <summary>
+    /// Whether a sawtooth plays through <see cref="AudioToneGenerator"/>'s 1,200 Hz low-pass in this style. Two
+    /// tones keep it, as they always sounded; the one tone plays the sawtooth with its full buzz (2026-12-13).
+    /// </summary>
+    public static bool SawtoothFiltered(MSFSBlindAssist.Settings.VisualGuidanceToneStyle style)
+        => style != MSFSBlindAssist.Settings.VisualGuidanceToneStyle.OneTone;
+
     /// <summary>Starts a new approach off target.</summary>
     public void Reset() => onTarget = false;
 

@@ -1411,6 +1411,17 @@ This harness against the app before the change (f2bae7fc6) and after it, 302 run
 
 The replays (`--replay`, open loop, the C680 profile): 12:45 says "On final", "Prepare to flare", "Flare", "Sinking", "Hold" in the balloon, "Sinking" at 15 ft, no bank number (the radio heights are the C680's own); through the balloon the cue asked 3.9° where the flight's asked 0.2°, and at 15 ft sinking 550 fpm 5.3° where it asked 1.7°. 12:20 says "Too low, 2,230 feet below the path" at the press (2,340 ft above the ground, descending), "Sink rate" at 2,400 ft in the dive, "Too low, 3,120 feet below the path" at about 2,100 ft, "Too low, 4,010 …" and "Too low, terrain" under 700 ft, each warning at most every 10 s.
 
+### The trim's time constant (2026-12-16)
+
+On final the cue followed the pilot's own pitch: the trim learner's 6 s is too short for swings of about 9 s. Five recorded C680 finals, replayed open loop through the learner (the last 60 to 90 s before the flare; "follows" is the slope of the learned trim on the pitch flown): at 6 s it follows 20 to 35 % (MYNN 14, 2026-12-14: the trim moved 1.32° while the pitch swung 4.5°); at 20 s with the 6 s start, 4 to 14 % (MYNN 0.57°, EDDF 0.16° against 0.55°). A speed law built on the profile's zero-lift attitude (level attitude = −3.35° + K ÷ ground speed²) was no better at a steady speed and worse while the aircraft slowed and configured (132 to 90 kt: 4.2° of change predicted, 1.6° flown), so the learner stays the same for every aircraft.
+
+The whole matrix (320 runs) at `--vertical TrimTimeConstantS=20` and `=30` against 6, then with the committed start-up:
+
+- `selfFeedback3s` (the cue's move 3 s after a pitch step, per degree): jet 0.241 to 0.058, light 0.182 to 0.027. `selfFeedback10s`: jet −0.10 to −0.16, light −0.20 to −0.23, inside check B's 0.3 (30 s: −0.19 and −0.25).
+- `maxDescentFpm` lower on 107 runs, higher by over 5 % on none (the intercepts 1,603 to 1,383 fpm); two more runs touch down (`DATUM-D-JET-INT-{L,R}30`, past the runway's end before); the 23 C680 runs' touchdown sinks within 25 fpm (the two KMIA ear runs 138 to 113 and 164 to 181; the rest within 11).
+- Worse: the jet slowing through the intercept (`SLOW-INT-A-JET-*-t210`) reads 150 ft of `pathRmsFt` against 124 and 438 ft high against 364, since the trim lags the falling speed; `DESCHIGH-A-JET` lands at 131 fpm against 94. At 30 s those are 162 and 456 ft for little more on the 3 s figure, so 20.
+- A warm start that averaged from the first second (a time constant of the time learned, from 0) was dropped: it follows the pilot's first corrections, and 66 runs descended faster than at a plain 20 s, some by 500 fpm (`SLOW-VEC18` 1,964 against 1,420), the KMIA ear run landing at 300 fpm against 257. The committed start-up never learns faster than the old 6 s (`TrimStartTimeConstantS`): with it no run's max descent is over 5 % above its 6 s figure, and against the plain 20 s few runs move by over 5 % on any other measure.
+
 ### Flare trainer (2026-12-14)
 
 `flare` is the one mode a person flies: the C680 model's last 150 to 250 ft, in real time, by ear, with their own game controller or the keyboard,

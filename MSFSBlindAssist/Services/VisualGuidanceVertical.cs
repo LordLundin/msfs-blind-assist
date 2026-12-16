@@ -19,8 +19,20 @@ internal sealed record VisualGuidanceVerticalTuning
     public double PathLimitDeg { get; init; } = 2.0;
     /// <summary>Under this wheel height the correction stops and the cue holds the glide path angle.</summary>
     public double CorrectionFloorWheelFt { get; init; } = 60.0;
-    /// <summary>The trim learner's time constant: a push or pull barely moves it.</summary>
-    public double TrimTimeConstantS { get; init; } = 6.0;
+    /// <summary>
+    /// The trim learner's time constant: a push or pull barely moves it. 20 s since 2026-12-16 (it was 6): a
+    /// pilot's pitch swings on final take about 9 s, and at 6 s a fifth to a third of each swing reached the
+    /// cue (five recorded C680 finals; at 20 s under a tenth). In the approach harness the cue's move 3 s after
+    /// a pitch step fell from 0.24° to 0.06° per degree, the 10 s figure stays inside its 0.3 (0.23), and no run
+    /// lands worse; 30 s gains little more and lags a slowing aircraft further (docs/virtual-pilot.md).
+    /// </summary>
+    public double TrimTimeConstantS { get; init; } = 20.0;
+    /// <summary>
+    /// The trim learner's time constant for its first seconds (what the whole one was until 2026-12-16): the
+    /// first sample after Ctrl+V can be taken in a pitch change, and fades at this rate. From this long after
+    /// the first sample the time constant is the time learned, up to <see cref="TrimTimeConstantS"/>.
+    /// </summary>
+    public double TrimStartTimeConstantS { get; init; } = 6.0;
     /// <summary>The flight path angle's smoothing time constant.</summary>
     public double PathAngleTimeConstantS { get; init; } = 1.0;
     /// <summary>While joining, under this vertical speed counts as level.</summary>

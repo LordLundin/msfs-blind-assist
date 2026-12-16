@@ -71,6 +71,14 @@ public class VisualGuidanceOneToneTests
     public void One_tone_is_the_default()
         => Assert.Equal(VisualGuidanceToneStyle.OneTone, new UserSettings().VisualGuidanceToneStyle);
 
+    // Two tones keep the sawtooth's low-pass, the sound they always had; only the one tone plays it unfiltered.
+    [Fact]
+    public void Only_the_one_tone_plays_the_sawtooth_unfiltered()
+    {
+        foreach (VisualGuidanceToneStyle style in Enum.GetValues<VisualGuidanceToneStyle>())
+            Assert.Equal(style != VisualGuidanceToneStyle.OneTone, VisualGuidanceOneTone.SawtoothFiltered(style));
+    }
+
     private sealed class Ones : ISampleProvider
     {
         public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);

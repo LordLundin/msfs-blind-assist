@@ -272,7 +272,7 @@ When they come:
 All Visual Guidance sound settings are on the **Hand Fly** tab of the Settings window (see [The Settings Window](getting-started.md#settings-overview)):
 
 - **Visual Guidance Tones:** **One tone (correction)**, the default, or **Two tones (match)**.
-- **Visual Guidance Tone:** the sound of the one tone, or of the guidance (desired) tone with two tones. Default: triangle. Sawtooth is the buzziest and the easiest to tell from a sine.
+- **Visual Guidance Tone:** the sound of the one tone, or of the guidance (desired) tone with two tones. Default: triangle. Sawtooth is the buzziest and the easiest to tell from a sine; with two tones it plays softened.
 - **Visual Guidance Volume:** its volume.
 - **Current-attitude tone:** with two tones, the sound of the current tone. Default: sine. Choose a different sound from the guidance tone, or the two become hard to tell apart when matched.
 - **Current-attitude Volume:** with two tones, its volume. Turning it down makes the guidance tone stand out more. Keep it audible; you need both.
