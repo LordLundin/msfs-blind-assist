@@ -185,3 +185,43 @@ test('a labelled button whose picture is a level says the level', () => {
   has('map-settings-other', '[Map Detail, declutter 3]');         // map_declutter_03.png, the only place the level shows
   has('mfd-home-traffic-pane', '[Direct To]');                    // a directory icon repeats its label: nothing added
 });
+
+// ---- Knob labels --------------------------------------------------------------------------------------------------
+// Said plainly (the user's ask 2026-12-16): no dash, no minus or plus, "push:" and "hold:" before what each does.
+
+const knobRows = A => rows(A).filter(r => r.startsWith('Knob: '));
+
+test('the captured label bar reads each knob plainly', () => {
+  const k = knobRows(load('active-flight-plan').A);
+  assert.ok(k.includes('Knob: dual-knob|COM1 Freq, push: COM 1 or 2, hold: swap'), k.join('\n'));
+  assert.ok(k.includes('Knob: map-knob|Pane, Range, push: Pan'), k.join('\n'));
+  assert.ok(k.includes('Knob: center-knob|Pilot COM1 Volume'), k.join('\n'));
+  assert.ok(!k.some(r => /[–−+↕]/.test(r)), k.join('\n'));
+});
+
+// Every label the WT G3000 GTC.js and SovereignGtcPlugins.js draw (vertical and horizontal), and two ranges they do
+// not use today, to pin the rule: two values "or", more "to", the knob's own unit when the range holds its number.
+const knobBar = (kind, text) => '<body><div class="label-bar"><div class="label-bar-label knob ' + kind + '" data-r="0,605,152,35">' +
+  text.replace(/\n/g, '<br>') + '</div></div></body>';
+for (const [kind, drawn, said] of [
+  ['dual-knob', 'COM2 Freq\nPush:1–2 Hold:↕', 'COM2 Freq, push: COM 1 or 2, hold: swap'],
+  ['dual-knob', 'COM1 Freq\nPush: 1–2 Hold:↕', 'COM1 Freq, push: COM 1 or 2, hold: swap'],          // the Sovereign plugin's
+  ['dual-knob', 'COM1\nFreq\nPush:\n1–2\n\'Hold:↕', 'COM1 Freq, push: COM 1 or 2, hold: swap'],      // its horizontal, stray quote
+  ['dual-knob', 'NAV1 Freq\nHold:↕', 'NAV1 Freq, hold: swap'],
+  ['dual-knob', 'Data Entry\nPush:Enter Hold:↕', 'Data Entry, push: Enter, hold: swap'],
+  ['dual-knob', 'Data Entry\nPush:Enter', 'Data Entry, push: Enter'],
+  ['dual-knob', 'Pan/Point\nPush:Pan Off', 'Pan/Point, push: Pan Off'],
+  ['dual-knob', 'Select Item\nPush: Check', 'Select Item, push: Check'],
+  ['dual-knob', 'Push:\nRadar\nControl', 'push: Radar Control'],
+  ['dual-knob', 'CRS', 'CRS'],
+  ['center-knob', 'Pilot NAV1 Volume\nPush: ID', 'Pilot NAV1 Volume, push: ID'],
+  ['map-knob', '− Range +\nPush:Pan', 'Range, push: Pan'],
+  ['map-knob', '−Range+\nPush:\nPan Off', 'Range, push: Pan Off'],
+  ['map-knob', '− Range +', 'Range'],
+  ['dual-knob', 'ADF Freq\nPush:1–4', 'ADF Freq, push: 1 to 4'],
+  ['dual-knob', 'Mode\nPush:Map–Plan', 'Mode, push: Map or Plan'],
+]) {
+  test('knob label ' + JSON.stringify(drawn) + ' reads ' + JSON.stringify(said), () => {
+    assert.deepStrictEqual(loadHtml(knobBar(kind, drawn)).A.knobs(), [kind + '|' + said]);
+  });
+}

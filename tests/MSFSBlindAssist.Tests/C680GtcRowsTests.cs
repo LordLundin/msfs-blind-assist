@@ -11,7 +11,7 @@ public class C680GtcRowsTests
     {
         "Page: Speed Bugs", "Takeoff", "Landing", "Pilot COM1 Volume | COM1 Freq Push:1-2 Hold:", "[Audio & Radios]", "[Intercom] (disabled)",
         "[All On]", "[All Off] (disabled)", "[V1]", "[110 KT]", "[Back]", "[Home]",
-        "Knob: dual-knob|COM1 Freq, push 1–2, hold swap", "Knob: center-knob|Pilot COM1 Volume"
+        "Knob: dual-knob|COM1 Freq, push: COM 1 or 2, hold: swap", "Knob: center-knob|Pilot COM1 Volume"
     };
 
     [Fact]
@@ -28,7 +28,7 @@ public class C680GtcRowsTests
         Assert.Equal(3, allOff.ButtonIndex);   // fourth [ ] row → index 3 in the agent's button list
         var knobs = C680GtcRows.Knobs(rows);
         Assert.Equal(new[] { "dual-knob", "center-knob" }, knobs.Select(k => k.KnobKind).ToArray());
-        Assert.Equal("COM1 Freq, push 1–2, hold swap", knobs[0].Label);
+        Assert.Equal("COM1 Freq, push: COM 1 or 2, hold: swap", knobs[0].Label);   // the colons are the label's, kept whole
         Assert.DoesNotContain(C680GtcRows.Listed(rows), r => r.Kind == C680GtcRows.Kind.Knob);   // walked, never listed
     }
 
