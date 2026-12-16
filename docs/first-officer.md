@@ -1102,8 +1102,8 @@ its normal checklist) and the oxygen pressure (said with the vendor table's full
 Preparation; the APU fire test (the knob to On, the fire light on then out) and the touchscreen System Tests in APU
 Start; the autopilot test in After Start (engaged, the yoke disconnect, the flight directors put back, and the CAS
 AP FAIL advisory, which decides: the autopilot engages even when its self-test failed); the pitot heat check (P/S
-COLD gone) in Before Takeoff. The System Tests run on the other seat's MFD touchscreen through its agent, each result
-read off the page (FOC-4, owner 2026-12-16). Timings were measured on MSFS 2020 on 2026-12-16
+COLD gone) in Before Takeoff. The System Tests run on the other seat's MFD touchscreen through its agent, each pressed
+once and left to end by itself, its result read off the page (FOC-4, owner 2026-12-16; never a second press). Timings were measured on MSFS 2020 on 2026-12-16
 (`C680-FINDINGS/fo-checklists-2026-12-16.md`). What stays the Captain's to test: the crew oxygen masks, the APU oil
 level, the lights by eye, brakes, steering, flight controls and instruments by hand, the avionics cooling fans.
 

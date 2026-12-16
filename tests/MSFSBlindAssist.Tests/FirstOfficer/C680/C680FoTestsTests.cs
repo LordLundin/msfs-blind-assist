@@ -144,37 +144,111 @@ public class C680FoTestsTests
         Assert.False(tests[2].Enabled);
     }
 
-    [Fact]
-    public async Task The_runner_opens_the_page_runs_each_test_and_says_its_result()
+    /// <summary>
+    /// A System Tests page that answers like the vendor's: Home and the way there, its test buttons, its Status and the
+    /// test L:var. A pressed test runs for its polls, then ends by itself with its result; a second press is counted
+    /// (and would stop it, as in the sim). Its clock moves one poll per wait, so a time limit is reached at once.
+    /// </summary>
+    private sealed class FakePage
     {
-        // A page that answers: Home and the way there, then two tests, one that ends by itself.
-        string title = "Home";
-        var tests = new Dictionary<string, string> { ["Stall Warn"] = "blank", ["Overspeed"] = "blank" };
-        int polls = 0;
-        Task<string> Invoke(string expr)
+        public string Title = "Home";
+        public readonly Dictionary<string, string> Buttons = new();
+        /// <summary>Per test: polls it runs, the result it ends with, how its running shows.</summary>
+        public readonly Dictionary<string, (int Polls, string Result, string Shows)> Runs = new();
+        public readonly Dictionary<string, int> Presses = new();
+        public DateTime Now = new(2026, 12, 16, 12, 0, 0, DateTimeKind.Utc);
+        private string? _running;
+        private int _left;
+        private bool _lvar, _status;
+
+        public Task Delay(int ms, CancellationToken _) { Now = Now.AddMilliseconds(ms); return Task.CompletedTask; }
+
+        public Task<string> Invoke(string expr)
         {
+            if (expr == C680SystemTests.TestLVarsExpression) return Task.FromResult(_lvar ? "1" : "0");
             if (expr.Contains("scrape"))
             {
-                var rows = new List<string> { "Page: " + title };
-                if (title == C680SystemTests.PageTitle)
+                var rows = new List<string> { "Page: " + Title };
+                if (Title == C680SystemTests.PageTitle)
                 {
-                    polls++;
-                    foreach (var k in tests.Keys.ToList())
-                        if (tests[k] == "In Progress" && polls > 2) tests[k] = k == "Overspeed" ? "Fail" : "Done";
-                    rows.AddRange(tests.Select(t => $"[{t.Key} {t.Value}]"));
+                    if (_running != null && --_left < 0)
+                    {
+                        Buttons[_running] = Runs[_running].Result;
+                        _running = null; _lvar = _status = false;
+                    }
+                    rows.Add(_status ? "Status Testing" : "Status Ready To Execute");
+                    rows.AddRange(Buttons.Select(t => $"[{t.Key} {t.Value}]"));
                 }
                 return Task.FromResult(System.Text.Json.JsonSerializer.Serialize(new { ok = true, rows }));
             }
             string label = System.Text.Json.JsonSerializer.Deserialize<string>(expr[(expr.IndexOf('(') + 1)..expr.LastIndexOf(')')])!;
-            if (C680SystemTests.PathToPage.Contains(label)) { title = label == "Home" ? "Home" : label; return Task.FromResult("ok"); }
-            var test = tests.Keys.FirstOrDefault(k => label.StartsWith(k + " ", StringComparison.Ordinal));
-            if (test != null) { tests[test] = "In Progress"; polls = 0; return Task.FromResult("ok"); }
-            return Task.FromResult("none");
+            if (C680SystemTests.PathToPage.Contains(label)) { Title = label; return Task.FromResult("ok"); }
+            var test = Buttons.Keys.FirstOrDefault(k => label.StartsWith(k + " ", StringComparison.Ordinal));
+            if (test == null) return Task.FromResult("none");
+            Presses[test] = Presses.GetValueOrDefault(test) + 1;
+            if (_running == test) { _running = null; _lvar = _status = false; Buttons[test] = "Done"; return Task.FromResult("ok"); }
+            var run = Runs[test];
+            _running = test; _left = run.Polls;
+            // How the sim shows it running: the button, the page Status or only the test L:var.
+            if (run.Shows == "button") Buttons[test] = "In Progress";
+            _status = run.Shows == "status";
+            _lvar = run.Shows == "lvar";
+            return Task.FromResult("ok");
         }
+
+        public Task<bool> Run(List<string> said)
+            => C680SystemTests.RunAsync(Invoke, said.Add, CancellationToken.None, Delay, () => Now);
+    }
+
+    [Fact]
+    public async Task The_runner_presses_each_test_once_and_says_its_result()
+    {
+        var page = new FakePage();
+        page.Buttons["Stall Warn"] = "blank"; page.Runs["Stall Warn"] = (4, "Done", "button");
+        page.Buttons["Engine Fire"] = "blank"; page.Runs["Engine Fire"] = (70, "Done", "lvar");   // 35 s: past the old second press
+        page.Buttons["Traffic"] = "blank"; page.Runs["Traffic"] = (6, "Fail", "status");
         var said = new List<string>();
-        Assert.True(await C680SystemTests.RunAsync(Invoke, said.Add, CancellationToken.None));
-        Assert.Equal(new[] { "Stall Warn test: passed.", "Overspeed test: failed." }, said);
-        Assert.Equal("Home", title);   // left on Home
+        Assert.True(await page.Run(said));
+        Assert.Equal(new[] { "Stall Warn test: passed.", "Engine Fire test: passed.", "Traffic test: failed." }, said);
+        Assert.All(page.Presses.Values, n => Assert.Equal(1, n));   // never a second press
+        Assert.Equal(3, page.Presses.Count);
+        Assert.Equal("Home", page.Title);   // left on Home
+    }
+
+    [Theory]
+    [InlineData("button")]
+    [InlineData("status")]
+    [InlineData("lvar")]
+    public async Task The_end_is_waited_for_by_the_button_the_status_or_the_lvar(string shows)
+    {
+        // The button keeps its earlier result while the test runs (only the status or the L:var says it runs).
+        var page = new FakePage();
+        page.Buttons["Smoke Detect"] = "Fail"; page.Runs["Smoke Detect"] = (20, "Done", shows);
+        var said = new List<string>();
+        Assert.True(await page.Run(said));
+        Assert.Equal(new[] { "Smoke Detect test: passed." }, said);
+        Assert.Equal(1, page.Presses["Smoke Detect"]);
+    }
+
+    [Fact]
+    public async Task A_test_still_running_at_the_limit_did_not_finish_and_the_next_goes_on()
+    {
+        var page = new FakePage();
+        page.Buttons["Engine Fire"] = "blank"; page.Runs["Engine Fire"] = (int.MaxValue, "Done", "lvar");
+        page.Buttons["Overspeed"] = "blank"; page.Runs["Overspeed"] = (2, "Done", "button");
+        var said = new List<string>();
+        Assert.True(await page.Run(said));
+        Assert.Equal(new[] { "Engine Fire test: did not finish.", "Overspeed test: passed." }, said);
+        Assert.Equal(1, page.Presses["Engine Fire"]);   // never pressed again to end it
+    }
+
+    [Fact]
+    public void The_lvar_answer_says_running_only_on_one()
+    {
+        Assert.True(C680SystemTests.LVarRunning("1"));
+        Assert.False(C680SystemTests.LVarRunning("0"));
+        Assert.False(C680SystemTests.LVarRunning(""));
+        Assert.All(C680SystemTests.TestLVars, v => Assert.Contains(v, C680SystemTests.TestLVarsExpression));
     }
 
     [Fact]
