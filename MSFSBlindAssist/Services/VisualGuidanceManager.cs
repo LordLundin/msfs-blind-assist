@@ -681,8 +681,8 @@ public class VisualGuidanceManager : IDisposable
         {
             try
             {
-                desiredAttitudeTone = NewTone(profile);
-                currentAttitudeTone = NewTone(profile);
+                desiredAttitudeTone = NewTone(profile, toneStyle);
+                currentAttitudeTone = NewTone(profile, toneStyle);
                 tonesNeedStart = true;
                 Log.Debug("VisualGuidance", $"Tones instantiated ({profile.ToneMinFrequencyHz}–{profile.ToneMaxFrequencyHz} Hz over ±{profile.TonePitchRangeDeg}° pitch, pan ±{profile.ToneBankRangeDeg}° bank); deferring Start until first ProcessUpdate");
             }
@@ -883,15 +883,16 @@ public class VisualGuidanceManager : IDisposable
     private static double StandardBank(double simConnectBank) => -simConnectBank;
 
     /// <summary>
-    /// One of visual guidance's tones, mapped by the profile, its sawtooth unfiltered: the 1200 Hz
-    /// low-pass left a filtered sawtooth sounding nearly like the sine beside it (2026-12-13).
+    /// One of visual guidance's tones, mapped by the profile. The one tone plays a sawtooth unfiltered
+    /// (2026-12-13); two tones keep the 1200 Hz low-pass, the sound they always had
+    /// (<see cref="VisualGuidanceOneTone.SawtoothFiltered"/>).
     /// </summary>
-    private static AudioToneGenerator NewTone(VisualGuidanceProfile profile)
+    private static AudioToneGenerator NewTone(VisualGuidanceProfile profile, VisualGuidanceToneStyle style)
     {
         var tone = new AudioToneGenerator();
         tone.Configure(profile.ToneMinFrequencyHz, profile.ToneMaxFrequencyHz,
                        profile.TonePitchRangeDeg, profile.ToneBankRangeDeg);
-        tone.SetSawtoothFilter(false);
+        tone.SetSawtoothFilter(VisualGuidanceOneTone.SawtoothFiltered(style));
         return tone;
     }
 
@@ -1065,8 +1066,8 @@ public class VisualGuidanceManager : IDisposable
                 // (Stop/Initialize) — set before it, the latch would clear itself and the
                 // re-arm would fire again every tick.
                 toneReArmSpent = true;
-                desiredAttitudeTone = NewTone(visualGuidanceProfile);
-                currentAttitudeTone = NewTone(visualGuidanceProfile);
+                desiredAttitudeTone = NewTone(visualGuidanceProfile, toneStyle);
+                currentAttitudeTone = NewTone(visualGuidanceProfile, toneStyle);
                 tonesNeedStart = true;
             }
             // else: this episode's one re-arm already ran; the registered NeedsDevice

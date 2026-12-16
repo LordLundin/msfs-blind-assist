@@ -5,7 +5,7 @@ namespace MSFSBlindAssist.Tests;
 
 /// <summary>
 /// The trim learner (<see cref="VisualGuidanceTrimLearner"/>): the aircraft's pitch minus its flight path,
-/// smoothed over about 6 s, so a push or a pull barely moves it. A jet at 140 kt, updates at 30 Hz.
+/// smoothed over about 20 s, so a push or a pull barely moves it. A jet at 140 kt, updates at 30 Hz.
 /// </summary>
 public class VisualGuidanceTrimLearnerTests
 {
@@ -49,11 +49,57 @@ public class VisualGuidanceTrimLearnerTests
     }
 
     [Fact]
-    public void It_follows_a_new_trim_in_six_seconds()
+    public void It_follows_a_new_trim_in_twenty_seconds()
     {
         var learner = Settled(2.0, -3.0);
-        for (int i = 0; i < 30 * 6; i++) learner.Update(3.0, VsFor(-3.0), Gs, Dt);
+        for (int i = 0; i < 30 * 20; i++) learner.Update(3.0, VsFor(-3.0), Gs, Dt);
         Assert.Equal(0.37, 6.0 - learner.TrimDeg, 0.03);
+    }
+
+    // The pilot's own swings on final: 2° either way every 9 s, the flight path following 2 s behind (the C680's
+    // MYNN 14 final of 2026-12-14 swung 4.5° over about 9 s, and at a 6 s time constant the trim moved 1.3° with it).
+    [Fact]
+    public void A_pilot_swinging_two_degrees_moves_it_under_a_quarter_degree()
+    {
+        var learner = Settled(2.0, -3.0);
+        double gamma = -3.0, low = double.MaxValue, high = double.MinValue;
+        for (int i = 0; i < 30 * 60; i++)
+        {
+            double pitch = 2.0 + 2.0 * Math.Sin(2 * Math.PI * (i * Dt) / 9.0);
+            gamma += ((pitch - 5.0) - gamma) / 2.0 * Dt;
+            learner.Update(pitch, VsFor(gamma), Gs, Dt);
+            if (i < 30 * 20) continue;   // past the first swings
+            low = Math.Min(low, learner.TrimDeg);
+            high = Math.Max(high, learner.TrimDeg);
+        }
+        Assert.True(high - 5.0 <= 0.25 && 5.0 - low <= 0.25, $"the trim swung {low:0.00}° to {high:0.00}°");
+    }
+
+    // Switched on in a pitch change, the first sample is off; it fades at the start-up 6 s (2° to 0.74° in 6 s),
+    // not at the full 20 s (1.48° left).
+    [Fact]
+    public void A_first_sample_taken_in_a_pitch_change_fades_in_six_seconds()
+    {
+        var learner = new VisualGuidanceTrimLearner(6.0, VisualGuidanceVerticalTuning.Default);
+        learner.Update(4.0, VsFor(-3.0), Gs, 0);          // 2° above the trim the aircraft flies
+        Assert.Equal(7.0, learner.TrimDeg, 0.01);
+        for (int i = 0; i < 30 * 6; i++) learner.Update(2.0, VsFor(-3.0), Gs, Dt);
+        Assert.Equal(0.74, learner.TrimDeg - 5.0, 0.03);
+    }
+
+    // Past the warm-up it is the time constant's own smoothing: a change at 40 s moves it as slowly as at 60 s.
+    [Fact]
+    public void After_the_time_constant_the_warm_up_is_over()
+    {
+        var early = new VisualGuidanceTrimLearner(6.0, VisualGuidanceVerticalTuning.Default);
+        for (int i = 0; i < 30 * 40; i++) early.Update(2.0, VsFor(-3.0), Gs, Dt);
+        var late = Settled(2.0, -3.0);
+        for (int i = 0; i < 30 * 5; i++)
+        {
+            early.Update(3.0, VsFor(-3.0), Gs, Dt);
+            late.Update(3.0, VsFor(-3.0), Gs, Dt);
+        }
+        Assert.Equal(late.TrimDeg, early.TrimDeg, 9);
     }
 
     // In the flare (stage 6) the flight path keeps being read, for the time to touchdown, while the level

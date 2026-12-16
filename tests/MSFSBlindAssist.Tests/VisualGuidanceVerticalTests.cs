@@ -147,7 +147,9 @@ public class VisualGuidanceVerticalTests
     }
 
     // The approach harness's picks (docs/virtual-pilot.md, "Stage 5"): the correction 27 s, since at the
-    // spec's 20 s the light aircraft's self-feedback read −0.31 against 0.3; the rest the spec's values.
+    // spec's 20 s the light aircraft's self-feedback read −0.31 against 0.3; the trim 20 s, since at the spec's 6 s
+    // a fifth to a third of the pilot's own pitch swings reached the cue ("The trim's time constant", 2026-12-16);
+    // the rest the spec's values.
     [Fact]
     public void The_tuning_defaults_are_the_harness_picks()
     {
@@ -155,7 +157,8 @@ public class VisualGuidanceVerticalTests
         Assert.Equal(27.0, t.CorrectionTimeConstantS);
         Assert.Equal(2.0, t.PathLimitDeg);
         Assert.Equal(60.0, t.CorrectionFloorWheelFt);
-        Assert.Equal(6.0, t.TrimTimeConstantS);
+        Assert.Equal(20.0, t.TrimTimeConstantS);
+        Assert.Equal(6.0, t.TrimStartTimeConstantS);   // the first seconds learn as fast as before 2026-12-16
         Assert.Equal(1.0, t.PathAngleTimeConstantS);
         Assert.Equal(200.0, t.LevelVsFpm);
         Assert.Equal(5.0, t.LevelHoldS);

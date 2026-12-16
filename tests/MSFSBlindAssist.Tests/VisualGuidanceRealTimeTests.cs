@@ -61,8 +61,9 @@ public class VisualGuidanceRealTimeTests
 
     // The vertical speed steps from 742 to 800 fpm (the flight path 3.00° to 3.23°) with the pitch held:
     // the learned trim (pitch minus flight path) rises by 0.234°, through the flight path's 1 s smoothing
-    // and the trim's 6 s. After 6 s two cascaded lags have passed 1 − (6e^−1 − e^−6) / 5 = 55.9 % of it,
-    // 0.131°, and the cue (trim − target descent) rises by as much, at any update rate. The aircraft does
+    // and the trim's start-up 6 s (the learner is 2 s old when the step comes, so these 6 s run at 6 s, then
+    // at the time learned). After 6 s two cascaded lags have passed 54 % of it, 0.126°, and the cue (trim −
+    // target descent) rises by as much, at any update rate. The aircraft does
     // not move, so the height error, and the target, stay put. (Before stage 5 this pinned the old law's
     // 0.7-per-second vertical-speed smoothing.)
     [Theory]
@@ -78,7 +79,7 @@ public class VisualGuidanceRealTimeTests
         double p0 = rig.Pitch;
         rig.Place(8, 0, 0, vsFpm: -800);
         rig.FlyFor(6, hz);
-        Assert.InRange(rig.Pitch - p0, 0.131 - 0.005, 0.131 + 0.005);
+        Assert.InRange(rig.Pitch - p0, 0.126 - 0.005, 0.126 + 0.005);
     }
 
     // The angle of attack steps 1° up: the cue does not move (VG-25). The old law built its nominal pitch

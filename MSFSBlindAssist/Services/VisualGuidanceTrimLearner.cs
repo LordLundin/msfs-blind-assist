@@ -2,13 +2,14 @@ namespace MSFSBlindAssist.Services;
 
 /// <summary>
 /// The aircraft's own trim, learned (visual guidance redesign, piece 4): its pitch minus its flight
-/// path angle, smoothed over about 6 s, so a push or a pull barely moves it. The vertical cue is
+/// path angle, smoothed over about 20 s, so a push or a pull barely moves it. The vertical cue is
 /// desired pitch = this trim − the target descent angle (VG-25): never the vertical speed's
 /// instantaneous rate of change, never the live angle of attack. The flight path angle is
 /// atan(vertical speed / ground speed), smoothed over about 1 s.
 ///
 /// Starts from the profile's <c>TypicalApproachAoaDeg</c>; the first sample (ground speed 40 kt or
-/// more, pitch minus flight path between −5° and 20°) replaces it outright (plan decision 2).
+/// more, pitch minus flight path between −5° and 20°) replaces it outright (plan decision 2), and fades at
+/// the start-up time constant (6 s) until the learner has run that long, then ever more slowly up to the full one.
 /// </summary>
 internal sealed class VisualGuidanceTrimLearner
 {
@@ -17,6 +18,7 @@ internal sealed class VisualGuidanceTrimLearner
 
     private readonly VisualGuidanceVerticalTuning _tuning;
     private double? _pathAngle;
+    private double _learnedS;   // seconds of samples taken since the first one
 
     public VisualGuidanceTrimLearner(double startDeg, VisualGuidanceVerticalTuning tuning)
     {
@@ -62,8 +64,21 @@ internal sealed class VisualGuidanceTrimLearner
         if (!(gsKt >= VisualGuidanceVertical.MinGroundSpeedKt) || !double.IsFinite(pitchDeg) || _pathAngle is not double pathAngle) return;
         double sample = pitchDeg - pathAngle;
         if (sample < MinValidDeg || sample > MaxValidDeg) return;
-        TrimDeg = HasData ? VisualGuidanceTiming.Smooth(TrimDeg, sample, Math.Exp(-1.0 / _tuning.TrimTimeConstantS), Dt(frameSeconds)) : sample;
-        HasData = true;
+        if (!HasData)
+        {
+            TrimDeg = sample;
+            HasData = true;
+            _learnedS = 0;
+            return;
+        }
+        // The first seconds learn at the start-up time constant, then at the time learned so far, up to the
+        // full one: a first sample taken in a pitch change fades as fast as it always did, and never faster
+        // (averaging from the first second on followed the pilot's first corrections: in the approach harness
+        // 66 runs descended faster, some by 500 fpm).
+        double dt = Dt(frameSeconds);
+        _learnedS += dt;
+        double timeConstantS = Math.Min(_tuning.TrimTimeConstantS, Math.Max(_learnedS, _tuning.TrimStartTimeConstantS));
+        TrimDeg = VisualGuidanceTiming.Smooth(TrimDeg, sample, Math.Exp(-1.0 / timeConstantS), dt);
     }
 
     private static double Dt(double frameSeconds) => double.IsFinite(frameSeconds) ? Math.Max(frameSeconds, 0) : 0;
