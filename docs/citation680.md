@@ -529,7 +529,8 @@ gauge shows only its needle (the number is the blind pilot's needle).
 ## Hotkeys
 
 `HotkeyGuides/Skyward_C680_Hotkeys.txt` is the full list. Beyond the house layout: P / Shift+P
-read N1, N2 and the levers / temperatures (new actions on the output layout; E is not used, its
+read N1, N2 and the levers / temperatures (N1 and N2 as the MFD strip shows them, the corrected spools:
+docs/citation680-variables.md; new actions on the output layout; E is not used, its
 fuel flow is on F and Shift+F with the fuel, in pounds and kilograms per hour), Shift+D the top of
 descent from the WT VNAV's `L:WTAP_VNav_Distance_To_TOD` with the time at the ground speed (the
 VNAV page's figure, measured equal in cruise 2026-12-07; "not shown yet" while

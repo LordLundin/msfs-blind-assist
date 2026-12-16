@@ -284,13 +284,19 @@ public partial class SkywardC680Definition
         return VerticalSpeedWords(v);
     }
 
-    /// <summary>Output P: N1 and N2 from the cached engine rows, the levers (on-request rows) read now.</summary>
+    /// <summary>Output P: N1 and N2 from the cached engine rows (the values the MFD strip shows), the levers
+    /// (on-request rows) read now.</summary>
     private async Task SpeakEnginesAsync(SimConnectManager sc, ScreenReaderAnnouncer ann)
     {
         var levers = new[] { "C680_THR_L", "C680_THR_R" }.Select(k => sc.ReadFreshAsync(k, PfdReadTimeoutMs)).ToArray();
         await Task.WhenAll(levers);
-        ann.AnnounceImmediate($"N1 {N(ReadNow(sc, "C680_N1_L"), "0.0")} and {N(ReadNow(sc, "C680_N1_R"), "0.0")} percent, N2 {N(ReadNow(sc, "C680_N2_L"), "0.0")} and {N(ReadNow(sc, "C680_N2_R"), "0.0")} percent, levers {N(levers[0].Result)} and {N(levers[1].Result)} percent");
+        ann.AnnounceImmediate(EnginesWords(ReadNow(sc, "C680_N1_L"), ReadNow(sc, "C680_N1_R"), ReadNow(sc, "C680_N2_L"),
+            ReadNow(sc, "C680_N2_R"), levers[0].Result, levers[1].Result));
     }
+
+    /// <summary>Output P's words: "N1 101.0 and 101.1 percent, N2 …, levers 85 and 85 percent". Pure.</summary>
+    internal static string EnginesWords(double? n1L, double? n1R, double? n2L, double? n2R, double? leverL, double? leverR)
+        => $"N1 {N(n1L, "0.0")} and {N(n1R, "0.0")} percent, N2 {N(n2L, "0.0")} and {N(n2R, "0.0")} percent, levers {N(leverL)} and {N(leverR)} percent";
 
     /// <summary>Output D: the MFD agent's FMS distance, spoken on the UI thread the hotkey came from.</summary>
     private async Task SpeakDestinationAsync(SimConnectManager sc, ScreenReaderAnnouncer ann)
