@@ -208,7 +208,7 @@ public partial class SkywardC680Definition
     /// <summary>
     /// Whether a touchscreen read-back said this settled value itself: the value's words stand in it as a whole number
     /// (no digit or decimal point either side), so "STBY 118.305" covers "118.305" but not "118.30", and a knob's name
-    /// ("COM1 Freq, push 1–2, hold swap"), a page title ("PFD Home") or a field typed before the Enter covers nothing.
+    /// ("COM1 Freq, push: COM 1 or 2, hold: swap"), a page title ("PFD Home") or a field typed before the Enter covers nothing.
     /// Only the window's LAST read-back counts: the digits of a squawk heard while typing are not the set. Pure.
     /// </summary>
     internal static bool ReadBackSaid(string readBack, string settledText)

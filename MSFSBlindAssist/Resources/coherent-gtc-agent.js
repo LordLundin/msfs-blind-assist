@@ -913,11 +913,40 @@
   // only one the WT G3000 uses (every label in its GTC.js, 2020 1.2.3) and means hold to swap
   // active and standby (a long push swapped COM1, measured 2026-12-03); stripping it left a bare
   // "Hold". It reads "swap"; any other arrow is dropped, as before.
+  // Spoken plainly (the user's ask 2026-12-16: the en dash was read out): each part after its
+  // "push:" / "hold:", a range "a–b" as words (spokenRange), and the map knob's "− Range +" (turn
+  // for range) as "Range", never "minus Range plus". The labels the WT G3000 GTC.js and the
+  // Sovereign plugin draw: "COM1 Freq / Push:1–2 Hold:↕", "NAV1 Freq / Hold:↕", "Pilot NAV1 Volume
+  // / Push: ID", "Data Entry / Push:Enter Hold:↕", "Select Item / Push: Check", "− Range + / Push:Pan".
   function knobText(e) {
-    // "COM1 Freq\nPush:1–2 Hold:↕" → "COM1 Freq, push 1–2, hold swap".
+    // "COM1 Freq\nPush:1–2 Hold:↕" → "COM1 Freq, push: COM 1 or 2, hold: swap".
     // innerText only: the map knob's hidden "Pane" text is not on screen.
-    var t = clean(String(e.innerText !== undefined ? e.innerText : e.textContent).replace(/↕/g, "swap").replace(/[←-⇿]/g, "").replace(/\n/g, " "));
-    return t.replace(/\s*\b(Push|Hold):\s*/g, function (m, w) { return ", " + w.toLowerCase() + " "; }).replace(/^, /, "").replace(/\s+,/g, ",").trim();
+    var t = clean(String(e.innerText !== undefined ? e.innerText : e.textContent).replace(/↕/g, "swap").replace(/[←-⇿]/g, "")
+      .replace(/'(?=Hold:)/g, "").replace(/\n/g, " "));
+    t = t.replace(/\s*−\s*([^−+]*?[^\s−+])\s*\+/g, ", $1");   // "Pane − Range +" → "Pane, Range"
+    var parts = (" " + t).split(/\s*\b(?=(?:Push|Hold):)/);   // the space: a label that starts "Push:" has no name
+    var name = clean(parts[0]).replace(/^,\s*/, "").replace(/,$/, "");
+    var out = name ? [name] : [];
+    for (var i = 1; i < parts.length; i++) {
+      var m = /^(Push|Hold):\s*(.*)$/.exec(parts[i]); if (!m) continue;
+      var v = clean(m[2]);
+      out.push(m[1].toLowerCase() + (v ? ": " + spokenRange(v, name) : ""));
+    }
+    return out.join(", ");
+  }
+  // "1–2" on a knob named "COM1 Freq" → "COM 1 or 2": two values read "or", more read "to"
+  // ("1–4" → "1 to 4"); the knob's own unit ("COM" of "COM1") is said when the range holds its number.
+  // A word range ("Pan–Point") reads "or". Anything else stays as drawn.
+  function spokenRange(v, name) {
+    var m = /^(\d+)\s*[–—-]\s*(\d+)$/.exec(v);
+    if (m) {
+      var lo = +m[1], hi = +m[2];
+      var unit = /^([A-Za-z]+)(\d+)$/.exec(String(name).split(" ")[0] || "");
+      var pre = unit && (+unit[2] === lo || +unit[2] === hi) ? unit[1] + " " : "";
+      return pre + m[1] + (Math.abs(hi - lo) === 1 ? " or " : " to ") + m[2];
+    }
+    m = /^(\S+)\s*[–—]\s*(\S+)$/.exec(v);
+    return m ? m[1] + " or " + m[2] : v;
   }
   A.knobLabel = function () {
     var d = document.querySelector(".label-bar-label.dual-knob");

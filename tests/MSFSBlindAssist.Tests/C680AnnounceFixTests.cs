@@ -25,8 +25,9 @@ public class C680AnnounceFixTests
         => Assert.True(SkywardC680Definition.ReadBackSaid(readBack, settled));
 
     [Theory]
-    [InlineData("COM1 Freq, push 1–2, hold swap, hold", "118.280")]   // 5b: the hold names the knob, not the swap
-    [InlineData("COM1 Freq, push 1–2, hold swap, hold", "121.500")]
+    [InlineData("COM1 Freq, push: COM 1 or 2, hold: swap, hold", "118.280")]   // 5b: the hold names the knob, not the swap
+    [InlineData("COM1 Freq, push: COM 1 or 2, hold: swap, hold", "121.500")]
+    [InlineData("COM1 Freq, push 1–2, hold swap, hold", "118.280")]             // the wording before 2026-12-16
     [InlineData("PFD Home", "118.300")]                                // 5c: Enter on the typed standby
     [InlineData("Initialization", "4521")]                             // 7b: Enter on the typed squawk
     [InlineData("STBY 118.30", "118.300")]                             // another value that starts alike
