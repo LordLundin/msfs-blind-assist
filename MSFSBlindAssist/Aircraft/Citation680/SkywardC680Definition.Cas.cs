@@ -80,7 +80,8 @@ public partial class SkywardC680Definition
     {
         base.OnContinuousBatchDelivered(batchNum);
         if (C680SwitchMirror.RunsOn(batchNum) && _mirrorTarget is { IsConnected: true } sc)
-            sc.ExecuteCalculatorCodeUnique(C680SwitchMirror.CodeFor(Sim));
+            foreach (string part in C680SwitchMirror.PartsFor(Sim))
+                sc.ExecuteCalculatorCodeUnique(part);
         CheckYawDamperOnGround();
     }
 

@@ -22,6 +22,21 @@ public class C680SwitchMirrorTests
             "(L:Skyward_Elevator_L_Disconnected, Bool) (L:Skyward_Elevator_R_Disconnected, Bool) or (>L:MSFSBA_C680_PITCH_DISC)",
             C680SwitchMirror.Code);
 
+    // One command over MobiFlight's buffer ran none of its copies (2026-12-14 to 12-16: AUX HYD PUMP read Off while on).
+    // The longest sequence number a session can reach is counted in.
+    [Theory]
+    [InlineData(C680Sim.Fs2020)]
+    [InlineData(C680Sim.Fs2024)]
+    public void EachCopyCommandFitsMobiFlightsBuffer(C680Sim sim)
+    {
+        foreach (string part in C680SwitchMirror.PartsFor(sim))
+        {
+            string sent = "MF.SimVars.Set." + SimConnectManager.BuildUniqueCalcCode(part, long.MaxValue);
+            Assert.True(sent.Length <= MobiFlightWasmModule.MaxCommandChars, $"{sent.Length} characters: {part}");
+        }
+        Assert.Equal(C680SwitchMirror.CodeFor(sim), string.Join(" ", C680SwitchMirror.PartsFor(sim)));
+    }
+
     // SOV_Logic.xml's CSF logic lets go of the other seat's half: from the left seat Roll sets only
     // Skyward_Spoiler_Disconnected and Pitch only Skyward_Elevator_R_Disconnected, so each row reads its axis on both sides.
     [Theory]
