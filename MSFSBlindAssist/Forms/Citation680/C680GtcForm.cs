@@ -96,6 +96,14 @@ public sealed class C680GtcForm : Form
     // Ctrl+R's choice, saved: a window opened later starts with it (the user's ask, 2026-12-07).
     private bool _hideBars = MSFSBlindAssist.Settings.SettingsManager.Current.C680TouchscreenBarsHidden;
 
+    /// <summary>The touchscreen this window holds now (GTC 1 to 4): the First Officer's touchscreen tests run over this
+    /// window's own socket when it holds theirs ([C680-4], DBG-9).</summary>
+    internal int GtcIndex => C680Seat.GtcIndexFor(_seat, _isMfd);
+
+    /// <summary>Runs an agent call over this window's socket; "" when it has none or is not connected.</summary>
+    internal Task<string> InvokeOnViewAsync(string expression)
+        => _client is { } c && !IsDisposed ? c.InvokeAsync(expression) : Task.FromResult("");
+
     public C680GtcForm(bool isMfd, C680Seat.Side seat, ScreenReaderAnnouncer announcer, Action<C680Seat.Side> seatChanged, DisplayFeed feed)
     {
         _isMfd = isMfd; _seat = seat; _announcer = announcer; _seatChanged = seatChanged; _feed = feed;

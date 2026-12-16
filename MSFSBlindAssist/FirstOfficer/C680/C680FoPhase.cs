@@ -14,9 +14,8 @@ using Group = ChecklistGroup<C680FoActionExecutor, C680FoStateEvaluator>;
 /// Captain step is a Captain line, in its place in the order; a wait or a read-only check has no action line
 /// and completes the read-back lines it confirms. Built together, the two cannot drift apart (FO-7).
 ///
-/// A step's read-back links (<c>cl</c>) name the lines of the aircraft's own short checklist it delivers
-/// (<see cref="C680FoReadback.LineId"/>); FlowManager marks them, and keeps them out of the latch when the step
-/// is skipped (FO-6). A linked line whose step reads a state detects on that state too (<see cref="Detects"/>).
+/// A step links only its own action line: the read-backs read after the flows mirror the aircraft's state and are
+/// never ticked by a step ([FOC-8], <see cref="C680FoReadbacks"/>).
 /// </summary>
 internal sealed class C680FoPhase
 {

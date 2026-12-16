@@ -44,7 +44,7 @@ public class FoDepartureGroupsTests
         "DA40-NG" => DA40.DA40FoTestData.StandInGroups(MSFSBlindAssist.Aircraft.DA40.DA40Variant.NG).Select(g => g.Id).ToArray(),
         "DA40-XLS" => DA40.DA40FoTestData.StandInGroups(MSFSBlindAssist.Aircraft.DA40.DA40Variant.XLS).Select(g => g.Id).ToArray(),
         "BlueBird 757" => B757.Bbs757FoChecklistDefinitions.Build().Select(g => g.Id).ToArray(),
-        "Citation Sovereign+" => C680.C680FoTestData.StandInGroups().Select(g => g.Id).ToArray(),
+        "Citation Sovereign+" => C680.C680FoTestData.Groups().Select(g => g.Id).ToArray(),
         _ => throw new System.ArgumentException(profile),
     };
 

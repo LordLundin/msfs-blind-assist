@@ -308,7 +308,25 @@ Each of these has its own row in the Monitor Manager, Output **Ctrl+M**, where y
 
 ### What it is {#c680-fo-what}
 
-Output **Shift+C** opens the "Citation Sovereign+ First Officer" (see [The First Officer and Checklists](first-officer.md)). Its flows are the 15 checklists of the aircraft's own short normal card, read from the installed aircraft: Preparation, APU Start, Engine Start, After Start, Taxi, Line Up, Before Takeoff, After Takeoff, Climb, Descent, Approach, Before Landing, After Landing, Parking and Shutdown. Engine Start is the card's Before Engine Start, renamed because it starts both engines. Each flow's checklist is the card's checklist, in the aircraft's own words.
+Output **Shift+C** opens the "Citation Sovereign+ First Officer" (see [The First Officer and Checklists](first-officer.md)). Its flows follow the 15 checklists of the aircraft's own short normal card: Preparation, APU Start, Engine Start, After Start, Taxi, Line Up, Before Takeoff, After Takeoff, Climb, Descent, Approach, Before Landing, After Landing, Parking and Shutdown. Engine Start is the card's Before Engine Start, renamed because it starts both engines.
+
+### The checklists {#c680-fo-checklists}
+
+After the flows come eleven short challenge and response checklists, each to read at a pause once its flows have run. Each line confirms something that matters for what comes next:
+
+- **Before Start**, after APU Start: batteries, electrical power, cabin door, fuel, throttles.
+- **Before Taxi**, after After Start: engines, generators, gust lock, flaps, altimeters.
+- **Before Takeoff**, at the holding point after Taxi: flaps and speedbrakes, trims, antiskid, thrust reversers.
+- **Line Up**, after the Line Up and Before Takeoff flows: anti-collision lights, landing lights, pitot static heat, transponder at ALT with traffic at TA/RA.
+- **After Takeoff**: gear, flaps, landing lights, pressurization.
+- **Descent**: landing elevation, anti-ice, cabin signs, recognition and taxi lights.
+- **Approach**: altimeters, minimums, fuel crossfeed.
+- **Landing**, after Before Landing: gear down and three green, flaps full, speedbrakes, landing lights.
+- **After Landing**: speedbrakes, flaps, trims, pitot and wing anti-ice off, landing and recognition lights off.
+- **Parking**: engines stopped, anti-ice off, taxi and recognition lights off, transponder at standby and 0000.
+- **Shutdown**: avionics, APU, emergency lights, exterior lights, batteries.
+
+A line the First Officer can read ticks itself when the aircraft is set that way, and unticks if it changes. The cabin door reads closed when the CAS shows no CABIN DOOR OPEN, and the altimeters when all three agree. Tick the other lines yourself (fuel, pressurization, landing elevation, anti-ice). When you tick a line whose answer is a value, the First Officer says it: the battery volts, the fuel total, the flap setting, the stabilizer trim, the altimeter setting, the minimums, the transponder code and traffic mode, the cabin altitude. A flow never ticks a checklist for you.
 
 ### What the First Officer does {#c680-fo-does}
 
@@ -317,6 +335,17 @@ It sets the switches each phase needs, one at a time: the standby power test, th
 Engine Start begins with *"Parking brake: as required."*: set it or leave it released as your departure needs, for example released for a pushback. The starts go ahead either way. In Parking it stops the engines after two minutes at idle. In Shutdown the batteries go off 30 seconds after everything else.
 
 It also checks, and tells you when something does not hold: the parking brake in Parking, the bus tie after start, the takeoff configuration, and at line-up the speedbrakes and the stabilizer trim in its takeoff band.
+
+### The tests it runs {#c680-fo-tests}
+
+Each test is one step of its flow and says *"passed"* or *"failed"* with what it saw. A failed test does not stop the flow.
+
+- **Preparation:** the standby power test (the green light), the voice recorder test (its test light), the hydraulic quantity against the aircraft's own range, and the oxygen pressure, said with the full-bottle pressure for the outside temperature from the aircraft's own table.
+- **APU Start:** turning the APU knob to On is the APU fire test: the fire light must come on and go out. Once the avionics have power it runs the touchscreen System Tests (Stall Warn, Engine Fire, Smoke Detect, Annunciator, Traffic, Overspeed, HF1 and HF2) on the other seat's MFD touchscreen, so your own touchscreen page does not move, and says each result. Engine Fire and Smoke Detect run for about 30 seconds before it stops them.
+- **After Start:** the autopilot test. It engages the autopilot, disconnects it with the yoke button and puts the flight directors back as they were. The result is the aircraft's own autopilot self-test: it fails while the CAS shows AP FAIL.
+- **Before Takeoff:** the pitot heat check: P/S COLD must be gone once the heat is on.
+
+The tests that stay yours: the crew oxygen masks, the APU oil level, the lights by eye, and the brakes, steering, flight controls and instruments by hand.
 
 ### What stays yours {#c680-fo-yours}
 

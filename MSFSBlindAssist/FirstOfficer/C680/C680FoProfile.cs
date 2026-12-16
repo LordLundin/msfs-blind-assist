@@ -13,27 +13,23 @@ namespace MSFSBlindAssist.FirstOfficer.C680;
 ///
 /// The evaluator is created ONCE and is also the executor's reading of the aircraft (an engine start's N2, the
 /// APU's RPM): the window calls CreateEvaluator before CreateExecutor, and two evaluators would leave the
-/// executor reading one nothing feeds. The read-back checklists are read from the installed package once per
-/// window (<see cref="C680ChecklistFile.LoadShortNormal"/>).
+/// executor reading one nothing feeds. The read-back checklists are BA's own state checklists (<see cref="C680FoReadbacks"/>).
 /// </summary>
 public sealed class C680FoProfile : IFoProfile<C680FoActionExecutor, C680FoStateEvaluator>
 {
     private readonly SkywardC680Definition _def;
     private readonly ScreenReaderAnnouncer _announcer;
-    private readonly Func<IReadOnlyList<C680ChecklistPage>?> _loadPages;
     private readonly Func<bool> _manageYawDamper;
     private C680FoStateEvaluator? _state;
 
     public C680FoProfile(SkywardC680Definition def, ScreenReaderAnnouncer announcer)
-        : this(def, announcer, C680ChecklistFile.LoadShortNormal, () => SettingsManager.Current.FOManageYawDamperEnabled) { }
+        : this(def, announcer, () => SettingsManager.Current.FOManageYawDamperEnabled) { }
 
-    /// <summary>Test seam: where the pages and the "Manage yaw damper" setting come from.</summary>
-    internal C680FoProfile(SkywardC680Definition def, ScreenReaderAnnouncer announcer,
-        Func<IReadOnlyList<C680ChecklistPage>?> loadPages, Func<bool> manageYawDamper)
+    /// <summary>Test seam: where the "Manage yaw damper" setting comes from.</summary>
+    internal C680FoProfile(SkywardC680Definition def, ScreenReaderAnnouncer announcer, Func<bool> manageYawDamper)
     {
         _def = def;
         _announcer = announcer;
-        _loadPages = loadPages;
         _manageYawDamper = manageYawDamper;
     }
 
@@ -66,7 +62,7 @@ public sealed class C680FoProfile : IFoProfile<C680FoActionExecutor, C680FoState
     public List<FlowDefinition<C680FoStateEvaluator>> BuildFlows() => C680FoFlowDefinitions.Build(_manageYawDamper);
 
     public List<ChecklistGroup<C680FoActionExecutor, C680FoStateEvaluator>> BuildChecklists()
-        => C680FoChecklistDefinitions.Build(_manageYawDamper, _loadPages());
+        => C680FoChecklistDefinitions.Build(_manageYawDamper);
 
     public IFoAutoManager CreateAutoManager(C680FoActionExecutor exec, C680FoStateEvaluator state,
         ScreenReaderAnnouncer a, UserSettings s)

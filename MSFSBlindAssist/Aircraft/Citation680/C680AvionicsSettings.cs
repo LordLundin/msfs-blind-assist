@@ -20,6 +20,9 @@ internal static class C680AvionicsSettings
     /// <summary>The weather radar row: 0 Off, 1 Standby, 2 Weather.</summary>
     public const string RadarKey = "C680_FO_WXR";
 
+    /// <summary>The traffic mode's user setting, as the touchscreen's Transponder page sets it.</summary>
+    public const string TrafficModeSetting = "trafficOperatingMode";
+
     public static readonly IReadOnlyList<string> TrafficModes = new[] { "Auto", "TAOnly", "Standby" };
     public static readonly IReadOnlyList<string> RadarModes = new[] { "Off", "Standby", "Weather" };
 
@@ -38,7 +41,7 @@ internal static class C680AvionicsSettings
         switch (key)
         {
             case TrafficModeKey when i >= 0 && i < TrafficModes.Count:
-                return new (string, object)[] { ("trafficOperatingMode", TrafficModes[i]) };
+                return new (string, object)[] { (TrafficModeSetting, TrafficModes[i]) };
             case RadarKey when i == 0:
                 return new (string, object)[] { ("wxrActive", false) };
             case RadarKey when i is 1 or 2:

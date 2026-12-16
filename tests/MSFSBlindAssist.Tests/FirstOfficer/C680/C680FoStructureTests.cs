@@ -10,7 +10,7 @@ namespace MSFSBlindAssist.Tests.FirstOfficer.C680;
 /// <summary>
 /// The Citation Sovereign+ First Officer's structure: every flow and its action group are one build, every
 /// control a step writes is one the definition has, the cuts are guarded (FO-25), the gear lines end on their
-/// read-only wait (FO-13), and the read-back is the aircraft's own checklist with the flow's lines linked.
+/// read-only wait (FO-13), and each test is its own row.
 /// </summary>
 public class C680FoStructureTests
 {
@@ -37,7 +37,7 @@ public class C680FoStructureTests
     {
         var stepIds = C680FoTestData.Phases().SelectMany(p => p.Steps).Select(s => s.Id).ToList();
         Assert.Equal(stepIds.Count, stepIds.Distinct().Count());
-        var itemIds = C680FoTestData.StandInGroups().SelectMany(g => g.Items).Select(i => i.Id).ToList();
+        var itemIds = C680FoTestData.Groups().SelectMany(g => g.Items).Select(i => i.Id).ToList();
         Assert.Equal(itemIds.Count, itemIds.Distinct().Count());
     }
 
@@ -53,7 +53,8 @@ public class C680FoStructureTests
                 FlowStepActionType.SetSwitchMultiple => step.MultiActions.Select(m => m.EventName).ToArray(),
                 _ => System.Array.Empty<string>(),
             };
-            foreach (string key in keys)
+            // A test key is no control: the executor runs the test, whose own writes are definition rows (FOC-9).
+            foreach (string key in keys.Where(k => !C680FoTests.Handles(k)))
                 Assert.True(vars.ContainsKey(key), $"{step.Id} writes {key}, which the definition does not have");
         }
     }
@@ -65,7 +66,7 @@ public class C680FoStructureTests
         var synthetic = typeof(C680FoStateEvaluator).GetFields()
             .Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => (string)f.GetRawConstantValue()!).ToHashSet();
         var fields = C680FoTestData.Phases().SelectMany(p => p.Steps).Select(s => s.ConditionFieldName)
-            .Concat(C680FoTestData.StandInGroups().SelectMany(g => g.Items).Select(i => i.StateFieldName))
+            .Concat(C680FoTestData.Groups().SelectMany(g => g.Items).Select(i => i.StateFieldName))
             .OfType<string>().Distinct();
         foreach (string field in fields)
             Assert.True(vars.ContainsKey(field) || synthetic.Contains(field), $"{field} is neither a definition variable nor a synthetic field");
@@ -194,9 +195,6 @@ public class C680FoStructureTests
         var trims = steps[load + 1];
         Assert.Equal("AP_TRIMS", trims.Id);
         Assert.Equal(FlowStepActionType.CaptainReminder, trims.ActionType);
-        // Still the card's Preparation lines.
-        Assert.All(trims.AlsoCompletesChecklistItemIds, id => Assert.StartsWith(C680FoReadback.ReadbackId(C680FoProcedures.Preparation) + ":", id));
-        Assert.Equal(2, trims.AlsoCompletesChecklistItemIds.Count);
     }
 
     [Fact]
@@ -207,7 +205,6 @@ public class C680FoStructureTests
         var park = steps.Single(s => s.ReminderText == "Parking brake: as required.");
         Assert.Equal(FlowStepActionType.CaptainReminder, park.ActionType);
         Assert.Null(park.SkipCondition);
-        Assert.Contains(C680FoReadback.LineId(C680FoProcedures.BeforeEngineStart, "PARK BRAKE"), park.AlsoCompletesChecklistItemIds);
 
         string[] brakeKeys = { "C680_HYD_AUX", "C680_PARK_BRAKE", "C680_PARK_BRAKE_STATE" };
         foreach (var step in steps)
@@ -264,41 +261,10 @@ public class C680FoStructureTests
     }
 
     [Fact]
-    public void The_readback_is_the_files_own_checklists_and_follows_each_phase()
+    public void No_step_links_a_readback_line()
     {
-        var groups = C680FoTestData.StandInGroups();
-        var phases = C680FoTestData.Phases();
-        Assert.Equal(phases.Count * 2, groups.Count);
-        for (int i = 0; i < phases.Count; i++)
-        {
-            Assert.Equal(phases[i].Id, groups[2 * i].Id);
-            Assert.Equal(phases[i].Id + "_CL", groups[2 * i + 1].Id);
-            // FO-3: a read-back line carries no action.
-            Assert.All(groups[2 * i + 1].Items, item => Assert.Null(item.CheckAction));
-        }
-    }
-
-    [Fact]
-    public void With_no_package_the_action_groups_stand_alone()
-    {
-        var groups = C680FoChecklistDefinitions.Build(() => true, null);
-        Assert.Equal(C680FoTestData.Phases().Select(p => p.Id), groups.Select(g => g.Id));
-    }
-
-    [Fact]
-    public void Every_link_names_a_line_of_the_installed_aircrafts_checklists_when_the_package_is_here()
-    {
-        var pages = C680ChecklistFile.LoadShortNormal();
-        if (pages == null) return;   // no package on this machine (CI): nothing to compare against
-
-        var lines = C680FoReadback.Build(pages, new Dictionary<string, (string, System.Func<double, bool>)>())
-            .SelectMany(g => g.Items).Select(i => i.Id).ToHashSet();
-        var missing = C680FoTestData.Phases().SelectMany(p => p.Steps.SelectMany(s => s.AlsoCompletesChecklistItemIds.Select(id => $"{s.Id} -> {id}")))
-            .Where(link => !lines.Contains(link.Split(" -> ")[1])).ToList();
-        Assert.True(missing.Count == 0, "links to lines the aircraft's file does not have:\n" + string.Join("\n", missing));
-
-        // And every phase has its checklist in the file.
-        var titles = pages.Select(p => C680FoReadback.GroupId(p.Title)).ToHashSet();
-        Assert.All(C680FoTestData.Phases(), p => Assert.Contains(p.Id, titles));
+        // FOC-8: the read-backs mirror the aircraft and are never ticked by a step.
+        foreach (var step in C680FoTestData.Phases().SelectMany(p => p.Steps))
+            Assert.DoesNotContain(step.LinkedChecklistItemIds, id => id.Contains("_CL:", System.StringComparison.Ordinal));
     }
 }
