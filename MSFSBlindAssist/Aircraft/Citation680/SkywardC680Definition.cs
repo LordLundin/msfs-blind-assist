@@ -139,11 +139,14 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         // A mode set from the panel's combo or a focused window button: the screen reader has read the pick or the
         // button's new name, so the FMA leaves out the part that only repeats that mode (CORE-7). A button pressed by
         // its Alt letter is read by nothing, so the FMA says it in full (PressAutopilotButton).
-        if (FmaModeRows.Contains(varKey) && !_pressUnreadByReader) NoteFmaPress(FmaEchoLabel(varDef));
+        // Turned on, the button's name reads the FMA's own words for the mode ("APR: LOC armed, GS armed"), which the FMA
+        // then leaves out as well (C680ModeButtons.EchoParts).
+        if (FmaModeRows.Contains(varKey) && !_pressUnreadByReader) NoteFmaPress(FmaEchoLabel(varDef), turnedOn: value >= 0.5);
         // A mode's push button: the reader reads its new name ("HDG: On"), so the FMA leaves out that mode as for a pick.
+        // A push toggles: it turns the mode on when its row reads off now.
         else if (C680Pushes.ByKey(varKey)?.StateKey is { } pushRow && FmaModeRows.Contains(pushRow) && value >= 0.5
                  && GetVariables().TryGetValue(pushRow, out var rowDef))
-            NoteFmaPress(FmaEchoLabel(rowDef));
+            NoteFmaPress(FmaEchoLabel(rowDef), turnedOn: !(RowNow(pushRow) > 0.5));
         if (varKey == "C680_GEAR" && C680Commands.GearRefusal(value, ReadNow(simConnect, "C680_GEAR_SOLENOID")) is { } refusal)
         {
             // The aircraft keeps the handle down; send the pilot's input anyway (it is the model's to refuse) and say why.

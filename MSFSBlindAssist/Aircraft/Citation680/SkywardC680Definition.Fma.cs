@@ -40,10 +40,10 @@ public partial class SkywardC680Definition
     public IReadOnlyList<string> FmaStateRows => _fmaMonitor?.StateRows ?? new[] { "FMA not available" };
 
     /// <summary>A mode set by the pilot on the panel or in the Ctrl+P window, by the PFD's name for its mode.</summary>
-    public void NoteFmaPress(string label)
+    public void NoteFmaPress(string label, bool turnedOn = false)
     {
         FmaPressNoted?.Invoke(label);
-        _fmaMonitor?.NotePress(label);
+        _fmaMonitor?.NotePress(label, turnedOn);
     }
 
     /// <summary>For the tests: raised with each mode press the FMA is told of.</summary>
