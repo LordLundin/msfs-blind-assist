@@ -112,6 +112,17 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
     /// <summary>The transponder state rows' values, as the definition's Transponder Mode row names them.</summary>
     public const int XpdrStandby = 1, XpdrAltitude = 4;
 
+    /// <summary>
+    /// The FMS can be followed: the crew seat's PFD has the FMS as its nav source and the FMS has an active leg
+    /// ([FOC-10]). Only then does Line Up press NAV: on LOC1 the same press armed the localizer (parked at TJSJ
+    /// 2026-12-17, "Lateral: ROL, LOC armed"), on the FMS it gave "Lateral: FMS".
+    /// </summary>
+    public const string FmsNavReadyField = "FO_FMS_NAV_READY";
+
+    /// <summary>1 when the nav source is a GPS/FMS one (2 or 3) and the active leg has a distance, 0 when not, NaN while either is unread. Pure.</summary>
+    internal static double FmsNavReady(double navSource, double legMetres)
+        => double.IsNaN(navSource) || double.IsNaN(legMetres) ? double.NaN : navSource > 1.5 && legMetres > 0 ? 1 : 0;
+
     /// <summary>Tests only: answers the CAS texts in place of the CAS monitor (null: not read).</summary>
     internal Func<IReadOnlyList<string>?>? CasOverride { get; set; }
     /// <summary>Tests only: answers an avionics bus topic in place of the MFD view.</summary>
@@ -202,6 +213,8 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
             "C680_BARO_1", "C680_BARO_2", "C680_SAI_BARO", "C680_XPDR_STATE", "C680_XPDR_CODE", "C680_FUEL_TOTAL_LB",
             "C680_CABIN_ALT", "C680_CABIN_RATE", "C680_HYD_QTY", "C680_OXY_L_PSI", "C680_OXY_R_PSI", "C680_OXY_TWO", "C680_OAT",
             "C680_CVR_IND", "C680_APU_FIRE", "C680_AP_FD_L", "C680_AP_FD_R",
+            // Line Up's NAV press ([FOC-10]): the NAV row, both PFDs' nav sources, the FMS's active leg.
+            "C680_AP_NAV", SkywardC680Definition.NavSourceKey(1), SkywardC680Definition.NavSourceKey(2), SkywardC680Definition.FmsLegDistanceKey,
             SkywardC680Definition.DecisionAltitudeKey, SkywardC680Definition.DecisionHeightKey,
         }).Distinct().ToArray();
 
@@ -323,6 +336,10 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
                     AllOf(new[] { "C680_N2_L", "C680_N2_R" }, n2 => n2 < StoppedPercent));
                 return true;
             case MinimumsSetField: value = MinimumsSet(Read(SkywardC680Definition.MinimumsModeKey)); return true;
+            case FmsNavReadyField:
+                value = FmsNavReady(Read(SkywardC680Definition.NavSourceKey(C680Seat.PfdIndex(_def?.CurrentSeat ?? C680Seat.Side.Pilot))),
+                    Read(SkywardC680Definition.FmsLegDistanceKey));
+                return true;
             case CabinDoorClosedField: value = CasAbsent(CasTexts, CasMessage.CabinDoorOpen); return true;
             case PitotColdClearField: value = CasAbsent(CasTexts, CasMessage.PitotCold); return true;
             case ApFailClearField: value = CasAbsent(CasTexts, CasMessage.AutopilotFail); return true;

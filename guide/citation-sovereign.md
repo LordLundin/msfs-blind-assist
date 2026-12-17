@@ -335,6 +335,8 @@ It sets the switches each phase needs, one at a time: the standby power test, th
 
 Engine Start begins with *"Parking brake: as required."*: set it or leave it released as your departure needs, for example released for a pushback. The starts go ahead either way. In Parking it stops the engines after two minutes at idle. In Shutdown the batteries go off 30 seconds after everything else.
 
+At line-up it presses NAV for you when the flight plan can be followed: the FMS is your PFD's nav source and has an active leg. You hear *"Flight director: NAV"*, and you can change the mode after. With another nav source, or no flight plan, the line stays yours: *"Flight director: HDG, NAV or LNAV."*
+
 It also checks, and tells you when something does not hold: the parking brake in Parking, the bus tie after start, the takeoff configuration, and at line-up the stabilizer trim in its takeoff band.
 
 ### The tests it runs {#c680-fo-tests}

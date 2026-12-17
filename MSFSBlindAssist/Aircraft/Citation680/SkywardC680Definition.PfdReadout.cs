@@ -15,6 +15,16 @@ public partial class SkywardC680Definition
     // The nav source each PFD shows its needles for, copied by C680SwitchMirror (an indexed L:var, [C680-3]).
     private const string NavSourceKeyPrefix = "C680_NAV_SOURCE_";
 
+    /// <summary>One PFD's nav source row (1 left, 2 right; 0 Nav1, 1 Nav2, 2 Gps1, 3 Gps2), also the First Officer's NAV check ([FOC-10]).</summary>
+    internal static string NavSourceKey(int pfd) => NavSourceKeyPrefix + pfd;
+
+    /// <summary>
+    /// The avionics' own distance to the active leg's end (<c>L:WT_LNavData_Waypoint_Distance</c>, metres read as a
+    /// number): above 0 while the FMS has an active leg, on the ground too (parked at TJSJ 2026-12-17 with a plan just
+    /// imported: 0.72 NM). The First Officer's "is there a plan to follow" ([FOC-10]).
+    /// </summary>
+    internal const string FmsLegDistanceKey = "C680_FMS_LEG_DIST";
+
     // One NAV receiver's values, by receiver number (1, 2).
     private static string HasNavKey(int n) => $"C680_NAV_HAS_NAV_{n}";
     private static string HasLocKey(int n) => $"C680_NAV_HAS_LOC_{n}";
@@ -40,6 +50,7 @@ public partial class SkywardC680Definition
         var v = new Dictionary<string, SimVarDefinition>();
         AddReadout(v, NavSourceKeyPrefix + "1", C680SwitchMirror.NavSource1, "Left PFD Nav Source", "number", "0");
         AddReadout(v, NavSourceKeyPrefix + "2", C680SwitchMirror.NavSource2, "Right PFD Nav Source", "number", "0");
+        AddReadout(v, FmsLegDistanceKey, "WT_LNavData_Waypoint_Distance", "FMS Active Leg Distance (metres)", "number", "0");
         foreach (int n in new[] { 1, 2 })
         {
             AddFlag(v, HasNavKey(n), $"NAV HAS NAV:{n}", $"NAV {n} Signal", "No", "Yes", simvar: true);
