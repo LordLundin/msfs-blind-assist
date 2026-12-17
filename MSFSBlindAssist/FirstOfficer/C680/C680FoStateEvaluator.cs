@@ -318,7 +318,10 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
                 value = PitchTrimKey is { } trim ? One(Read(trim), C680Trim.StabilizerInBand) : double.NaN;
                 return true;
             case TrimsZeroField: value = AllOf(new[] { "C680_TRIM_AIL", "C680_TRIM_RUD" }, v => Math.Abs(v) <= TrimZeroPercent); return true;
-            case IdleCooledField: value = IdleTimer.Cooled(Environment.TickCount64); return true;
+            case IdleCooledField:
+                value = C680IdleTimer.CooledOrStopped(IdleTimer.Cooled(Environment.TickCount64),
+                    AllOf(new[] { "C680_N2_L", "C680_N2_R" }, n2 => n2 < StoppedPercent));
+                return true;
             case MinimumsSetField: value = MinimumsSet(Read(SkywardC680Definition.MinimumsModeKey)); return true;
             case CabinDoorClosedField: value = CasAbsent(CasTexts, CasMessage.CabinDoorOpen); return true;
             case PitotColdClearField: value = CasAbsent(CasTexts, CasMessage.PitotCold); return true;
