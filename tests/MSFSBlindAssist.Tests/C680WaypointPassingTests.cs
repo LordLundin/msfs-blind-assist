@@ -77,6 +77,16 @@ public class C680WaypointPassingTests
     }
 
     [Fact]
+    public void TheDistanceIsTheNewLegsFromTheReplyNeverTheStockFramesOldOne()
+    {
+        // ILURI to RIDIN, 2026-12-17: at the leg change the stock frame still read the 23.65 miles left to ILURI.
+        var passing = new C680WaypointPassing();
+        Assert.Null(passing.Feed(Frame(23.62), Fms("ILURI", "PPR", ",\"legNm\":23.62,\"legBearing\":265.9")));
+        Assert.Equal("Passing I L U R I. Next R I D I N, 40 miles.",
+            passing.Feed(Frame(23.65), Fms("RIDIN", "ILURI", ",\"legNm\":39.61,\"legBearing\":112.46")));
+    }
+
+    [Fact]
     public void AResetMakesTheNextFrameABaseline()
     {
         var passing = new C680WaypointPassing();
