@@ -17,6 +17,7 @@ public static class C680Destination
         public string? dest { get; set; }
         public double? remainingNm { get; set; }
         public string? next { get; set; }
+        public string? prev { get; set; }
         public double? legNm { get; set; }
         public double? legBearing { get; set; }
     }
@@ -59,6 +60,16 @@ public static class C680Destination
     {
         Reply? r = Parse(agentJson);
         return r is { ok: true, plan: true } && !string.IsNullOrWhiteSpace(r.next) ? r.next!.Trim() : "";
+    }
+
+    /// <summary>
+    /// The name of the leg before the active one, from the same dest() reply, for the waypoint passing call
+    /// (<see cref="C680WaypointPassing"/>); empty when the reply failed, the active leg is the first, or that leg has no fix.
+    /// </summary>
+    public static string PreviousLegName(string? agentJson)
+    {
+        Reply? r = Parse(agentJson);
+        return r is { ok: true, plan: true } && !string.IsNullOrWhiteSpace(r.prev) ? r.prev!.Trim() : "";
     }
 
     /// <summary>

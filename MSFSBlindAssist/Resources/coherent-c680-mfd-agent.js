@@ -417,8 +417,10 @@
       var wd = SimVar.GetSimVarValue("L:WT_LNavData_Waypoint_Distance", "nautical miles");
       var wb = SimVar.GetSimVarValue("L:WT_LNavData_Waypoint_Bearing_Mag", "degrees");
       var legOk = typeof wd === "number" && isFinite(wd) && wd > 0 && typeof wb === "number" && isFinite(wb);
+      // The leg before the active one, for the waypoint passing call: the fix just passed once the plan sequences.
+      var before = plan.activeLateralLeg > 0 ? plan.tryGetLeg(plan.activeLateralLeg - 1) : null;
       return JSON.stringify({ ok: true, plan: true, dest: destIcao, remainingNm: remainingNm, next: (act && act.name) || "",
-        legNm: legOk ? wd : null, legBearing: legOk ? wb : null });
+        prev: (before && before.name) || "", legNm: legOk ? wd : null, legBearing: legOk ? wb : null });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e) }); }
   };
   // One MFD half: its title bar text, then the pane's content as reading-order lines. The left

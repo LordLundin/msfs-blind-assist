@@ -391,13 +391,20 @@ public partial class SkywardC680Definition
                 Name = StallWarningMuteKey, DisplayName = "Stall Warning", Type = SimVarType.LVar, Units = "number",
                 UpdateFrequency = UpdateFrequency.Continuous, IsAnnounced = true, ExcludeFromBatch = true,
                 ValueDescriptions = new Dictionary<double, string> { [0] = "Quiet", [1] = "Said" }
+            },
+            // Likewise the mute of the waypoint passing call (SkywardC680Definition.Waypoint.cs).
+            [WaypointPassingKey] = new SimVarDefinition
+            {
+                Name = WaypointPassingKey, DisplayName = "Waypoint Passing Call", Type = SimVarType.LVar, Units = "number",
+                UpdateFrequency = UpdateFrequency.Continuous, IsAnnounced = true, ExcludeFromBatch = true,
+                ValueDescriptions = new Dictionary<double, string> { [0] = "Quiet", [1] = "Said" }
             }
         };
         AddDerived(v, GearStateKey, "Gear Indication");
         return v;
     }
 
-    private static bool IsAnnouncePseudoVariable(string key) => key is GearMuteKey or YawDamperGroundKey or StallWarningMuteKey;
+    private static bool IsAnnouncePseudoVariable(string key) => key is GearMuteKey or YawDamperGroundKey or StallWarningMuteKey or WaypointPassingKey;
 
     // ==================================================================================
     // The yaw damper holding the rudder on the ground ([C680-50])
