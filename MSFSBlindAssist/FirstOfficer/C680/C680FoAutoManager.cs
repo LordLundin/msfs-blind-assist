@@ -86,6 +86,15 @@ public sealed class C680IdleTimer
     /// <summary>1 once idle for <see cref="CoolSeconds"/>, 0 before, NaN while never fed.</summary>
     public double Cooled(long nowMs)
         => !_fed ? double.NaN : _idleSinceMs is { } since && nowMs - since >= CoolSeconds * 1000L ? 1 : 0;
+
+    /// <summary>
+    /// Whether the Parking flow may go past its idle wait: the two minutes have run, or both engines are already
+    /// stopped (stopped by hand, or BA started after they were), where there is nothing left to cool. Without this the
+    /// wait could never pass and the flow stopped there, leaving the lights, signs and transponder (parked at TJSJ,
+    /// 2026-12-17). <paramref name="enginesStopped"/> unread (NaN) decides nothing. Pure.
+    /// </summary>
+    public static double CooledOrStopped(double cooled, double enginesStopped)
+        => enginesStopped > 0.5 ? 1 : cooled;
 }
 
 /// <summary>

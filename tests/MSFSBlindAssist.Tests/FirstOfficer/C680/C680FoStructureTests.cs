@@ -261,6 +261,17 @@ public class C680FoStructureTests
     }
 
     [Fact]
+    public void The_idle_wait_passes_with_both_engines_already_stopped()
+    {
+        Assert.Equal(1, C680IdleTimer.CooledOrStopped(cooled: 0, enginesStopped: 1));            // stopped by hand: nothing to cool
+        Assert.Equal(1, C680IdleTimer.CooledOrStopped(cooled: double.NaN, enginesStopped: 1));   // BA started after they stopped
+        Assert.Equal(0, C680IdleTimer.CooledOrStopped(cooled: 0, enginesStopped: 0));            // running, not yet two minutes
+        Assert.Equal(1, C680IdleTimer.CooledOrStopped(cooled: 1, enginesStopped: 0));
+        Assert.Equal(0, C680IdleTimer.CooledOrStopped(cooled: 0, enginesStopped: double.NaN));   // unread decides nothing
+        Assert.True(double.IsNaN(C680IdleTimer.CooledOrStopped(cooled: double.NaN, enginesStopped: double.NaN)));
+    }
+
+    [Fact]
     public void No_step_links_a_readback_line()
     {
         // FOC-8: the read-backs mirror the aircraft and are never ticked by a step.
