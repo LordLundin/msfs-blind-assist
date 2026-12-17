@@ -12,83 +12,73 @@ public class C680CpdlcMessagesTests
     private static string Reply(string session, params string[] messages)
         => "{\"ok\":true,\"session\":\"" + session + "\",\"messages\":[" + string.Join(",", messages) + "]}";
 
-    private static string Up(int id, params string[] lines)
-        => "{\"id\":" + id + ",\"uplink\":true,\"lines\":[" + string.Join(",", lines.Select(l => "\"" + l + "\"")) + "]}";
+    private static string Up(int id) => "{\"id\":" + id + ",\"uplink\":true}";
 
-    private static string Down(int id, string line)
-        => "{\"id\":" + id + ",\"uplink\":false,\"lines\":[\"" + line + "\"]}";
+    private static string Down(int id) => "{\"id\":" + id + ",\"uplink\":false}";
 
     [Fact]
-    public void AMessageFromTheControllerIsSaidOnce()
+    public void AMessageFromTheControllerIsAnnouncedOnceAndWithoutItsText()
     {
         var cpdlc = new C680CpdlcMessages();
-        Assert.Empty(cpdlc.Feed(Reply("1")));                                   // the first reading is a baseline
-        Assert.Equal(new[] { "CPDLC message: CLIMB MAINTAIN FL410" }, cpdlc.Feed(Reply("1", Up(9, "CLIMB MAINTAIN FL410"))));
-        Assert.Empty(cpdlc.Feed(Reply("1", Up(9, "CLIMB MAINTAIN FL410"))));    // said once
+        Assert.False(cpdlc.Feed(Reply("1")));                 // the first reading is a baseline
+        Assert.True(cpdlc.Feed(Reply("1", Up(9))));
+        Assert.False(cpdlc.Feed(Reply("1", Up(9))));          // once
+        Assert.Equal("CPDLC message", C680CpdlcMessages.Line);
     }
 
     [Fact]
-    public void ThePilotsOwnAnswerIsNeverSaid()
+    public void ThePilotsOwnAnswerIsNeverAnnounced()
     {
         var cpdlc = new C680CpdlcMessages();
-        Assert.Empty(cpdlc.Feed(Reply("1", Up(9, "CLIMB MAINTAIN FL410"))));
-        Assert.Empty(cpdlc.Feed(Reply("1", Up(9, "CLIMB MAINTAIN FL410"), Down(11, "WILCO"))));
+        Assert.False(cpdlc.Feed(Reply("1", Up(9))));
+        Assert.False(cpdlc.Feed(Reply("1", Up(9), Down(11))));
     }
 
     [Fact]
-    public void MessagesAlreadyThereWhenBlindAssistStartsAreNotSaid()
+    public void MessagesAlreadyThereWhenBlindAssistStartsAreNotAnnounced()
     {
         var cpdlc = new C680CpdlcMessages();
-        Assert.Empty(cpdlc.Feed(Reply("1", Up(9, "CLIMB MAINTAIN FL410"), Up(13, "EXPECT ILUR2Z ARRIVAL"))));
-        Assert.Equal(new[] { "CPDLC message: EXPECT DESCENT AT 1914Z" },
-            cpdlc.Feed(Reply("1", Up(9, "CLIMB MAINTAIN FL410"), Up(13, "EXPECT ILUR2Z ARRIVAL"), Up(14, "EXPECT DESCENT AT 1914Z"))));
+        Assert.False(cpdlc.Feed(Reply("1", Up(9), Up(13))));
+        Assert.True(cpdlc.Feed(Reply("1", Up(9), Up(13), Up(14))));
     }
 
     [Fact]
-    public void TwoArrivingTogetherAreEachSaidAndOnlyTheFirstLineOfEach()
+    public void TwoArrivingTogetherAreOneNotice()
     {
         var cpdlc = new C680CpdlcMessages();
-        Assert.Empty(cpdlc.Feed(Reply("1")));
-        Assert.Equal(new[] { "CPDLC message: EXPECT ILUR2Z ARRIVAL", "CPDLC message: DESCEND TO FL330" },
-            cpdlc.Feed(Reply("1", Up(13, "EXPECT ILUR2Z ARRIVAL"), Up(14, "DESCEND TO FL330", "REPORT LEVEL"))));
-    }
-
-    [Fact]
-    public void AMessageWithNoTextIsStillAnnounced()
-    {
-        var cpdlc = new C680CpdlcMessages();
-        Assert.Empty(cpdlc.Feed(Reply("1")));
-        Assert.Equal(new[] { "CPDLC message" }, cpdlc.Feed(Reply("1", Up(9))));
+        Assert.False(cpdlc.Feed(Reply("1")));
+        Assert.True(cpdlc.Feed(Reply("1", Up(13), Up(14))));
+        Assert.False(cpdlc.Feed(Reply("1", Up(13), Up(14))));
     }
 
     [Fact]
     public void ANewAgentSessionIsABaselineAgain()
     {
         var cpdlc = new C680CpdlcMessages();
-        Assert.Empty(cpdlc.Feed(Reply("1")));
+        Assert.False(cpdlc.Feed(Reply("1")));
         // The avionics reloaded: the ids start again, and what is there now was not just received.
-        Assert.Empty(cpdlc.Feed(Reply("2", Up(1, "CONFIRM ROUTING"))));
-        Assert.Equal(new[] { "CPDLC message: CLIMB MAINTAIN FL410" }, cpdlc.Feed(Reply("2", Up(1, "CONFIRM ROUTING"), Up(2, "CLIMB MAINTAIN FL410"))));
+        Assert.False(cpdlc.Feed(Reply("2", Up(1))));
+        Assert.True(cpdlc.Feed(Reply("2", Up(1), Up(2))));
     }
 
     [Fact]
-    public void AnUnreadableReplyChangesNothingAndTheMessageIsSaidAfter()
+    public void AnUnreadableReplyChangesNothingAndTheMessageIsAnnouncedAfter()
     {
         var cpdlc = new C680CpdlcMessages();
-        Assert.Empty(cpdlc.Feed(Reply("1")));
-        Assert.Empty(cpdlc.Feed(""));
-        Assert.Empty(cpdlc.Feed("{\"ok\":false,\"error\":\"no wtg3000-mfd\"}"));
-        Assert.Empty(cpdlc.Feed("not json"));
-        Assert.Equal(new[] { "CPDLC message: CLIMB MAINTAIN FL410" }, cpdlc.Feed(Reply("1", Up(9, "CLIMB MAINTAIN FL410"))));
+        Assert.False(cpdlc.Feed(Reply("1")));
+        Assert.False(cpdlc.Feed(""));
+        Assert.False(cpdlc.Feed("{\"ok\":false,\"error\":\"no wtg3000-mfd\"}"));
+        Assert.False(cpdlc.Feed("not json"));
+        Assert.True(cpdlc.Feed(Reply("1", Up(9))));
     }
 
     [Fact]
     public void AResetMakesTheNextReadingABaseline()
     {
         var cpdlc = new C680CpdlcMessages();
-        Assert.Empty(cpdlc.Feed(Reply("1")));
+        Assert.False(cpdlc.Feed(Reply("1")));
         cpdlc.Reset();
-        Assert.Empty(cpdlc.Feed(Reply("1", Up(9, "CLIMB MAINTAIN FL410"))));
+        Assert.False(cpdlc.Feed(Reply("1", Up(9))));
     }
 
     [Fact]
