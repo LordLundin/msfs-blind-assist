@@ -46,11 +46,28 @@ internal sealed class C680FmaAnnouncer
 
         _pressed.RemoveAll(p => nowMs - p.atMs > PressEchoMs);
         string? text = C680FmaSpeech.Change(_baseline, reading, _pressed.Select(p => p.label).ToList(), out var used,
-            _pressed.Where(p => p.turnedOn).Select(p => p.label).ToList());
+            _pressed.Where(p => p.turnedOn).Select(p => p.label).ToList(), out var echoed);
         _pressed.RemoveAll(p => used.Contains(p.label));   // an echo is consumed once, like MainForm's UI-set echo
+        if (echoed.Count > 0 || _echoed.Length > 0)
+            _echoed = _echoed.Where(e => nowMs - e.atMs <= EchoMemoryMs).Concat(echoed.Select(p => (p, nowMs))).ToArray();
         _baseline = reading;
         return muted ? null : text;
     }
+
+    /// <summary>How long a part a press echo took is remembered for the lines held meanwhile: longer than any flare and rollout.</summary>
+    public const long EchoMemoryMs = 120_000;
+
+    // The parts press echoes took, with when: replaced whole, never changed in place, since a held line reads it from
+    // the cue gate's thread (EchoedSince).
+    private volatile (string part, long atMs)[] _echoed = Array.Empty<(string, long)>();
+
+    /// <summary>
+    /// The parts press echoes have taken since <paramref name="sinceMs"/>: what the buttons the pilot pressed said in
+    /// that time. A line held through the flare leaves them out when it is put together at release, so a press during
+    /// the hold is said once. Safe from another thread: it reads one reference.
+    /// </summary>
+    public IReadOnlyList<string> EchoedSince(long sinceMs)
+        => _echoed.Where(e => e.atMs >= sinceMs).Select(e => e.part).ToList();
 
     /// <summary>How long a window press's echo is held back, as MainForm's UI-set echo window (UiSetEchoSuppressMs).</summary>
     public const long PressEchoMs = 3000;

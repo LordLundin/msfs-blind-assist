@@ -142,7 +142,7 @@ internal sealed class C680FmaFeed
     public (string Text, HeldLine Held)? Next(bool connected, long nowMs, bool muted)
     {
         var heard = _fma.Current;
-        return Sample(connected, nowMs, muted) is { } text && heard is not null ? (text, HeldSince(heard)) : null;
+        return Sample(connected, nowMs, muted) is { } text && heard is not null ? (text, HeldSince(heard, nowMs)) : null;
     }
 
     /// <summary>The key every FMA line is held under (CUE-2).</summary>
@@ -156,11 +156,14 @@ internal sealed class C680FmaFeed
     /// every slot whose spoken text now differs from <paramref name="heard"/> (what the pilot heard before the first
     /// of them), with its current mode, through the same <see cref="C680FmaSpeech.Change(C680FmaReading, C680FmaReading)"/>
     /// as every FMA line; nothing when none differs, the FMA is unreadable, or muted. It compares the settled reading
-    /// (<see cref="C680FmaAnnouncer.Current"/>), so the 300 ms settle holds (C680-42). Asked on the gate's thread:
-    /// reads one reference and one flag.
+    /// (<see cref="C680FmaAnnouncer.Current"/>), so the 300 ms settle holds (C680-42). A mode the pilot pressed from
+    /// <paramref name="sinceMs"/> on, which its button said, is left out (<see cref="C680FmaAnnouncer.EchoedSince"/>):
+    /// a Ctrl+P press during the hold was said again in this line. Asked on the gate's thread: reads two references
+    /// and one flag.
     /// </summary>
-    internal HeldLine HeldSince(C680FmaReading heard)
-        => HeldLine.Recomposed(HeldKey, () => _muted || _fma.Current is not { } now ? null : C680FmaSpeech.Change(heard, now));
+    internal HeldLine HeldSince(C680FmaReading heard, long sinceMs)
+        => HeldLine.Recomposed(HeldKey, () => _muted || _fma.Current is not { } now ? null
+            : C680FmaSpeech.ChangeWithout(heard, now, _fma.EchoedSince(sinceMs)));
 
     private static bool Unnamed(string name) => name.StartsWith('#');
 
