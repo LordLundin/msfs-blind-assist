@@ -302,6 +302,57 @@ public class C680FmaTests
         Assert.Empty(C680ModeButtons.EchoParts("no such button", R(lat: "HEADING")));
     }
 
+    // A line held through the flare is put together again at release from what the pilot last heard. A mode pressed in
+    // the Ctrl+P window meanwhile was said by its button, and was said again in that line.
+    [Fact]
+    public void AModePressedDuringTheFlareHoldIsNotSaidAgainAtRelease()
+    {
+        var a = new C680FmaAnnouncer();
+        var heard = R(lat: "ROLL", vert: "VS");
+        a.Sample(heard, "s1", 0, false);
+        // 1.0 s: the vertical mode changes by itself; its line is held by the flare window from here.
+        var held = R(lat: "ROLL", vert: "ALT");
+        a.Sample(held, "s1", 700, false);
+        Assert.Equal("ALT", a.Sample(held, "s1", 1000, false));
+        // 2.0 s: the pilot presses HDG; the button says it, the FMA leaves it out.
+        a.NotePress("HDG", 2000);
+        var now = R(lat: "HEADING", vert: "ALT");
+        a.Sample(now, "s1", 2300, false);
+        Assert.Null(a.Sample(now, "s1", 2600, false));
+        Assert.Equal(new[] { "HDG" }, a.EchoedSince(1000));
+        // At release the held line is every slot that differs from what was heard, less what the button said.
+        Assert.Equal("HDG, ALT", C680FmaSpeech.Change(heard, now));
+        Assert.Equal("ALT", C680FmaSpeech.ChangeWithout(heard, now, a.EchoedSince(1000)));
+    }
+
+    [Fact]
+    public void WhatAPressedButtonSaidIsKeptOnlyForLinesHeldSinceAndNotForLong()
+    {
+        var a = new C680FmaAnnouncer();
+        a.Sample(R(lat: "ROLL"), "s1", 0, false);
+        a.NotePress("HDG", 100);
+        a.Sample(R(lat: "HEADING"), "s1", 300, false);
+        Assert.Null(a.Sample(R(lat: "HEADING"), "s1", 600, false));
+        Assert.Equal(new[] { "HDG" }, a.EchoedSince(0));
+        Assert.Empty(a.EchoedSince(601));    // a line held after the press does not leave the mode out
+        // Past the memory the entry goes with the next echo.
+        long later = 600 + C680FmaAnnouncer.EchoMemoryMs + 1000;
+        a.NotePress("VS", later);
+        a.Sample(R(lat: "HEADING", vert: "VS"), "s1", later + 100, false);
+        Assert.Null(a.Sample(R(lat: "HEADING", vert: "VS"), "s1", later + 400, false));
+        Assert.Equal(new[] { "VS" }, a.EchoedSince(0));
+    }
+
+    [Fact]
+    public void AHeldLineStillSaysAModeThatReadsOtherwiseNow()
+    {
+        // APR pressed during the hold said "LOC armed, GS armed"; the localizer then captured by itself: "LOC" is news.
+        var heard = R(lat: "HEADING", vert: "ALT");
+        var now = R(lat: "LOC", vert: "ALT", appr: "GS");
+        Assert.Equal("LOC", C680FmaSpeech.ChangeWithout(heard, now, new[] { "LOC armed", "GS armed" }));
+        Assert.Null(C680FmaSpeech.ChangeWithout(heard, heard, new[] { "HDG" }));
+    }
+
     [Theory]
     [InlineData("C680_AP_HDG", "HEADING", "lat")]
     [InlineData("C680_AP_BC", "BC", "lat")]

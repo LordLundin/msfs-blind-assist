@@ -601,7 +601,7 @@ public class GuidanceCuePriorityTests
         {
             int i = Array.FindIndex(Changes, c => c.Line == line);
             Assert.Equal(line, C680FmaSpeech.Change(ReadingAfter(i - 1), ReadingAfter(i)));   // the script says what the feed says
-            return Feed.HeldSince(ReadingAfter(i - 1));
+            return Feed.HeldSince(ReadingAfter(i - 1), Ms(Changes[i].T));
         }
 
         private static long Ms(double t) => (long)Math.Round(t * 1000);

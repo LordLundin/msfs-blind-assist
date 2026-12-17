@@ -181,16 +181,41 @@ public static class C680FmaSpeech
     /// </summary>
     public static string? Change(C680FmaReading before, C680FmaReading after, IReadOnlyCollection<string> pressedEchoes, out IReadOnlyCollection<string> used,
         IReadOnlyCollection<string>? turnedOn = null)
+        => Change(before, after, pressedEchoes, out used, turnedOn, out _);
+
+    /// <summary>As the overload above; <paramref name="echoed"/> holds the parts the echoes took ("HDG", "LOC armed"),
+    /// which a line held through the flare leaves out again when it is put together at release (<see cref="ChangeWithout"/>).</summary>
+    public static string? Change(C680FmaReading before, C680FmaReading after, IReadOnlyCollection<string> pressedEchoes, out IReadOnlyCollection<string> used,
+        IReadOnlyCollection<string>? turnedOn, out IReadOnlyList<string> echoed)
     {
         var parts = ChangeParts(before, after);
         var took = new List<string>();
+        var removed = new List<string>();
         foreach (var echo in pressedEchoes)
         {
             if (string.IsNullOrEmpty(echo)) continue;
             var words = turnedOn?.Contains(echo) == true ? C680ModeButtons.EchoParts(echo, after) : Array.Empty<string>();
-            if (parts.RemoveAll(p => p == echo || p == echo + " armed" || words.Contains(p)) > 0) took.Add(echo);
+            var mine = parts.Where(p => p == echo || p == echo + " armed" || words.Contains(p)).ToList();
+            if (mine.Count == 0) continue;
+            parts.RemoveAll(mine.Contains);
+            removed.AddRange(mine);
+            took.Add(echo);
         }
         used = took;
+        echoed = removed;
+        return parts.Count == 0 ? null : string.Join(", ", parts);
+    }
+
+    /// <summary>
+    /// <see cref="Change(C680FmaReading, C680FmaReading)"/> less the parts in <paramref name="alreadySaid"/>: the line a
+    /// held FMA change becomes at release, without the modes the pilot pressed meanwhile, whose buttons already said
+    /// them (a Ctrl+P press during the flare hold was said again in the combined line). A part that reads otherwise
+    /// now ("LOC" after "LOC armed") is still said. Null when nothing is left.
+    /// </summary>
+    public static string? ChangeWithout(C680FmaReading before, C680FmaReading after, IReadOnlyCollection<string> alreadySaid)
+    {
+        var parts = ChangeParts(before, after);
+        parts.RemoveAll(alreadySaid.Contains);
         return parts.Count == 0 ? null : string.Join(", ", parts);
     }
 
