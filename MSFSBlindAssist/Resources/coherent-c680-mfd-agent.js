@@ -411,7 +411,14 @@
       var act = plan.tryGetLeg(plan.activeLateralLeg);
       var dtg = SimVar.GetSimVarValue("L:WT_LNavData_Destination_Distance", "nautical miles");
       var remainingNm = typeof dtg === "number" && isFinite(dtg) && dtg >= 0 ? dtg : null;
-      return JSON.stringify({ ok: true, plan: true, dest: destIcao, remainingNm: remainingNm, next: (act && act.name) || "" });
+      // The active leg's distance and magnetic bearing, the avionics' own (WT SDK LNavDataVars.WaypointDistance and
+      // WaypointBearingMag; in flight 2026-12-17 they read 5.6 NM and 107 against the stock GPS frame's 5.5 and 107).
+      // The stock frame reads 0 on the ground with the plan loaded; null here when the avionics have none either.
+      var wd = SimVar.GetSimVarValue("L:WT_LNavData_Waypoint_Distance", "nautical miles");
+      var wb = SimVar.GetSimVarValue("L:WT_LNavData_Waypoint_Bearing_Mag", "degrees");
+      var legOk = typeof wd === "number" && isFinite(wd) && wd > 0 && typeof wb === "number" && isFinite(wb);
+      return JSON.stringify({ ok: true, plan: true, dest: destIcao, remainingNm: remainingNm, next: (act && act.name) || "",
+        legNm: legOk ? wd : null, legBearing: legOk ? wb : null });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e) }); }
   };
   // One MFD half: its title bar text, then the pane's content as reading-order lines. The left

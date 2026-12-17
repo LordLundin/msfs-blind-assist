@@ -42,6 +42,49 @@ public class C680DestinationTests
         Assert.Null(C680Destination.HasPlan("{\"ok\":false,\"error\":\"TypeError\"}"));
     }
 
+    private static MSFSBlindAssist.Services.GpsWaypointSequencer.Reading Stock(string next, double nm, double bearing, bool plan)
+        => new() { NextId = next, DistanceNm = nm, BearingDeg = bearing, EteSeconds = nm > 0 ? 540 : 0, HasPlan = plan, HasGeometry = nm > 0, PassedId = "" };
+
+    [Fact]
+    public void ParkedWithThePlanLoadedCtrlWSaysTheAvionicsOwnLegDistance()
+    {
+        // The stock GPS frame on the ground: the name, no plan flag, distance and bearing 0 (2026-12-17 11:17:30, "T J S J, distance not computed.").
+        const string json = "{\"ok\":true,\"plan\":true,\"dest\":\"TJSJ\",\"remainingNm\":616.2,\"next\":\"TJSJ\",\"legNm\":616.2,\"legBearing\":94.4}";
+        var reading = C680Destination.WithFms(Stock("TJSJ", 0, 0, plan: false), json);
+        Assert.Equal("T J S J, 616 miles, bearing 094.", MSFSBlindAssist.Services.GpsWaypointSequencer.ComposeReadout(reading));
+    }
+
+    [Fact]
+    public void AStockFrameWithItsNumbersKeepsThemAndItsTime()
+    {
+        const string json = "{\"ok\":true,\"plan\":true,\"dest\":\"TJSJ\",\"remainingNm\":97,\"next\":\"BEANO\",\"legNm\":5.6,\"legBearing\":106.7}";
+        var reading = C680Destination.WithFms(Stock("BEANO", 5.5, 107, plan: true), json);
+        Assert.Equal(5.5, reading.DistanceNm);
+        Assert.Equal(107, reading.BearingDeg);
+        Assert.Equal(540, reading.EteSeconds);
+    }
+
+    [Fact]
+    public void WithNoFigureFromTheAvionicsNothingIsInvented()
+    {
+        var stock = Stock("TJSJ", 0, 0, plan: true);
+        foreach (string json in new[] { "", "{not json", "{\"ok\":false,\"error\":\"TypeError\"}",
+                     "{\"ok\":true,\"plan\":true,\"dest\":\"TJSJ\",\"remainingNm\":null,\"next\":\"TJSJ\",\"legNm\":null,\"legBearing\":null}",
+                     "{\"ok\":true,\"plan\":true,\"dest\":\"TJSJ\",\"remainingNm\":null,\"next\":\"TJSJ\"}" })
+            Assert.Equal("T J S J, distance not computed.", MSFSBlindAssist.Services.GpsWaypointSequencer.ComposeReadout(C680Destination.WithFms(stock, json)));
+    }
+
+    [Fact]
+    public void ThePlanIsTheFmsOwnAnswerForCtrlWToo()
+    {
+        // The stock flag read 0 with a plan loaded over ACARS: Ctrl+W said "No active flight plan." (2026-12-17 11:16:42).
+        const string json = "{\"ok\":true,\"plan\":true,\"dest\":\"TJSJ\",\"remainingNm\":616,\"next\":\"TJSJ\",\"legNm\":616,\"legBearing\":360}";
+        var reading = C680Destination.WithFms(Stock("TJSJ", 0, 0, plan: false), json);
+        Assert.True(reading.HasPlan);
+        Assert.Equal(0, reading.BearingDeg);
+        Assert.False(C680Destination.WithFms(Stock("", 0, 0, plan: false), "{\"ok\":true,\"plan\":false}").HasPlan);
+    }
+
     [Fact]
     public void TimesReadAsWords()
     {
