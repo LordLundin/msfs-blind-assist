@@ -399,10 +399,10 @@ public partial class SkywardC680Definition
                 UpdateFrequency = UpdateFrequency.Continuous, IsAnnounced = true, ExcludeFromBatch = true,
                 ValueDescriptions = new Dictionary<double, string> { [0] = "Quiet", [1] = "Said" }
             },
-            // Likewise the mute of the CPDLC message call (SkywardC680Definition.Cpdlc.cs).
-            [CpdlcMessageKey] = new SimVarDefinition
+            // Likewise the mute of the PFD message indicator's lines (SkywardC680Definition.MessageIndicator.cs).
+            [MessageIndicatorKey] = new SimVarDefinition
             {
-                Name = CpdlcMessageKey, DisplayName = "CPDLC Message", Type = SimVarType.LVar, Units = "number",
+                Name = MessageIndicatorKey, DisplayName = "PFD Message Indicator", Type = SimVarType.LVar, Units = "number",
                 UpdateFrequency = UpdateFrequency.Continuous, IsAnnounced = true, ExcludeFromBatch = true,
                 ValueDescriptions = new Dictionary<double, string> { [0] = "Quiet", [1] = "Said" }
             }
@@ -411,7 +411,7 @@ public partial class SkywardC680Definition
         return v;
     }
 
-    private static bool IsAnnouncePseudoVariable(string key) => key is GearMuteKey or YawDamperGroundKey or StallWarningMuteKey or WaypointPassingKey or CpdlcMessageKey;
+    private static bool IsAnnouncePseudoVariable(string key) => key is GearMuteKey or YawDamperGroundKey or StallWarningMuteKey or WaypointPassingKey or MessageIndicatorKey;
 
     // ==================================================================================
     // The yaw damper holding the rudder on the ground ([C680-50])
