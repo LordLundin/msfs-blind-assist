@@ -52,12 +52,14 @@ internal static class C680FoReadbacks
             Auto("Batteries", "ON, 24 VOLTS MINIMUM", E.BattsOnField, On, new[] { E.BatteryVoltsField }, On,
                 s => C680FoWords.BatteryVolts(s.GetValue("C680_BATT_L_V"), s.GetValue("C680_BATT_R_V"))),
             Auto("Electrical power", "ON LINE", E.PowerSourceField, On, live: PowerSources),
-            Auto("Cabin door", "CLOSED", E.CabinDoorClosedField, On),
             Pilot("Fuel", "CHECKED", s => C680FoWords.FuelTotal(s.GetValue("C680_FUEL_TOTAL_LB"))),
             Auto("Throttles", "IDLE, RUN/STOP AT STOP", E.ThrottlesIdleField, On, new[] { E.RunBothStopField }, On),
         }),
         new C680Readback("BEFORE_TAXI_CL", "Before Taxi Checklist", new[] { P.BeforeEngineStart, P.AfterStart }, new[]
         {
+            // Here, not in Before Start: the Engine Start flow is where the Captain is asked to close it, so the list
+            // read before that flow always found it open (the owner, 2026-12-16 and 2026-12-17). It matters for taxi.
+            Auto("Cabin door", "CLOSED", E.CabinDoorClosedField, On),
             Auto("Engines", "RUNNING", E.EnginesRunningField, On),
             Auto("Generators", "ON LINE", E.GensOnLineField, On),
             Auto("Gust lock", "RELEASED", "C680_CONTROL_LOCK", Off),

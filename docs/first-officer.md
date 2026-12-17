@@ -1078,8 +1078,8 @@ at a pause after the flows it names, confirm the STATE that matters for the next
 
 | Read-back | Read after | Lines (P: the pilot answers; LV: speaks a value) |
 |---|---|---|
-| Before Start | Preparation, APU Start | Batteries on, 24 volts minimum (LV volts); Electrical power on line (LV sources); Cabin door closed; Fuel checked (P, LV total); Throttles idle, RUN/STOP at stop |
-| Before Taxi | Engine Start, After Start | Engines running; Generators on line; Gust lock released; Flaps set for takeoff (LV); Altimeters set, cross-checked (LV) |
+| Before Start | Preparation, APU Start | Batteries on, 24 volts minimum (LV volts); Electrical power on line (LV sources); Fuel checked (P, LV total); Throttles idle, RUN/STOP at stop |
+| Before Taxi | Engine Start, After Start | Cabin door closed; Engines running; Generators on line; Gust lock released; Flaps set for takeoff (LV); Altimeters set, cross-checked (LV) |
 | Before Takeoff | Taxi | Flaps and speedbrakes set for takeoff (LV); Trims set for takeoff (LV); Antiskid on; Thrust reversers stowed |
 | Line Up | Line Up, Before Takeoff | Anti-collision lights on; Landing lights on; Pitot static heat on (and no P/S COLD); Transponder ALT, TA/RA (LV) |
 | After Takeoff | After Takeoff | Landing gear up; Flaps up; Landing lights off; Pressurization checked (P, LV cabin altitude and rate) |

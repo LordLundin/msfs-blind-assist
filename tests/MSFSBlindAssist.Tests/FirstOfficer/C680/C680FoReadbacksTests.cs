@@ -28,7 +28,7 @@ public class C680FoReadbacksTests
         Assert.Equal(11, cls.Count);
         foreach (var g in cls)
         {
-            Assert.InRange(g.Items.Count, 3, 5);
+            Assert.InRange(g.Items.Count, 3, 6);   // six: Before Taxi, since the cabin door line moved there (2026-12-17)
             Assert.All(g.Items, i => Assert.Null(i.CheckAction));   // FO-3
         }
         Assert.InRange(cls.Sum(g => g.Items.Count), 40, 50);
