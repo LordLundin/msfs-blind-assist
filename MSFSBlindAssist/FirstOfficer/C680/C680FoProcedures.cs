@@ -242,7 +242,7 @@ internal static class C680FoProcedures
     private static C680FoPhase BuildLineUp(Func<bool> manageYd)
     {
         const string P = LineUp;
-        return new C680FoPhase(P, "Line Up", "Anti-collision lights, the seat belt sign recycled, the yaw damper off, speedbrakes and trim read.")
+        return new C680FoPhase(P, "Line Up", "Anti-collision lights, the seat belt sign recycled, the yaw damper off, speedbrakes in, trim read.")
             .Set("LU_ANTI_COLL", "Anti-collision lights: on", "C680_ANTI_COLL", 1)
             .Sequence("LU_SEAT_BELTS", "Seat belt sign: recycle, on", new[] { ("C680_SEAT_BELTS", 0), ("C680_SEAT_BELTS", 1) })
             .Run("LU_RADAR", "Radar: WX", C680AvionicsSettings.RadarKey, RadarWeather, null, null)
@@ -251,7 +251,8 @@ internal static class C680FoProcedures
             // mode on the G5000, not a transponder mode, so the line names each as the touchscreen does.
             .Sequence("LU_XPDR", "Transponder: ALT, traffic: Auto (TA/RA)",new[] { ("C680_FO_XPDR_MODE", XpdrAltitude), (C680AvionicsSettings.TrafficModeKey, TrafficAuto) })
             .YawDamperOff("LU_YD", manageYd)
-            .Check("LU_SPEEDBRAKE", "Speedbrakes retracted", E.SpeedbrakeRetractedField, On, 3)
+            // Set, as before and after landing (the owner, 2026-12-17): a lever with one fixed value is the First Officer's ([FOC-4]).
+            .Set("LU_SPEEDBRAKE", "Speedbrakes: 0", "C680_SPEEDBRAKE", 0, E.SpeedbrakeRetractedField, On)
             .Check("LU_STAB_TRIM", "Stabilizer trim in the takeoff band", E.StabInBandField, On, 3)
             .Captain("LU_RWY_HDG", "Runway heading: checked.", null)
             .Captain("LU_FD", "Flight director: HDG, NAV or LNAV.", null)
@@ -267,7 +268,7 @@ internal static class C680FoProcedures
             .Multi("BT_LDG_LIGHTS", "Landing lights: on", new[] { ("C680_LDG_L", 1), ("C680_LDG_R", 1) }, E.LandingLightsOnField, On)
             .Set("BT_CONTROL_LOCK", "Gust lock: released", "C680_CONTROL_LOCK", 0)
             .YawDamperOff("BT_YD", manageYd)
-            .Check("BT_SPEEDBRAKE", "Speedbrakes retracted", E.SpeedbrakeRetractedField, On, 3)
+            .Set("BT_SPEEDBRAKE", "Speedbrakes: 0", "C680_SPEEDBRAKE", 0, E.SpeedbrakeRetractedField, On)
             .Captain("BT_EICAS", "EICAS: checked.", null)
             .Captain("BT_TIMER", "Timer: start.", null);
     }
