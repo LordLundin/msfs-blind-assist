@@ -46,6 +46,7 @@ public partial class SkywardC680Definition
         _backgroundAnnouncer = announcer;
         AttachSimSource(simConnect);
         StartWaypointPassing(simConnect);
+        StartCpdlcMessages(simConnect);
         if (_casMonitor != null) return;
         // The avionics power row (cached, both sims) tells a CAS list emptied by the displays losing power from one cleared.
         _casMonitor = new C680CasMonitor(announcer, IsCasClassMuted,
@@ -89,6 +90,7 @@ public partial class SkywardC680Definition
     public void StopCasMonitor()
     {
         StopWaypointPassing();
+        StopCpdlcMessages();
         _mirrorTarget = null;
         _backgroundAnnouncer = null;
         _casMonitor?.Dispose(); _casMonitor = null;
