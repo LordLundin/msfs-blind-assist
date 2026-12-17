@@ -278,4 +278,17 @@ public class C680FoStructureTests
         foreach (var step in C680FoTestData.Phases().SelectMany(p => p.Steps))
             Assert.DoesNotContain(step.LinkedChecklistItemIds, id => id.Contains("_CL:", System.StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Line_up_presses_nav_only_where_it_follows_the_fms()
+    {
+        // Parked at TJSJ 2026-12-17: on LOC1 the press armed the localizer, on the FMS it gave "Lateral: FMS".
+        Assert.Equal(1, C680FoStateEvaluator.FmsNavReady(navSource: 2, legMetres: 1341));   // FMS 1, a 0.72 NM leg
+        Assert.Equal(1, C680FoStateEvaluator.FmsNavReady(navSource: 3, legMetres: 1341));   // FMS 2
+        Assert.Equal(0, C680FoStateEvaluator.FmsNavReady(navSource: 0, legMetres: 1341));   // LOC 1
+        Assert.Equal(0, C680FoStateEvaluator.FmsNavReady(navSource: 1, legMetres: 1341));   // LOC 2
+        Assert.Equal(0, C680FoStateEvaluator.FmsNavReady(navSource: 2, legMetres: 0));      // no active leg
+        Assert.True(double.IsNaN(C680FoStateEvaluator.FmsNavReady(double.NaN, 1341)));      // unread decides nothing
+        Assert.True(double.IsNaN(C680FoStateEvaluator.FmsNavReady(2, double.NaN)));
+    }
 }

@@ -106,3 +106,13 @@ Added 2026-12-16 (the owner: the tests the First Officer can run and read are it
 The watches ask the simulator for fresh reads every 250 ms, so a lamp lit for a second is not missed between the window's 1 Hz polls. Not measured: the System Tests' run times (30 s is assumed to cover every timed test), MSFS 2024.
 
 Pinned by `C680FoTestsTests`.
+
+## FOC-10
+
+The owner asked on 2026-12-07 that the First Officer press the flight director's lateral mode before takeoff, the Captain free to change it, and agreed the line on 2026-12-17: NAV with a flight plan loaded, as the Fenix First Officer sets its heading to managed; with none, the Captain's line stays. It is the one "as required" choice [FOC-4] hands to the First Officer.
+
+Measured parked at TJSJ on 2026-12-17 (MSFS 2020, a plan just imported, engines off, flight directors on): with the PFD nav source on LOC1, left from the approach flown before, a NAV press read "Lateral: ROL, LOC armed"; with the nav source stepped to FMS it read "Lateral: FMS". So the press follows the nav source, and Line Up presses NAV only when that is the FMS.
+
+`FmsNavReadyField` is the gate: the crew seat's PFD nav source (`SkywardC680Definition.NavSourceKey`, the switch mirror's copy: 2 or 3 is GPS/FMS) and the avionics' own distance to the active leg's end above 0 (`FmsLegDistanceKey`, `L:WT_LNavData_Waypoint_Distance`, published on the ground too). Either unread reads as not ready. Not ready, nothing is sent and the Captain's line is spoken as before, "Flight director: HDG, NAV or LNAV." The First Officer never changes the nav source: that is a touchscreen choice ([FOC-4]).
+
+Not measured: MSFS 2024; the FMS with no plan at all (the gate keeps the press away from it).

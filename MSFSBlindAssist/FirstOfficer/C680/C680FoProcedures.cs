@@ -255,7 +255,10 @@ internal static class C680FoProcedures
             .Set("LU_SPEEDBRAKE", "Speedbrakes: 0", "C680_SPEEDBRAKE", 0, E.SpeedbrakeRetractedField, On)
             .Check("LU_STAB_TRIM", "Stabilizer trim in the takeoff band", E.StabInBandField, On, 3)
             .Captain("LU_RWY_HDG", "Runway heading: checked.", null)
-            .Captain("LU_FD", "Flight director: HDG, NAV or LNAV.", null)
+            // NAV pressed for the Captain, who may change it after (the owner, 2026-12-07 and 2026-12-17; as the Fenix First
+            // Officer sets its heading to managed), only where it follows the FMS ([FOC-10]); else the line stays the Captain's.
+            .Set("LU_FD", "Flight director: NAV", "C680_AP_NAV", 1)
+            .LeaveAlone(s => !s.IsOn(E.FmsNavReadyField), "Captain action required: Flight director: HDG, NAV or LNAV.")
             .Captain("LU_CLEARANCE", "Obtain takeoff clearance.");
     }
 
