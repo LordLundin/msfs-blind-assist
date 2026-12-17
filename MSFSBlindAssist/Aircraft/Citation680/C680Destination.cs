@@ -39,6 +39,20 @@ public static class C680Destination
     }
 
     /// <summary>
+    /// The waypoint passing call's reading: the leg's distance from the SAME reply that named it, where it has one.
+    /// The stock GPS frame is one frame behind the plan at a leg change, so its distance is still the one left to
+    /// the waypoint just passed ("Passing C O Y. Next M O D U X, 0.8 miles." with MODUX 105 miles away, 2026-12-17;
+    /// measured at ILURI: the reply read RIDIN 39.61 while the stock frame still read 23.65). A reply with no leg
+    /// distance falls back to <see cref="WithFms"/>. Pure.
+    /// </summary>
+    public static Services.GpsWaypointSequencer.Reading WithFmsLeg(Services.GpsWaypointSequencer.Reading stock, string? agentJson)
+    {
+        if (Parse(agentJson) is { ok: true, plan: true, legNm: > 0 } r)
+            return stock with { HasPlan = true, DistanceNm = r.legNm!.Value, HasGeometry = true };
+        return WithFms(stock, agentJson);
+    }
+
+    /// <summary>
     /// "Destination EBBR, 540 miles, 1 hour 14 minutes". An empty or failed reply says the
     /// destination could not be read rather than inventing a number. The next waypoint is not
     /// part of D: it is Ctrl+W's, as on every other aircraft (user, 2026-12-03).
