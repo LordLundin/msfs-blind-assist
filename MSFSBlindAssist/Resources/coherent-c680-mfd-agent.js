@@ -976,32 +976,6 @@
       return JSON.stringify({ ok: true, values: out });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e) }); }
   };
-  // The CPDLC messages the vendor's datalink keeps on the bus ("cpdlc-threads-update", published by
-  // SovereignMfdPlugins.js with every thread and its messages; measured 2026-12-17 parked at TFFR, five threads read
-  // with no touchscreen page open). One entry per message: its id, and uplink where its
-  // sender is the thread's correspondent (the controller); waiting counts the threads that flash the button. No topic in the
-  // cache yet is an empty list: nothing has been sent or received.
-  // The thread states the touchscreens flash their message button for (cpdlcThreadRequiresAttention in
-  // SovereignGtcPlugins.js). The enum is private to the vendor's bundle, so its numbers are copied here, each with
-  // its name, read from SovereignMfdPlugins.js 2026-12-17; a thread put in state 7 flashed the button, measured the
-  // same day. A vendor update that renumbers the enum needs this table read again.
-  var CPDLC_ATTENTION = { 5: "STANDBY_NOT_OPENED", 7: "NEED_RESPONSE_NOT_OPENED", 8: "NEED_RESPONSE_OPENED", 11: "CLOSED_NOT_OPENED" };
-  A.cpdlc = function () {
-    try {
-      var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument);
-      if (!inst) return JSON.stringify({ ok: false, error: "no wtg3000-mfd" });
-      var threads = cached(inst.bus, "cpdlc-threads-update"), out = [], waiting = 0;
-      for (var i = 0; threads && i < threads.length; i++) {
-        var th = threads[i] || {}, ms = th.messages || [];
-        if (CPDLC_ATTENTION[th.state]) waiting++;
-        for (var j = 0; j < ms.length; j++) {
-          var m = ms[j] || {};
-          out.push({ id: m.id, uplink: !!th.correspondent && m.from === th.correspondent });
-        }
-      }
-      return JSON.stringify({ ok: true, session: SESSION, waiting: waiting, messages: out });
-    } catch (e) { return JSON.stringify({ ok: false, error: String(e) }); }
-  };
   window.__MSFSBA_C680_EIS = A; window.__MSFSBA_DISP = A;
   return "MSFSBA_DISP_INSTALLED";
 })();

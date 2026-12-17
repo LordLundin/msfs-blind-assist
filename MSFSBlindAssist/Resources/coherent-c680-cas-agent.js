@@ -136,6 +136,23 @@
       return JSON.stringify({ ok: true, coef: coef === null || coef === undefined ? null : coef, onGround: ground, failed: failed, bands: bands });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e) }); }
   };
+  // The PFD's message indicator: an icon in the top-left corner with a word under it, MSG (a system message), CPDLC
+  // or ACARS, one ImgTouchButton each in one slot (class "slot-3 message-button", SovereignPfdPlugins.js). On the PFD
+  // a button is shown only while its kind waits and the indicator flashes (750 ms lit, 250 ms dark), so the one
+  // showing IS the waiting state: photographed 2026-12-17 for all three. The word is the button's own text; with
+  // none showing the label is empty.
+  A.messageIndicator = function () {
+    try {
+      var els = document.querySelectorAll(".slot-3.message-button"), label = "";
+      for (var i = 0; i < els.length; i++) {
+        var e = els[i];
+        if (e.classList.contains("touch-button-hidden") || getComputedStyle(e).display === "none") continue;
+        label = String(e.textContent || "").replace(/\s+/g, " ").trim();
+        if (label) break;
+      }
+      return JSON.stringify({ ok: true, label: label });
+    } catch (e) { return JSON.stringify({ ok: false, error: String(e) }); }
+  };
   window.__MSFSBA_C680_CAS = A; window.__MSFSBA_DISP = A;
   return "MSFSBA_DISP_INSTALLED";
 })();
