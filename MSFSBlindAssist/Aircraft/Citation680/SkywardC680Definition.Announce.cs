@@ -209,7 +209,10 @@ public partial class SkywardC680Definition
     /// Whether a touchscreen read-back said this settled value itself: the value's words stand in it as a whole number
     /// (no digit or decimal point either side), so "STBY 118.305" covers "118.305" but not "118.30", and a knob's name
     /// ("COM1 Freq, push: COM 1 or 2, hold: swap"), a page title ("PFD Home") or a field typed before the Enter covers nothing.
-    /// Only the window's LAST read-back counts: the digits of a squawk heard while typing are not the set. Pure.
+    /// Of presses and typed keys only the window's LAST read-back counts: the digits of a squawk heard while typing
+    /// are not the set. Of knob turns every read-back within the grace counts (<see cref="TouchscreenReadBacksWithin"/>):
+    /// a held knob says many values, and one it paused on settles after the knob has moved on ("COM 1 Standby:
+    /// 128.600" while the knob read 128.575, 2026-12-17). Pure.
     /// </summary>
     internal static bool ReadBackSaid(string readBack, string settledText)
     {
@@ -237,11 +240,13 @@ public partial class SkywardC680Definition
 
     private static bool IsMuted(string key) => Settings.SettingsManager.Current.C680DisabledMonitorVariablesSet.Contains(key);
 
-    /// <summary>Each open touchscreen window's last read-back, when it came within the grace: the settle checks whether it said the value.</summary>
+    /// <summary>Each open touchscreen window's last read-back and its knob turns' read-backs, when they came within the grace: the settle checks whether one said the value.</summary>
     private IReadOnlyList<string> TouchscreenReadBacksWithin(DateTime now)
         => _windows.Values.OfType<Forms.Citation680.C680GtcForm>()
-            .Where(f => !f.IsDisposed && (now - f.LastReadBackUtc).TotalMilliseconds < OwnWriteGraceMs)
-            .Select(f => f.LastReadBackText).ToList();
+            .Where(f => !f.IsDisposed)
+            .SelectMany(f => ((now - f.LastReadBackUtc).TotalMilliseconds < OwnWriteGraceMs ? new[] { f.LastReadBackText } : Array.Empty<string>())
+                .Concat(f.TurnReadBacksWithin(now, OwnWriteGraceMs)))
+            .ToList();
 
     /// <summary>A settled reading's words, as its panel row shows it: the display override, else its own format.</summary>
     internal string SettledText(string key, double value)

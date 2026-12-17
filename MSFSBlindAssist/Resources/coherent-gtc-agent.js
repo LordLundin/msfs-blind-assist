@@ -1094,12 +1094,39 @@
   // What a turn changed when the page shows nothing: a radio volume knob's label names its radio
   // ("Pilot COM1 Volume"), and the sim's "<COM|NAV> VOLUME:<n>" holds the value (the GTC's own
   // Audio & Radios page reads com_volume_n / nav_volume_n, which are those variables).
+  // A frequency knob's label names its radio too ("COM1 Freq"): its value is that radio's standby, as the
+  // screen draws it (standbyOf), said when the knob is picked.
   A.knobValue = function (kind) {
     var ls = document.querySelectorAll(".label-bar-label." + kind); if (!ls.length) return "";
-    var m = /\b(COM|NAV)(\d)\s+Volume\b/i.exec(knobText(ls[0])); if (!m) return "";
-    var v = SimVar.GetSimVarValue(m[1].toUpperCase() + " VOLUME:" + m[2], "percent");
-    return typeof v === "number" ? "volume " + Math.round(v) + "%" : "";
+    var label = knobText(ls[0]);
+    var m = /\b(COM|NAV)(\d)\s+Volume\b/i.exec(label);
+    if (m) {
+      var v = SimVar.GetSimVarValue(m[1].toUpperCase() + " VOLUME:" + m[2], "percent");
+      return typeof v === "number" ? "volume " + Math.round(v) + "%" : "";
+    }
+    m = /\b(COM|NAV)(\d)\s+Freq\b/i.exec(label);
+    return m ? standbyOf(m[1].toUpperCase(), m[2]) : "";
   };
+  // "STBY 124.300" for a radio, in the words a turn's read-back uses. The radio bar's own area for it
+  // (.navcom-area-com1 holds .frequency-stby; measured live 2026-12-17), else the one radio row on the
+  // page that names the radio and holds a .stby-freq (the Audio & Radios rows). "" when the screen shows none.
+  function standbyOf(band, n) {
+    var area = document.querySelector(".gtc-nav-com-top-bar .navcom-area-" + band.toLowerCase() + n);
+    var e = area && area.querySelector(".frequency-stby");
+    if (e && visible(e)) return "STBY " + txt(e);
+    var named = new RegExp("\\b" + band + "\\s?" + n + "\\b"), st = document.querySelectorAll(".stby-freq"), found = "";
+    for (var i = 0; i < st.length; i++) {
+      if (!visible(st[i])) continue;
+      for (var p = st[i].parentElement, up = 0; p && up < 4; p = p.parentElement, up++) {
+        if (!named.test(txt(p))) continue;
+        var t = txt(st[i]);
+        if (found && found !== t) return "";
+        found = t;
+        break;
+      }
+    }
+    return found ? "STBY " + found : "";
+  }
   A.knob = function (name) { var ev = "H:AS3000_TSC_Vertical_" + gtcIndex() + "_" + name; SimVar.SetSimVarValue(ev, "number", 1); return ev; };
   // ---- The display this touchscreen controls (the window's Display stop) -------------------------
   // Read from the WT G3000 v2 source (GTC.js GtcService, GtcFlightPlanPage, GtcList, the GTC button bar;

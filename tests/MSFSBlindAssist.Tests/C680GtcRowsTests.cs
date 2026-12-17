@@ -321,4 +321,82 @@ public class C680GtcRowsTests
         var home = C680GtcRows.Listed(C680GtcRows.Parse(new[] { "Page: MFD Home", "[Map Settings]", "[Traffic]", "Bottom bar:", "[MSG]" }));
         Assert.Equal(-1, C680GtcRows.PressedRowAfter(before, before.ToList().FindIndex(r => r.Label == "Units tab"), home));
     }
+
+    [Theory]
+    [InlineData("COM1 Freq, push: COM 1 or 2, hold: swap", "STBY 124.300", "COM1 Freq, STBY 124.300, push: COM 1 or 2, hold: swap")]
+    [InlineData("NAV1 Freq, hold: swap", "STBY 113.90", "NAV1 Freq, STBY 113.90, hold: swap")]
+    [InlineData("Pilot COM1 Volume", "volume 60%", "Pilot COM1 Volume, volume 60%")]
+    [InlineData("Pane, Range, push: Pan", "Range: 50 NM", "Pane, Range, Range: 50 NM, push: Pan")]
+    [InlineData("COM1 Freq, push: COM 1 or 2, hold: swap", "", "COM1 Freq, push: COM 1 or 2, hold: swap")]
+    [InlineData("Data Entry, push: Enter, hold: swap", "  ", "Data Entry, push: Enter, hold: swap")]
+    public void A_picked_knob_says_its_value_after_its_name(string label, string value, string spoken)
+        => Assert.Equal(spoken, C680GtcRows.KnobWithValue(label, value));
+
+    [Theory]
+    [InlineData("inc", true)]
+    [InlineData("dec", true)]
+    [InlineData("inc2", true)]
+    [InlineData("dec2", true)]
+    [InlineData("up", true)]
+    [InlineData("left", true)]
+    [InlineData("prev", false)]
+    [InlineData("next", false)]
+    [InlineData("push", false)]
+    [InlineData("hold", false)]
+    public void Only_turns_and_the_joystick_repeat(string command, bool turn)
+        => Assert.Equal(turn, C680GtcRows.IsTurn(command));
+
+    [Fact]
+    public void A_key_that_repeats_while_a_turn_runs_is_the_one_next_turn()
+    {
+        var turns = new C680GtcRows.KnobTurns();
+        Assert.True(turns.Begin("dec"));            // the first key runs
+        for (int repeat = 0; repeat < 30; repeat++)
+            Assert.False(turns.Begin("dec"));       // thirty repeats while it reads the page: none runs beside it
+        Assert.Equal("dec", turns.Next(changed: true));   // one follows
+        Assert.Null(turns.Next(changed: true));     // and nothing after it: the thirty were one turn
+        Assert.True(turns.Begin("dec"));            // the run ended, so the next key starts a new one
+    }
+
+    [Fact]
+    public void Letting_the_key_go_stops_the_knob_within_the_turn_in_flight()
+    {
+        var turns = new C680GtcRows.KnobTurns();
+        Assert.True(turns.Begin("dec"));
+        Assert.False(turns.Begin("dec"));
+        turns.Release();
+        Assert.Null(turns.Next(changed: true));
+        Assert.True(turns.Begin("inc"));
+    }
+
+    [Fact]
+    public void A_turn_that_changed_nothing_ends_a_held_run()
+    {
+        var turns = new C680GtcRows.KnobTurns();
+        Assert.True(turns.Begin("dec"));
+        Assert.False(turns.Begin("dec"));
+        Assert.Null(turns.Next(changed: false));    // the knob is at its stop: the held key turns no further
+        Assert.True(turns.Begin("dec"));
+    }
+
+    [Fact]
+    public void The_last_key_held_is_the_turn_that_follows()
+    {
+        var turns = new C680GtcRows.KnobTurns();
+        Assert.True(turns.Begin("dec"));
+        Assert.False(turns.Begin("dec"));
+        Assert.False(turns.Begin("inc"));
+        Assert.Equal("inc", turns.Next(changed: true));
+    }
+
+    [Fact]
+    public void An_ended_run_keeps_no_turn()
+    {
+        var turns = new C680GtcRows.KnobTurns();
+        Assert.True(turns.Begin("dec"));
+        Assert.False(turns.Begin("dec"));
+        turns.End();
+        Assert.True(turns.Begin("dec"));
+        Assert.Null(turns.Next(changed: true));
+    }
 }
