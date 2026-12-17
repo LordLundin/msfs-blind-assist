@@ -978,7 +978,7 @@
   };
   // The CPDLC messages the vendor's datalink keeps on the bus ("cpdlc-threads-update", published by
   // SovereignMfdPlugins.js with every thread and its messages; measured 2026-12-17 parked at TFFR, five threads read
-  // with no touchscreen page open). One entry per message: its id, its element texts as lines, and uplink where its
+  // with no touchscreen page open). One entry per message: its id, and uplink where its
   // sender is the thread's correspondent (the controller), so no vendor enum number is copied. No topic in the
   // cache yet is an empty list: nothing has been sent or received.
   A.cpdlc = function () {
@@ -989,9 +989,8 @@
       for (var i = 0; threads && i < threads.length; i++) {
         var th = threads[i] || {}, ms = th.messages || [];
         for (var j = 0; j < ms.length; j++) {
-          var m = ms[j] || {}, es = m.elements || [], lines = [];
-          for (var k = 0; k < es.length; k++) if (es[k] && es[k].text) lines.push(String(es[k].text));
-          out.push({ id: m.id, uplink: !!th.correspondent && m.from === th.correspondent, lines: lines });
+          var m = ms[j] || {};
+          out.push({ id: m.id, uplink: !!th.correspondent && m.from === th.correspondent });
         }
       }
       return JSON.stringify({ ok: true, session: SESSION, messages: out });

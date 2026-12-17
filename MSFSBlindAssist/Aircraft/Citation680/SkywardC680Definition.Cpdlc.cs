@@ -5,7 +5,7 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 
 /// <summary>
 /// The CPDLC message call's wiring: one read of the aircraft's CPDLC threads per GPS frame (once a second, over the
-/// definition's one MFD client, [C680-4]) fed to <see cref="C680CpdlcMessages"/>, and its lines spoken unless its
+/// definition's one MFD client, [C680-4]) fed to <see cref="C680CpdlcMessages"/>, and its notice spoken unless its
 /// Ctrl+M row ("CPDLC Message") is unticked. It speaks from a SimConnect callback, outside MainForm's mute wrap, so
 /// it checks the row itself, as the waypoint passing call does.
 /// </summary>
@@ -42,8 +42,7 @@ public partial class SkywardC680Definition
         {
             string reply = await MfdClient.InvokeAsync("__MSFSBA_C680_EIS && __MSFSBA_C680_EIS.cpdlc ? __MSFSBA_C680_EIS.cpdlc() : ''");
             if (_cpdlcSource == null) return;   // stopped while the read was out
-            foreach (string line in _cpdlcMessages.Feed(reply))
-                if (!IsMuted(CpdlcMessageKey)) _backgroundAnnouncer?.Announce(line);
+            if (_cpdlcMessages.Feed(reply) && !IsMuted(CpdlcMessageKey)) _backgroundAnnouncer?.Announce(C680CpdlcMessages.Line);
         }
         catch (Exception ex) { Log.Debug("C680", $"CPDLC messages: {ex.Message}"); }
         finally { _cpdlcReading = false; }
