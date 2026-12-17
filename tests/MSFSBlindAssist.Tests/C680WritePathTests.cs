@@ -67,7 +67,7 @@ public class C680WritePathTests
     private static readonly (string File, string Marker, int Count)[] WriteExemptions =
     {
         ("SkywardC680Definition.cs", "ExecuteCalculatorCodeUnique(c.Code)", 2),
-        ("SkywardC680Definition.Cas.cs", "ExecuteCalculatorCodeUnique(C680SwitchMirror.CodeFor(Sim))", 1)
+        ("SkywardC680Definition.Cas.cs", "ExecuteCalculatorCodeUnique(part)", 1)
     };
 
     /// <summary>

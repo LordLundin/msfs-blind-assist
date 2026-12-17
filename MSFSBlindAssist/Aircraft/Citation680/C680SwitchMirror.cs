@@ -45,12 +45,22 @@ public static class C680SwitchMirror
     /// button row shows the switch the pilot sets; whether the pump runs is the "Aux Pump" row. The anti-skid row says
     /// whether its circuit is powered.
     /// </summary>
-    public static string CodeFor(C680Sim sim)
-        => $"{Code} {CourseOf(sim, 1)} (>L:{Course1}) {CourseOf(sim, 2)} (>L:{Course2}) " +
-           $"{NavSourceOf(sim, 1)} (>L:{NavSource1}) {NavSourceOf(sim, 2)} (>L:{NavSource2}) " +
-           $"(A:CIRCUIT SWITCH ON:{C680ElectricalSources.AuxHydPumpCircuit(sim)}, Bool) (>L:{AuxHydPump}) " +
-           $"(A:CIRCUIT ON:{C680ElectricalSources.AntiSkidCircuit(sim)}, Bool) (>L:{AntiSkid})" +
-           (sim == C680Sim.Fs2024 ? " " + Fs2024Only : "");
+    public static string CodeFor(C680Sim sim) => string.Join(" ", PartsFor(sim));
+
+    /// <summary>
+    /// <see cref="CodeFor"/> as the separate calculator commands the definition sends, each short enough for MobiFlight's
+    /// command (<see cref="SimConnect.MobiFlightWasmModule.MaxCommandChars"/>): one string over it ran none of its
+    /// copies (2026-12-14 to 12-16: 1161 characters on 2020, every copied row frozen, AUX HYD PUMP read Off while on).
+    /// </summary>
+    public static IReadOnlyList<string> PartsFor(C680Sim sim) => new[]
+    {
+        Code,
+        $"{CourseOf(sim, 1)} (>L:{Course1}) {CourseOf(sim, 2)} (>L:{Course2}) " +
+        $"{NavSourceOf(sim, 1)} (>L:{NavSource1}) {NavSourceOf(sim, 2)} (>L:{NavSource2})",
+        $"(A:CIRCUIT SWITCH ON:{C680ElectricalSources.AuxHydPumpCircuit(sim)}, Bool) (>L:{AuxHydPump}) " +
+        $"(A:CIRCUIT ON:{C680ElectricalSources.AntiSkidCircuit(sim)}, Bool) (>L:{AntiSkid})" +
+        (sim == C680Sim.Fs2024 ? " " + Fs2024Only : ""),
+    };
 
     public static string Code { get; } =
         $"(B:ELECTRICAL_Alternator_1) (>L:{GenLeft}) " +
