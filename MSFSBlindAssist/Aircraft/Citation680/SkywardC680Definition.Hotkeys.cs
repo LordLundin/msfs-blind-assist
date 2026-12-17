@@ -310,14 +310,17 @@ public partial class SkywardC680Definition
     /// (GpsWaypointSequencer.ComposeReadout). Distance, bearing and time come from the standing GPS
     /// frame every aircraft has; the name from the FMS's active leg on the MFD view, because the
     /// stock GPS idents go blank on procedures (see G1000Waypoints), with those idents as fallback.
+    /// Where the stock frame has no distance (parked, the plan loaded), the avionics' own leg distance
+    /// and bearing from the same FMS reply (<see cref="C680Destination.WithFms"/>).
     /// </summary>
     private async Task SpeakNextWaypointAsync(SimConnectManager sc, ScreenReaderAnnouncer ann)
     {
-        string leg = C680Destination.ActiveLegName(await ReadFmsReplyAsync());
+        string json = await ReadFmsReplyAsync();
+        string leg = C680Destination.ActiveLegName(json);
         var last = sc.LastGpsWaypoint;
         ann.AnnounceImmediate(last == null
             ? "Waypoint information not available yet."
-            : GpsWaypointSequencer.ComposeReadout(GpsWaypointSequencer.Read(last.Value, null, leg)));
+            : GpsWaypointSequencer.ComposeReadout(C680Destination.WithFms(GpsWaypointSequencer.Read(last.Value, null, leg), json)));
     }
 
     private async Task SpeakSpeedsAsync(SimConnectManager sc, ScreenReaderAnnouncer ann, Func<C680SpeedsReading?, double?, string> compose)
