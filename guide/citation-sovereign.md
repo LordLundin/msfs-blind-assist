@@ -315,8 +315,8 @@ Output **Shift+C** opens the "Citation Sovereign+ First Officer" (see [The First
 
 After the flows come eleven short challenge and response checklists, each to read at a pause once its flows have run. Each line confirms something that matters for what comes next:
 
-- **Before Start**, after APU Start: batteries, electrical power, cabin door, fuel, throttles.
-- **Before Taxi**, after After Start: engines, generators, gust lock, flaps, altimeters.
+- **Before Start**, after APU Start: batteries, electrical power, fuel, throttles.
+- **Before Taxi**, after After Start: cabin door, engines, generators, gust lock, flaps, altimeters.
 - **Before Takeoff**, at the holding point after Taxi: flaps and speedbrakes, trims, antiskid, thrust reversers.
 - **Line Up**, after the Line Up and Before Takeoff flows: anti-collision lights, landing lights, pitot static heat, transponder at ALT with traffic at TA/RA.
 - **After Takeoff**: gear, flaps, landing lights, pressurization.
