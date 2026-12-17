@@ -42,7 +42,7 @@ public partial class SkywardC680Definition
         {
             string reply = await MfdClient.InvokeAsync("__MSFSBA_C680_EIS && __MSFSBA_C680_EIS.cpdlc ? __MSFSBA_C680_EIS.cpdlc() : ''");
             if (_cpdlcSource == null) return;   // stopped while the read was out
-            if (_cpdlcMessages.Feed(reply) && !IsMuted(CpdlcMessageKey)) _backgroundAnnouncer?.Announce(C680CpdlcMessages.Line);
+            if (_cpdlcMessages.Feed(reply, Environment.TickCount64) is { } line && !IsMuted(CpdlcMessageKey)) _backgroundAnnouncer?.Announce(line);
         }
         catch (Exception ex) { Log.Debug("C680", $"CPDLC messages: {ex.Message}"); }
         finally { _cpdlcReading = false; }
