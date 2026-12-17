@@ -427,6 +427,22 @@ public sealed class C680GtcForm : Form
         _announcer.AnnounceImmediate(text);
     }
 
+    private readonly List<(string text, DateTime at)> _turnReadBacks = new();
+
+    /// <summary>A knob turn's read-back: said as any result, and kept with its time, since a run of turns says many values and
+    /// the settle may bring any of them after the run ([C680-45]).</summary>
+    private void SayTurn(string text)
+    {
+        var now = DateTime.UtcNow;
+        _turnReadBacks.RemoveAll(r => (now - r.at).TotalMilliseconds >= Aircraft.Citation680.SkywardC680Definition.OwnWriteGraceMs);
+        _turnReadBacks.Add((text, now));
+        SayResult(text);
+    }
+
+    /// <summary>What this window's knob turns read back within <paramref name="withinMs"/>: the settle leaves those values to it ([C680-45]).</summary>
+    internal IReadOnlyList<string> TurnReadBacksWithin(DateTime now, int withinMs)
+        => _turnReadBacks.Where(r => (now - r.at).TotalMilliseconds < withinMs).Select(r => r.text).ToList();
+
     /// <summary>
     /// After a typed key or Backspace with the cursor on an entry field: wait for the lookup's fill-in
     /// to settle ("EGK, BRAZIL" before "EGKA, Shoreham", measured 2026-12-03), read once more, and
@@ -509,6 +525,19 @@ public sealed class C680GtcForm : Form
     {
         _lastUsed = this;
         base.OnActivated(e);
+    }
+
+    /// <summary>A key let go, or the window left: a held knob turns no further than the turn in flight ([C680-55]).</summary>
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        _turns.Release();
+        base.OnKeyUp(e);
+    }
+
+    protected override void OnDeactivate(EventArgs e)
+    {
+        _turns.Release();
+        base.OnDeactivate(e);
     }
 
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
@@ -838,15 +867,27 @@ public sealed class C680GtcForm : Form
         if (command is "prev" or "next")
         {
             at = (at + (command == "next" ? 1 : _knobs.Count - 1)) % _knobs.Count;
-            _knobKind = _knobs[at].KnobKind;
-            _announcer.AnnounceImmediate(_knobs[at].Label);
+            var picked = _knobs[at];
+            _knobKind = picked.KnobKind;
+            // The knob's name, then the value it turns where the screen shows one, then its actions (the user's ask
+            // 2026-12-17). Read after the pick: a later pick speaks instead.
+            int pick = ++_knobPickSeq;
+            string value = await KnobValueAsync(client, picked);
+            if (pick != _knobPickSeq || Gone(client)) return;
+            _announcer.AnnounceImmediate(C680GtcRows.KnobWithValue(picked.Label, value));
             return;
         }
-        if (command is "up" or "down" or "left" or "right")
+        if (C680GtcRows.IsTurn(command))
         {
-            var map = _knobs.FirstOrDefault(k => k.KnobKind == "map-knob");
-            if (map == null) { _announcer.AnnounceImmediate("No map on this page"); return; }
-            at = _knobs.ToList().IndexOf(map);
+            // One turn at a time: a key that repeats while a turn runs is the next turn, never one beside it ([C680-55]).
+            if (!_turns.Begin(command)) return;
+            try
+            {
+                for (string? turn = command; turn != null;)
+                    turn = _turns.Next(await TurnOnce(client, turn));
+            }
+            finally { _turns.End(); }
+            return;
         }
         var selected = _knobs[at];
         _knobKind = selected.KnobKind;
@@ -864,6 +905,39 @@ public sealed class C680GtcForm : Form
             SayResult(pushed.Length > 0 ? pushed : $"{selected.Label}, {command}");
             return;
         }
+    }
+
+    private readonly C680GtcRows.KnobTurns _turns = new();
+    private int _knobPickSeq;
+    private string _turnValueSaid = "";   // the last value a turn read from the agent (a volume), to tell a change from a stop
+
+    /// <summary>The value a knob turns, as the screen shows it: the map knob's range from the display, any other from the agent ("" with none).</summary>
+    private async Task<string> KnobValueAsync(CoherentDisplayClient client, C680GtcRows.GtcRow knob)
+        => knob.KnobKind == "map-knob"
+            ? (await ReadDisplayNowAsync()).Range
+            : await client.InvokeAsync($"__MSFSBA_GTC.knobValue({Js(knob.KnobKind)})");
+
+    /// <summary>
+    /// One turn of the selected knob (the map knob for the joystick's four ways), read back once: what it changed on
+    /// the page ("STBY 124.855"), else the display's range, else what the agent reads for the knob (a radio volume),
+    /// else the knob's name. True when the turn changed something, so a held key turns again; false at a stop, on a
+    /// knob that does not do this, or with no answer, which ends a held run ([C680-55]).
+    /// </summary>
+    private async Task<bool> TurnOnce(CoherentDisplayClient client, string command)
+    {
+        if (Gone(client) || _knobs.Count == 0) return false;
+        int at = Math.Max(0, _knobs.ToList().FindIndex(k => k.KnobKind == _knobKind));
+        if (command is "up" or "down" or "left" or "right")
+        {
+            var map = _knobs.FirstOrDefault(k => k.KnobKind == "map-knob");
+            if (map == null) { _announcer.AnnounceImmediate("No map on this page"); return false; }
+            at = _knobs.ToList().IndexOf(map);
+        }
+        var selected = _knobs[at];
+        _knobKind = selected.KnobKind;
+        // Compared on the whole page, the bars included: with Ctrl+R's bars hidden the radio's STBY row is in no list
+        // row, and a COM knob turn fell back to the knob's name (2026-12-07).
+        var before = _page;
         // A map knob turn changes the display's range, not the touchscreen page: the range before it, to say the new one.
         bool mapKnob = selected.KnobKind == "map-knob";
         string rangeBefore = mapKnob ? (await ReadDisplayNowAsync()).Range : "";
@@ -871,36 +945,43 @@ public sealed class C680GtcForm : Form
         try
         {
             string r = await client.InvokeAsync($"__MSFSBA_GTC.knobAct({Js(selected.KnobKind)}, {Js(command)})");
-            if (Gone(client)) return;
+            if (Gone(client)) return false;
             if (r == "none")
             {
                 _announcer.AnnounceImmediate(command is "inc2" or "dec2" ? $"{selected.Label} has one ring" : $"{selected.Label} does not do that");
                 await Reread(client);
-                return;
+                return false;
             }
-            if (r.Length == 0) { NoAnswer($"knob {selected.KnobKind} {command}"); return; }
+            if (r.Length == 0) { NoAnswer($"knob {selected.KnobKind} {command}"); return false; }
             // The page can take longer than one settle to show the new value: read again up to TurnReads times.
             // A map knob turn also reads the display's range each time, and says it once it differs from before the turn.
             string said = "", range = "";
             for (int read = 0; read < TurnReads && said.Length == 0; read++)
             {
                 await Task.Delay(KeySettleMs);
-                if (Gone(client)) return;
+                if (Gone(client)) return false;
                 var rows = await client.ScrapeNowAsync();
-                if (Gone(client)) return;
+                if (Gone(client)) return false;
                 ApplyRows(rows);
                 said = C680GtcRows.ChangedAfterTurn(before, _page);
                 if (said.Length > 0 || !mapKnob) continue;
                 range = (await ReadDisplayNowAsync()).Range;
-                if (Gone(client)) return;
+                if (Gone(client)) return false;
                 if (range != rangeBefore) said = range;
             }
+            bool changed = said.Length > 0;
             // At the scale's end the range stays as it was: said as it stands.
             if (said.Length == 0) said = range;
-            if (said.Length == 0) said = await client.InvokeAsync($"__MSFSBA_GTC.knobValue({Js(selected.KnobKind)})");
-            if (Gone(client)) return;
+            if (said.Length == 0)
+            {
+                said = await client.InvokeAsync($"__MSFSBA_GTC.knobValue({Js(selected.KnobKind)})");
+                if (Gone(client)) return false;
+                changed = said.Length > 0 && said != _turnValueSaid;
+                _turnValueSaid = said;
+            }
             if (said.Length == 0) said = selected.Label;
-            SayResult(said);
+            SayTurn(said);
+            return changed;
         }
         finally { _acting = false; }
     }

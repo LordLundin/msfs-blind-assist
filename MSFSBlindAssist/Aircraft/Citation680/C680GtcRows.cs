@@ -423,6 +423,60 @@ public static class C680GtcRows
         return null;
     }
 
+    /// <summary>The commands that turn a knob or move the map joystick: the ones a held key repeats.</summary>
+    public static bool IsTurn(string command) => command is "inc" or "dec" or "inc2" or "dec2" or "up" or "down" or "left" or "right";
+
+    /// <summary>
+    /// A knob's label with the value it turns after its name: "COM1 Freq, push: COM 1 or 2, hold: swap" and
+    /// "STBY 124.300" give "COM1 Freq, STBY 124.300, push: COM 1 or 2, hold: swap". The name ends where the
+    /// actions start (", push" or ", hold"); a label with no action takes the value at its end. No value: the label.
+    /// </summary>
+    public static string KnobWithValue(string label, string value)
+    {
+        value = (value ?? "").Trim();
+        if (value.Length == 0) return label;
+        var m = System.Text.RegularExpressions.Regex.Match(label, @",\s*(?:push|hold)\b");
+        return m.Success ? label[..m.Index] + ", " + value + label[m.Index..] : label + ", " + value;
+    }
+
+    /// <summary>
+    /// One knob turn at a time while a turn key is held ([C680-55]). Key repeat starts a turn every 30 ms and
+    /// each ran beside the others: the same H event sent many times in one frame stopped turning the knob,
+    /// every run read the same page ("STBY 128.575" eleven times in 0.6 s, then the knob's name thirty-five
+    /// times) and the runs still queued turned the knob on after the key was let go (2026-12-17). Now a key
+    /// that arrives while a turn runs is kept as the ONE next turn; the release drops it, so the knob stops
+    /// within the turn in flight; a turn that changed nothing ends the run. Pure: the window calls it on
+    /// the UI thread.
+    /// </summary>
+    public sealed class KnobTurns
+    {
+        private bool _running;
+        private string? _next;
+
+        /// <summary>A turn key. True: run it now. False: a turn is in flight, and this one follows it.</summary>
+        public bool Begin(string command)
+        {
+            if (_running) { _next = command; return false; }
+            _running = true; _next = null;
+            return true;
+        }
+
+        /// <summary>After a turn: the turn to run next, or null when the run ends (no key since, the key let go, or nothing changed).</summary>
+        public string? Next(bool changed)
+        {
+            string? next = changed ? _next : null;
+            _next = null;
+            if (next == null) _running = false;
+            return next;
+        }
+
+        /// <summary>The key was let go, or the window left: no turn follows the one in flight.</summary>
+        public void Release() => _next = null;
+
+        /// <summary>The run ended some other way (the window closed, an error).</summary>
+        public void End() { _next = null; _running = false; }
+    }
+
     /// <summary>
     /// What a knob turn changed: the rows the page shows after it that it did not show before
     /// ("STBY 124.855" after "STBY 124.850"), brackets dropped, joined. Empty when nothing visible
