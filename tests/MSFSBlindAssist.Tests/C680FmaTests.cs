@@ -240,6 +240,68 @@ public class C680FmaTests
         Assert.Equal("FMS armed", C680FmaSpeech.Change(R(lat: "ROLL"), R(lat: "ROLL", latArmed: "GPSS"), "NAV", out _));
     }
 
+    private static string? ChangeAfterPress(C680FmaReading before, C680FmaReading after, string label, bool turnedOn)
+        => C680FmaSpeech.Change(before, after, new[] { label }, out _, turnedOn ? new[] { label } : Array.Empty<string>());
+
+    // 2026-12-17 13:16:37, in flight: APR pressed, "LOC armed, GS armed" said, then the reader read the button's new name,
+    // "APR: LOC armed, GS armed". The button's name holds the FMA's words, so they are the press's echo.
+    [Fact]
+    public void AnApproachPressTurnedOnIsNotRepeatedInTheFmasWords()
+    {
+        var before = R(lat: "HEADING", vert: "ALT");
+        var armed = R(lat: "HEADING", latArmed: "LOC", vert: "ALT", appr: "GS");
+        Assert.Equal("LOC armed, GS armed", C680FmaSpeech.Change(before, armed));              // by itself: said
+        Assert.Null(ChangeAfterPress(before, armed, "APR", turnedOn: true));                   // pressed: the button said it
+        Assert.Equal(new[] { "LOC armed", "GS armed" }, C680ModeButtons.EchoParts("APR", armed));
+        // The localizer captured at once: "LOC" active and "GS armed" are both in the button's name.
+        Assert.Null(ChangeAfterPress(before, R(lat: "LOC", vert: "ALT", appr: "GS"), "APR", turnedOn: true));
+        // The capture later is the FMA's to say: no press is waiting by then.
+        Assert.Equal("LOC", C680FmaSpeech.Change(armed, R(lat: "LOC", vert: "ALT", appr: "GS")));
+    }
+
+    [Fact]
+    public void ANavOrAltPressTurnedOnIsNotRepeatedInTheFmasWordsEither()
+    {
+        Assert.Null(ChangeAfterPress(R(lat: "ROLL"), R(lat: "ROLL", latArmed: "GPSS"), "NAV", turnedOn: true));      // "NAV: FMS armed"
+        Assert.Null(ChangeAfterPress(R(lat: "ROLL"), R(lat: "GPSS"), "NAV", turnedOn: true));                        // "NAV: FMS"
+        // What else changed with the press still speaks.
+        Assert.Equal("ALTS disarmed", ChangeAfterPress(R(lat: "ROLL", vert: "VS", alt: "ALTS", cap: true), R(lat: "ROLL", latArmed: "GPSS", vert: "VS"), "NAV", turnedOn: true));
+    }
+
+    [Fact]
+    public void AModePressedOffStillLetsTheFmaSayWhatTookItsPlace()
+    {
+        // NAV off: the button reads "NAV: Off"; "ROL" is news.
+        Assert.Equal("ROL", ChangeAfterPress(R(lat: "GPSS"), R(lat: "ROLL"), "NAV", turnedOn: false));
+        // APR off: the button reads "APR: Off"; the disarms are the FMA's.
+        Assert.Equal("LOC disarmed, GS disarmed",
+            ChangeAfterPress(R(lat: "HEADING", latArmed: "LOC", vert: "ALT", appr: "GS"), R(lat: "HEADING", vert: "ALT"), "APR", turnedOn: false));
+    }
+
+    [Fact]
+    public void TheAnnouncerLeavesOutAnApproachPressTurnedOn()
+    {
+        var a = new C680FmaAnnouncer();
+        var before = R(lat: "HEADING", vert: "ALT");
+        var armed = R(lat: "HEADING", latArmed: "LOC", vert: "ALT", appr: "GS");
+        a.Sample(before, "s1", 0, false);
+        a.NotePress("APR", 100, turnedOn: true);
+        a.Sample(armed, "s1", 600, false);
+        Assert.Null(a.Sample(armed, "s1", 900, false));
+        // The capture, later: said.
+        var captured = R(lat: "LOC", vert: "ALT", appr: "GS");
+        a.Sample(captured, "s1", 5000, false);
+        Assert.Equal("LOC", a.Sample(captured, "s1", 5300, false));
+    }
+
+    [Fact]
+    public void AButtonThatWordsNothingFromTheFmaHasNoEchoParts()
+    {
+        Assert.Empty(C680ModeButtons.EchoParts("HDG", R(lat: "HEADING")));
+        Assert.Empty(C680ModeButtons.EchoParts("AP", R(lat: "HEADING")));
+        Assert.Empty(C680ModeButtons.EchoParts("no such button", R(lat: "HEADING")));
+    }
+
     [Theory]
     [InlineData("C680_AP_HDG", "HEADING", "lat")]
     [InlineData("C680_AP_BC", "BC", "lat")]

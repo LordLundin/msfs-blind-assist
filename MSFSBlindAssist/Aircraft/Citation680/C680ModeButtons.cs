@@ -143,6 +143,20 @@ public static class C680ModeButtons
         return string.Join(", ", parts);
     }
 
+    /// <summary>
+    /// What the button named <paramref name="label"/> reads once its mode is on, part by part ("LOC armed", "GS armed"
+    /// for APR; "FMS armed" for NAV; "ALTS" for ALT): the FMA line leaves these out after a press of that button the
+    /// screen reader read, since the button's new name says them (<see cref="C680FmaSpeech.Change(C680FmaReading, C680FmaReading, IReadOnlyCollection{string}, out IReadOnlyCollection{string}, IReadOnlyCollection{string}?)"/>).
+    /// None for a button that words nothing from the FMA. Pure.
+    /// </summary>
+    public static IReadOnlyList<string> EchoParts(string label, C680FmaReading after)
+    {
+        var button = AutopilotWindow.FirstOrDefault(b => b.Name == label);
+        if (button is null) return Array.Empty<string>();
+        string words = StateFromFma(button.Key, after, approachOn: button.Key == Apr.Key, approachVertical: "");
+        return words.Length == 0 ? Array.Empty<string>() : words.Split(", ");
+    }
+
     // The mode buttons whose state the FMA words: the GMC's modes (VNAV by its manager's state row).
     private static readonly HashSet<string> ModeWordRows = new(StringComparer.Ordinal)
         { Hdg.Key, Nav.Key, Apr.Key, Bc.Key, Alt.Key, Vs.Key, Flc.Key, Vnav.StateKey! };

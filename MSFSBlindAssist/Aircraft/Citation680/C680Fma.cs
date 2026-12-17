@@ -174,16 +174,21 @@ public static class C680FmaSpeech
     /// <summary>
     /// <see cref="Change"/> less the echo of every button in <paramref name="pressedEchoes"/> (two quick presses each
     /// leave out their own mode). <paramref name="used"/> holds the labels that took something, so the caller consumes
-    /// only those.
+    /// only those. A button in <paramref name="turnedOn"/> was pressed ON: its new name reads the FMA's own words for its
+    /// mode ("APR: LOC armed, GS armed", "NAV: FMS armed", <see cref="C680ModeButtons.EchoParts"/>), so those parts are
+    /// its echo too (2026-12-17: an APR press said "LOC armed, GS armed", then the reader read the button). A button
+    /// pressed off keeps the name match only: what took the mode's place ("ROL") is the FMA's to say.
     /// </summary>
-    public static string? Change(C680FmaReading before, C680FmaReading after, IReadOnlyCollection<string> pressedEchoes, out IReadOnlyCollection<string> used)
+    public static string? Change(C680FmaReading before, C680FmaReading after, IReadOnlyCollection<string> pressedEchoes, out IReadOnlyCollection<string> used,
+        IReadOnlyCollection<string>? turnedOn = null)
     {
         var parts = ChangeParts(before, after);
         var took = new List<string>();
         foreach (var echo in pressedEchoes)
         {
             if (string.IsNullOrEmpty(echo)) continue;
-            if (parts.RemoveAll(p => p == echo || p == echo + " armed") > 0) took.Add(echo);
+            var words = turnedOn?.Contains(echo) == true ? C680ModeButtons.EchoParts(echo, after) : Array.Empty<string>();
+            if (parts.RemoveAll(p => p == echo || p == echo + " armed" || words.Contains(p)) > 0) took.Add(echo);
         }
         used = took;
         return parts.Count == 0 ? null : string.Join(", ", parts);
