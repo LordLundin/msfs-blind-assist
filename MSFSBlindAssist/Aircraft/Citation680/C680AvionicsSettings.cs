@@ -26,6 +26,18 @@ internal static class C680AvionicsSettings
     public static readonly IReadOnlyList<string> TrafficModes = new[] { "Auto", "TAOnly", "Standby" };
     public static readonly IReadOnlyList<string> RadarModes = new[] { "Off", "Standby", "Weather" };
 
+    /// <summary>The traffic mode row's value for the touchscreen's "Auto", which is TA/RA: the one place it is found.</summary>
+    public static readonly int TrafficAutoIndex = IndexOf(TrafficModes, "Auto");
+
+    /// <summary>The radar row's value for <paramref name="mode"/>, one of <see cref="RadarModes"/>.</summary>
+    public static int RadarIndex(string mode) => IndexOf(RadarModes, mode);
+
+    private static int IndexOf(IReadOnlyList<string> list, string item)
+    {
+        for (int i = 0; i < list.Count; i++) if (list[i] == item) return i;
+        throw new ArgumentException($"{item} is not one of {string.Join(", ", list)}");
+    }
+
     /// <summary>The MFD panes the radar mode is kept for, one setting each (<c>wxrOperatingMode_1</c> to <c>_4</c>).</summary>
     public const int RadarPanes = 4;
 
@@ -42,15 +54,44 @@ internal static class C680AvionicsSettings
         {
             case TrafficModeKey when i >= 0 && i < TrafficModes.Count:
                 return new (string, object)[] { (TrafficModeSetting, TrafficModes[i]) };
-            case RadarKey when i == 0:
+            // Off is the radar inactive; any other mode is the radar active with every pane in that mode.
+            case RadarKey when i >= 0 && i < RadarModes.Count && RadarModes[i] == "Off":
                 return new (string, object)[] { ("wxrActive", false) };
-            case RadarKey when i is 1 or 2:
+            case RadarKey when i >= 0 && i < RadarModes.Count:
                 return new (string, object)[] { ("wxrActive", true) }
-                    .Concat(Enumerable.Range(1, RadarPanes).Select(p => ($"wxrOperatingMode_{p}", (object)(i == 2 ? "Weather" : "Standby"))))
+                    .Concat(Enumerable.Range(1, RadarPanes).Select(p => ($"wxrOperatingMode_{p}", (object)RadarModes[i])))
                     .ToArray();
             default:
                 return Array.Empty<(string, object)>();
         }
+    }
+
+    /// <summary>How long a send queued behind the view's listener may take to go out before it counts as not sent.</summary>
+    public const int QueuedWaitMs = 3000, QueuedPollMs = 250;
+
+    /// <summary>Asks the view whether its queued sends have gone out: "sent" once its listener is ready and the queue is empty.</summary>
+    public const string DrainedScript =
+        "(function(){var w=window;return w.__MSFSBA_C680_BUS_READY&&!(w.__MSFSBA_C680_BUS_Q&&w.__MSFSBA_C680_BUS_Q.length)?'sent':'queued';})()";
+
+    private static string Word(string? answer) => (answer ?? "").Trim().Trim('"');
+
+    /// <summary>
+    /// Sends <paramref name="script"/> (<see cref="Script"/>) through <paramref name="invoke"/> and says whether it went out:
+    /// true for "sent", or for "queued" once <see cref="DrainedScript"/> says the queue went out within
+    /// <see cref="QueuedWaitMs"/>; false for no answer (the view not connected) or a queue that never went out. Pure but for
+    /// its arguments.
+    /// </summary>
+    public static async Task<bool> SendAndConfirmAsync(Func<string, Task<string>> invoke, string script, Func<int, Task> delay)
+    {
+        string answer = Word(await invoke(script));
+        if (answer == "sent") return true;
+        if (answer != "queued") return false;
+        for (int waited = 0; waited < QueuedWaitMs; waited += QueuedPollMs)
+        {
+            await delay(QueuedPollMs);
+            if (Word(await invoke(DrainedScript)) == "sent") return true;
+        }
+        return false;
     }
 
     /// <summary>

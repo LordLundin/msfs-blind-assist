@@ -93,7 +93,9 @@ public partial class SkywardC680Definition
         return row;
     }
 
-    // A First Officer write: sent and nothing said, the step's narration is the one voice (FOC-1).
+    // A First Officer write: sent and nothing said, the step's narration is the one voice (FOC-1). An avionics setting
+    // goes out over the MFD view, which answers later: the send is kept for AvionicsSendResultAsync, so the First
+    // Officer's step reports what the view did, never a quiet success.
     private bool HandleFirstOfficerWrite(string varKey, double value, SimConnectManager simConnect)
     {
         if (C680AvionicsSettings.Handles(varKey))
@@ -101,17 +103,26 @@ public partial class SkywardC680Definition
             var settings = C680AvionicsSettings.For(varKey, value);
             if (settings.Count == 0) return false;
             string script = C680AvionicsSettings.Script(settings, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-            _ = SendAvionicsSettingsAsync(varKey, script);
+            Interlocked.Exchange(ref _avionicsSend, SendAvionicsSettingsAsync(varKey, script));
             return true;
         }
         return RunCommands(varKey, value, simConnect).Count > 0;
     }
 
-    private async Task SendAvionicsSettingsAsync(string varKey, string script)
+    private Task<bool>? _avionicsSend;
+
+    /// <summary>
+    /// Whether the last avionics setting the First Officer wrote (<see cref="C680AvionicsSettings"/>) went out on the
+    /// bus, awaited; false when none is pending. Taken once: a second call finds none.
+    /// </summary>
+    internal Task<bool> AvionicsSendResultAsync() => Interlocked.Exchange(ref _avionicsSend, null) ?? Task.FromResult(false);
+
+    private async Task<bool> SendAvionicsSettingsAsync(string varKey, string script)
     {
-        string result = await MfdClient.InvokeAsync(script);
-        if (result.Length == 0)
-            Utils.Logging.Log.Warn("C680", $"{varKey}: the MFD view did not take the avionics setting (not connected?)");
+        bool sent = await C680AvionicsSettings.SendAndConfirmAsync(MfdClient.InvokeAsync, script, ms => Task.Delay(ms));
+        if (!sent)
+            Utils.Logging.Log.Warn("C680", $"{varKey}: the MFD view did not take the avionics setting (not connected, or its bus listener not ready)");
+        return sent;
     }
 
     // ==================================================================================
