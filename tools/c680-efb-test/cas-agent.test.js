@@ -47,9 +47,10 @@ test('every shown message is read, past the twelve the screen shows, keyed by al
   for (let i = 1; i <= 14; i++) shown.push(msg('adv-' + i, 2, 'MESSAGE ' + i));
   shown.unshift(msg('ai-rate', 1, 'A/I RATE FAIL', { suffixes: ['L', 'R'], acknowledgedSuffixes: ['L'] }));
   const r = rows('', system(shown, shown, []));
-  assert.strictEqual(r.length, 15);
+  assert.strictEqual(r.length, 16);
   assert.strictEqual(r[0], 'caution|ai-rate|new|A/I RATE FAIL L-R');
   assert.strictEqual(r[14], 'advisory|adv-14|shown|MESSAGE 14');
+  assert.strictEqual(r[15], 'source|system');
 });
 
 test('a message an inhibit hides is reported hidden, with the inhibit states that hide it', () => {
@@ -62,6 +63,7 @@ test('a message an inhibit hides is reported hidden, with the inhibit states tha
     'warning|fire|new|ENGINE FIRE L',
     'caution|ps-heat|hidden:takeoff-op-inhibit|P/S HEAT ON',
     'inhibit|takeoff-op-inhibit',
+    'source|system',
   ]);
 });
 
@@ -70,5 +72,16 @@ test('without the CAS system the screen rows are read, keyed by their text', () 
     '<div class="cas-display-2-msg cas-display-2-msg-visible cas-display-2-msg-caution cas-display-2-msg-new">FUEL IMBALANCE</div>' +
     '<div class="cas-display-2-msg cas-display-2-msg-visible cas-display-2-msg-advisory">NO TAKEOFF</div>' +
     '<div class="cas-display-2-msg" style="display: none;"></div></div>';
-  assert.deepStrictEqual(rows(html, null), ['caution|FUEL IMBALANCE|new|FUEL IMBALANCE', 'advisory|NO TAKEOFF|shown|NO TAKEOFF']);
+  assert.deepStrictEqual(rows(html, null), ['caution|FUEL IMBALANCE|new|FUEL IMBALANCE', 'advisory|NO TAKEOFF|shown|NO TAKEOFF', 'source|screen']);
+});
+
+test('a CAS system on a page without AnnunciationType reads unavailable, never a list of wrong classes', () => {
+  const dom = new JSDOM('<!DOCTYPE html><html><body><wtg3000-pfd></wtg3000-pfd></body></html>');
+  const { window } = dom;
+  const shown = [msg('fire', 0, 'ENGINE FIRE')];
+  window.document.querySelector('wtg3000-pfd').fsInstrument = { casSystem: system(shown, shown, []) };
+  global.window = window; global.document = window.document;
+  assert.strictEqual(window.eval(AGENT), 'MSFSBA_DISP_INSTALLED');
+  const r = JSON.parse(window.__MSFSBA_DISP.scrape());
+  assert.strictEqual(r.rows[0], 'state=unavailable');
 });
