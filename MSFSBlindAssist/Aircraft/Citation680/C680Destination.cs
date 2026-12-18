@@ -101,10 +101,13 @@ public static class C680Destination
 
     private static string Miles(double nm) => nm.ToString("0", CultureInfo.InvariantCulture) + " miles";
 
-    /// <summary>"1 hour 14 minutes", "55 minutes", or "time not available".</summary>
+    /// <summary>
+    /// "1 hour 14 minutes", "55 minutes", or "time not available" for no time, none left, or one no time span holds
+    /// (infinite, or past <see cref="TimeSpan.MaxValue"/>: a ground speed of 0 gives the ETE no bound).
+    /// </summary>
     public static string Hm(double? seconds)
     {
-        if (seconds == null || seconds <= 0 || double.IsNaN(seconds.Value)) return "time not available";
+        if (seconds is not { } s || !double.IsFinite(s) || s <= 0 || s >= TimeSpan.MaxValue.TotalSeconds) return "time not available";
         var t = TimeSpan.FromSeconds(seconds.Value);
         int h = (int)t.TotalHours;
         string m = t.Minutes == 1 ? "1 minute" : $"{t.Minutes} minutes";

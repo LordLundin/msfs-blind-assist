@@ -93,4 +93,14 @@ public class C680DestinationTests
         Assert.Equal("2 hours 5 minutes", C680Destination.Hm(7500));
         Assert.Equal("59 minutes", C680Destination.Hm(3540));
     }
+
+    // A ground speed of 0 leaves the ETE unbounded: no time span holds it, and the readout says so instead of throwing.
+    [Theory]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(double.NaN)]
+    [InlineData(1e300)]
+    [InlineData(-60.0)]
+    public void ATimeNoSpanHoldsIsNotAvailable(double seconds)
+        => Assert.Equal("time not available", C680Destination.Hm(seconds));
 }
