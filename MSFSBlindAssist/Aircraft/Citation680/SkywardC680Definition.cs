@@ -164,6 +164,9 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
             After(CoverReadBackMs, () => simConnect.RequestVariable(varKey, forceUpdate: true));
             return true;
         }
+        // Any STBY PWR pick, in either simulator, ends a running Test hold or 2020 closed loop at its next step: on 2024
+        // an On or Off pick goes out below as a plain write, and the hold's timer would write Test over it, then Off.
+        if (varKey == "C680_STBY_PWR") _standbyGeneration++;
         if (varKey == "C680_STBY_PWR" && value > 1.5) { HoldStandbyTest(simConnect); return true; }
         if (varKey == "C680_STBY_PWR" && Sim == C680Sim.Fs2020) { SetStandbyFs2020(value > 0.5 ? 1 : 0, simConnect); return true; }
         if (varKey == "C680_TRIM_PITCH_SET")
@@ -269,7 +272,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         t.Start();
     }
 
-    // Each STBY PWR pick or Test hold takes a new number; an older closed loop or hold stops at its next step.
+    // Each STBY PWR pick (RouteUIVariableSet), Test hold and 2020 closed loop takes a new number; an older closed loop or hold stops at its next step.
     private int _standbyGeneration;
 
     /// <summary>
