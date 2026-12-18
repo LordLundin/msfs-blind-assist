@@ -169,6 +169,8 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         if (varKey == "C680_STBY_PWR") _standbyGeneration++;
         if (varKey == "C680_STBY_PWR" && value > 1.5) { HoldStandbyTest(simConnect); return true; }
         if (varKey == "C680_STBY_PWR" && Sim == C680Sim.Fs2020) { SetStandbyFs2020(value > 0.5 ? 1 : 0, simConnect); return true; }
+        // A typed squawk with an 8 or a 9 (or not a whole code) is refused and said, never sent (C680Commands.SquawkRefusal).
+        if (varKey == "C680_XPDR_SET" && C680Commands.SquawkRefusal(value) is { } badSquawk) { announcer.AnnounceImmediate(badSquawk); return true; }
         if (varKey == "C680_TRIM_PITCH_SET")
         {
             RunCommands(varKey, value, simConnect);

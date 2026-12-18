@@ -350,8 +350,10 @@ public static class C680Commands
             case "C680_COM2_SWAP": return One("(>K:COM2_RADIO_SWAP)");
             case "C680_NAV1_SET": return One($"{Num(Math.Round(value * 100) * 10000)} (>K:NAV1_RADIO_SET_HZ)");
             case "C680_NAV2_SET": return One($"{Num(Math.Round(value * 100) * 10000)} (>K:NAV2_RADIO_SET_HZ)");
+            // A code with an 8 or a 9 in it is no squawk: refused before it gets here (SquawkRefusal), never sent.
             case "C680_XPDR_SET":
-                int code = Math.Clamp((int)Math.Round(value), 0, 7777);
+                if (SquawkRefusal(value) != null) return Array.Empty<C680Command>();
+                int code = (int)value;
                 uint bcd = Convert.ToUInt32(code.ToString("0000", CultureInfo.InvariantCulture), 16);
                 return One($"{bcd.ToString(CultureInfo.InvariantCulture)} (>K:XPNDR_SET)");
             // The transponder mode as the stock SimVar (1 Standby, 4 Altitude): the G3000 follows it, and a mode other than
@@ -616,6 +618,17 @@ public static class C680Commands
 
     /// <summary>A typed pitch trim (degrees, nose up positive) held to the trim stops.</summary>
     public static double ClampPitchTrimDegrees(double degrees) => Math.Clamp(degrees, -C680Trim.NoseDownStopDeg, C680Trim.NoseUpStopDeg);
+
+    /// <summary>
+    /// The line refusing a typed squawk a transponder cannot take: anything but a whole code of four octal digits
+    /// (each 0 to 7, 0000 to 7777), so 1289 is refused, never sent as another code. Null for a valid code. Pure.
+    /// </summary>
+    public static string? SquawkRefusal(double typed)
+    {
+        const string refusal = "Squawk codes use the digits 0 to 7: enter 0000 to 7777";
+        if (!double.IsFinite(typed) || typed < 0 || typed > 7777 || typed != Math.Floor(typed)) return refusal;
+        return ((int)typed).ToString(CultureInfo.InvariantCulture).Any(c => c > '7') ? refusal : null;
+    }
 
     /// <summary>
     /// What the pilot hears when the gear handle stays down: the model refuses the lift without the
