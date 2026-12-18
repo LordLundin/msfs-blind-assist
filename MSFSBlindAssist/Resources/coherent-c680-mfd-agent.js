@@ -9,7 +9,9 @@
 // *-section carrying an .eis-title-text (TRIM, FUEL QTY, FLAPS, GEAR, APU, HYDRAULICS,
 // ELECTRICAL). TRIM, FUEL QTY, FLAPS, APU, HYDRAULICS and ELECTRICAL are read by class (eisGroup);
 // any other group's row is its visible leaf texts read left to right, line by line.
-// ES5 ONLY (Chromium 49). Returns "MSFSBA_DISP_INSTALLED".
+// Syntax: ES5 (no let/const, arrows, classes or template strings) plus function declarations inside blocks under
+// strict mode (A.speeds' val), which Coherent GT's Chromium 49 runs: A.speeds read the live MFD 2026-12-11.
+// Returns "MSFSBA_DISP_INSTALLED".
 (function () {
   "use strict";
   var A = {}; A.VERSION = 1;
@@ -19,7 +21,9 @@
     try { return window.getComputedStyle(e).visibility !== "hidden"; } catch (x) { return true; }
   }
   // Every visible leaf inside `root`, sorted top-to-bottom then left-to-right, joined line by line.
-  function leavesInReadingOrder(root, skipText) {
+  function leavesInReadingOrder(root, skipText) { return readingOrderLines(root, skipText).join(", "); }
+  // The same leaves as lines: those within 10 px of height side by side, space-joined.
+  function readingOrderLines(root, skipText) {
     var items = []; var els = root.querySelectorAll("*");
     for (var i = 0; i < els.length; i++) {
       var e = els[i]; if (e.children.length || !visible(e)) continue;
@@ -33,7 +37,7 @@
       else cur += " " + items[j].t;
     }
     if (cur !== null) lines.push(cur);
-    return lines.join(", ");
+    return lines;
   }
   // Four strip groups need reading by class, not by position (measured 2026-09-15, in flight):
   // TRIM is three pointer gauges of which only the stabilizer has a number (.elevator-trim-readout);
@@ -109,19 +113,24 @@
       return stab ? "stabilizer " + stab.replace("−", "-") : "";
     }
     if (c.indexOf(" fuel-section ") >= 0) {
-      return "total " + one(group, ".fuel-total-value") + " " + (one(group, ".fuel-lbs-label") || "LBS") +
+      // The unit the group draws beside the total (.fuel-lbs-label), else the avionics' own weight unit.
+      return "total " + one(group, ".fuel-total-value") + " " + (one(group, ".fuel-lbs-label") || avionicsWeightUnit()) +
         ", left " + one(group, ".fuel-qty-left") + ", right " + one(group, ".fuel-qty-right") +
         ", fuel temperature left " + one(group, ".fuel-temp-left") + ", right " + one(group, ".fuel-temp-right") + " °C";
     }
     if (c.indexOf(" hydraulics-section ") >= 0) {
-      var vals = group.querySelectorAll(".hydraulics-value, .hydraulics-value-white"), parts = [];
-      for (var i = 0; i < vals.length; i++) {
-        if (!visible(vals[i])) continue;
-        var unit = vals[i].nextElementSibling && / hydraulics-label /.test(" " + vals[i].nextElementSibling.className + " ") ? txt(vals[i].nextElementSibling) : "";
+      // Each value named by its own class (SovereignMfdPlugins.js 1.0.7, read 2026-12-18): the accumulator pressure is
+      // .hydraulics-pressure-row, the reservoir volume .hydraulics-value-white; a hidden one is left out, never shifted.
+      var hydValue = function (sel) {
+        var v = group.querySelector(sel); if (!v || !visible(v)) return "";
+        var unit = v.nextElementSibling && hasClass(v.nextElementSibling, "hydraulics-label") ? txt(v.nextElementSibling) : "";
         // The unit can be a child of the value span ("3000<span>PSI</span>"): join the pieces with a space.
-        parts.push(textPieces(vals[i], null).join(" ") + (unit ? " " + unit : ""));
-      }
-      return parts.length ? "pressure " + (parts[0] || "") + (parts[1] ? ", volume " + parts[1] : "") : null;
+        return textPieces(v, null).join(" ") + (unit ? " " + unit : "");
+      };
+      var hp = hydValue(".hydraulics-pressure-row"), hv = hydValue(".hydraulics-value-white"), hyd = [];
+      if (hp) hyd.push("pressure " + hp);
+      if (hv) hyd.push("volume " + hv);
+      return hyd.length ? hyd.join(", ") : null;
     }
     if (c.indexOf(" electrical-section ") >= 0) {
       var labels = group.querySelectorAll(".electrical-label"), rows = [];
@@ -420,8 +429,10 @@
       // The distance itself is measured from the aircraft to the active leg's own end point (the plan's calculated
       // endLat/endLon), great circle: the LNav distance var still holds the passed fix's distance for a moment after
       // the plan sequences, so the passing call read "Next SEKUN, 0.0 miles" (2026-12-18). The var is the fallback.
+      // A leg the FMS has not calculated has null end coordinates, which isFinite takes as 0: that read the distance to
+      // latitude 0, longitude 0. Only two real numbers count; any other end point keeps the var.
       var calc = act && act.calculated, toEnd = null;
-      if (calc && isFinite(calc.endLat) && isFinite(calc.endLon)) {
+      if (calc && typeof calc.endLat === "number" && isFinite(calc.endLat) && typeof calc.endLon === "number" && isFinite(calc.endLon)) {
         var la1 = SimVar.GetSimVarValue("PLANE LATITUDE", "degrees") * Math.PI / 180, lo1 = SimVar.GetSimVarValue("PLANE LONGITUDE", "degrees") * Math.PI / 180;
         var la2 = calc.endLat * Math.PI / 180, lo2 = calc.endLon * Math.PI / 180;
         var h = Math.pow(Math.sin((la2 - la1) / 2), 2) + Math.cos(la1) * Math.cos(la2) * Math.pow(Math.sin((lo2 - lo1) / 2), 2);
@@ -519,12 +530,34 @@
     var ts = root.querySelectorAll("text");
     for (var t = 0; t < ts.length; t++) { var tt = (ts[t].textContent || "").replace(/\s+/g, " ").trim(); if (/^BUS\s*TIE/.test(tt) && visible(ts[t])) rows.push("Bus tie: " + statusWord(tt.replace(/^BUS\s*TIE\s*/, ""))); }
   }
+  // The unit the synoptic draws in a tank's quantity frame (SovereignMfdPlugins.js 1.0.7: an SVG text beside each
+  // .fuel-qty-frame, read 2026-12-18): the frame nearest the figure, its group's non-numeric text. Else the unit the
+  // engine strip draws beside its fuel total (the same vendor figures), else the avionics' own weight unit.
+  function tankUnit(root, q) {
+    var qr = q.getBoundingClientRect(), qx = qr.left + qr.width / 2, qy = qr.top + qr.height / 2;
+    var frames = root.querySelectorAll(".fuel-qty-frame"), best = null, bd = Infinity;
+    for (var i = 0; i < frames.length; i++) {
+      if (!visible(frames[i])) continue;
+      var r = frames[i].getBoundingClientRect(), d = Math.pow(r.left + r.width / 2 - qx, 2) + Math.pow(r.top + r.height / 2 - qy, 2);
+      if (d < bd) { bd = d; best = frames[i]; }
+    }
+    var texts = best && best.parentNode ? best.parentNode.querySelectorAll("text") : [];
+    for (var k = 0; k < texts.length; k++) {
+      var t = (texts[k].textContent || "").replace(/\s+/g, " ").trim();
+      if (t && !/^[-−+]?[\d.,]+$/.test(t) && visible(texts[k])) return t;
+    }
+    var strip = document.querySelector(".fuel-lbs-label");
+    return (strip && visible(strip) && txt(strip)) || avionicsWeightUnit();
+  }
   function synFuel(root, rows) {
     function side(which) {
       var q = root.querySelector(".fuel-qty-display-value." + which), tmp = root.querySelector(".fuel-temp-display-value." + which);
       // A figure the page paints amber or red (its caution / warning class: the low-fuel tank) says its colour.
       var col = limitColour(q);
-      if (q && visible(q)) rows.push((which === "left" ? "Left" : "Right") + " tank: " + txt(q) + " LBS" + (col ? " " + col : "") + (tmp ? ", " + txt(tmp) : ""));
+      if (q && visible(q)) {
+        var unit = tankUnit(root, q);
+        rows.push((which === "left" ? "Left" : "Right") + " tank: " + txt(q) + (unit ? " " + unit : "") + (col ? " " + col : "") + (tmp ? ", " + txt(tmp) : ""));
+      }
     }
     side("left"); side("right");
     function pump(id, name, onBox) {
@@ -566,7 +599,6 @@
   // segment row and of the plan's first leg, and fuel and ETA on a half pane. Values are the screen's
   // own text (blank fields are underscores); the C# side (C680FlightPlanText) words them.
   function cls(e) { return e ? " " + String(e.getAttribute("class") || "") + " " : ""; }
-  function hasCls(e, c) { return cls(e).indexOf(" " + c + " ") >= 0; }
   // The text the pilot sees inside `el`: its text nodes whose parent shows, space-joined.
   function shownText(el) {
     if (!el || !visible(el)) return "";
@@ -579,18 +611,18 @@
   }
   var ALT_KINDS = ["at", "atorabove", "atorbelow", "between", "unused"];
   function fplText(map) {
-    var res = { inset: hasCls(map, "nav-map-pane-inset-fpl"), cum: false, offroute: false, rows: [] };
+    var res = { inset: hasClass(map, "nav-map-pane-inset-fpl"), cum: false, offroute: false, rows: [] };
     var panel = res.inset ? map.querySelector(".flight-plan-text-panel") : null;
     if (!panel || !visible(panel)) { res.inset = false; return res; }
     var head = panel.querySelector(".column-headers .distance");
     res.cum = !!head && /^CUM/i.test(txt(head.firstElementChild || head));
-    res.offroute = hasCls(panel, "direct-to-random");
+    res.offroute = hasClass(panel, "direct-to-random");
     var rows = panel.querySelectorAll(".flight-plan-text-row");
     for (var i = 0; i < rows.length; i++) {
-      var row = rows[i]; if (hasCls(row, "hidden") || !visible(row)) continue;
+      var row = rows[i]; if (hasClass(row, "hidden") || !visible(row)) continue;
       var o = {
-        kind: hasCls(row, "leg") ? "leg" : hasCls(row, "approach") ? "approach" : "segment",
-        name: shownText(row.querySelector(".name")), active: hasCls(row, "active-leg"), heading: hasCls(row, "hdg"),
+        kind: hasClass(row, "leg") ? "leg" : hasClass(row, "approach") ? "approach" : "segment",
+        name: shownText(row.querySelector(".name")), active: hasClass(row, "active-leg"), heading: hasClass(row, "hdg"),
         dtk: shownText(row.querySelector(".dtk")), dis: shownText(row.querySelector(".distance")),
         fuel: shownText(row.querySelector(".fuel")), ete: shownText(row.querySelector(".ete")), eta: shownText(row.querySelector(".eta")), alt: null
       };
@@ -600,8 +632,8 @@
       var disp = altBox ? altBox.querySelector(".altitude-constraint-display") : null;
       var l1 = disp && disp.querySelector(".line-1 .line-inner"), l2 = disp && disp.querySelector(".line-2 .line-inner");
       if (disp && ((l1 && visible(l1)) || (l2 && visible(l2)))) {
-        var kind = ""; for (var k = 0; k < ALT_KINDS.length; k++) if (hasCls(disp, "altitude-constraint-display-" + ALT_KINDS[k])) kind = ALT_KINDS[k];
-        o.alt = { kind: kind, l1: l1 ? txt(l1) : "", l2: l2 ? txt(l2) : "", cyan: hasCls(disp, "altitude-constraint-display-cyan"), edited: hasCls(disp, "edited"), invalid: hasCls(disp, "invalid") };
+        var kind = ""; for (var k = 0; k < ALT_KINDS.length; k++) if (hasClass(disp, "altitude-constraint-display-" + ALT_KINDS[k])) kind = ALT_KINDS[k];
+        o.alt = { kind: kind, l1: l1 ? txt(l1) : "", l2: l2 ? txt(l2) : "", cyan: hasClass(disp, "altitude-constraint-display-cyan"), edited: hasClass(disp, "edited"), invalid: hasClass(disp, "invalid") };
       }
       if (o.name || o.dtk || o.dis) res.rows.push(o);
     }
@@ -618,7 +650,7 @@
     for (var i = 0; i < groups.length; i++) {
       var kids = groups[i].children;
       for (var k = 0; k < kids.length; k++) {
-        if (hasCls(kids[k], "map-orientation")) continue;
+        if (hasClass(kids[k], "map-orientation")) continue;
         var t = shownText(kids[k]); if (t) rows.push(t);
       }
     }
@@ -761,7 +793,7 @@
       if (title && value) rows.push(title + ": " + value);
     }
     var scale = radar.querySelector(".weather-radar-indicator-scale");
-    if (scale && visible(scale) && !hasCls(scale, "hidden")) {
+    if (scale && visible(scale) && !hasClass(scale, "hidden")) {
       var sl = scale.querySelectorAll(".weather-radar-indicator-scale-label"), words = [];
       for (var s = 0; s < sl.length; s++) { var st = shownText(sl[s]); if (st) words.push(st); }
       if (words.length) rows.push("Scale: " + words.join(" to "));
@@ -803,7 +835,7 @@
       if (!grid) { var all = shownText(block); if (all) rows.push(all); continue; }
       var cells = grid.children, heads = [], rest = [];
       for (var c = 0; c < cells.length; c++) {
-        if (hasCls(cells[c], "title")) heads.push(shownText(cells[c])); else rest.push(cells[c]);
+        if (hasClass(cells[c], "title")) heads.push(shownText(cells[c])); else rest.push(cells[c]);
       }
       var cols = Math.max(heads.length, 1);
       rows.push(title);
@@ -921,19 +953,7 @@
           var traffic = trafficRead(side);
           return JSON.stringify(traffic ? { ok: true, rows: rows, traffic: traffic } : { ok: true, rows: rows });
         }
-      var items = []; var els = content.querySelectorAll("*");
-      for (var i = 0; i < els.length; i++) {
-        var e = els[i]; if (e.children.length || !visible(e)) continue;
-        var t = txt(e); if (!t) continue;
-        var r = e.getBoundingClientRect(); items.push({ t: t, x: Math.round(r.left), y: Math.round(r.top + r.height / 2) });
-      }
-      items.sort(function (a, b) { return (Math.round(a.y / 10) - Math.round(b.y / 10)) || (a.x - b.x); });
-      var cur = null; var cy = -999;
-      for (var j = 0; j < items.length; j++) {
-        if (Math.abs(items[j].y - cy) > 10) { if (cur !== null) rows.push(cur); cur = items[j].t; cy = items[j].y; }
-        else cur += " " + items[j].t;
-      }
-      if (cur !== null) rows.push(cur);
+      Array.prototype.push.apply(rows, readingOrderLines(content, null));
       return JSON.stringify({ ok: true, rows: rows });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
   }
@@ -948,12 +968,18 @@
   // UnitsUserSettings 'unitsWeight': "pounds" or "kilograms"), the one the touchscreen's Units page sets.
   // Measured 2026-12-11 on MSFS 2020 at the gate: groups Takeoff (1, r, 2, fto), Landing (app, ref),
   // Configuration (f1, gr, f2, ff); unit "kilograms".
+  function avionicsWeightUnit() {
+    try {
+      var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument);
+      return inst ? String(window.garminsdk.UnitsUserSettings.getManager(inst.bus).getSetting("unitsWeight").value || "") : "";
+    } catch (x) { return ""; }
+  }
   A.speeds = function () {
     try {
       var el = document.querySelector("wtg3000-mfd"), inst = el && (el.fsInstrument || el.instrument);
       var res = { ok: true, unit: "", groups: [] };
       if (!inst) return JSON.stringify({ ok: false, error: "no wtg3000-mfd" });
-      try { res.unit = String(window.garminsdk.UnitsUserSettings.getManager(inst.bus).getSetting("unitsWeight").value || ""); } catch (x) { }
+      res.unit = avionicsWeightUnit();
       var m = inst.vSpeedSettingManager;
       if (!m || !m.vSpeedGroups) { res.error = "no V-speed settings"; return JSON.stringify(res); }
       function val(prefix, name) { var s = m.tryGetSetting(prefix + name); return s ? Number(s.value) : -1; }
