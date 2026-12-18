@@ -102,7 +102,7 @@ public class C680InteractionSurfaceTests
         (new Regex(@"^(HANDLING_Wheel_Steering|\(ASOBO_HANDLING_RudderPedals_Template\))$"), "a control axis, not a switch"),
         (new Regex(@"^Cover_clickspot_"), "the ground-cover clickspots; the EFB Services tab places every cover"),
         (new Regex(@"^Fuel_wing_"), "over-wing refuel clickspots; the EFB Payload tab sets the fuel"),
-        (new Regex(@"^RADIO_PANEL_"), "the headset ANC jacks; the EFB Settings page owns ANC"),
+        (new Regex(@"^RADIO_PANEL_"), "the headset ANC jacks; the Aircraft Options panel's Active Noise Cancellation sets ANC, as the EFB's Audio Settings does"),
         (new Regex(@"^\(ASOBO_INSTRUMENT_Indicator_AOA_Template\)$"), "an indicator, not a control"),
         (new Regex(@"^CB_J$"), "a breaker the model declares without an electrical line"),
     };

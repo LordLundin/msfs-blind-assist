@@ -1060,7 +1060,7 @@ lines ticking as the aircraft reaches them; Shutdown refusing in the air and run
 ## Skyward Citation Sovereign+ First Officer (2026-12-07)
 
 An eleventh profile, `FirstOfficer/C680/`, registered in `FirstOfficerWindows` as "Citation Sovereign+ First
-Officer". Its rules are FOC-1 and FOC-3 to FOC-9 (`.claude/rules/first-officer-c680.md`; FOC-2 and FOC-7 retired); the
+Officer". Its rules are FOC-1, FOC-3 to FOC-6 and FOC-8 to FOC-10 (`.claude/rules/first-officer-c680.md`; FOC-2 and FOC-7 retired); the
 aircraft itself is [citation680.md](citation680.md). Built on the DA40 profile's shape. Not yet run in the sim.
 
 **The flows are the aircraft's own.** The package ships its checklists as data

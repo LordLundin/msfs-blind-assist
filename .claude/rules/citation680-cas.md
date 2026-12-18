@@ -2,6 +2,8 @@
 paths:
   - "MSFSBlindAssist/Aircraft/Citation680/C680CasDiff.cs"
   - "MSFSBlindAssist/Aircraft/Citation680/C680CasMonitor.cs"
+  - "MSFSBlindAssist/Aircraft/Citation680/SkywardC680Definition.Cas.cs"
+  - "MSFSBlindAssist/Forms/Citation680/C680CasForm.cs"
   - "MSFSBlindAssist/Resources/coherent-c680-cas-agent.js"
   - "tests/MSFSBlindAssist.Tests/**/*C680Cas*.cs"
   - "tools/c680-efb-test/cas-agent.test.js"

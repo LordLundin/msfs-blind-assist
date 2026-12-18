@@ -29,20 +29,20 @@ Chapter 4 of 4 in [Part 8: Aircraft Guides](index.md#part-7-aircraft-guides) of 
 
 </nav>
 
-BA supports the Skyward Simulations **Citation Sovereign+** (the Cessna C680), on MSFS 2020 and MSFS 2024. It is a business jet with the Garmin G5000 avionics: two PFDs, one wide MFD, and four touchscreen controllers between them, which is where most of the avionics are operated. Everything in the earlier chapters works on the Sovereign+; this chapter covers what is different. The complete key list is in the [Hotkey Reference](hotkey-reference.md#hk-c680) and in File, Hotkey List.
+BA supports the Skyward Simulations **Citation Sovereign+** (the Cessna C680), on MSFS 2020 and MSFS 2024. It is a business jet with the Garmin G5000 avionics: two primary flight displays (PFDs), one wide multi-function display (MFD), and four touchscreen controllers between them, which is where most of the avionics are operated. Everything in the earlier chapters works on the Sovereign+; this chapter covers what is different. The complete key list is in the [Hotkey Reference](hotkey-reference.md#hk-c680) and in File, Hotkey List.
 
 ## Before you fly {#c680-before}
 
-You need the Skyward Citation Sovereign+ and the MobiFlight WASM module, which BA uses to work the aircraft's switches. Pick **Skyward Citation Sovereign+** from the Aircraft menu. BA does not switch to it by itself when the simulator loads it, so choose it before or after you load the flight.
+You need the Skyward Citation Sovereign+ and the MobiFlight WASM module, which BA uses to work the aircraft's switches. Pick **Skyward Citation Sovereign+** from the Aircraft menu yourself, before or after you load the flight.
 
 The aircraft has no MobiFlight warning: if a switch never moves, check the module first (see [What You Need](getting-started.md#gs-requirements)).
 
 Two settings are worth a look before the first flight:
 
 - **Crew Seat**, in the Cabin and Options section: Pilot or Copilot. It decides which touchscreens your window keys open and which altimeter Output B reads. It is saved between sessions.
-- **The cover alerts** on the aircraft's EFB: the pitot, angle-of-attack and wheel chock covers are fitted on a cold aircraft. Remove them on the EFB's Home page, or on Services, Ground, before flight (see [The EFB](#c680-efb)).
+- **The cover alerts** on the aircraft's electronic flight bag (EFB): the pitot, angle-of-attack and wheel chock covers are fitted on a cold aircraft. Remove them on the EFB's Home page, or on Services, Ground, before flight (see [The EFB](#c680-efb)).
 
-**On MSFS 2020, never use external power.** It breaks the aircraft's whole electrical system for the rest of the flight. Start the APU on the batteries instead (see [Cold and dark to the APU](#c680-panels-cold-dark)).
+**On MSFS 2020, power up on the batteries and the auxiliary power unit (APU).** External power breaks the aircraft's whole electrical system for the rest of the flight. Start the APU on the batteries (see [Cold and dark to the APU](#c680-panels-cold-dark)).
 
 ## How the panels are organised {#c680-panels}
 
@@ -60,7 +60,7 @@ Coming from an airliner: the Citation's overhead holds only lights and signs. Th
 
 Each panel has a Status Display: press Ctrl+3 to move to it and read it with the arrow keys.
 
-There are no panels for what the aircraft operates on a touchscreen or on its EFB. Radios, the transponder, the barometric settings and the flight plan are on the touchscreen windows. Doors, ground equipment, fuel and payload are on the EFB.
+What the aircraft operates on a touchscreen or on its EFB, you operate there too. Radios, the transponder, the barometric settings and the flight plan are on the touchscreen windows. Doors, ground equipment, fuel and payload are on the EFB.
 
 ### How the controls behave {#c680-panels-behaviour}
 
@@ -69,7 +69,7 @@ There are no panels for what the aircraft operates on a touchscreen or on its EF
 - **A push button is a button, a switch is a list.** Every push button of the cockpit is a button on the panels, also the ones that stay in or out: BATT, AVN, ELEC, TRU, INTERIOR, the autopilot controller, both FD buttons, BOOST PUMP, the anti-ice buttons, RUN/STOP, both ENG FIRE buttons, MIC, PRESS MODE, DUMP, BAG HEAT, AUX HYD PUMP and the rest. One press does what one push does in the cockpit, and the button's name says where it is now: *"Left BATT: On"*, *"Left ELEC: Norm"*, *"Left RUN/STOP: Run"*. Switches and knobs (STBY PWR, GEN, the lights, the bleed knobs) stay lists you pick a position from.
 - **Buttons with no light of their own** say *"<name> pressed"*, for example FADEC RESET, IDENT and Baro STD. A button whose result you hear anyway stays quiet: the COM swap is confirmed by the new frequency, a COURSE knob by the course, a trim button by the trim.
 - **A button with a light or a state shows it after its name**, for example *"COM 2 121.5: On"* while COM 2 is on 121.5, *"AT: Armed"*, *"Left ENGINE STARTER: Cranking"*, *"EXT PWR: Connected"*, or *"Lit"* and *"Out"* for STARTER DISENG, FADEC RESET, the MASTER WARNING and MASTER CAUTION buttons and the fire and bottle buttons. VNAV and Speed Units show theirs too. Your screen reader says the word "button", so no name ends in it.
-- **When a press changes that state**, your screen reader reads the button's new name, for example *"Speed Units (knots or Mach): Mach"*, and BA says nothing more. VNAV is the exception: you hear the armed vertical mode from the flight mode annunciator. **When a press changes nothing**, you hear *"<name> pressed"* after about three seconds, for example *"AT pressed"* when the autothrottle cannot arm with the engines off.
+- **When a press changes that state**, your screen reader reads the button's new name, for example *"Speed Units (knots or Mach): Mach"*, and that is the one confirmation. VNAV is the exception: you hear the armed vertical mode from the flight mode annunciator (FMA). **When a press changes nothing**, you hear *"<name> pressed"* after about three seconds, for example *"AT pressed"* when the autothrottle cannot arm with the engines off.
 - **Typed fields** take a number and Enter. The units and range of each are in the hotkey list's PANEL NOTES (File, Hotkey List).
 - **BA sends what the cockpit control sends and lets the aircraft decide.** If the aircraft keeps the gear handle down on the ground, BA says so.
 
@@ -83,7 +83,7 @@ In the checklist's order:
 4. **Pedestal, APU**: APU BLEED AIR on.
 5. **Tilt Panels, Electrical**: INTERIOR on.
 
-The touchscreens and the CAS come alive once the avionics have power. The [First Officer](#c680-first-officer) can do all of this for you.
+The touchscreens and the CAS (crew alerting system) come alive once the avionics have power. The [First Officer](#c680-first-officer) can do all of this for you.
 
 ## The touchscreen windows {#c680-touchscreens}
 
@@ -248,7 +248,7 @@ The table lists the Sovereign+'s own output keys and what each reads.
 | Shift+4 | The landing V-speeds as the PFD shows them: Vapp and Vref. |
 | Shift+2 | Vmo and Mmo. |
 | Shift+3 | The flap and gear limits. |
-| Shift+5 | The PFD's low-speed bands, for example *"Low speed: amber 112, red 98"*. Not shown on the ground. |
+| Shift+5 | The PFD's low-speed bands, for example *"Low speed: amber 112, red 98"*. On the ground the PFD draws none, and BA says so. |
 | Shift+6 | Vfto and the gear limits. |
 | D | Distance and time to the destination along the flight plan, as the avionics give it (the missed approach is not counted). |
 | Ctrl+W | The next waypoint: name, distance, bearing and time. |
@@ -269,7 +269,7 @@ Input **Shift+T** opens the aircraft's own tablet in BA's tablet window, the sam
 - The page buttons come first, under the heading *"Pages"*, for example *"Services (current page)"*. The open page's tab buttons follow under a heading with the page's name, for example *"Access (selected)"*. Then a heading with the tab's name starts the page itself. Press H to move between the three.
 - Service cards, doors and on/off settings are **check boxes**: Space toggles them.
 - A setting's choices are a **radio group**, for example "Weight Units": Metric, Imperial. The tablet takes the one you stop on.
-- A value the tablet takes on its own keypad, such as the SimBrief User ID, the ACARS keys or the cargo bay, is a **text box**: type it and press Enter, and BA types it on the keypad and says what the field then reads. Leaving the box without Enter changes nothing.
+- A value the tablet takes on its own keypad, such as the SimBrief User ID, the ACARS keys or the cargo bay, is a **text box**: type it and press Enter, and BA types it on the keypad and says what the field then reads. Enter is what sends it.
 - A greyed-out control reads *"dimmed"*; ground services are greyed out in flight or while moving.
 - **F5** re-reads; **Alt+F4** closes.
 
@@ -296,10 +296,10 @@ Each of these has its own row in the Monitor Manager, Output **Ctrl+M**, where y
 - **CAS messages**, as they are posted and cleared, with their severity, for example *"Caution: FUEL IMBALANCE"*. During the aircraft's takeoff and landing inhibits nothing is said; what changed is said once they end. Each severity has its own Ctrl+M row, and Output Ctrl+E turns them all off.
 - **Master warning and master caution**, when they light.
 - **The flight mode annunciator**: only what changed, in its own words, for example *"LOC armed"*, then *"LOC"* when it captures. Changes that land together are one line. Ctrl+M row "FMA Changes". The autopilot, yaw damper and autothrottle buttons speak on their own rows.
-- **Values you set**, once they have held still for about a second, whoever changed them: COM and NAV frequencies, the squawk, the baros, the courses, the altitude preselect, heading bug, vertical speed and speed target, the aileron and rudder trims, the passenger oxygen flow after you turn PASS OXY (*"Passenger Oxygen Flow: Automatic, flows above a 14,500 foot cabin"*), the reversers and the speedbrakes. For example *"COM 1 Active: 118.300"*. A value you have just confirmed in a BA window is not said again.
+- **Values you set**, once they have held still for about a second, whoever changed them: COM and NAV frequencies, the squawk, the baros, the courses, the altitude preselect, heading bug, vertical speed and speed target, the aileron and rudder trims, the passenger oxygen flow after you turn PASS OXY (*"Passenger Oxygen Flow: Automatic, flows above a 14,500 foot cabin"*), the reversers and the speedbrakes. For example *"COM 1 Active: 118.300"*. A value you have just confirmed in a BA window is said once, by that window.
 - **Gear**: *"Gear in transit"* as the legs leave, then *"Gear down"* or *"Gear up"*, as the engine display's gear gauge shows them; a leg that stops short is said on its own.
 - **Pitch trim**, as the engine display's trim gauge shows it, for example *"Trim 3.4 nose up"*. On the ground it adds *"takeoff band"* while the trim is inside the band the gauge paints green. Output **Shift+T** turns the trim call-outs on and off.
-- **Waypoint passing**: when the flight plan moves on to its next leg, *"Passing KATOK. Next BEANO, 21 miles."*, the names spelled out Ctrl+M row "Waypoint Passing Call". A Direct To or a change to the plan says nothing.
+- **Waypoint passing**: when the flight plan moves on to its next leg, *"Passing KATOK. Next BEANO, 21 miles."*, the names spelled out. Ctrl+M row "Waypoint Passing Call". The call is for the plan's own sequencing; a Direct To or a change to the plan stays quiet.
 - **PFD message indicator**: while a system message, a CPDLC message or an ACARS message waits, the PFD shows a flashing indicator in its top-left corner with the word MSG, CPDLC or ACARS. Blind Assist says *"PFD CPDLC: flashing"* when it appears, again every 5 seconds while it flashes, and *"PFD CPDLC: off"* when it goes. Ctrl+G on a touchscreen opens the message. Ctrl+M row "PFD Message Indicator".
 - **Stall warning**: *"Stall warning"* when the stick shaker starts, and *"Stall warning off"* when it stops.
 - **Yaw damper on the ground**: *"Yaw damper on, rudder won't steer"*, once, when you start rolling or touch down with the yaw damper on (see [Things worth knowing](#c680-quirks)).
@@ -328,7 +328,7 @@ After the flows come eleven short challenge and response checklists, each to rea
 - **Parking**: engines stopped, anti-ice off, taxi and recognition lights off, transponder at standby and 0000.
 - **Shutdown**: avionics, APU, emergency lights, exterior lights, batteries.
 
-A line the First Officer can read ticks itself when the aircraft is set that way, and unticks if it changes. The cabin door reads closed when the CAS shows no CABIN DOOR OPEN, and the altimeters when all three agree. Tick the other lines yourself (fuel, pressurization, landing elevation, anti-ice). When you tick a line whose answer is a value, the First Officer says it: the battery volts, the fuel total, the flap setting, the stabilizer trim, the altimeter setting, the minimums, the transponder code and traffic mode, the cabin altitude. A flow never ticks a checklist for you.
+A line the First Officer can read ticks itself when the aircraft is set that way, and unticks if it changes. The cabin door reads closed when the CAS shows no CABIN DOOR OPEN, and the altimeters when all three agree. Tick the other lines yourself (fuel, pressurization, landing elevation, anti-ice). When you tick a line whose answer is a value, the First Officer says it: the battery volts, the fuel total, the flap setting, the stabilizer trim, the altimeter setting, the minimums, the transponder code and traffic mode, the cabin altitude. Only the aircraft's state and you tick a checklist line; the flows leave them to you.
 
 ### What the First Officer does {#c680-fo-does}
 
@@ -342,7 +342,7 @@ It also checks, and tells you when something does not hold: the parking brake in
 
 ### The tests it runs {#c680-fo-tests}
 
-Each test is one step of its flow and says *"passed"* or *"failed"* with what it saw. A failed test does not stop the flow.
+Each test is one step of its flow and says *"passed"* or *"failed"* with what it saw. After a failed test the flow goes on.
 
 - **Preparation:** the standby power test (the green light), the voice recorder test (its test light), the hydraulic quantity against the aircraft's own range, and the oxygen pressure, said with the full-bottle pressure for the outside temperature from the aircraft's own table.
 - **APU Start:** turning the APU knob to On is the APU fire test: the fire light must come on and go out. Once the avionics have power it runs the touchscreen System Tests (Stall Warn, Engine Fire, Smoke Detect, Annunciator, Traffic, Overspeed, HF1 and HF2) on the other seat's MFD touchscreen, so your own touchscreen page does not move, and says each result. It presses each test once and waits for it to end by itself, then says "passed" or "failed"; a test still running after a minute is said as "did not finish", and it goes on to the next.
@@ -361,26 +361,26 @@ APU Start and Engine Start stop unless the batteries are on, After Takeoff unles
 
 - The automatic autopilot engagement (Settings, First Officer) waits for at least 400 feet above the ground on the Sovereign+, whatever height you set.
 - At 10,000 feet it switches the recognition and taxi lights. At the transition altitude from your SimBrief plan it sets all three altimeters to standard, *"Transition altitude. All three altimeters set to standard."* At the transition level it takes them out of standard again, *"Transition level. Altimeters set to local QNH. Set local pressure now."*; if you set standard yourself, it only reminds you to set the local pressure.
-- **Manage yaw damper** (Settings, First Officer, on by default) is this aircraft's own setting. The flows switch the yaw damper off for taxi and takeoff. On an approach it is switched off once you have disengaged the autopilot, and at touchdown if it is still on; you hear *"Yaw damper off."*. It is never switched off in the air while the autopilot is engaged. Turn the setting off to leave the yaw damper to yourself.
+- **Manage yaw damper** (Settings, First Officer, on by default) is this aircraft's own setting. The flows switch the yaw damper off for taxi and takeoff. On an approach it is switched off once you have disengaged the autopilot, and at touchdown if it is still on; you hear *"Yaw damper off."*. In the air it stays on while the autopilot is engaged. Turn the setting off to leave the yaw damper to yourself.
 
 ## MSFS 2020 and MSFS 2024 {#c680-sims}
 
-**On MSFS 2020, never connect external power.** It breaks the whole electrical system for the rest of the flight. Power up on the batteries and the APU. The First Officer's Preparation flow says so too.
+**On MSFS 2020, power up on the batteries and the APU.** External power breaks the whole electrical system for the rest of the flight. The First Officer's Preparation flow says so too.
 
-BA works on both simulators and picks the right controls for the one you run. The MSFS 2020 aircraft has fewer working parts, so BA leaves out what does nothing there:
+BA works on both simulators and picks the right controls for the one you run. The MSFS 2020 aircraft has fewer working parts, so BA offers there only what works:
 
-- No **Circuit Breakers** section.
-- No DUMP cover and no Cabin Internet button. DUMP acts directly.
+- The **Circuit Breakers** section is MSFS 2024 only.
+- The DUMP cover and the Cabin Internet button are MSFS 2024 only. On MSFS 2020, DUMP acts directly.
 - The generator controls show whether each generator is on line rather than a switch position: they are named "Left GEN Switch, line state" and so on, and read *"On line"* or *"Off line"*. Picking one switches the generator, and the control reads again two seconds later. There is no GEN Reset.
 - The Electrical panel has a **Standby Battery** row.
 
 ## Things worth knowing {#c680-quirks}
 
-- **Yaw damper and steering.** While the yaw damper is on, it holds the rudder and the rudder barely steers the nosewheel. Turn it off before taxi and after landing, with the YD button on the Autopilot panel or AP Disconnect on the yoke (which turns off the autopilot too). BA never switches it for you, apart from the First Officer's Manage yaw damper setting.
+- **Yaw damper and steering.** While the yaw damper is on, it holds the rudder and the rudder barely steers the nosewheel. Turn it off before taxi and after landing, with the YD button on the Autopilot panel or AP Disconnect on the yoke (which turns off the autopilot too). The yaw damper stays as you set it, unless the First Officer's Manage yaw damper setting switches it.
 - **Separate Tiller Axis** (Cabin and Options section, Aircraft Options panel): keep it Off, the default, unless you have a tiller axis bound. Off, the rudder steers the nosewheel up to 78 degrees; On, the rudder gets only 3.5 degrees.
-- **The parking brake** holds only with hydraulic pressure. On a cold aircraft there is none: set it with the toe brakes held, then switch the AUX HYD PUMP on until the brake holds. Set without the toe brakes, it does not hold on the pump's pressure: hold them and set it again. If the handle is set and the brakes do not hold, the CAS caution PARK BRAKE LOW PRESS tells you. BA never presses the brakes for you.
+- **The parking brake** holds only with hydraulic pressure. On a cold aircraft there is none: set it with the toe brakes held, then switch the AUX HYD PUMP on until the brake holds. If you set it without the toe brakes, hold them and set it again: the pump's pressure holds the brake only when it was set with them held. If the handle is set and the brakes do not hold, the CAS caution PARK BRAKE LOW PRESS tells you. The Parking Brake control moves the handle, as the cockpit's does; the toe brakes are yours to hold.
 - **The APU generator** comes on line only with the APU at 100 percent, the left generator off line and no engine start in progress.
-- **Speedbrakes** need hydraulic pressure to move; with none, they stay put and nothing is said.
+- **Speedbrakes** need hydraulic pressure to move; with none, they stay where they are.
 - **A thrust reverser lever** at Stowed puts its thrust lever back to idle.
 - **CABIN ALT** on the Pressurization and Bleed panel is spring-loaded: Up or Down drives the cabin for as long as it is selected. Select Center to let go.
 - **Not offered, on purpose**: the maps, weather radar, charts and tapes as pictures (their labels and data are read), the passenger cabin display, and the cabin's decorative moving parts.

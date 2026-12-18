@@ -708,14 +708,16 @@ Full explanations: [Skyward Citation Sovereign+](citation-sovereign.md). "Your s
 - **Output Alt+P** — Your PFD touchscreen window, on its Display (the PFD readout).
 - **Output Alt+S** — Your MFD touchscreen window, on its Display (your half of the MFD).
 - **Output Alt+E** — The CAS and engine window.
-- **Output Ctrl+Shift+C** — Your MFD touchscreen, on its Checklist page.
 - **Output Shift+A**, **Shift+H**, **Shift+S**, **Shift+V** — The altitude preselect, heading bug, speed target and vertical speed target, each with its line of the flight mode annunciator.
 - **Output Shift+1** and **Shift+4** — The takeoff and landing V-speeds as the PFD shows them. **Shift+2** Vmo and Mmo, **Shift+3** flap and gear limits, **Shift+5** the low-speed bands, **Shift+6** Vfto and gear limits.
 - **Output P** — N1, N2 and the thrust levers. **Output Shift+P** — ITT and oil.
 - **Output F**, **Shift+F** — Fuel and fuel flow, in pounds or kilograms.
+- **Output W**, **Shift+W** — Gross weight, in pounds or kilograms.
+- **Output L** — Flap position. **Output Shift+G** — The gear handle and the three gear legs.
 - **Output B** — Your seat's altimeter. **Output X** — Squawk and transponder mode.
 - **Output D** — Distance and time to the destination. **Ctrl+W** — The next waypoint. **Shift+D** — The top of descent.
 - **Output Ctrl+E** — CAS call-outs on or off. **Output Shift+T** — Pitch trim call-outs on or off.
+- **Output Ctrl+M** — The monitor manager, with a row for each call-out. **Output Shift+C** — The First Officer window.
 
 ### Input keys {#input-keys-c680}
 
@@ -731,13 +733,13 @@ Full explanations: [Skyward Citation Sovereign+](citation-sovereign.md). "Your s
 
 - **Up/Down** — Read; **Enter** presses. Letters and digits press the on-screen keys; **Ctrl+V** types the clipboard.
 - **Ctrl+Left/Right** — Choose a knob. **Ctrl+Up/Down** — Turn it; with **Shift**, the outer ring. **Ctrl+Enter** — Push; **Ctrl+Shift+Enter** — Push and hold.
-- **Ctrl+Home** Home, **Ctrl+Backspace** Back, **Ctrl+G** MSG. **Alt+arrows** — Pan the map.
+- **Ctrl+Home** Home, **Ctrl+Backspace** Back, **Ctrl+G** the message button (MSG, CPDLC or ACARS). **Alt+arrows** — Pan the map.
 - **Ctrl+R** — Hide or show the radio and bottom bars.
 - **Ctrl+Space** — Freeze the list and the Display, or go live again.
 - **Shift+Tab** from the list — The Window options list: switch side, freeze, hide bars.
 - **Applications key** or **Shift+F10** — A flight plan leg's Altitude and Speed and angle boxes.
 - **Ctrl+F**, **F3**, **Shift+F3** — Find. **F2** — Page title and text. **F5** — Re-read. **Escape** — Close.
-- **Tab** — To the Display list (then, on an MFD touchscreen, the Top strip). In Display, **Page Up/Down** scroll the Flight Plan Text inset and **Enter** expands an airway.
+- **Tab** — To the Display list (then, on an MFD touchscreen, the Top strip, then Window options). In Display, **Page Up/Down** scroll the Flight Plan Text inset and **Enter** expands an airway.
 
 ### Other windows {#other-windows-c680}
 
