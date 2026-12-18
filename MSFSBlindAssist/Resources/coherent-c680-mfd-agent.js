@@ -417,6 +417,18 @@
       var wd = SimVar.GetSimVarValue("L:WT_LNavData_Waypoint_Distance", "nautical miles");
       var wb = SimVar.GetSimVarValue("L:WT_LNavData_Waypoint_Bearing_Mag", "degrees");
       var legOk = typeof wd === "number" && isFinite(wd) && wd > 0 && typeof wb === "number" && isFinite(wb);
+      // The distance itself is measured from the aircraft to the active leg's own end point (the plan's calculated
+      // endLat/endLon), great circle: the LNav distance var still holds the passed fix's distance for a moment after
+      // the plan sequences, so the passing call read "Next SEKUN, 0.0 miles" (2026-12-18). The var is the fallback.
+      var calc = act && act.calculated, toEnd = null;
+      if (calc && isFinite(calc.endLat) && isFinite(calc.endLon)) {
+        var la1 = SimVar.GetSimVarValue("PLANE LATITUDE", "degrees") * Math.PI / 180, lo1 = SimVar.GetSimVarValue("PLANE LONGITUDE", "degrees") * Math.PI / 180;
+        var la2 = calc.endLat * Math.PI / 180, lo2 = calc.endLon * Math.PI / 180;
+        var h = Math.pow(Math.sin((la2 - la1) / 2), 2) + Math.cos(la1) * Math.cos(la2) * Math.pow(Math.sin((lo2 - lo1) / 2), 2);
+        var nm = 2 * Math.asin(Math.min(1, Math.sqrt(h))) * 3440.065;
+        if (isFinite(nm) && nm > 0) toEnd = nm;
+      }
+      if (toEnd !== null) { wd = toEnd; legOk = typeof wb === "number" && isFinite(wb); }
       // The leg before the active one, for the waypoint passing call: the fix just passed once the plan sequences.
       var before = plan.activeLateralLeg > 0 ? plan.tryGetLeg(plan.activeLateralLeg - 1) : null;
       return JSON.stringify({ ok: true, plan: true, dest: destIcao, remainingNm: remainingNm, next: (act && act.name) || "",
