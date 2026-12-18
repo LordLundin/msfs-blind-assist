@@ -12,8 +12,13 @@ public sealed record C680CasMessage(string Cls, string Key, string Text, bool Ne
     public bool Hidden => HiddenBy != null;
 }
 
-/// <summary>One CAS read: every message, shown and hidden, and whether it was read from the CAS system or only from the screen.</summary>
-public sealed record C680CasSnapshot(IReadOnlyList<C680CasMessage> Messages, IReadOnlyList<string> ActiveInhibits)
+/// <summary>
+/// One CAS read: every message, shown and hidden, and where it was read: <see cref="Source"/> "system" (the PFD's CAS
+/// system, keyed by uuid), "screen" (the screen rows, keyed by text) or null (an agent that names none).
+/// <see cref="Unavailable"/>: the CAS system was there but its severities could not be named; nothing was read.
+/// </summary>
+public sealed record C680CasSnapshot(IReadOnlyList<C680CasMessage> Messages, IReadOnlyList<string> ActiveInhibits,
+    string? Source = null, bool Unavailable = false)
 {
     public IReadOnlyList<C680CasMessage> Shown => Messages.Where(m => !m.Hidden).ToList();
 }
@@ -34,17 +39,31 @@ public sealed class C680CasTracker
     // Known messages an inhibit hid, with the inhibit states that hid them.
     private readonly Dictionary<string, HashSet<string>> _frozen = new(StringComparer.Ordinal);
 
-    public void Reset() { _known.Clear(); _frozen.Clear(); }
+    // The source of the read the known messages came from: a read from the other source keys them differently.
+    private string? _source;
+
+    public void Reset() { _known.Clear(); _frozen.Clear(); _source = null; }
 
     /// <summary>Takes a read as the state the pilot knows, saying nothing (a baseline).</summary>
     public void Accept(C680CasSnapshot snap)
     {
         Reset();
+        _source = snap.Source;
         foreach (var m in snap.Shown) _known.TryAdd(m.Key, m);
     }
 
+    /// <summary>
+    /// What a read changed. A read from another source than the known messages' (the CAS system one poll, the screen
+    /// the next) keys the same messages differently (uuid or text), so it is taken as a new baseline, silently, never
+    /// as every standing message cleared and posted again ([C680-14]: nothing standing is re-read as new).
+    /// </summary>
     public List<C680CasChange> Step(C680CasSnapshot snap)
     {
+        if (!string.Equals(snap.Source, _source, StringComparison.Ordinal))
+        {
+            Accept(snap);
+            return new List<C680CasChange>();
+        }
         var shown = new Dictionary<string, C680CasMessage>(StringComparer.Ordinal);
         foreach (var m in snap.Messages) if (!m.Hidden) shown.TryAdd(m.Key, m);
         var hidden = new Dictionary<string, C680CasMessage>(StringComparer.Ordinal);
@@ -82,17 +101,23 @@ public static class C680CasDiff
 {
     /// <summary>
     /// The agent's row: "cls|key|state|text", state "shown", "new" (unacknowledged) or "hidden:a+b" (the inhibit states
-    /// hiding it); "inhibit|name" names an active inhibit state. An older or unprefixed "warning: TEXT" row reads as a
-    /// shown message keyed by its severity and text.
+    /// hiding it); "inhibit|name" names an active inhibit state; "source|system" or "source|screen" where the read came
+    /// from; "state=unavailable" (with "why=…") a CAS system whose severities cannot be named. An older or unprefixed
+    /// "warning: TEXT" row reads as a shown message keyed by its severity and text.
     /// </summary>
     public static C680CasSnapshot Parse(IEnumerable<string> rows)
     {
         var messages = new List<C680CasMessage>();
         var inhibits = new List<string>();
+        string? source = null;
+        bool unavailable = false;
         foreach (var row in rows)
         {
+            if (row == "state=unavailable") { unavailable = true; continue; }
+            if (row.StartsWith("why=", StringComparison.Ordinal)) continue;
             var p = row.Split('|', 4);
             if (p.Length == 2 && p[0] == "inhibit") { inhibits.Add(p[1]); continue; }
+            if (p.Length == 2 && p[0] == "source") { source = p[1]; continue; }
             if (p.Length == 4 && IsClass(p[0]))
             {
                 IReadOnlyList<string>? hiddenBy = p[2].StartsWith("hidden", StringComparison.Ordinal)
@@ -104,7 +129,8 @@ public static class C680CasDiff
             var (cls, text) = ParseRow(row);
             messages.Add(new C680CasMessage(cls, cls + ":" + text, text));
         }
-        return new C680CasSnapshot(messages, inhibits);
+        return unavailable ? new C680CasSnapshot(Array.Empty<C680CasMessage>(), Array.Empty<string>(), source, Unavailable: true)
+                           : new C680CasSnapshot(messages, inhibits, source);
     }
 
     private static bool IsClass(string s) => s is "warning" or "caution" or "advisory" or "status";

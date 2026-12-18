@@ -14,9 +14,10 @@
 //     .suppressed; activeInhibitStates: the inhibit states now set (takeoff-op-inhibit, landing-op-inhibit, ...);
 //     registeredAlerts.get(uuid).inhibitedBy: the states that hide that alert.
 // Rows: "cls|uuid|shown|text", "cls|uuid|new|text" (a warning or caution not acknowledged, flashing),
-// "cls|uuid|hidden:state+state|text", and "inhibit|state" per active state.
+// "cls|uuid|hidden:state+state|text", "inhibit|state" per active state, and "source|system" last.
 // Without the CAS system (another G3000 build) the screen is read: .full-cas-display-2-list's visible
-// .cas-display-2-msg rows (severity -warning / -caution / -advisory, -new while unacknowledged; measured 2026-09-10).
+// .cas-display-2-msg rows (severity -warning / -caution / -advisory, -new while unacknowledged; measured 2026-09-10),
+// keyed by their text, and "source|screen" last.
 // ES5 ONLY (Chromium 49). Returns "MSFSBA_DISP_INSTALLED".
 (function () {
   "use strict";
@@ -36,9 +37,11 @@
     var cs = inst && inst.casSystem;
     return cs && cs.casActiveMessageSubject && typeof cs.casActiveMessageSubject.getArray === "function" ? cs : null;
   }
-  // The page's own AnnunciationType names it (msfssdk: Warning, Caution, Advisory, SafeOp), reverse-mapped.
+  // The page's own AnnunciationType names it (msfssdk: Warning, Caution, Advisory, SafeOp), reverse-mapped. Without it
+  // no severity can be told: the read reports itself unavailable (A.cas), never every message as status.
+  function annunciationType() { return window.msfssdk && window.msfssdk.AnnunciationType; }
   function clsOf(priority) {
-    var e = window.msfssdk && window.msfssdk.AnnunciationType, n = e ? e[priority] : undefined;
+    var e = annunciationType(), n = e ? e[priority] : undefined;
     if (n === "Warning") return "warning"; if (n === "Caution") return "caution"; if (n === "Advisory") return "advisory";
     return "status";
   }
@@ -87,13 +90,19 @@
     }
     return out;
   }
+  // The last row names the source, "source|system" or "source|screen": the two key a message differently (uuid or
+  // text), so the tracker re-baselines when the source changes instead of saying every message cleared and posted.
+  // A CAS system whose severities cannot be named reads "state=unavailable" and "why=…", as the MFD agent's FMA does.
   A.cas = function () {
     try {
       var cs = casSystem();
-      return JSON.stringify({ ok: true, source: cs ? "system" : "screen", rows: cs ? fromSystem(cs) : fromScreen() });
+      if (cs && !annunciationType()) return JSON.stringify({ ok: true, source: "system", rows: ["state=unavailable", "why=no msfssdk AnnunciationType on the page"] });
+      var source = cs ? "system" : "screen", rows = cs ? fromSystem(cs) : fromScreen();
+      rows.push("source|" + source);
+      return JSON.stringify({ ok: true, source: source, rows: rows });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
   };
-  // The shared contract: one row per message (above), one per active inhibit.
+  // The shared contract: one row per message (above), one per active inhibit, the source last.
   A.scrape = function () {
     var r = JSON.parse(A.cas());
     return JSON.stringify({ ok: r.ok, rows: r.rows, error: r.error });
