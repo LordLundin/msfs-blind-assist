@@ -10,7 +10,9 @@
 // strip .bottom-info holds .bottom-info-cell-a-slot-left (TAS, GS) and -right (the wind), .time-info (TMR,
 // UTC), .nav-status (the active leg, DIS, ETE), .nav-dme-info and the two .bottom-info-bearing-info-wrapper
 // (bearing pointers 1 and 2). A blank field is underscores; the C# side words those.
-// ES5 ONLY (Chromium 49). Returns "MSFSBA_DISP_INSTALLED".
+// Syntax: ES5 (no let/const, arrows, classes or template strings) plus function declarations inside blocks under
+// strict mode (wind()'s arrow), which Coherent GT's Chromium 49 runs: this agent has read the live PFD since
+// 2026-12-11. Returns "MSFSBA_DISP_INSTALLED".
 (function () {
   "use strict";
   var A = {}; A.VERSION = 1;
@@ -60,7 +62,7 @@
     if (o1 && visible(o1)) {
       var parts = [], hw = one(o1, ".wind-option1-headwind"), xw = one(o1, ".wind-option1-crosswind");
       function arrow(side) { var a = o1.querySelector(".wind-option1-arrow-" + side); return a && visible(a); }
-      if (hw) parts.push((arrow("top") ? "tailwind " : arrow("bottom") ? "headwind " : "headwind ") + hw);
+      if (hw) parts.push((arrow("top") ? "tailwind " : "headwind ") + hw);
       if (xw) parts.push("crosswind " + xw + (arrow("left") ? " from the right" : arrow("right") ? " from the left" : ""));
       return parts.length ? "Wind: " + parts.join(", ") : "";
     }

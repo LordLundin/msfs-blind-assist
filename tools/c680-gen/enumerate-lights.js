@@ -8,11 +8,12 @@
 // The GMC 7200's own lamps come from the sim's Asobo Autopilot templates, read when found (C680_ASOBO, or beside
 // the package on MSFS 2020); an ASOBO_GT_ primitive lighting from a bare simvar (EMISSIVE_SIMVAR) reads as (A:<it>, Bool).
 // The C680LightsAudit test classifies them against the definition's variables.
-// Run: node tools/c680-gen/enumerate-lights.js   (C680_PKG overrides the package folder)
+// Run: node tools/c680-gen/enumerate-lights.js   (C680_PKG overrides the package folder; MSFS 2020's Community
+// folder is tried when the 2024 one is absent; exit 2 when there is no package)
 const fs = require('fs'), path = require('path');
-const pkg = process.env.C680_PKG || path.join(process.env.LOCALAPPDATA,
-  'Packages/Microsoft.Limitless_8wekyb3d8bbwe/LocalCache/Packages/Community/skyward-cessna-citation-c680');
-const model = path.join(pkg, 'SimObjects/Airplanes/cessna-citation-c680/model');
+const locate = require('./c680-package');
+const pkg = locate.packageFolder();
+const model = locate.modelFolder(pkg);
 
 // ---- a small XML reader: elements, attributes, text; comments and the prolog dropped ----
 function parseXml(src) {

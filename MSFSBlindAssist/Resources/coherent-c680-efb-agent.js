@@ -636,6 +636,8 @@
     for (i = 0; i < gs.length; i++) {
       var g = gs[i]; if (!visible(g)) continue;
       var gl = one(g, ".gas-gauge-label"), val = g.querySelector("[id$='-value-svg']");
+      // The gauge draws a bare number: the vendor's EFB.js (1.0.7, read 2026-12-18) divides the tank's pascals by 6895,
+      // so its figure is PSI, a unit the page never writes.
       var gr = [textItem(cap(gl) + ": " + (val ? clean(val.textContent) + " PSI" : "no reading"), "gas:" + gl)];
       var fb = g.querySelectorAll("button");
       for (q = 0; q < fb.length; q++) if (visible(fb[q])) gr.push(btnItem(fb[q], buttonLabel(fb[q])));
@@ -946,7 +948,6 @@
     ev(document, "mouseup", x);
     return "ok";
   };
-  A.ping = function () { return "pong"; };
   window.__MSFSBA_C680_EFB = A;
   return "MSFSBA_C680_EFB_INSTALLED";
 })();

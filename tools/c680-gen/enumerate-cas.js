@@ -6,15 +6,9 @@
 // The C680CasLampPairsTests test compares this list with the definition's announced lights: a light
 // whose words name a CAS message must be paired with it, so the two never speak the same thing twice.
 // Run: node tools/c680-gen/enumerate-cas.js   (C680_PKG overrides the package folder; MSFS 2020's
-// Community folder is tried when the 2024 one is absent)
+// Community folder is tried when the 2024 one is absent; exit 2 when there is no package)
 const fs = require('fs'), path = require('path');
-const candidates = [
-  process.env.C680_PKG,
-  path.join(process.env.LOCALAPPDATA || '', 'Packages/Microsoft.Limitless_8wekyb3d8bbwe/LocalCache/Packages/Community/skyward-cessna-citation-c680'),
-  path.join(process.env.APPDATA || '', 'Microsoft Flight Simulator/Packages/Community/skyward-cessna-citation-c680'),
-].filter(Boolean);
-const pkg = candidates.find(p => fs.existsSync(p));
-if (!pkg) { console.error('no C680 package in ' + candidates.join(' or ')); process.exit(2); }
+const pkg = require('./c680-package').packageFolder();
 const files = [
   path.join(pkg, 'SimObjects/Airplanes/cessna-citation-c680/panel/Instruments/G3000/Plugins/SovereignMfdPlugins.js'),
   path.join(pkg, 'html_ui/Pages/VCockpit/Instruments/G3000/Plugins/SovereignMfdPlugins.js'),
