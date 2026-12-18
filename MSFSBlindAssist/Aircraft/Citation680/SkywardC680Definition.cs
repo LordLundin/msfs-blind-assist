@@ -164,8 +164,13 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
             After(CoverReadBackMs, () => simConnect.RequestVariable(varKey, forceUpdate: true));
             return true;
         }
+        // Any STBY PWR pick, in either simulator, ends a running Test hold or 2020 closed loop at its next step: on 2024
+        // an On or Off pick goes out below as a plain write, and the hold's timer would write Test over it, then Off.
+        if (varKey == "C680_STBY_PWR") _standbyGeneration++;
         if (varKey == "C680_STBY_PWR" && value > 1.5) { HoldStandbyTest(simConnect); return true; }
         if (varKey == "C680_STBY_PWR" && Sim == C680Sim.Fs2020) { SetStandbyFs2020(value > 0.5 ? 1 : 0, simConnect); return true; }
+        // A typed squawk with an 8 or a 9 (or not a whole code) is refused and said, never sent (C680Commands.SquawkRefusal).
+        if (varKey == "C680_XPDR_SET" && C680Commands.SquawkRefusal(value) is { } badSquawk) { announcer.AnnounceImmediate(badSquawk); return true; }
         if (varKey == "C680_TRIM_PITCH_SET")
         {
             RunCommands(varKey, value, simConnect);
@@ -269,7 +274,7 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         t.Start();
     }
 
-    // Each STBY PWR pick or Test hold takes a new number; an older closed loop or hold stops at its next step.
+    // Each STBY PWR pick (RouteUIVariableSet), Test hold and 2020 closed loop takes a new number; an older closed loop or hold stops at its next step.
     private int _standbyGeneration;
 
     /// <summary>
@@ -394,13 +399,24 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         if (IsCasPseudoVariable(varName)) return true;   // the Ctrl+M rows carry mutes only; the CAS monitor speaks
         if (IsFmaPseudoVariable(varName)) return true;   // likewise the FMA monitor
         if (IsAnnouncePseudoVariable(varName)) return true;   // likewise the gear line's mute row
-        if (AnnounceStallWarning(varName, announcer)) return true;   // the shakers: the aircraft's own stall warning
-        if (StageAnnouncement(varName, value, announcer)) return true;   // a settled reading or a gear leg ([C680-45], [C680-46])
-        if (IsSilentCachedReadout(varName)) return true;
-        if (SpokenByUs(varName, DateTime.UtcNow)) return true;   // BA's own line just said it (the Speed Source a typed speed switched)
-        if (FmaSpeaksFor(varName)) return true;          // a mode row: the FMA line says it, once (CORE-7)
-        if (AnnounceModeRow(varName, modeRowBefore, value, announcer)) return true;   // the FMA muted or unread: the row says it
-        if (AnnounceCasVoicedLamp(varName, value, announcer)) return true;   // a light the CAS has a message for: said once between them ([C680-47])
+        // After a flight load or a reconnect the definition's own announcers re-baseline silently (OnSimContextReset);
+        // the generic path below is MainForm's and stays as it is.
+        bool rebaselining = _rebaseline.Settling;
+        if (rebaselining) _rebaseline.NoteChange();
+        bool ownerMuteBefore = announcer.OwnerMute;
+        if (rebaselining) announcer.OwnerMute = true;
+        try
+        {
+            if (AnnounceStallWarning(varName, announcer)) return true;   // the shakers: the aircraft's own stall warning
+            if (StageAnnouncement(varName, value, announcer, adoptSilently: rebaselining)) return true;   // a settled reading or a gear leg ([C680-45], [C680-46])
+            if (IsSilentCachedReadout(varName)) return true;
+            if (SpokenByUs(varName, DateTime.UtcNow)) return true;   // BA's own line just said it (the Speed Source a typed speed switched)
+            if (FmaSpeaksFor(varName)) return true;          // a mode row: the FMA line says it, once (CORE-7)
+            if (rebaselining && FmaModeRows.Contains(varName)) return true;   // its baseline moved on above, unspoken
+            if (AnnounceModeRow(varName, modeRowBefore, value, announcer)) return true;   // the FMA muted or unread: the row says it
+            if (AnnounceCasVoicedLamp(varName, value, announcer)) return true;   // a light the CAS has a message for: said once between them ([C680-47])
+        }
+        finally { announcer.OwnerMute = ownerMuteBefore; }
         return base.ProcessSimVarUpdate(varName, value, announcer);
     }
 

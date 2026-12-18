@@ -72,15 +72,22 @@ public sealed class C680ModeRowTests
         }
     }
 
+    // A flight load or a reconnect: what the new flight delivers re-baselines silently, and once the aircraft has gone
+    // quiet a change speaks against it; a row the load did not change keeps its baseline, so its first change speaks.
     [Fact]
-    public void AResetMakesTheNextReadingABaseline()
+    public void AFlightLoadReBaselinesSilentlyAndKeepsTheBaselines()
     {
         var def = new SkywardC680Definition();
         var speech = new SpeechCapture();
         def.ProcessSimVarUpdate(SkywardC680Definition.GsActiveKey, 0, speech);
-        def.ResetAnnouncementBaselines();
-        def.ProcessSimVarUpdate(SkywardC680Definition.GsActiveKey, 1, speech);
+        def.ProcessSimVarUpdate(SkywardC680Definition.GsArmedKey, 0, speech);
+        def.OnSimContextReset();
+        def.ProcessSimVarUpdate(SkywardC680Definition.GsActiveKey, 1, speech);   // the new flight's value
         Assert.Empty(speech.All);
+        for (int cycle = 0; cycle < 10; cycle++) def.OnContinuousBatchDelivered(1);   // the aircraft has gone quiet
+        def.ProcessSimVarUpdate(SkywardC680Definition.GsArmedKey, 1, speech);   // unchanged by the load: its baseline stays
+        def.ProcessSimVarUpdate(SkywardC680Definition.GsActiveKey, 0, speech);
+        Assert.Equal(new[] { "Glideslope or Glidepath: Armed", "Glideslope or Glidepath Capture: Not captured" }, speech.All);
     }
 
     private static void UnderCulture(string name, Action action)

@@ -103,13 +103,7 @@ public partial class SkywardC680Definition
         return before;
     }
 
-    /// <summary>A reconnect or a new flight: the next readings are a baseline, as MainForm's monitor resets.</summary>
-    public override void ResetAnnouncementBaselines()
-    {
-        base.ResetAnnouncementBaselines();
-        _modeRowBaseline.Clear();
-        _stallWarningSaid = false;
-    }
+    // A reconnect or a new flight re-baselines this silently, with the other announcers (OnSimContextReset, the Announce partial).
 
     internal const string GsArmedKey = "C680_AP_GS_ARMED", GsActiveKey = "C680_AP_GS";
 

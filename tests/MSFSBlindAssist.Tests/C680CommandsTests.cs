@@ -55,6 +55,30 @@ public class C680CommandsTests
     public void ReverserPositionIsReadFromTheSignedLever(double leverPercent, double expectedKey)
         => Assert.Equal(expectedKey, C680Commands.ReverserKey(leverPercent));
 
+    // A squawk is four octal digits: 1289 is refused and nothing is sent, never another code.
+    [Theory]
+    [InlineData(1200.0, "4608 (>K:XPNDR_SET)")]   // 0x1200
+    [InlineData(7777.0, "30583 (>K:XPNDR_SET)")]  // 0x7777
+    [InlineData(0.0, "0 (>K:XPNDR_SET)")]
+    public void AValidSquawkIsSentAsItsBcd(double typed, string code)
+    {
+        Assert.Null(C680Commands.SquawkRefusal(typed));
+        Assert.Equal(code, C680Commands.For("C680_XPDR_SET", typed, Fs2024).Single().Code);
+    }
+
+    [Theory]
+    [InlineData(1289.0)]
+    [InlineData(8000.0)]
+    [InlineData(7778.0)]
+    [InlineData(-1.0)]
+    [InlineData(1200.5)]
+    [InlineData(double.NaN)]
+    public void ASquawkWithANonOctalDigitIsRefusedAndNeverSent(double typed)
+    {
+        Assert.Equal("Squawk codes use the digits 0 to 7: enter 0000 to 7777", C680Commands.SquawkRefusal(typed));
+        Assert.Empty(C680Commands.For("C680_XPDR_SET", typed, Fs2024));
+    }
+
     [Fact]
     public void StarterDisengageWritesTheLVarThePluginReads()
     {

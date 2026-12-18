@@ -35,6 +35,35 @@ public class C680CasDiffTests
             Said(t, S(M("caution:PARK BRAKE LOW PRESS"), M("warning:ENGINE FIRE:L"))));
     }
 
+    // The CAS system keys a message by uuid, the screen fallback by text: a poll read from the other source is a new
+    // baseline, never every standing message said cleared and then posted again.
+    [Fact]
+    public void AReadFromAnotherSourceReBaselinesSilently()
+    {
+        var t = new C680CasTracker();
+        t.Accept(C680CasDiff.Parse(new[] { "caution|uuid-park|shown|PARK BRAKE LOW PRESS", "source|system" }));
+        Assert.Empty(Said(t, C680CasDiff.Parse(new[] { "caution|PARK BRAKE LOW PRESS|shown|PARK BRAKE LOW PRESS", "source|screen" })));
+        Assert.Empty(Said(t, C680CasDiff.Parse(new[] { "caution|uuid-park|shown|PARK BRAKE LOW PRESS", "source|system" })));
+        Assert.Equal(new[] { "Caution cleared: PARK BRAKE LOW PRESS" }, Said(t, C680CasDiff.Parse(new[] { "source|system" })));
+    }
+
+    [Fact]
+    public void TheSourceRowIsRead()
+    {
+        Assert.Equal("system", C680CasDiff.Parse(new[] { "warning|fire|new|ENGINE FIRE L", "source|system" }).Source);
+        Assert.Equal("screen", C680CasDiff.Parse(new[] { "source|screen" }).Source);
+        Assert.Null(C680CasDiff.Parse(new[] { "warning: ENGINE FIRE L" }).Source);
+    }
+
+    // Without the page's AnnunciationType no severity can be told: the read is unavailable, never every message "status".
+    [Fact]
+    public void AnUnavailableReadReadsNothing()
+    {
+        var snap = C680CasDiff.Parse(new[] { "state=unavailable", "why=no msfssdk AnnunciationType on the page" });
+        Assert.True(snap.Unavailable);
+        Assert.Empty(snap.Messages);
+    }
+
     [Fact]
     public void AClassChangeOnTheSameAlertIsAPostAndAClear()
     {

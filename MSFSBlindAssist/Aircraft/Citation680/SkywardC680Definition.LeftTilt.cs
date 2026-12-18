@@ -244,7 +244,9 @@ public partial class SkywardC680Definition
         ConfirmedBy(v, "C680_EXT_PWR", "C680_EXT_PWR_LIGHT");
         ConfirmedBy(v, "C680_STARTER_L", "C680_STARTER_L_ON");
         ConfirmedBy(v, "C680_STARTER_R", "C680_STARTER_R_ON");
-        ConfirmedBy(v, "C680_STARTER_DISENG", "C680_STARTER_L_ON");   // a running starter's light goes out
+        // A running starter's light goes out: the right one's while it cranks, else the left one's (with neither
+        // cranking nothing moves, and the press says "pressed" once its wait is over).
+        ConfirmedBy(v, "C680_STARTER_DISENG", "C680_STARTER_L_ON", "C680_STARTER_R_ON", "C680_STARTER_R_ON");
 
         // Buttons whose cockpit logic gives them a light show it in their label ("Left ENGINE STARTER: Cranking"):
         // EXT PWR its connected legend (SOV_Logic.xml ELECTRICAL_Switch_ExternalPower_1 SEQ1, SW_SOV_EXT_GEN_CONN), each

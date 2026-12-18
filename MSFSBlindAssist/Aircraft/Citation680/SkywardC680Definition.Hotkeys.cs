@@ -76,12 +76,8 @@ public partial class SkywardC680Definition
                 return true;
             }
             case HotkeyAction.ReadFlaps:
-            {
-                double? idx = ReadNow(sc, "C680_FLAPS"); double? deg = ReadNow(sc, "C680_FLAP_DEG");
-                string pos = idx == null ? "not yet read" : (int)Math.Round(idx.Value) switch { 0 => "up", 1 => "1", 2 => "2", _ => "full" };
-                ann.AnnounceImmediate($"Flaps {pos}, {N(deg)} degrees");
+                ann.AnnounceImmediate(FlapsReadout(ReadNow(sc, FlapsKey), ReadNow(sc, "C680_FLAP_DEG")));
                 return true;
-            }
             case HotkeyAction.ReadGear:
             {
                 double? handle = ReadNow(sc, "C680_GEAR");
@@ -109,18 +105,14 @@ public partial class SkywardC680Definition
                 return true;
             }
             case HotkeyAction.ReadSquawkCode:
-            {
-                double? code = ReadNow(sc, "C680_XPDR_CODE"); double? state = ReadNow(sc, "C680_XPDR_STATE");
-                string mode = state == null ? "" : (int)Math.Round(state.Value) switch { 0 => "off", 1 => "standby", 2 => "test", 3 => "on", 4 => "alt", 5 => "ground", _ => "" };
-                ann.AnnounceImmediate(code == null ? "Squawk not yet read" : $"Squawk {((int)Math.Round(code.Value)).ToString("X4")}{(mode.Length > 0 ? ", " + mode : "")}");
+                ann.AnnounceImmediate(SquawkReadout(ReadNow(sc, SquawkKey), ReadNow(sc, TransponderModeKey)));
                 return true;
-            }
             case HotkeyAction.ReadDistanceToDest:
             {
-                // The G3000 publishes no destination distance (GPS FLIGHT PLAN TOTAL DISTANCE reads 0,
-                // measured in flight 2026-09-15): it is summed from the FMS's own legs on the MFD view, which also says
-                // whether there is a plan. Never gated on the stock GPS IS ACTIVE FLIGHT PLAN: it read 0 with a plan
-                // loaded over ACARS and flown on LNAV (live 2026-12-10).
+                // The stock GPS FLIGHT PLAN TOTAL DISTANCE reads 0 (measured in flight 2026-09-15): the distance is the
+                // avionics' own L:WT_LNavData_Destination_Distance, read with the plan on the MFD view, which also says
+                // whether there is a plan ([C680-12]). Never gated on the stock GPS IS ACTIVE FLIGHT PLAN: it read 0
+                // with a plan loaded over ACARS and flown on LNAV (live 2026-12-10).
                 _ = SpeakDestinationAsync(sc, ann);
                 return true;
             }
@@ -284,8 +276,8 @@ public partial class SkywardC680Definition
         return VerticalSpeedWords(v);
     }
 
-    /// <summary>Output P: N1 and N2 from the cached engine rows (the values the MFD strip shows), the levers
-    /// (on-request rows) read now.</summary>
+    /// <summary>Output P: N1 and N2 from the cached engine rows (the values the MFD strip shows), the levers read
+    /// fresh from the simulator (the batch caches them too, a second old at most).</summary>
     private async Task SpeakEnginesAsync(SimConnectManager sc, ScreenReaderAnnouncer ann)
     {
         var levers = new[] { "C680_THR_L", "C680_THR_R" }.Select(k => sc.ReadFreshAsync(k, PfdReadTimeoutMs)).ToArray();
@@ -349,12 +341,29 @@ public partial class SkywardC680Definition
 
     private static string Kg(double? lb) => lb == null ? "not read" : (lb.Value / 2.20462).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
 
-    private static string Hm(double? seconds)
+    internal const string FlapsKey = "C680_FLAPS", TransponderModeKey = "C680_XPDR_STATE";
+
+    /// <summary>
+    /// Output Shift+F's flaps: "Flaps up, 0 degrees", the position in the Flap Selector row's own words
+    /// (<see cref="FlapsKey"/>'s ValueDescriptions), lower case as spoken mid-sentence. Invariant culture.
+    /// </summary>
+    internal string FlapsReadout(double? selector, double? degrees)
+        => $"Flaps {(selector is { } s ? RowWords(FlapsKey, s)?.ToLowerInvariant() ?? "not yet read" : "not yet read")}, {N(degrees)} degrees";
+
+    /// <summary>
+    /// Output squawk: "Squawk 1200, alt", the code as the transponder shows it (<see cref="SquawkWords"/>, the row's own
+    /// display) and the mode in the Transponder Mode row's own words, lower case; the mode left out while unread.
+    /// </summary>
+    internal string SquawkReadout(double? code, double? mode)
     {
-        if (seconds == null || seconds <= 0) return "time not available";
-        var t = TimeSpan.FromSeconds(seconds.Value);
-        return t.TotalHours >= 1 ? $"{(int)t.TotalHours} hours {t.Minutes} minutes" : $"{t.Minutes} minutes";
+        if (code is not { } c) return "Squawk not yet read";
+        string? words = mode is { } m ? RowWords(TransponderModeKey, m)?.ToLowerInvariant() : null;
+        return $"Squawk {SquawkWords(c)}{(words is { Length: > 0 } ? ", " + words : "")}";
     }
+
+    /// <summary>A row's own word for a value (its ValueDescriptions), or null for none.</summary>
+    private string? RowWords(string key, double value)
+        => GetVariables().TryGetValue(key, out var def) && def.ValueDescriptions.TryGetValue(Math.Round(value), out var w) ? w : null;
 
     // ---- Ctrl+B: all three altimeters (both PFDs and the standby) from one entry, or standard from its button.
 

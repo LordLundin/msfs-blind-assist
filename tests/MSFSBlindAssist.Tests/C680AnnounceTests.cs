@@ -98,6 +98,24 @@ public class C680AnnounceTests
         Assert.Empty(s.Flush(5000));
     }
 
+    // A flight load or a reconnect: the new flight's reading is adopted unspoken, and a value the load did not
+    // deliver keeps its baseline, so its next change still speaks.
+    [Fact]
+    public void AnAdoptedReadingIsTheNewBaselineAndTheOthersStay()
+    {
+        var s = new C680Settle();
+        s.Stage("COM", "118.300", 0);
+        s.Stage("NAV", "110.500", 0);
+        s.Stage("COM", "121.800", 100);                  // waiting when the flight loads
+        s.CancelPending();
+        Assert.False(s.HasPending);
+        s.Adopt("COM", "124.350");                        // the new flight's frequency
+        Assert.Empty(s.Flush(5000));
+        Assert.Null(s.Stage("COM", "124.350", 6000));     // back at the adopted words: nothing
+        s.Stage("NAV", "111.900", 6000);                  // never re-delivered by the load: its baseline stayed
+        Assert.Equal(new[] { ("NAV", "111.900") }, s.Flush(6000 + C680Settle.SettleMs));
+    }
+
     [Fact]
     public void AKnobSweepSpeaksOnlyWhereItComesToRest()
     {

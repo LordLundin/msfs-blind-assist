@@ -39,11 +39,16 @@ public sealed class C680CasMonitor : IDisposable
     public IReadOnlyList<C680CasMessage> Shown => _shown;
 
     /// <summary>The list has been read and the PFD is connected: a message posted now will be spoken (a fire light leaves its fire to it, [C680-47]).</summary>
-    public bool IsReading => _baselined && _client?.IsConnected == true;
+    public bool IsReading => _baselined && !_unavailable && _client?.IsConnected == true;
 
     /// <summary>The PFD is connected and its list is about to be read: the first read, or the one after a power loss.
-    /// A light paired with a CAS message waits for it; a CAS that cannot be read (never connected, or lost) never makes it wait.</summary>
-    public bool AwaitingFirstRead => _client?.IsConnected == true && (!_baselined || _rebaselineAfterPowerLoss);
+    /// A light paired with a CAS message waits for it; a CAS that cannot be read (never connected, lost, or its
+    /// severities unnamed) never makes it wait.</summary>
+    public bool AwaitingFirstRead => _client?.IsConnected == true && !_unavailable && (!_baselined || _rebaselineAfterPowerLoss);
+
+    // The last read said the CAS system's severities cannot be named (C680CasSnapshot.Unavailable): nothing is spoken
+    // from it, and the lights the CAS would say speak themselves ([C680-47]).
+    private bool _unavailable;
 
     /// <summary>Raised on the UI thread after every change to the list.</summary>
     public event Action? Changed;
@@ -61,6 +66,8 @@ public sealed class C680CasMonitor : IDisposable
     /// <summary>One read of the CAS: the baseline, or what changed since the last.</summary>
     internal void Process(C680CasSnapshot snap)
     {
+        _unavailable = snap.Unavailable;
+        if (snap.Unavailable) return;   // the known list stays as it was: nothing was read
         var shown = snap.Shown.ToList();
         // After a power loss the list the displays bring back is a new baseline, as at first power-up: its messages are
         // the state the aircraft woke in, not news (live 2026-12-09: six lines at battery on).
