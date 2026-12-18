@@ -123,7 +123,7 @@ public partial class SkywardC680Definition
         (CabinPanel, new[] { "C680_CABIN_OVERHEAD", "C680_CABIN_OVERHEAD_BRT", "C680_LIGHT_ENTRY", "C680_MUSIC_VOL", "C680_LIGHT_VANITY", "C680_LIGHT_BAG" }),
         // ---- Crew Seat, and the EFB's aircraft options (no cockpit switch)
         (SeatPanel, new[] { "C680_SEAT" }),
-        (OptionsPanel, new[] { "C680_AT_LOCK", "C680_TILLER", "C680_OXY_TWO" }),
+        (OptionsPanel, new[] { "C680_AT_LOCK", "C680_TILLER", "C680_OXY_TWO", "C680_SOUND_ANC" }),
     };
 
     /// <summary>The status rows each panel shows; the Electrical and APU rows differ by simulator (C680ElectricalSources).</summary>

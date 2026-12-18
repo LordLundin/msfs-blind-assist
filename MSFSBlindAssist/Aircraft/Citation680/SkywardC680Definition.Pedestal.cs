@@ -49,6 +49,9 @@ public partial class SkywardC680Definition
         Settle(v, "C680_REV_L_DOOR");
         Settle(v, "C680_REV_R_DOOR");
         AddSwitch(v, "C680_AT_LOCK", "SW_SOV_CONFIG_LOCK_THROTTLE_ON_AT", "Lock Throttle On Autothrottle");
+        // The EFB's Audio Settings "Active Noise Cancellation" (EFB.html settings-selector on this L:var, 0 Off, 1 When
+        // Seated, 2 Always), the headset simulation; the aircraft does not keep it between sessions (user 2026-12-18).
+        AddSelector(v, "C680_SOUND_ANC", "SW_SOV_CONFIG_SOUND_ANC", "Active Noise Cancellation", new[] { "Off", "When Seated", "Always" });
         // The Thrust panel's N1 rows show what the MFD's N1 gauges show (DisplayedN1).
         AddSimReadout(v, "C680_N1_TGT_L", DisplayedN1(1), "Left N1", "percent", "F1");
         AddSimReadout(v, "C680_N1_TGT_R", DisplayedN1(2), "Right N1", "percent", "F1");
