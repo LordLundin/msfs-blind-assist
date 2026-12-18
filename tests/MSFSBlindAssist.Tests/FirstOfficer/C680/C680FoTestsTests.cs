@@ -188,12 +188,20 @@ public class C680FoTestsTests
             Presses[test] = Presses.GetValueOrDefault(test) + 1;
             if (_running == test) { _running = null; _lvar = _status = false; Buttons[test] = "Done"; return Task.FromResult("ok"); }
             var run = Runs[test];
+            if (run.Shows == "ignored") return Task.FromResult("ok");   // the press lands, the test never starts
+            Begin(test);
+            return Task.FromResult("ok");
+        }
+
+        /// <summary>Starts a test as its press would, without a press (one the pilot started on the page).</summary>
+        public void Begin(string test)
+        {
+            var run = Runs[test];
             _running = test; _left = run.Polls;
             // How the sim shows it running: the button, the page Status or only the test L:var.
             if (run.Shows == "button") Buttons[test] = "In Progress";
             _status = run.Shows == "status";
             _lvar = run.Shows == "lvar";
-            return Task.FromResult("ok");
         }
 
         public Task<bool> Run(List<string> said)
@@ -240,6 +248,69 @@ public class C680FoTestsTests
         Assert.True(await page.Run(said));
         Assert.Equal(new[] { "Engine Fire test: did not finish.", "Overspeed test: passed." }, said);
         Assert.Equal(1, page.Presses["Engine Fire"]);   // never pressed again to end it
+    }
+
+    [Fact]
+    public async Task A_test_already_running_is_watched_to_its_end_never_pressed()
+    {
+        var page = new FakePage();
+        page.Buttons["Stall Warn"] = "blank"; page.Runs["Stall Warn"] = (6, "Done", "button");
+        page.Title = C680SystemTests.PageTitle;
+        page.Begin("Stall Warn");
+        var said = new List<string>();
+        Assert.True(await page.Run(said));
+        Assert.Equal(new[] { "Stall Warn test: passed." }, said);
+        Assert.False(page.Presses.ContainsKey("Stall Warn"));   // a press would have stopped it
+    }
+
+    [Fact]
+    public async Task A_test_that_never_starts_is_not_given_its_old_result()
+    {
+        var page = new FakePage();
+        page.Buttons["Engine Fire"] = "Pass"; page.Runs["Engine Fire"] = (4, "Pass", "ignored");
+        var said = new List<string>();
+        Assert.True(await page.Run(said));
+        Assert.Equal(new[] { "Engine Fire test: did not run." }, said);
+        Assert.Equal(1, page.Presses["Engine Fire"]);
+    }
+
+    [Fact]
+    public void A_result_counts_only_when_this_run_made_it()
+    {
+        const C680SystemTests.State Pass = C680SystemTests.State.Passed, Fail = C680SystemTests.State.Failed, NotRun = C680SystemTests.State.NotRun;
+        Assert.Null(C680SystemTests.ResultOfThisRun(Pass, Pass, seenRunning: false));   // an earlier run's result
+        Assert.Equal(Pass, C680SystemTests.ResultOfThisRun(Pass, Pass, seenRunning: true));
+        Assert.Equal(Fail, C680SystemTests.ResultOfThisRun(NotRun, Fail, seenRunning: false));   // quicker than a poll
+    }
+
+    [Fact]
+    public async Task A_stop_inside_the_autopilot_test_disconnects_it_and_puts_the_flight_directors_back()
+    {
+        var host = new FakeHost();
+        host.Values["C680_AP_FD_L"] = 0; host.Values["C680_AP_FD_R"] = 1;
+        using var stop = new CancellationTokenSource();
+        host.OnWrite = (k, v) =>
+        {
+            if (k == "C680_AP_MASTER") { host.Values["C680_AP_FD_L"] = 1; stop.Cancel(); }   // stopped before it was seen engaged
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => C680FoTests.RunAsync(C680FoTests.Autopilot, host, stop.Token));
+        Assert.Equal(new[] { ("C680_AP_MASTER", 1), ("C680_AP_DISC", 1), ("C680_AP_FD_L", 0) }, host.Writes);
+        Assert.Empty(host.Said);
+    }
+
+    [Fact]
+    public async Task A_stop_after_the_disconnect_press_does_not_press_it_again()
+    {
+        var host = new FakeHost();
+        host.Values["C680_AP_FD_L"] = 1; host.Values["C680_AP_FD_R"] = 1;
+        using var stop = new CancellationTokenSource();
+        host.OnWrite = (k, v) =>
+        {
+            if (k == "C680_AP_MASTER") host.Values["C680_AP_MASTER"] = 1;
+            if (k == "C680_AP_DISC") stop.Cancel();
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => C680FoTests.RunAsync(C680FoTests.Autopilot, host, stop.Token));
+        Assert.Equal(new[] { ("C680_AP_MASTER", 1), ("C680_AP_DISC", 1) }, host.Writes);
     }
 
     [Fact]
