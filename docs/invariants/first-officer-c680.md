@@ -10,7 +10,11 @@ The step's narration is the one voice: the write runs under `ScreenReaderAnnounc
 
 A test key (`C680FoTests.Keys`, since 2026-12-16) is no control and never reaches the definition: the executor runs the test, and the test's own writes (the standby power switch, the CVR test button, the APU knob, the autopilot and its yoke disconnect, the flight directors) go through `Apply` like every other.
 
-Pinned by `C680FoStructureTests.Every_control_a_step_writes_is_a_definition_variable`. Not unit-tested: that each write lands in the sim (CORE-5).
+An avionics setting (the radar, the traffic mode, `C680AvionicsSettings`) leaves through the MFD view, which answers after `HandleUIVariableSet` has returned. Until 2026-12-18 the definition sent it fire-and-forget and claimed the write, so a view that was not connected logged a line while the step was spoken and ticked as done. The definition now keeps the send (`AvionicsSendResultAsync`) and the executor awaits it: done once the view says sent, or once a send queued behind the view's listener went out within 3 s (`SendAndConfirmAsync`); otherwise the step fails and is spoken as a skip. Never a quiet success.
+
+The engine start's abort (FOC-6) writes under the same gate and 200 ms pacing as every dispatch: a flow's stop awaits the gate; the window's close, on the UI thread with the executor detached right after, takes it if it comes within a second and paces by sleeping.
+
+Pinned by `C680FoStructureTests.Every_control_a_step_writes_is_a_definition_variable`, `C680AvionicsSettingsTests` (the send's answers) and `C680FoStartAbortTests`. Not unit-tested: that each write lands in the sim (CORE-5).
 
 ## FOC-2 (retired: the owner replaced the vendor short-card read-backs with BA's own state read-backs, 2026-12-16; see FOC-8)
 
@@ -105,7 +109,9 @@ Added 2026-12-16 (the owner: the tests the First Officer can run and read are it
 
 The watches ask the simulator for fresh reads every 250 ms, so a lamp lit for a second is not missed between the window's 1 Hz polls. Not measured: the System Tests' run times (30 s is assumed to cover every timed test), MSFS 2024.
 
-Pinned by `C680FoTestsTests`.
+A test's action line is a plain action (`C680FoPhase.Run` makes any test key's line Actionable), judged by what the test says, never by a switch position: the standby power test's line detected on STBY PWR at On until 2026-12-18, and since the test leaves the switch at Off (Test springs back), every hand-tick was un-ticked and heard "Unable to complete" (FO-9). The flow row keeps its field, so a flow still says "Already set" for it. A test puts back what it changed when its flow is stopped inside it: a Stop in the autopilot test presses the yoke disconnect (unless it was pressed or the autopilot read off) and restores the flight directors. The System Tests never press a test whose button already says it runs (a second press stops it): it is watched to its end. A result counts only when this run made it, the test seen running or its button changed since the press (`C680SystemTests.ResultOfThisRun`); a button still showing its old state after the start time is said "did not run".
+
+Pinned by `C680FoTestsTests` and `C680FoPhaseTests`.
 
 ## FOC-10
 

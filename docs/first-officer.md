@@ -1106,6 +1106,20 @@ COLD gone) in Before Takeoff. The System Tests run on the other seat's MFD touch
 once and left to end by itself, its result read off the page (FOC-4, owner 2026-12-16; never a second press). Timings were measured on MSFS 2020 on 2026-12-16
 (`C680-FINDINGS/fo-checklists-2026-12-16.md`). What stays the Captain's to test: the crew oxygen masks, the APU oil
 level, the lights by eye, brakes, steering, flight controls and instruments by hand, the avionics cooling fans.
+A test's checklist line is a plain action judged by what the test says, never by a switch position its test moves
+through (the standby power switch springs from Test to Off). A Stop inside the autopilot test disconnects the
+autopilot it engaged and puts the flight directors back. A System Test already running on the page is watched, never
+pressed, and a test that never showed it ran is said "did not run", never given the button's old result (2026-12-18).
+
+**A slow line holds its tick (FO-11).** A hand-ticked line whose state comes slowly (APU: start, an engine's starter,
+APU generator: on, Both generators: on) presses, then holds the tick open until its state reads done, as long as the
+flow's own wait on that state allows (`C680FoPhase.TickHolds`: 90 s, 105 s, 20 s, 30 s), so the 10-second grace never
+says "Unable to complete" over a start going normally. After Start waits for both generators on line (30 s, run only
+when it switched them) before the bus tie read.
+
+**An avionics setting is done once the view took it (FOC-1).** The radar and the traffic mode go out over the MFD view
+(`C680AvionicsSettings.SendAndConfirmAsync`); the step waits for the view's answer, and a send it did not take, or one
+still queued behind its listener after 3 s, is a failed step, spoken as a skip, never a quiet success.
 
 **A write is said once, by the step.** The executor mutes the definition's own speech for the write and marks its
 echo; the row that reads the write back is kept quiet for it too (`SkywardC680Definition.NoteFirstOfficerWrite`),

@@ -110,7 +110,8 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
     /// <summary>The transponder at Standby with code 0000: the Parking line.</summary>
     public const string TransponderParkedField = "FO_XPDR_PARKED";
     /// <summary>The transponder state rows' values, as the definition's Transponder Mode row names them.</summary>
-    public const int XpdrStandby = 1, XpdrAltitude = 4;
+    private static int XpdrStandby => C680FoProcedures.XpdrStandby;
+    private static int XpdrAltitude => C680FoProcedures.XpdrAltitude;
 
     /// <summary>
     /// The FMS can be followed: the crew seat's PFD has the FMS as its nav source and the FMS has an active leg
@@ -148,7 +149,7 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
     }
 
     /// <summary>The traffic mode's value for TA/RA: the touchscreen's own "Auto" (<see cref="C680AvionicsSettings.TrafficModes"/>).</summary>
-    internal static readonly string TrafficAuto = C680AvionicsSettings.TrafficModes[0];
+    internal static string TrafficAuto => C680AvionicsSettings.TrafficModes[C680AvionicsSettings.TrafficAutoIndex];
 
     /// <summary>1 for the traffic mode at TA/RA, 0 for another mode, NaN unread. Pure.</summary>
     internal static double TrafficTaRa(string? mode) => mode == null ? double.NaN : string.Equals(mode, TrafficAuto, StringComparison.Ordinal) ? 1 : 0;
@@ -303,8 +304,11 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
             case AntiIceOffField: value = AllOf(AntiIce, v => v < 0.5); return true;
             case SignsOnField: value = AllOf(Signs, v => v > 0.5); return true;
             case SignsOffField: value = AllOf(Signs, v => v < 0.5); return true;
-            // NORM is position 2 of both bleed knobs and of the pressurization source knob.
-            case BleedNormField: value = AllOf(Bleeds, v => Math.Abs(v - 2) < 0.5); return true;
+            // NORM of both bleed knobs and of the pressurization source knob, as the definition's rows number it.
+            case BleedNormField:
+                value = Both(AllOf(new[] { "C680_BLEED_L", "C680_BLEED_R" }, v => Math.Abs(v - C680FoProcedures.BleedNorm) < 0.5),
+                    One(Read("C680_PRESS_SRC"), v => Math.Abs(v - C680FoProcedures.PressSourceNorm) < 0.5), (bleeds, src) => bleeds > 0.5 && src > 0.5);
+                return true;
             case GearDownLockedField:
                 value = Both(One(Read("C680_GEAR"), v => v > 0.5), AllOf(GearLocks, v => v > 0.5), (h, l) => h > 0.5 && l > 0.5);
                 return true;

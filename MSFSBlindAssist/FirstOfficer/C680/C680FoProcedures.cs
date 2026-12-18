@@ -1,6 +1,7 @@
 namespace MSFSBlindAssist.FirstOfficer.C680;
 
 using MSFSBlindAssist.Aircraft.Citation680;
+using MSFSBlindAssist.SimConnect;
 using E = C680FoStateEvaluator;
 
 /// <summary>
@@ -32,22 +33,37 @@ internal static class C680FoProcedures
         AfterTakeoff = "AFTER_TAKEOFF", Climb = "CLIMB", Descent = "DESCENT", Approach = "APPROACH",
         BeforeLanding = "BEFORE_LANDING", AfterLanding = "AFTER_LANDING", Parking = "PARKING", Shutdown = "SHUTDOWN";
 
-    /// <summary>Selector positions, as the definition's rows name them (the read-backs read the same positions).</summary>
-    internal const int EmerLtsArm = 0, EmerLtsOff = 2, StandbyOn = 0, StandbyOff = 1, StandbyTest = 2, GenOn = 0,
-        KnobOff = 0, KnobOn = 1, KnobStart = 2, CrossfeedOff = 1, BleedNorm = 2, GearUp = 0, GearDown = 1,
-        FlapsUp = 0, FlapsFull = 3, XpdrStandby = 1, XpdrAltitude = 4;
+    // The definition's own rows, read once for the numbers of their positions (their ValueDescriptions). Declared
+    // before the positions: static fields initialise in this order.
+    private static readonly Lazy<Dictionary<string, SimVarDefinition>> Rows = new(() => new SkywardC680Definition().GetVariables());
+
+    /// <summary>The value the definition's row <paramref name="key"/> names <paramref name="words"/>; throws when the
+    /// row does not name it, so a renamed position fails the build's tests, never a flight.</summary>
+    internal static int Position(string key, string words)
+    {
+        if (Rows.Value.TryGetValue(key, out var row))
+            foreach (var (value, name) in row.ValueDescriptions)
+                if (string.Equals(name, words, StringComparison.Ordinal)) return (int)Math.Round(value);
+        throw new ArgumentException($"{key} names no position {words}");
+    }
+
+    /// <summary>Selector positions, by the words the definition's rows give them (the read-backs and the evaluator
+    /// read these same numbers).</summary>
+    internal static readonly int EmerLtsArm = Position("C680_EMER_LTS", "Arm"), EmerLtsOff = Position("C680_EMER_LTS", "Off"),
+        StandbyOn = Position("C680_STBY_PWR", "On"), StandbyOff = Position("C680_STBY_PWR", "Off"),
+        StandbyTest = Position("C680_STBY_PWR", "Test"), GenOn = Position("C680_GEN_L", "On"),
+        KnobOff = Position("C680_APU_KNOB", "Off"), KnobOn = Position("C680_APU_KNOB", "On"), KnobStart = Position("C680_APU_KNOB", "Start"),
+        CrossfeedOff = Position("C680_CROSSFEED", "Off"), BleedNorm = Position("C680_BLEED_L", "NORM"),
+        PressSourceNorm = Position("C680_PRESS_SRC", "NORM"),
+        GearUp = Position("C680_GEAR", "Up"), GearDown = Position("C680_GEAR", "Down"),
+        FlapsUp = Position("C680_FLAPS", "Up"), FlapsFull = Position("C680_FLAPS", "Full"),
+        XpdrStandby = Position("C680_XPDR_STATE", "Standby"), XpdrAltitude = Position("C680_XPDR_STATE", "Alt");
 
     /// <summary>The First Officer's avionics settings, as <see cref="C680AvionicsSettings"/> numbers them.</summary>
-    private static readonly int TrafficAuto = IndexOf(C680AvionicsSettings.TrafficModes, "Auto"),
-        RadarOff = IndexOf(C680AvionicsSettings.RadarModes, "Off"),
-        RadarStandby = IndexOf(C680AvionicsSettings.RadarModes, "Standby"),
-        RadarWeather = IndexOf(C680AvionicsSettings.RadarModes, "Weather");
-
-    private static int IndexOf(IReadOnlyList<string> list, string item)
-    {
-        for (int i = 0; i < list.Count; i++) if (list[i] == item) return i;
-        throw new ArgumentException($"{item} is not one of {string.Join(", ", list)}");
-    }
+    internal static readonly int TrafficAuto = C680AvionicsSettings.TrafficAutoIndex,
+        RadarOff = C680AvionicsSettings.RadarIndex("Off"),
+        RadarStandby = C680AvionicsSettings.RadarIndex("Standby"),
+        RadarWeather = C680AvionicsSettings.RadarIndex("Weather");
 
     /// <summary>"ENGINE RUN/STOP Button (N2 ≥ 9%): RUN", the aircraft's Starting Engines list.</summary>
     public const double RunAtN2 = 9;
@@ -60,6 +76,8 @@ internal static class C680FoProcedures
     public const int ApuStartSeconds = 90;
     /// <summary>The definition holds STBY PWR in Test for three seconds and lets it spring to Off; this waits past it.</summary>
     public const int StandbyTestSeconds = 6;
+    /// <summary>How long both engine generators may take to come on line after their switches (13 s measured on 2020).</summary>
+    public const int GeneratorsOnLineSeconds = 30;
     /// <summary>Shutdown waits this long after the lights before the batteries go off.</summary>
     public const int BatteriesOffDelaySeconds = 30;
 
@@ -204,14 +222,17 @@ internal static class C680FoProcedures
         return new C680FoPhase(P, "After Start", "Generators, the bus tie read, interior power, gust lock, bleed air and crossfeed, the autopilot test, then your checks.")
             .Guard("AS_RUNNING", "Both engines running", E.EnginesRunningField)
             .Multi("AS_GEN", "Both generators: on", new[] { ("C680_GEN_L", GenOn), ("C680_GEN_R", GenOn) }, E.GensOnLineField, On)
-            // Read only: on the ground the aircraft opens the bus tie itself once both generators are on line; its
-            // button answers only in the air. A tie still closed is spoken as a skip. Measured on 2020 (2026-12-09):
-            // the right generator came on line 13 s after its switch and the tie opened 1 s later, so 30 s.
+            // Measured on 2020 (2026-12-09): the right generator came on line 13 s after its switch, so 30 s. The wait
+            // is the generators line's too: a tick of it holds open this long for them (FO-11), as APU generator's does.
+            .Check("AS_GENS_LINE", "Both generators on line", E.GensOnLineField, On, GeneratorsOnLineSeconds)
+            .RunOnlyIfSent("AS_GEN")
+            // Read only: on the ground the aircraft opens the bus tie itself once both generators are on line (1 s
+            // later, measured the same day); its button answers only in the air. A tie still closed is spoken as a skip.
             .Check("AS_BUS_TIE", "Bus tie: open", E.BusTieOpenField, On, 30)
             .Set("AS_INTERIOR", "Interior button: on", "C680_INTERIOR", 1)
             .Set("AS_CONTROL_LOCK", "Gust lock: released", "C680_CONTROL_LOCK", 0)
             .Multi("AS_BLEED", "Bleed air knobs and pressure source: norm",
-                new[] { ("C680_BLEED_L", BleedNorm), ("C680_BLEED_R", BleedNorm), ("C680_PRESS_SRC", BleedNorm) }, E.BleedNormField, On)
+                new[] { ("C680_BLEED_L", BleedNorm), ("C680_BLEED_R", BleedNorm), ("C680_PRESS_SRC", PressSourceNorm) }, E.BleedNormField, On)
             .Set("AS_CROSSFEED", "Fuel crossfeed: off", "C680_CROSSFEED", CrossfeedOff)
             .Captain("AS_CONTROLS", "Flight controls: checked.", null)
             // Engaged, disconnected with the yoke button, the flight directors put back, and the AP FAIL advisory read (FOC-9).

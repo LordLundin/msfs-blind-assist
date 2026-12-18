@@ -103,6 +103,14 @@ internal static class C680SystemTests
         catch (JsonException) { return Array.Empty<string>(); }
     }
 
+    /// <summary>
+    /// The result a stopped test's button shows, when this run made it: the test was seen running since its press, or
+    /// its button changed from what it showed before the press (a test quicker than a poll). Null when the button still
+    /// shows what it showed before, which may be an earlier run's result. Pure.
+    /// </summary>
+    public static State? ResultOfThisRun(State before, State now, bool seenRunning)
+        => seenRunning || now != before ? now : null;
+
     /// <summary>"Stall Warn test: passed." — a test's result as said.</summary>
     public static string ResultLine(string name, State state) => state switch
     {
@@ -143,10 +151,12 @@ internal static class C680SystemTests
         {
             stop.ThrowIfCancellationRequested();
             if (!test.Enabled) { say($"{test.Name} test: not available."); continue; }
-            // ONE press: every test ends by itself, and a second press would stop it.
-            if (!await Press(test.Label)) { say($"{test.Name} test: did not run."); continue; }
+            // ONE press: every test ends by itself, and a second press would stop it. A test already running is
+            // never pressed: it is watched to its end like a pressed one.
+            bool alreadyRunning = test.State == State.Running;
+            if (!alreadyRunning && !await Press(test.Label)) { say($"{test.Name} test: did not run."); continue; }
             var start = utcNow();
-            bool seenRunning = false;
+            bool seenRunning = alreadyRunning;
             State state = State.Running;
             while (true)
             {
@@ -155,12 +165,12 @@ internal static class C680SystemTests
                 var now = TestsOf(page).FirstOrDefault(t => t.Name == test.Name);
                 if (now == null) { state = State.NotRun; break; }
                 bool running = now.State == State.Running || StatusRunning(page) || LVarRunning(await invoke(TestLVarsExpression));
-                state = running ? State.Running : now.State;
                 double elapsed = (utcNow() - start).TotalSeconds;
                 seenRunning |= running;
-                // The button shows its last result until the press lands: a result counts once the test was seen
-                // running, or when it never showed running within StartSeconds.
-                if (!running && (seenRunning || elapsed > StartSeconds)) break;
+                if (!running && ResultOfThisRun(test.State, now.State, seenRunning) is { } result) { state = result; break; }
+                // Nothing of this run within StartSeconds: the press did not start it, and the button's old state
+                // is not this run's result.
+                if (!running && elapsed > StartSeconds) { state = State.NotRun; break; }
                 if (elapsed > GiveUpSeconds) { state = State.Running; break; }
             }
             say(ResultLine(test.Name, state));

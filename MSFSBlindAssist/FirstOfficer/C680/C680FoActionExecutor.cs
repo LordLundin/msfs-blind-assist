@@ -100,30 +100,73 @@ public sealed class C680FoActionExecutor : IFoActionExecutor, IC680TestHost
 
     /// <summary>A flow stopped inside an engine start (a Stop, or a start step that failed): the start is put back
     /// (the starter disengaged, RUN/STOP at Stop), as the list's abort lines say.</summary>
-    public Task OnFlowStoppedAsync()
+    public async Task OnFlowStoppedAsync()
     {
-        AbortStart();
-        return Task.CompletedTask;
+        await _gate.WaitAsync();
+        try
+        {
+            if (TakeAbortStart() is not { } abort) return;
+            foreach (var (key, value) in abort.Writes)
+            {
+                await PaceAsync();
+                if (!WriteAbort(key, value)) return;
+            }
+            _announcer?.Announce(abort.Said);
+        }
+        finally { _gate.Release(); }
     }
 
-    /// <summary>The window is closing: a start in progress is put back now, while the sim still listens.</summary>
-    public void ReleaseHeldPresses() => AbortStart();
+    /// <summary>How long the window's close waits for a dispatch in progress to let go of the gate.</summary>
+    private const int CloseGateWaitMs = 1000;
 
-    // An engine whose start the stopped flow began and that does not yet run is put back. Any other start (an
-    // earlier, finished run's, or one that runs) is only forgotten: nothing of a running engine is ever written here.
-    private void AbortStart()
+    /// <summary>The window is closing: a start in progress is put back now, while the sim still listens. On the UI
+    /// thread, with the executor detached right after, so it cannot await: it takes the gate if it comes within
+    /// <see cref="CloseGateWaitMs"/> (the flow's Stop is already cancelled) and paces by sleeping, as a dispatch would.</summary>
+    public void ReleaseHeldPresses()
+    {
+        bool held = _gate.Wait(CloseGateWaitMs);
+        try
+        {
+            if (TakeAbortStart() is not { } abort) return;
+            foreach (var (key, value) in abort.Writes)
+            {
+                if (PaceGap() is { } gap && gap > TimeSpan.Zero) Thread.Sleep(gap);
+                if (!WriteAbort(key, value)) return;
+            }
+            _announcer?.Announce(abort.Said);
+        }
+        finally { if (held) _gate.Release(); }
+    }
+
+    private sealed record StartAbort((string Key, int Value)[] Writes, string Said);
+
+    // An engine whose start the stopped flow began and that does not yet run is put back: the writes and the line
+    // that says so. Any other start (an earlier, finished run's, or one that runs) is only forgotten: nothing of a
+    // running engine is ever written here. Null for nothing to put back.
+    private StartAbort? TakeAbortStart()
     {
         var start = _flowStart;
-        if (start == null || !start.Run.IsCancellationRequested) return;
+        if (start == null || !start.Run.IsCancellationRequested) return null;
         // Only this run's start: a later run that pressed a starter owns the slot now.
-        if (Interlocked.CompareExchange(ref _flowStart, null, start) != start) return;
-        if (_sc is not { IsConnected: true } sc || _def == null || _announcer == null) return;
+        if (Interlocked.CompareExchange(ref _flowStart, null, start) != start) return null;
+        if (_sc is not { IsConnected: true } || _def == null || _announcer == null) return null;
         int engine = start.Engine;
         string running = engine == 1 ? C680FoStateEvaluator.LeftRunningField : C680FoStateEvaluator.RightRunningField;
-        if (!ShouldAbortStart(start.Run.IsCancellationRequested, _state?.GetValue(running) ?? double.NaN)) return;
-        Apply(sc, "C680_STARTER_DISENG", 1);
-        Apply(sc, engine == 1 ? "C680_RUN_L" : "C680_RUN_R", 0);
-        _announcer.Announce($"{(engine == 1 ? "Left" : "Right")} engine start abandoned.");
+        if (!ShouldAbortStart(start.Run.IsCancellationRequested, _state?.GetValue(running) ?? double.NaN)) return null;
+        return new StartAbort(AbortStartWrites(engine), $"{(engine == 1 ? "Left" : "Right")} engine start abandoned.");
+    }
+
+    /// <summary>The list's abort lines for engine 1 or 2, in order: STARTER DISENG, then that engine's RUN/STOP to Stop. Pure.</summary>
+    internal static (string Key, int Value)[] AbortStartWrites(int engine)
+        => new[] { ("C680_STARTER_DISENG", 1), (engine == 1 ? "C680_RUN_L" : "C680_RUN_R", 0) };
+
+    // One abort write, inside the gate; false once the sim or the definition is gone.
+    private bool WriteAbort(string key, int value)
+    {
+        if (_sc is not { IsConnected: true } sc || _def == null || _announcer == null) return false;
+        Apply(sc, key, value);
+        _lastWriteUtc = DateTime.UtcNow;
+        return true;
     }
 
     // ---- public writes used by the checklist ticks and the monitors ----
@@ -190,6 +233,8 @@ public sealed class C680FoActionExecutor : IFoActionExecutor, IC680TestHost
             return ran;
         }
         bool ok = Apply(sc, name, value);
+        // An avionics setting goes out over the MFD view: done only once the view took it, never a quiet success (FOC-1).
+        if (ok && C680AvionicsSettings.Handles(name)) ok = await _def.AvionicsSendResultAsync();
         // A starter a flow pressed: a stop of that run before the engine runs puts the start back (FOC-6).
         if (ok && value > 0 && run is { } flowRun && Starters.TryGetValue(name, out int engine))
             Interlocked.Exchange(ref _flowStart, new FlowStart(engine, flowRun));
@@ -273,8 +318,14 @@ public sealed class C680FoActionExecutor : IFoActionExecutor, IC680TestHost
 
     private async Task PaceAsync()
     {
+        if (PaceGap() is { } gap && gap > TimeSpan.Zero) await Task.Delay(gap);
+    }
+
+    // How long until the next write may go: WriteSpacingMs after the last one.
+    private TimeSpan? PaceGap()
+    {
         var since = DateTime.UtcNow - _lastWriteUtc;
         var gap = TimeSpan.FromMilliseconds(WriteSpacingMs);
-        if (since < gap) await Task.Delay(gap - since);
+        return since < gap ? gap - since : null;
     }
 }

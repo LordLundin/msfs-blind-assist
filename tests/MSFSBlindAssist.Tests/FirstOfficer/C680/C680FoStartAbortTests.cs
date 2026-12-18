@@ -27,4 +27,10 @@ public class C680FoStartAbortTests
         using var finishedRun = new CancellationTokenSource();
         Assert.False(C680FoActionExecutor.ShouldAbortStart(finishedRun.Token.IsCancellationRequested, engineRunning: 0));
     }
+
+    [Theory]
+    [InlineData(1, "C680_RUN_L")]
+    [InlineData(2, "C680_RUN_R")]
+    public void The_abort_is_the_lists_two_lines_in_order(int engine, string runStop)
+        => Assert.Equal(new[] { ("C680_STARTER_DISENG", 1), (runStop, 0) }, C680FoActionExecutor.AbortStartWrites(engine));
 }

@@ -182,15 +182,25 @@ internal static class C680FoTests
         // The flight directors as found: engaging the autopilot turns them on, and they are put back after.
         double fdL = host.Read("C680_AP_FD_L"), fdR = host.Read("C680_AP_FD_R");
         if (!await host.WriteAsync("C680_AP_MASTER", 1)) return false;
-        bool engaged = false, off = false;
-        await Watch(host, new[] { "C680_AP_MASTER" }, AutopilotWatchMs, () => engaged = host.Read("C680_AP_MASTER") > 0.5, stop);
-        if (engaged)
+        bool engaged = false, off = false, disconnected = false;
+        try
         {
-            await host.WriteAsync("C680_AP_DISC", 1);
-            await Watch(host, new[] { "C680_AP_MASTER" }, AutopilotWatchMs, () => off = host.Read("C680_AP_MASTER") < 0.5, stop);
+            await Watch(host, new[] { "C680_AP_MASTER" }, AutopilotWatchMs, () => engaged = host.Read("C680_AP_MASTER") > 0.5, stop);
+            if (engaged)
+            {
+                disconnected = true;
+                await host.WriteAsync("C680_AP_DISC", 1);
+                await Watch(host, new[] { "C680_AP_MASTER" }, AutopilotWatchMs, () => off = host.Read("C680_AP_MASTER") < 0.5, stop);
+            }
         }
-        if (fdL < 0.5) await host.WriteAsync("C680_AP_FD_L", 0);
-        if (fdR < 0.5) await host.WriteAsync("C680_AP_FD_R", 0);
+        finally
+        {
+            // A Stop inside the test puts back what it changed: the autopilot it engaged is disconnected with the
+            // yoke button (unless that press was made or the autopilot was seen off), and the flight directors as found.
+            if (stop.IsCancellationRequested && !disconnected && !off) await host.WriteAsync("C680_AP_DISC", 1);
+            if (fdL < 0.5) await host.WriteAsync("C680_AP_FD_L", 0);
+            if (fdR < 0.5) await host.WriteAsync("C680_AP_FD_R", 0);
+        }
         host.Say(AutopilotResult(engaged, off, C680FoStateEvaluator.CasAbsent(host.Cas, C680FoStateEvaluator.CasMessage.AutopilotFail)));
         return true;
     }
