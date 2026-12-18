@@ -23,8 +23,10 @@ public partial class SkywardC680Definition
         var v = new Dictionary<string, SimVarDefinition>();
 
         // ---- Thrust and Autothrottle (the AT and AT DISC buttons live on the Autopilot panel)
-        AddSimReadout(v, "C680_THR_L", "GENERAL ENG THROTTLE LEVER POSITION:1", "Left Thrust Lever", "percent", "F0");
-        AddSimReadout(v, "C680_THR_R", "GENERAL ENG THROTTLE LEVER POSITION:2", "Right Thrust Lever", "percent", "F0");
+        // The levers are the aircraft's own (WT G3000 throttle template's THROTTLE_VAR, 0-1, read in percent): the stock
+        // GENERAL ENG THROTTLE LEVER POSITION is the aircraft's output, 0.52 at idle and 31.5 at a 30 set (parked 2026-12-18).
+        AddReadout(v, "C680_THR_L", "SW_Virtual_Throttle_Lever_Pos_1", "Left Thrust Lever", "percent", "F0");
+        AddReadout(v, "C680_THR_R", "SW_Virtual_Throttle_Lever_Pos_2", "Right Thrust Lever", "percent", "F0");
         AddTyped(v, "C680_THR_SET", "Both Thrust Levers", "percent", currentKey: "C680_THR_L");
         AddTyped(v, "C680_THR_L_SET", "Left Thrust Lever", "percent", currentKey: "C680_THR_L");
         AddTyped(v, "C680_THR_R_SET", "Right Thrust Lever", "percent", currentKey: "C680_THR_R");
