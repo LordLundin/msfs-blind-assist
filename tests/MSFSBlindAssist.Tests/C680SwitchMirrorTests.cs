@@ -101,10 +101,11 @@ public class C680SwitchMirrorTests
     }
 
     // The anti-skid is circuit 40 (Anti_skid, bus 12 L_EMER) in the 2020 systems.cfg, where 126 is the weather radar's
-    // Weather_off. 126 stays on 2024 as recorded, suspected wrong (sweep2020-circuits.md, row 5).
+    // Weather_off. 2024 GUESS, unmeasured: 275, the vendor plugins' 2024 circuit table's ANTI_SKID_CONTROLLER_UT002
+    // (PR 233 recorded 126, which that table names ENG_AI_TEMP_SENSOR_TD001).
     [Theory]
     [InlineData(C680Sim.Fs2020, 40)]
-    [InlineData(C680Sim.Fs2024, 126)]
+    [InlineData(C680Sim.Fs2024, 275)]
     public void TheAntiSkidRowReadsTheRunningSimulatorsCircuit(C680Sim sim, int circuit)
     {
         Assert.Equal(circuit, C680ElectricalSources.AntiSkidCircuit(sim));

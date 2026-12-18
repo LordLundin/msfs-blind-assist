@@ -56,13 +56,12 @@ public static class C680ElectricalSources
     /// <summary>
     /// The anti-skid's electrical circuit, the Landing Gear panel's "Anti-Skid Circuit" row: 40 in MSFS 2020, whose
     /// systems.cfg (package 1.0.7, line 143) names circuit 40 Anti_skid on bus 12 L_EMER (its circuit 126 is
-    /// Weather_off, the weather radar's). 126 in MSFS 2024 is kept as it was recorded (citation680-variables.md),
-    /// though it is suspected wrong: the vendor's own 2024 circuit table, shipped in the 2020 package's G3000 plugins,
-    /// names 126 ENG_AI_TEMP_SENSOR_TD001 and the anti-skid controller 275 (ANTI_SKID_CONTROLLER_UT002). Not checkable
-    /// without the 2024 package or a 2024 sim; see C680-FINDINGS sweep2020-circuits.md, row 5, and docs/citation680.md,
-    /// "MSFS 2020 package gaps".
+    /// Weather_off, the weather radar's). 275 in MSFS 2024, a guess: PR 233 recorded 126 with no source, and the vendor's
+    /// own 2024 circuit table, shipped in the 2020 package's G3000 plugins, names 126 ENG_AI_TEMP_SENSOR_TD001 and the
+    /// anti-skid controller 275 (ANTI_SKID_CONTROLLER_UT002); see docs/citation680.md, "MSFS 2020 package gaps".
     /// </summary>
-    public static int AntiSkidCircuit(C680Sim sim) => sim == C680Sim.Fs2020 ? 40 : 126;
+    // 2024 GUESS (never measured on MSFS 2024): the vendor plugins' 2024 circuit table (used when is2024) has ANTI_SKID_CONTROLLER_UT002 at index 0x113 = 275.
+    public static int AntiSkidCircuit(C680Sim sim) => sim == C680Sim.Fs2020 ? 40 : 275;
 
     private static C680ElecRow Both(string key) => new(key, key);
     private static C680ElecRow Split(string fs2024Key) => new(fs2024Key, Fs2020Key(fs2024Key));
