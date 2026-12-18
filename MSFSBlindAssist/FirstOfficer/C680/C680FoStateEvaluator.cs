@@ -315,7 +315,7 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
             case GearUpField:
                 value = Both(One(Read("C680_GEAR"), v => v < 0.5), AllOf(GearLegs, v => v <= GearUpPercent), (h, l) => h > 0.5 && l > 0.5);
                 return true;
-            case SpeedbrakeRetractedField: value = One(Read("C680_SPEEDBRAKE"), v => v <= LeverStopPercent); return true;
+            case SpeedbrakeRetractedField: value = SpeedbrakesIn(); return true;
             case ThrottlesIdleField: value = AllOf(Throttles, v => v <= LeverStopPercent); return true;
             case YawDamperOffField: value = One(Read("C680_AP_YD"), v => v < 0.5); return true;
             case AutopilotOffField: value = One(Read("C680_AP_MASTER"), v => v < 0.5); return true;
@@ -327,7 +327,7 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
                 return true;
             case BusTieOpenField: value = One(Read("C680_BUS_TIE_CONN"), v => v < 0.5); return true;
             case TakeoffConfigField:
-                value = Both(One(Read("C680_FLAPS"), v => v > 0.5 && v < 2.5), One(Read("C680_SPEEDBRAKE"), v => v <= LeverStopPercent),
+                value = Both(One(Read("C680_FLAPS"), v => v > 0.5 && v < 2.5), SpeedbrakesIn(),
                     (flaps, speedbrake) => flaps > 0.5 && speedbrake > 0.5);
                 return true;
             case ReversersStowedField: value = AllOf(new[] { "C680_REV_L_DOOR", "C680_REV_R_DOOR" }, v => v <= ReverserStowedMax); return true;
@@ -369,6 +369,18 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
         value = double.NaN;
         return false;
     }
+
+    // The speedbrakes are judged from the Speedbrakes row alone (SPOILERS HANDLE POSITION, what "Speedbrakes: N
+    // percent" says): it is the vendor plugin's OUTPUT, the one value the simulator deflects the panels from.
+    // Never the lever L:var, which is the plugin's INPUT and holds two scales: 0 to 100 when the cockpit lever or a
+    // BA write sets it, 0 to 1 when the plugin's own handler for the simulator's spoiler keys (SPOILERS_TOGGLE,
+    // SPOILERS_ON, the axis; it intercepts them all) sets it. Measured in cruise 2026-12-18: a lever write of 40
+    // gave lever 40, handle 40; SPOILERS_TOGGLE gave lever 0.98, handle 98; a lever write of 0 retracts both.
+    private double SpeedbrakesIn() => SpeedbrakesIn(Read(SkywardC680Definition.SpeedbrakeKey));
+
+    /// <summary>1 with the speedbrakes at their stop, 0 with them out, NaN unread. Pure.</summary>
+    internal static double SpeedbrakesIn(double speedbrakePercent)
+        => double.IsNaN(speedbrakePercent) ? double.NaN : speedbrakePercent <= LeverStopPercent ? 1 : 0;
 
     // Burning with the starter dropped out: the list's "ENGINE STARTER Button: Light Extinguished".
     private double Running(string combustionKey, string starterKey)

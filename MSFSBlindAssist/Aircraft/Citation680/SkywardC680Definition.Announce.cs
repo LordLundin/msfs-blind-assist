@@ -314,12 +314,12 @@ public partial class SkywardC680Definition
     /// <summary>
     /// After a flight load or a reconnect the definition's own announcers (the settled readings, the gear, the mode rows,
     /// the stall warning, the CAS-voiced lights) record without speaking until the aircraft has published and gone quiet,
-    /// the DA40's arrangement (<see cref="DA40.DA40LoadSettle"/>): the baselines are KEPT and brought up to date, never
+    /// (<see cref="C680LoadSettle"/>): the baselines are KEPT and brought up to date, never
     /// wiped, as a value a flight load does not change is never delivered again and its next real change would be taken
     /// for a first reading. Wiping them in <see cref="ResetAnnouncementBaselines"/> instead would eat the next change:
     /// it runs after the reconnect's first batch (IAircraftDefinition).
     /// </summary>
-    private readonly DA40.DA40LoadSettle _rebaseline = new();
+    private readonly C680LoadSettle _rebaseline = new();
 
     /// <summary>A flight load or a connection drop: what waits to be said goes, and the next readings re-baseline silently.</summary>
     public override void OnSimContextReset()
