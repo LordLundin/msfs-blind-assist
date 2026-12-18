@@ -78,6 +78,23 @@ public class C680PressConfirmationTests
             Assert.Equal($"{Vars[key].DisplayName} pressed", def.PressConfirmation(key, 1, Speaks));
     }
 
+    /// <summary>
+    /// STARTER DISENG is confirmed by the starter it stops: with only the right one cranking, "Right Starter: Off" is
+    /// the read-back, never a "pressed" 3 s later because the left row did not move.
+    /// </summary>
+    [Fact]
+    public void StarterDisengageIsConfirmedByTheCrankingStarter()
+    {
+        var def = new SkywardC680Definition();
+        bool onlyRight(string row) => row == "C680_STARTER_R_ON";
+        bool onlyLeft(string row) => row == "C680_STARTER_L_ON";
+        def.SetLiveForTest("C680_STARTER_R_ON", 1);
+        Assert.Null(def.PressConfirmation("C680_STARTER_DISENG", 1, onlyRight));
+        def.SetLiveForTest("C680_STARTER_R_ON", 0);
+        Assert.Null(def.PressConfirmation("C680_STARTER_DISENG", 1, onlyLeft));
+        Assert.Equal("STARTER DISENG pressed", def.PressConfirmation("C680_STARTER_DISENG", 1, onlyRight));
+    }
+
     [Theory]
     [InlineData("C680_CVR_TEST")]    // its hold says "CVR Test done"
     [InlineData("C680_CVR_ERASE")]
