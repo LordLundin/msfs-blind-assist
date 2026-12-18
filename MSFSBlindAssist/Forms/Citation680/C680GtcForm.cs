@@ -57,7 +57,8 @@ public sealed class C680GtcForm : Form
     private readonly bool _isMfd;
     private C680Seat.Side _seat;
     private readonly ScreenReaderAnnouncer _announcer;
-    private readonly Action<C680Seat.Side> _seatChanged;
+    // Asked before the window moves to the other seat's unit: false when that unit has its own window.
+    private readonly Func<C680Seat.Side, bool> _seatChanging;
     private readonly IntPtr _previousWindow;
     private readonly DisplayListBox _list;
     private readonly ListBox _options;
@@ -88,7 +89,10 @@ public sealed class C680GtcForm : Form
     private string _knobKind = "";   // the selected knob, by its label-bar kind, so it survives a page change
     private string _lastTitle = "";
     private bool _everConnected;
-    private bool _acting;
+    // How many actions (a press, a turn, a typed key's read-back, a paste, a display scroll) run now: polls are dropped
+    // while any runs. A count, not a flag: key handlers overlap, and the first to finish must not clear it for the others.
+    private int _actingCount;
+    private bool Acting => _actingCount > 0;
     // Ctrl+Space: the list and the Display stop held for review (the user's ask, 2026-12-13: the Traffic display and the
     // Nearest lists change every second or so). Nothing updates or speaks by itself; F5 reads once, and a press, turn or
     // typed key still reads its own result. The same key goes live again.
@@ -104,9 +108,9 @@ public sealed class C680GtcForm : Form
     internal Task<string> InvokeOnViewAsync(string expression)
         => _client is { } c && !IsDisposed ? c.InvokeAsync(expression) : Task.FromResult("");
 
-    public C680GtcForm(bool isMfd, C680Seat.Side seat, ScreenReaderAnnouncer announcer, Action<C680Seat.Side> seatChanged, DisplayFeed feed)
+    public C680GtcForm(bool isMfd, C680Seat.Side seat, ScreenReaderAnnouncer announcer, Func<C680Seat.Side, bool> seatChanging, DisplayFeed feed)
     {
-        _isMfd = isMfd; _seat = seat; _announcer = announcer; _seatChanged = seatChanged; _feed = feed;
+        _isMfd = isMfd; _seat = seat; _announcer = announcer; _seatChanging = seatChanging; _feed = feed;
         _previousWindow = GetForegroundWindow();
         Text = WindowTitle();
         Size = new Size(1000, 620);
@@ -266,11 +270,11 @@ public sealed class C680GtcForm : Form
         if (_displayActing) return false;
         _displayActing = true;
         for (int i = 0; _displayBusy && i < 60 && !IsDisposed; i++) await Task.Delay(50);
-        _displayBusy = true; _acting = true;
+        _displayBusy = true; _actingCount++;
         return true;
     }
 
-    private void ReleaseDisplay() { _acting = false; _displayBusy = false; _displayActing = false; }
+    private void ReleaseDisplay() { _actingCount--;_displayBusy = false; _displayActing = false; }
 
     /// <summary>Reads the display until its scrolling part changes from <paramref name="before"/> (twice at most).</summary>
     private async Task<C680DisplayText.Read> ReadAfterChangeAsync(IReadOnlyList<string> before)
@@ -303,7 +307,7 @@ public sealed class C680GtcForm : Form
             string? refused = await OpenControllerAsync(client, before.ScrollPart);
             if (Gone(client)) return;
             if (refused != null) { if (refused.Length > 0) _announcer.AnnounceImmediate(refused); return; }
-            string r = await client.InvokeAsync($"__MSFSBA_GTC.scrollArrow({dir})");
+            string r = await client.InvokeAsync(FormattableString.Invariant($"__MSFSBA_GTC.scrollArrow({dir})"));
             if (Gone(client)) return;
             var after = await ReadAfterChangeAsync(before.ScrollRows);
             if (IsDisposed) return;
@@ -380,7 +384,7 @@ public sealed class C680GtcForm : Form
         var client = new CoherentDisplayClient($"WTG3000_GTC_{index}", 1000, "coherent-gtc-agent.js");
         client.RowsUpdated += rows =>
         {
-            if (_acting || _frozen) return;
+            if (Gone(client) || Acting || _frozen) return;
             // Only the touchscreen window last used says a change it sees by itself: two windows on one shared value (both
             // PFDs' nav source on 2020) said one press twice (live recheck 2026-12-06).
             bool speaks = _lastUsed == null || _lastUsed == this || _lastUsed.IsDisposed;
@@ -411,7 +415,7 @@ public sealed class C680GtcForm : Form
             _lastTitle = title;
             _everConnected = true;
         };
-        client.Error += msg => { if (!_everConnected) _list.SetText(msg); };
+        client.Error += msg => { if (!Gone(client) && !_everConnected) _list.SetText(msg); };
         _client = client;
         client.Start();
     }
@@ -453,7 +457,7 @@ public sealed class C680GtcForm : Form
     {
         var client = _client;
         if (before == null || before.Kind != C680GtcRows.Kind.Text || client == null) return;
-        _acting = true;
+        _actingCount++;
         try
         {
             await Task.Delay(FieldSettleMs);
@@ -462,7 +466,7 @@ public sealed class C680GtcForm : Form
             if (Gone(client)) return;
             ApplyRows(rows);
         }
-        finally { _acting = false; }
+        finally { _actingCount--; }
         if (seq != _keySeq || _list.SelectedIndex != at) return;
         string said = C680GtcRows.CursorRowChange(before, RowAt(at));
         if (said.Length == 0) return;
@@ -477,7 +481,7 @@ public sealed class C680GtcForm : Form
     private bool Gone(CoherentDisplayClient client) => IsDisposed || client != _client;
 
     /// <summary>
-    /// Re-read after an action the page refused: a poll that arrived while it ran was dropped (_acting), and the
+    /// Re-read after an action the page refused: a poll that arrived while it ran was dropped (Acting), and the
     /// client pushes again only on the next change, so the list would keep naming buttons by stale positions.
     /// </summary>
     private async Task Reread(CoherentDisplayClient client)
@@ -578,12 +582,13 @@ public sealed class C680GtcForm : Form
             base.OnKeyDown(e);
             return;
         }
-        if (e.KeyData == Keys.F5) { e.Handled = true; ApplyRows(await _client.ScrapeNowAsync()); return; }
+        if (e.KeyData == Keys.F5) { e.Handled = true; await Reread(_client); return; }
         if (e.KeyData == Keys.F2)
         {
             e.Handled = true;
-            ApplyRows(await _client.ScrapeNowAsync());
-            _announcer.AnnounceImmediate(C680GtcRows.PageSummary(_rows));
+            var client = _client;
+            await Reread(client);
+            if (!Gone(client)) _announcer.AnnounceImmediate(C680GtcRows.PageSummary(_rows));
             return;
         }
         if (e.KeyData == (Keys.Control | Keys.R)) { e.Handled = true; await ToggleBars(); return; }
@@ -615,7 +620,7 @@ public sealed class C680GtcForm : Form
                 e.Handled = true; e.SuppressKeyPress = true;
                 var b = _rows[i];
                 if (!b.Enabled) { _announcer.AnnounceImmediate(b.Label + " is disabled"); return; }
-                await Act($"__MSFSBA_GTC.click({b.ButtonIndex}, {Js(b.Label)})", b.Label, pressedIndex: i);
+                await Act(FormattableString.Invariant($"__MSFSBA_GTC.click({b.ButtonIndex}, {Js(b.Label)})"), b.Label, pressedIndex: i);
                 return;
             }
         }
@@ -680,7 +685,7 @@ public sealed class C680GtcForm : Form
     {
         var client = _client;
         if (client == null) return false;
-        _acting = true;
+        _actingCount++;
         int countBefore = _rows.Count;
         var rowsBefore = _rows;
         string layerBefore = C680GtcRows.LayerOf(_page);
@@ -691,7 +696,7 @@ public sealed class C680GtcForm : Form
             if (r == "none" || r == "stale")
             {
                 _announcer.AnnounceImmediate(spoken + " is not on this page");
-                await Reread(client);   // a poll dropped while _acting was set would leave the list stale
+                await Reread(client);   // a poll dropped while Acting would leave the list stale
                 return false;
             }
             if (r.Length == 0) { NoAnswer(expr); return false; }
@@ -720,7 +725,7 @@ public sealed class C680GtcForm : Form
             else SayResult(C680GtcRows.SpokenAfterPress(_rows, pressedIndex, spoken, countBefore, layer == layerBefore ? rowsBefore : null));
             return true;
         }
-        finally { _acting = false; }
+        finally { _actingCount--; }
     }
 
     private static C680Seat.Side Other(C680Seat.Side s) => s == C680Seat.Side.Copilot ? C680Seat.Side.Pilot : C680Seat.Side.Copilot;
@@ -750,13 +755,19 @@ public sealed class C680GtcForm : Form
         }
     }
 
-    /// <summary>The side button: this window becomes the other seat's unit. The window title says which.</summary>
+    /// <summary>The side button: this window becomes the other seat's unit. The window title says which. The owner moves
+    /// the window to that unit first, and refuses when the unit has a window of its own: one socket per view ([C680-4], DBG-9).</summary>
     private void SwitchSeat()
     {
-        _seat = Other(_seat); Text = WindowTitle(); _lastTitle = ""; _everConnected = false; _frozen = false;
+        var next = Other(_seat);
+        if (!_seatChanging(next))
+        {
+            _announcer.AnnounceImmediate($"The {(next == C680Seat.Side.Copilot ? "copilot's" : "pilot's")} {(_isMfd ? "MFD" : "PFD")} touchscreen is open in another window");
+            return;
+        }
+        _seat = next; Text = WindowTitle(); _lastTitle = ""; _everConnected = false; _frozen = false;
         SyncOptions();
         Connect();
-        _seatChanged(_seat);
         _ = RefreshDisplayAsync();
         _announcer.AnnounceImmediate(WindowTitle());
     }
@@ -768,7 +779,8 @@ public sealed class C680GtcForm : Form
         SyncOptions();
         MSFSBlindAssist.Settings.SettingsManager.Current.C680TouchscreenBarsHidden = _hideBars;
         MSFSBlindAssist.Settings.SettingsManager.Save();
-        if (_client != null) ApplyRows(await _client.ScrapeNowAsync());
+        if (_client is { } client) await Reread(client);
+        if (IsDisposed) return;
         _announcer.AnnounceImmediate(_hideBars ? "Radio and bottom bars hidden" : "Radio and bottom bars shown");
     }
 
@@ -826,7 +838,7 @@ public sealed class C680GtcForm : Form
         if (labels.Count == 0) { _announcer.AnnounceImmediate("Nothing to paste"); return; }
         ++_keySeq;
         var pageBefore = _page;
-        _acting = true;
+        _actingCount++;
         try
         {
             foreach (var label in labels)
@@ -845,7 +857,7 @@ public sealed class C680GtcForm : Form
             if (Gone(client)) return;
             ApplyRows(rows);
         }
-        finally { _acting = false; }
+        finally { _actingCount--; }
         string said = C680GtcRows.ChangedAfterTurn(pageBefore, _page);
         SayResult(said.Length > 0 ? said : "Pasted " + string.Concat(labels.Select(l => l == "SPC" ? " " : l)));
     }
@@ -941,7 +953,8 @@ public sealed class C680GtcForm : Form
         // A map knob turn changes the display's range, not the touchscreen page: the range before it, to say the new one.
         bool mapKnob = selected.KnobKind == "map-knob";
         string rangeBefore = mapKnob ? (await ReadDisplayNowAsync()).Range : "";
-        _acting = true;
+        if (Gone(client)) return false;
+        _actingCount++;
         try
         {
             string r = await client.InvokeAsync($"__MSFSBA_GTC.knobAct({Js(selected.KnobKind)}, {Js(command)})");
@@ -983,7 +996,7 @@ public sealed class C680GtcForm : Form
             SayTurn(said);
             return changed;
         }
-        finally { _acting = false; }
+        finally { _actingCount--; }
     }
 
     /// <summary>
@@ -993,11 +1006,17 @@ public sealed class C680GtcForm : Form
     /// </summary>
     private async Task ShowRowMenu()
     {
-        if (_client == null) return;
+        var client = _client;
+        if (client == null) return;
         int i = _list.SelectedIndex;
         if (i < 0 || i >= _rows.Count || !_rows[i].HasMenu) { _announcer.AnnounceImmediate("No menu on this row"); return; }
         string leg = _rows[i].Label;
-        var boxes = C680GtcRows.ParseLegBoxes(await _client.InvokeAsync($"__MSFSBA_GTC.legBoxes({Js(leg)})"));
+        var boxes = C680GtcRows.ParseLegBoxes(await client.InvokeAsync($"__MSFSBA_GTC.legBoxes({Js(leg)})"));
+        if (Gone(client)) return;
+        // A poll during the read can have moved the list: the menu opens on the leg's row as it now stands, or not at all.
+        i = _list.SelectedIndex;
+        if (i < 0 || i >= _rows.Count || _rows[i].Label != leg) i = _rows.ToList().FindIndex(r => r.Label == leg);
+        if (i < 0 || i >= _list.Items.Count) { _announcer.AnnounceImmediate("This leg's boxes are not on the page any more"); return; }
         if (boxes.Count == 0) { _announcer.AnnounceImmediate("This leg's boxes are not on the page any more"); return; }
         var menu = new ContextMenuStrip();
         foreach (var (kind, label, enabled) in boxes)

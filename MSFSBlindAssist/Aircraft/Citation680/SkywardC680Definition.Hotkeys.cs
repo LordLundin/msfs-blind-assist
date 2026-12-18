@@ -444,14 +444,27 @@ public partial class SkywardC680Definition
     /// A touchscreen window, reused while open. Its Display stop reads the display that touchscreen drives: an MFD
     /// half for an MFD touchscreen, the seat's PFD for a PFD touchscreen (and the MFD's top strip on an MFD one).
     /// <paramref name="focusDisplay"/>: Alt+S and output Alt+P put the cursor there.
+    /// A window is keyed by the unit it is on now: one switched to the other seat's touchscreen moves to that unit's key
+    /// (and is refused when that unit has its own window), so a key for a unit brings its one window forward and a view
+    /// never gets a second socket ([C680-4], DBG-9).
     /// </summary>
     private void ShowGtc(bool isMfd, C680Seat.Side seat, SimConnectManager sc, ScreenReaderAnnouncer ann, bool focusDisplay = false)
     {
-        string id = (isMfd ? "MFD" : "PFD") + (int)seat;
-        var feed = isMfd
-            ? new Forms.Citation680.C680GtcForm.DisplayFeed((_, side) => ReadMfdPaneAsync(side), ReadMfdTopStripAsync)
-            : new Forms.Citation680.C680GtcForm.DisplayFeed((s, _) => ReadPfdDisplayAsync(sc, s), null);
-        ShowWindow(id, () => new Forms.Citation680.C680GtcForm(isMfd, seat, ann, _ => { }, feed));
-        if (focusDisplay && _windows.TryGetValue(id, out var w) && w is Forms.Citation680.C680GtcForm f) f.FocusDisplay();
+        string id = Forms.Citation680.C680GtcWindowKeys.For(isMfd, seat);
+        if (!_windows.TryGetValue(id, out var w) || w.IsDisposed)
+        {
+            var feed = isMfd
+                ? new Forms.Citation680.C680GtcForm.DisplayFeed((_, side) => ReadMfdPaneAsync(side), ReadMfdTopStripAsync)
+                : new Forms.Citation680.C680GtcForm.DisplayFeed((s, _) => ReadPfdDisplayAsync(sc, s), null);
+            Forms.Citation680.C680GtcForm? created = null;
+            created = new Forms.Citation680.C680GtcForm(isMfd, seat, ann,
+                next => Forms.Citation680.C680GtcWindowKeys.TryMove(_windows, (Form)created!, Forms.Citation680.C680GtcWindowKeys.For(isMfd, next), f => !f.IsDisposed),
+                feed);
+            w = created;
+            _windows[id] = w;
+            w.FormClosed += (_, _) => Forms.Citation680.C680GtcWindowKeys.Forget(_windows, (Form)created);
+        }
+        BringForward(w);
+        if (focusDisplay && w is Forms.Citation680.C680GtcForm f) f.FocusDisplay();
     }
 }
