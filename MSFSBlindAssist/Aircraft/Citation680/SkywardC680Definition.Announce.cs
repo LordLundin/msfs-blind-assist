@@ -57,12 +57,17 @@ public partial class SkywardC680Definition
         => _spokenByUs.TryGetValue(key, out var at) && (now - at).TotalMilliseconds < OwnWriteGraceMs;
 
     /// <summary>A settled reading or a gear leg: staged for the settle, never the generic path. False for any other key.</summary>
-    private bool StageAnnouncement(string key, double value, ScreenReaderAnnouncer announcer)
+    /// <remarks><paramref name="adoptSilently"/>: the re-baseline after a flight load or a reconnect
+    /// (<see cref="OnSimContextReset"/>): the reading becomes what was last said, unspoken.</remarks>
+    private bool StageAnnouncement(string key, double value, ScreenReaderAnnouncer announcer, bool adoptSilently = false)
     {
         if (IsGearLeg(key))
         {
             _settleAnnouncer = announcer;
-            if (Has(GearLegKeys[0]) && Has(GearLegKeys[1]) && Has(GearLegKeys[2])
+            bool allRead = Has(GearLegKeys[0]) && Has(GearLegKeys[1]) && Has(GearLegKeys[2]);
+            if (allRead && adoptSilently)
+                _settle.Adopt(GearMuteKey, C680GearIndication.Compose(Live(GearLegKeys[0]), Live(GearLegKeys[1]), Live(GearLegKeys[2])));
+            else if (allRead
                 && C680GearIndication.Feed(_settle, GearMuteKey, Live(GearLegKeys[0]), Live(GearLegKeys[1]), Live(GearLegKeys[2]), _settleClock.ElapsedMilliseconds) is { } now
                 && !IsMuted(GearMuteKey))
                 announcer.Announce(now);
@@ -71,6 +76,7 @@ public partial class SkywardC680Definition
         }
         if (!SettledReadouts.ContainsKey(key)) return false;
         _settleAnnouncer = announcer;
+        if (adoptSilently) { _settle.Adopt(key, SettledText(key, value)); return true; }
         _settle.Stage(key, SettledText(key, value), _settleClock.ElapsedMilliseconds);
         // A press this row confirms: once its words move, the settle's line is the confirmation. Unchanged words decide
         // nothing (the delivery can predate the press: the courses come through the 1 Hz mirror); the deadline does.
@@ -301,17 +307,61 @@ public partial class SkywardC680Definition
         return text.StartsWith('-') && !text.Any(c => c is >= '1' and <= '9') ? text[1..] : text;
     }
 
-    private void StopSettle()
+    // ==================================================================================
+    // Resets: one path for an aircraft switch, a flight load and a reconnect ([C680-45] "baseline first")
+    // ==================================================================================
+
+    /// <summary>
+    /// After a flight load or a reconnect the definition's own announcers (the settled readings, the gear, the mode rows,
+    /// the stall warning, the CAS-voiced lights) record without speaking until the aircraft has published and gone quiet,
+    /// the DA40's arrangement (<see cref="DA40.DA40LoadSettle"/>): the baselines are KEPT and brought up to date, never
+    /// wiped, as a value a flight load does not change is never delivered again and its next real change would be taken
+    /// for a first reading. Wiping them in <see cref="ResetAnnouncementBaselines"/> instead would eat the next change:
+    /// it runs after the reconnect's first batch (IAircraftDefinition).
+    /// </summary>
+    private readonly DA40.DA40LoadSettle _rebaseline = new();
+
+    /// <summary>A flight load or a connection drop: what waits to be said goes, and the next readings re-baseline silently.</summary>
+    public override void OnSimContextReset()
+    {
+        base.OnSimContextReset();
+        CancelPendingAnnouncements();
+        _rebaseline.Begin();
+    }
+
+    /// <summary>The drop cleared the cache: the reconnect re-fires every value, each re-baselined silently.</summary>
+    public override void OnVariableCacheCleared()
+    {
+        base.OnVariableCacheCleared();
+        _rebaseline.Begin();
+    }
+
+    /// <summary>
+    /// What is waiting or latched, which must not outlive the flight it belongs to: lines waiting on the settle, presses
+    /// waiting on their rows, lights waiting on their CAS message, BA's own just-said marks, the yaw-damper and
+    /// stall-warning latches. The baselines stay (<see cref="_rebaseline"/>).
+    /// </summary>
+    private void CancelPendingAnnouncements()
     {
         try { _settleTimer?.Stop(); _settleTimer?.Dispose(); } catch { }
         _settleTimer = null;
-        _settle.Reset();
+        _settle.CancelPending();
         _pressAwait.Reset();
         _yawDamperGround.Reset();
-        _casLamps.Reset();
+        _casLamps.CancelWaiting();
         try { _casLampTimer?.Stop(); _casLampTimer?.Dispose(); } catch { }
         _casLampTimer = null;
         _spokenByUs.Clear();
+        _stallWarningSaid = false;
+    }
+
+    /// <summary>An aircraft switch: everything above, and the baselines too: the next reading of each value is a baseline again.</summary>
+    private void StopSettle()
+    {
+        CancelPendingAnnouncements();
+        _settle.Reset();
+        _casLamps.Reset();
+        _modeRowBaseline.Clear();
     }
 
     // ==================================================================================

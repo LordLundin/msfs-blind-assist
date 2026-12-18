@@ -81,6 +81,7 @@ public partial class SkywardC680Definition
     public override void OnContinuousBatchDelivered(int batchNum)
     {
         base.OnContinuousBatchDelivered(batchNum);
+        _rebaseline.OnBatchDelivered(batchNum);
         if (C680SwitchMirror.RunsOn(batchNum) && _mirrorTarget is { IsConnected: true } sc)
             foreach (string part in C680SwitchMirror.PartsFor(Sim))
                 sc.ExecuteCalculatorCodeUnique(part);

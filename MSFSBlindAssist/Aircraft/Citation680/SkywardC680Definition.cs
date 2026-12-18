@@ -394,13 +394,24 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         if (IsCasPseudoVariable(varName)) return true;   // the Ctrl+M rows carry mutes only; the CAS monitor speaks
         if (IsFmaPseudoVariable(varName)) return true;   // likewise the FMA monitor
         if (IsAnnouncePseudoVariable(varName)) return true;   // likewise the gear line's mute row
-        if (AnnounceStallWarning(varName, announcer)) return true;   // the shakers: the aircraft's own stall warning
-        if (StageAnnouncement(varName, value, announcer)) return true;   // a settled reading or a gear leg ([C680-45], [C680-46])
-        if (IsSilentCachedReadout(varName)) return true;
-        if (SpokenByUs(varName, DateTime.UtcNow)) return true;   // BA's own line just said it (the Speed Source a typed speed switched)
-        if (FmaSpeaksFor(varName)) return true;          // a mode row: the FMA line says it, once (CORE-7)
-        if (AnnounceModeRow(varName, modeRowBefore, value, announcer)) return true;   // the FMA muted or unread: the row says it
-        if (AnnounceCasVoicedLamp(varName, value, announcer)) return true;   // a light the CAS has a message for: said once between them ([C680-47])
+        // After a flight load or a reconnect the definition's own announcers re-baseline silently (OnSimContextReset);
+        // the generic path below is MainForm's and stays as it is.
+        bool rebaselining = _rebaseline.Settling;
+        if (rebaselining) _rebaseline.NoteChange();
+        bool ownerMuteBefore = announcer.OwnerMute;
+        if (rebaselining) announcer.OwnerMute = true;
+        try
+        {
+            if (AnnounceStallWarning(varName, announcer)) return true;   // the shakers: the aircraft's own stall warning
+            if (StageAnnouncement(varName, value, announcer, adoptSilently: rebaselining)) return true;   // a settled reading or a gear leg ([C680-45], [C680-46])
+            if (IsSilentCachedReadout(varName)) return true;
+            if (SpokenByUs(varName, DateTime.UtcNow)) return true;   // BA's own line just said it (the Speed Source a typed speed switched)
+            if (FmaSpeaksFor(varName)) return true;          // a mode row: the FMA line says it, once (CORE-7)
+            if (rebaselining && FmaModeRows.Contains(varName)) return true;   // its baseline moved on above, unspoken
+            if (AnnounceModeRow(varName, modeRowBefore, value, announcer)) return true;   // the FMA muted or unread: the row says it
+            if (AnnounceCasVoicedLamp(varName, value, announcer)) return true;   // a light the CAS has a message for: said once between them ([C680-47])
+        }
+        finally { announcer.OwnerMute = ownerMuteBefore; }
         return base.ProcessSimVarUpdate(varName, value, announcer);
     }
 

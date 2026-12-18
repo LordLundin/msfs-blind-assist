@@ -99,6 +99,9 @@ public sealed class C680CasLampVoice
         return text[(message.Length + 1)..].Split('-').Any(s => string.Equals(s.Trim(), suffix, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>Drops the lights waiting for their CAS message and keeps each light's last state (a flight load or a reconnect).</summary>
+    public void CancelWaiting() => _waiting.Clear();
+
     public void Reset()
     {
         _lit.Clear();

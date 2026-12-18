@@ -78,12 +78,29 @@ public sealed class C680Settle
         return due;
     }
 
+    /// <summary>
+    /// A reading taken as what was last said, unspoken, and anything waiting for the key dropped: the re-baseline after a
+    /// flight load or a reconnect, which keeps every baseline and brings it up to date.
+    /// </summary>
+    public void Adopt(string key, string text)
+    {
+        _spoken[key] = text;
+        _pending.Remove(key);
+        _order.Remove(key);
+    }
+
+    /// <summary>Drops what waits to be said and keeps every baseline (a flight load or a reconnect).</summary>
+    public void CancelPending()
+    {
+        _pending.Clear();
+        _order.Clear();
+    }
+
     /// <summary>Forgets everything: the next reading of each key is a baseline again (an aircraft switch).</summary>
     public void Reset()
     {
         _spoken.Clear();
-        _pending.Clear();
-        _order.Clear();
+        CancelPending();
     }
 }
 
