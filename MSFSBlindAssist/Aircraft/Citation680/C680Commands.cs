@@ -289,9 +289,7 @@ public static class C680Commands
 
             // ---- Glareshield: the GMC 7200 buttons are conditional stock toggles, fired only when the state differs
             // from the pick (a repeat is byte-identical, so unique: the state may have changed in the cockpit between).
-            case "C680_AP_MASTER" or "C680_AP_YD" or "C680_AP_FD_L" or "C680_AP_FD_R" or "C680_AP_HDG" or "C680_AP_NAV"
-                or "C680_AP_APR" or "C680_AP_BC" or "C680_AP_ALT" or "C680_AP_VS" or "C680_AP_FLC":
-                var ap = ApToggles[key];
+            case var _ when ApToggles.TryGetValue(key, out var ap):
                 return One(ap.GateIsLVar ? ToggleToLVar(ap.Gate, on, ap.Event) : ToggleTo(ap.Gate, on, ap.Event, ap.Index));
             case "C680_AP_VNAV": return One("(>H:AS1000_VNAV_TOGGLE)");
             case "C680_AT_ARM": return One("(>K:AUTO_THROTTLE_ARM)");
@@ -587,9 +585,9 @@ public static class C680Commands
     /// MSFS 2020): the position's SET_STATE code, then the template's ON_STATE_CHANGED_EXTERNAL_CODE, which sends
     /// <c>K:ELT_ON</c> or <c>K:ELT_OFF</c> when <c>L:XMLVAR_ELT_STATE</c> and <c>A:ELT ACTIVATED</c> disagree. On (:416) sets
     /// the state to 2; Armed (:415-422) to 1, or to 3 (TEST/RESET) when picked within a second of a test while
-    /// transmitting. Whether ELT_ON/OFF act from MobiFlight is being checked live: if not, the fallbacks to try are
-    /// <c>0|1 (&gt;K:ELT_SET)</c>, then a gated <c>(&gt;K:TOGGLE_ELT)</c> (C680-FINDINGS sweep2020-dump-elt.md, section 3).
-    /// Swap <see cref="EltFs2020Send"/> alone for either.
+    /// transmitting. Should ELT_ON/OFF be found not to act from MobiFlight, the fallbacks are <c>0|1 (&gt;K:ELT_SET)</c>,
+    /// then a gated <c>(&gt;K:TOGGLE_ELT)</c> (C680-FINDINGS sweep2020-dump-elt.md, section 3): swap
+    /// <see cref="EltFs2020Send"/> alone for either.
     /// </summary>
     private static string EltFs2020(bool on)
         => (on ? "2 (>L:XMLVAR_ELT_STATE) (E:SIMULATION TIME, second) (>L:XMLVAR_ELT_ACTIVATION_TIME)"

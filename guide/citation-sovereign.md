@@ -174,7 +174,7 @@ After the Display, an MFD touchscreen has a **Top strip**: the MFD's navigation 
 
 Output **Alt+E** opens the CAS window: the CAS messages, warnings first, above the engine indications, kept up to date. A warning or caution you have not yet acknowledged ends *"new"*.
 
-- **Acknowledge caution** (Alt+C) and **Acknowledge warning** (Alt+W) press the glareshield's MASTER CAUTION and MASTER WARNING buttons. Your cursor stays on the list.
+- **MASTER CAUTION Acknowledge** (Alt+C) and **MASTER WARNING Acknowledge** (Alt+W) press the glareshield's MASTER CAUTION and MASTER WARNING buttons. Your cursor stays on the list.
 - The engine indications follow the engine display block by block: N1, ITT, the FADEC modes and thrust targets, N2 and the oil, the trims, fuel, flaps, gear, the spoiler panels, the APU, hydraulics, temperatures, electrical and cabin. ITT is given as a number even where the gauge shows only a needle.
 - **F5** re-reads and **Escape** closes.
 

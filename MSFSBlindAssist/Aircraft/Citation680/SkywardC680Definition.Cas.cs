@@ -164,15 +164,38 @@ public partial class SkywardC680Definition
         return copy;
     }
 
+    /// <summary>The glareshield acknowledge buttons the Alt+E window carries, caution first.</summary>
+    internal static readonly IReadOnlyList<string> CasWindowButtonKeys = new[] { "C680_MASTER_CAUT_ACK", "C680_MASTER_WARN_ACK" };
+
     /// <summary>
     /// The Alt+E window's buttons: the glareshield's acknowledge buttons, so a "new" message is acknowledged without
-    /// leaving the CAS (user 2026-12-11). Alt+C and Alt+W; the window has no other access key.
+    /// leaving the CAS (user 2026-12-11), each labelled with its control's own name ("MASTER &amp;CAUTION Acknowledge").
+    /// Its access key is the first letter of the first word its name does not share with the others' (C and W); the
+    /// window has no other access key.
     /// </summary>
-    internal static readonly IReadOnlyList<(string label, string controlKey)> CasWindowButtons = new[]
+    internal IReadOnlyList<(string label, string controlKey)> CasWindowButtons
     {
-        ("Acknowledge &caution", "C680_MASTER_CAUT_ACK"),
-        ("Acknowledge &warning", "C680_MASTER_WARN_ACK"),
-    };
+        get
+        {
+            var vars = GetVariables();
+            var names = CasWindowButtonKeys.Select(k => vars[k].DisplayName).ToList();
+            return CasWindowButtonKeys.Select((k, i) => (WithAccessKey(names[i], names.Where((_, j) => j != i)), k)).ToList();
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="name"/> with "&amp;" before the first word none of <paramref name="others"/> has (the name unmarked
+    /// when every word is shared). Pure.
+    /// </summary>
+    internal static string WithAccessKey(string name, IEnumerable<string> others)
+    {
+        var shared = others.Select(o => o.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase)).ToList();
+        var words = name.Split(' ');
+        int own = Array.FindIndex(words, w => w.Length > 0 && shared.All(s => !s.Contains(w)));
+        if (own < 0) return name;
+        words[own] = "&" + words[own];
+        return string.Join(' ', words);
+    }
 
     /// <summary>A window button's press: the panel's own press of that control (<see cref="HandleUIVariableSet"/>),
     /// the same write ([C680-1]) and the same feedback as the glareshield button.</summary>

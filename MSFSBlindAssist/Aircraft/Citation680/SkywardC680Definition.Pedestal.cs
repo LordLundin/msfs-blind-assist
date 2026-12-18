@@ -9,8 +9,9 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// first panel tree; each control's panel, by where it sits in the cockpit, is in the .Panels.cs partial).
 /// The speedbrake lever, park brake, gear lever, control lock and signs are the vendor's own
 /// L:vars (its plugin drives the stock systems from them); flaps and trims are the stock
-/// handles on stock events. Owner's rule: nothing here moves the gear on the ground — the
-/// gear write is refused, out loud, while SIM ON GROUND is true.
+/// handles on stock events. The gear lever's write always goes out: the model refuses the lift itself without the
+/// anti-retraction solenoid (weight on wheels), and BA says why from the solenoid row (C680Commands.GearRefusal,
+/// [C680-28]: the model's check, never one of BA's own).
 /// Live 2026-09-10: the signs and cabin overhead light L:vars stuck and LIGHT CABIN followed;
 /// the stock CABIN SEATBELTS ALERT SWITCH is NOT mirrored (stays 0 with the sign on).
 /// Not exposed: the passenger briefing (five per-language trigger L:vars, not a selector). The trims read as the EIS

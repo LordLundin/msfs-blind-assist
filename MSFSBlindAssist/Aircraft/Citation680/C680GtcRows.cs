@@ -206,13 +206,13 @@ public static class C680GtcRows
     /// After a press that left the page title unchanged, what to speak: the button's NEW label when
     /// the row at the pressed index is a button whose label moved ("Nav Source FMS" → "Nav Source
     /// LOC1", "Bearing 1 OFF" → "Bearing 1 NAV1"), else the label that was pressed.
-    /// </summary>
     /// Only when the page kept its row count: a press that added or removed rows (a popup opening
     /// with no title of its own) shifted another button onto the index, and "Backspace" was spoken
     /// for Add Origin (measured 2026-12-03).
     /// A button whose label stays as it was but whose press moved a value on the page (Temperature's "Cockpit: Plus":
     /// the zone's slider and Selected temperature, 21 to 22 °C, live check 2026-12-14) reads back that value instead
     /// (<see cref="ValuesMovedByPress"/>, given <paramref name="before"/>, the page before the press).
+    /// </summary>
     public static string SpokenAfterPress(IReadOnlyList<GtcRow> rows, int pressedIndex, string pressedLabel, int rowCountBefore = -1,
         IReadOnlyList<GtcRow>? before = null)
     {
@@ -392,12 +392,6 @@ public static class C680GtcRows
     public static IReadOnlyList<GtcRow> Knobs(IReadOnlyList<GtcRow> rows) => rows.Where(r => r.Kind == Kind.Knob).ToList();
 
     /// <summary>
-    /// A knob chord → the command: Ctrl+Left / Ctrl+Right step to the previous / next knob ("prev",
-    /// "next"); Ctrl+Up / Ctrl+Down turn the selected knob ("inc", "dec"), with Shift its outer ring
-    /// ("inc2", "dec2"); Ctrl+Enter pushes ("push"), Ctrl+Shift+Enter holds ("hold"); Alt+arrows pan
-    /// the map ("up", "down", "left", "right"). The agent maps a command to the knob's own event.
-    /// </summary>
-    /// <summary>
     /// The key with only the modifiers physically held: a modifier WinForms added from a stale key state (a Ctrl whose
     /// release went to another window) is dropped, so a plain Enter never pushes a knob (2026-12-11 13:26:50: "COM2 Freq,
     /// push 1–2, hold swap" with no knob touched). Pure.
@@ -410,6 +404,12 @@ public static class C680GtcRows
         return key;
     }
 
+    /// <summary>
+    /// A knob chord → the command: Ctrl+Left / Ctrl+Right step to the previous / next knob ("prev",
+    /// "next"); Ctrl+Up / Ctrl+Down turn the selected knob ("inc", "dec"), with Shift its outer ring
+    /// ("inc2", "dec2"); Ctrl+Enter pushes ("push"), Ctrl+Shift+Enter holds ("hold"); Alt+arrows pan
+    /// the map ("up", "down", "left", "right"). The agent maps a command to the knob's own event.
+    /// </summary>
     public static string? KeyToKnobCommand(Keys key)
     {
         bool ctrl = (key & Keys.Control) != 0, shift = (key & Keys.Shift) != 0, alt = (key & Keys.Alt) != 0;

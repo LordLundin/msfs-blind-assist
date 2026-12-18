@@ -10,17 +10,20 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// change is spoken once the reading it changed to has held <see cref="SettleMs"/>, so changes that
 /// land together are one line and a mode that flickers through another says only where it settled;
 /// a change that reverts inside the settle says nothing; a muted announcer keeps tracking and speaks
-/// nothing. Not thread-safe: the monitor's UI-thread timer is its one caller.
+/// nothing. Its state changes only on the monitor's UI-thread timer, its one writer; <see cref="Current"/> and
+/// <see cref="EchoedSince"/> are also read from the cue gate's thread (a held line's recompose), each one volatile
+/// reference to an immutable value.
 /// </summary>
 internal sealed class C680FmaAnnouncer
 {
     public const long SettleMs = 300;
 
     private readonly FenixChannelSettle<C680FmaReading> _settle = new(SettleMs);
-    private C680FmaReading? _baseline;
+    // Read off the UI thread through Current (C680FmaMonitor.HeldSince): volatile, a record replaced whole, never mutated.
+    private volatile C680FmaReading? _baseline;
     private string _session = "";
 
-    /// <summary>What the pilot last heard, or the baseline: the readable row's state.</summary>
+    /// <summary>What the pilot last heard, or the baseline: the readable row's state. Safe from another thread.</summary>
     public C680FmaReading? Current => _baseline;
 
     /// <summary>The text to speak now, or null. <paramref name="reading"/> null means the FMA could not be read.</summary>
