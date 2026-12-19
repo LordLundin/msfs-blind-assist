@@ -92,6 +92,8 @@ public partial class MainForm : Form
     private Forms.HS787.HS787MonitorManagerForm? hs787MonitorManagerForm;
     private Forms.DA40.CowsDA40MonitorManagerForm? cowsDA40MonitorManagerForm;
 
+    private Forms.Citation680.C680MonitorManagerForm? c680MonitorManagerForm;
+
     private PMDGAnnouncementMonitorForm? pmdgAnnouncementMonitorForm;
 
     private MSFSBlindAssist.Services.PMDGProgPageMonitor? pmdgProgPageMonitor;
@@ -419,13 +421,16 @@ public partial class MainForm : Form
     // the same lag class GetVariables' _varCache fixed), and OnSimVarUpdated consults it PER
     // EVENT: with the 1 s display force-read firing an event per panel var per second, the
     // uncached call was thousands of allocations per second on the UI thread. Panel display sets
-    // are static per aircraft-definition instance, so cache both the dict and a flat name set,
-    // keyed on the aircraft instance (an aircraft switch invalidates automatically).
+    // are static per aircraft-definition instance and simulator, so cache both the dict and a flat
+    // name set, keyed on both (an aircraft switch or a connection to the other sim invalidates).
     private Dictionary<string, List<string>>? _panelDisplayVarsCache;
 
     private HashSet<string>? _displayVarNameCache;
 
     private IAircraftDefinition? _displayVarCacheOwner;
+
+    // The simulator the cache was built for (SimConnectManager.DetectedSimulatorVersion).
+    private string? _displayVarCacheSim;
 
     private double _prevPrecipRate = -1;
 
@@ -514,6 +519,7 @@ public partial class MainForm : Form
         // Load last selected aircraft from settings
         var settings = MSFSBlindAssist.Settings.SettingsManager.Current;
         currentAircraft = LoadAircraftFromCode(settings.LastAircraft ?? "A320");
+        WireControlStateChanged(null, currentAircraft);
 
         // Wire distance formatter to the active settings unit.
         MSFSBlindAssist.Services.DistanceFormatter.UnitProvider =
@@ -576,6 +582,8 @@ public partial class MainForm : Form
         // countdown, so start it here.
         if (currentAircraft?.AircraftCode == "HS_787")
             StartHS787IrsMonitor();
+        if (currentAircraft is Aircraft.Citation680.SkywardC680Definition c680AtStart)
+            c680AtStart.Start(announcer, simConnectManager);
 
         // ⚠️ THE DA40's CAS WATCHER HAD TO BE HERE TOO, and its absence is why cautions
         // never auto-announced. SwitchAircraft starts it — but SwitchAircraft runs ONLY
@@ -598,6 +606,8 @@ public partial class MainForm : Form
             da40Cas.UiEchoMark = SuppressUiEcho;
             da40Cas.RelabelControl = RefreshDescribedState;
         }
+        if (currentAircraft is Aircraft.Citation680.SkywardC680Definition c680Echo)
+            c680Echo.UiEchoMark = SuppressUiEcho;   // the First Officer's writes, marked as the app's own
 
         // The roll speed calls for the aircraft the app opens with (Vr on the DA40, 80 and
         // 100 knots elsewhere) — SwitchAircraft and the Settings rebuild apply the same rule.
@@ -967,6 +977,8 @@ public partial class MainForm : Form
         flareAssistManager = new LandingFlareAssistManager(announcer,
             () => currentAircraft?.GetVisualGuidanceProfile(),
             () => visualGuidanceManager.IsActive,
+            // Visual guidance's tones sound: on and not standing by on the runway after touchdown (VG-11, ROL-33).
+            () => visualGuidanceManager.SoundsTones,
             // The rollout cue and exit guidance share the tone: no speed end during a landing rollout, and
             // silence while exit guidance owns the tone for the exit itself. One lock per frame.
             () => taxiGuidanceManager.RolloutCueSnapshot,
@@ -982,6 +994,14 @@ public partial class MainForm : Form
         flareAssistManager.MonitoringRequestChanged += OnFlareAssistMonitoringRequestChanged;
         flareAssistManager.EngagedChanged += OnFlareAssistEngagedChanged;
         simConnectManager.FlareAssistDataReceived += (s, d) => flareAssistManager.ProcessFrame(d);
+
+        // The flare/rollout window (CUE-1): while any of these holds it, no other line plays over a guidance cue or
+        // delays it. Visual guidance from its first flare call to switching off, the landing assist while engaged
+        // (its flare and its rollout), exit guidance on the runway until the aircraft stops there (CUE-3). Read on every
+        // line spoken, from any thread.
+        announcer.AddGuidanceCueHolder(() => visualGuidanceManager.HoldsFlareCuePriority);
+        announcer.AddGuidanceCueHolder(() => flareAssistManager.IsEngaged);
+        announcer.AddGuidanceCueHolder(() => taxiGuidanceManager.HoldsRolloutCueWindow);
 
         // Ground traffic monitor — proximity, route-aware and runway-watch callouts for on-ground
         // AI/multiplayer traffic. Ticks every second; sweeps its own small-radius traffic request every
@@ -1399,10 +1419,19 @@ public partial class MainForm : Form
     /// value-matched gate as a combo pick (CORE-8, CORE-9), so a change the pilot did not cause with this press
     /// still speaks. Nothing is marked while disconnected (no press is sent) or while the light is unread. The Fenix
     /// ND window's EFIS buttons use it too (FenixA320Definition.PanelPressEcho), so a press there is heard once.
+    /// A button whose label state the definition composes (the C680's "Speed Units: Mach") names its row and the value
+    /// through <see cref="BaseAircraftDefinition.PanelPressEcho"/> (given <paramref name="buttonKey"/>), marked the same way.
     /// </summary>
-    internal void MarkStateLightEchoForPress(SimVarDefinition buttonDef)
+    internal void MarkStateLightEchoForPress(SimVarDefinition buttonDef, string? buttonKey = null)
     {
-        if (simConnectManager is not { IsConnected: true } || string.IsNullOrEmpty(buttonDef.StateVariable)) return;
+        if (simConnectManager is not { IsConnected: true }) return;
+        if (buttonKey != null && currentAircraft is BaseAircraftDefinition composed
+            && composed.PanelPressEcho(buttonKey) is { } echo)
+        {
+            MarkUiSet(echo.row, echo.expected);
+            return;
+        }
+        if (string.IsNullOrEmpty(buttonDef.StateVariable)) return;
         double? cached = currentSimVarValues.TryGetValue(buttonDef.StateVariable, out double lit) ? lit : null;
         if (buttonDef.StateVariableAfterPress(cached) is double expected)
             MarkUiSet(buttonDef.StateVariable, expected);
@@ -1426,15 +1455,20 @@ public partial class MainForm : Form
     /// <summary>
     /// Cached <c>currentAircraft.GetPanelDisplayVariables()</c> (see the cache fields for why:
     /// the defs rebuild the dictionary per call and the per-event Step-3 gate made that a
-    /// per-second allocation storm). Self-invalidates when the aircraft instance changes.
+    /// per-second allocation storm). Self-invalidates when the aircraft instance changes, and when
+    /// the connected simulator does: the C680 shows different electrical rows on MSFS 2020 and 2024
+    /// (C680ElectricalSources), and a panel can be built before the simulator is known.
     /// </summary>
     private Dictionary<string, List<string>> GetPanelDisplayVarsCached()
     {
-        if (_panelDisplayVarsCache == null || !ReferenceEquals(_displayVarCacheOwner, currentAircraft))
+        string? sim = simConnectManager?.DetectedSimulatorVersion;
+        if (_panelDisplayVarsCache == null || !ReferenceEquals(_displayVarCacheOwner, currentAircraft)
+            || !string.Equals(_displayVarCacheSim, sim, StringComparison.Ordinal))
         {
             _panelDisplayVarsCache = currentAircraft.GetPanelDisplayVariables();
             _displayVarNameCache = new HashSet<string>(_panelDisplayVarsCache.Values.SelectMany(l => l));
             _displayVarCacheOwner = currentAircraft;
+            _displayVarCacheSim = sim;
         }
         return _panelDisplayVarsCache;
     }
@@ -1609,6 +1643,14 @@ public partial class MainForm : Form
             iflyExitDef.Sdk.VariableChanged -= OnIFlyVariableChanged;
             iflyExitDef.Shutdown();
         }
+
+        // The C680's windows, its CAS and FMA monitors and its MFD and EFB Coherent clients (same leak
+        // class: otherwise only torn down on an aircraft swap, MainForm.AircraftSwitch.cs). The FMA
+        // monitor's 250 ms poll and the CAS monitor could still speak through Disconnect()'s DoEvents
+        // pump. Then its Ctrl+M monitor manager, as the MD-11's above.
+        (currentAircraft as Aircraft.Citation680.SkywardC680Definition)?.DisposeWindows();
+        if (c680MonitorManagerForm != null && !c680MonitorManagerForm.IsDisposed) c680MonitorManagerForm.Dispose();
+        c680MonitorManagerForm = null;
 
         // Definition-owned UI-thread timers (both FBW defs' TCAS RA compose timer) and any held
         // call-out. StopAllMotion is otherwise only reached from the aircraft-SWAP path, so a

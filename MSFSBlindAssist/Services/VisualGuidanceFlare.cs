@@ -24,6 +24,23 @@ internal static class VisualGuidanceFlare
     private const double FpmPerKt = 101.269;
     private const double D2R = Math.PI / 180.0;
 
+    /// <summary>
+    /// The main gear's height above the ground, ft (VG-32): the sim's own height of the datum above the ground
+    /// under the aircraft (PLANE ALT ABOVE GROUND) less the profile's datum-to-wheels distance. Where that ground
+    /// lies more than <paramref name="groundTrustFt"/> from the threshold's navdata elevation it is not the
+    /// runway's (the sea, a valley before a cliff-top runway), and the height above the threshold stands in, as
+    /// it does when the sim gives no number. Never the threshold alone: the sim's runway can sit off the
+    /// navdata's, ENGM 01L 14.4 ft below it, which started the flare 15 ft high and eased its target to the
+    /// touchdown sink with the wheels still 15 ft up (2026-12-09).
+    /// </summary>
+    public static double WheelHeightFt(double altMslFt, double aglFt, double thresholdElevationFt, double datumToWheelsFt,
+        double groundTrustFt)
+    {
+        double aboveThreshold = altMslFt - thresholdElevationFt;
+        bool groundIsRunway = double.IsFinite(aglFt) && Math.Abs(aboveThreshold - aglFt) <= groundTrustFt;
+        return (groundIsRunway ? aglFt : aboveThreshold) - datumToWheelsFt;
+    }
+
     private static double Gs(double gsKt)
         => double.IsFinite(gsKt) ? Math.Max(gsKt, VisualGuidanceVertical.MinGroundSpeedKt) : VisualGuidanceVertical.MinGroundSpeedKt;
 
@@ -98,4 +115,101 @@ internal static class VisualGuidanceFlare
     public static double CueDeg(double levelAttitudeDeg, double targetDescentDeg, double actualDescentDeg, double gain)
         => levelAttitudeDeg - targetDescentDeg
            + (double.IsFinite(actualDescentDeg) && double.IsFinite(gain) ? gain * Math.Max(0.0, actualDescentDeg - targetDescentDeg) : 0.0);
+
+    /// <summary>
+    /// How far the flare's attitude ramp has come (VG-27, 2026-12-13): 0 at the flare's start height, 1 at the
+    /// ground, along the wheel height raised to <paramref name="power"/> (1 linear, under 1 sooner). Never back:
+    /// a balloon keeps the progress it had (<paramref name="previous"/>), so the cue never drops through it.
+    /// </summary>
+    public static double RampProgress(double previous, double wheelFt, double startWheelFt, double power)
+    {
+        double prev = double.IsFinite(previous) ? Math.Clamp(previous, 0.0, 1.0) : 0.0;
+        if (!double.IsFinite(wheelFt) || !(startWheelFt > 0)) return prev;
+        double down = Math.Clamp(1.0 - wheelFt / startWheelFt, 0.0, 1.0);
+        double p = double.IsFinite(power) && power > 0 ? Math.Pow(down, power) : down;
+        return Math.Max(prev, p);
+    }
+
+    /// <summary>
+    /// The flare's attitude (VG-27, 2026-12-13): from the cue at the flare's start (<paramref name="startCueDeg"/>,
+    /// the approach attitude) to the flare attitude, the level attitude learned before the flare plus the profile's
+    /// <paramref name="aboveLevelDeg"/>, as the ramp comes down (<see cref="RampProgress"/>). Once the ramp has passed
+    /// the level attitude it never asks below it.
+    /// </summary>
+    public static double AttitudeDeg(double startCueDeg, double levelAttitudeDeg, double aboveLevelDeg, double progress)
+    {
+        double flareAttitude = levelAttitudeDeg + (double.IsFinite(aboveLevelDeg) ? aboveLevelDeg : 0.0);
+        double start = double.IsFinite(startCueDeg) ? startCueDeg : levelAttitudeDeg;
+        double p = double.IsFinite(progress) ? Math.Clamp(progress, 0.0, 1.0) : 0.0;
+        return start + (flareAttitude - start) * p;
+    }
+
+    /// <summary>
+    /// The flare's cue (VG-27, 2026-12-13): the ramped attitude (<see cref="AttitudeDeg"/>), plus <paramref name="gain"/>
+    /// times how much steeper the aircraft still descends than the target's descent, only that way (its smoothed descent,
+    /// VG-25). The target is a sink that never steepens again (<see cref="TargetSinkNeverSteeper"/>), so a balloon is never
+    /// asked down harder. Floating or ballooning there is no correction: the ramp alone, never below the level attitude
+    /// once the ramp has passed it.
+    /// </summary>
+    public static double RampCueDeg(double attitudeDeg, double targetDescentDeg, double actualDescentDeg, double gain)
+        => attitudeDeg
+           + (double.IsFinite(actualDescentDeg) && double.IsFinite(gain) && double.IsFinite(targetDescentDeg)
+               ? gain * Math.Max(0.0, actualDescentDeg - targetDescentDeg) : 0.0);
+
+    /// <summary>
+    /// The level attitude at the speed now (VG-27, 2026-12-14): the one learned before the flare at
+    /// <paramref name="learnedGsKt"/>, raised as the aircraft slows, since lift goes with the speed squared: the
+    /// attitude above the profile's zero-lift attitude grows by (learned speed ÷ speed now)². With no zero-lift
+    /// attitude (an aircraft not measured) or no speed it is the learned one. The C680 at KMIA 09 slowed from 113 to
+    /// 89 kt at idle in its balloon: its level attitude rose about 3.5°, and a cue built on the learned one asked for
+    /// a descent the pilot could not hear as one.
+    /// </summary>
+    public static double LevelAttitudeAtSpeed(double learnedDeg, double learnedGsKt, double gsKt, double? zeroLiftAttitudeDeg)
+    {
+        if (zeroLiftAttitudeDeg is not double zero || !double.IsFinite(zero) || !double.IsFinite(learnedDeg) || learnedDeg <= zero
+            || !(learnedGsKt > VisualGuidanceVertical.MinGroundSpeedKt) || !(gsKt > VisualGuidanceVertical.MinGroundSpeedKt))
+            return learnedDeg;
+        double ratio = Math.Clamp(learnedGsKt / gsKt * (learnedGsKt / gsKt), 0.7, 2.0);
+        return zero + (learnedDeg - zero) * ratio;
+    }
+
+    /// <summary>
+    /// The least sink the flare wants at this wheel height, fpm + down (VG-27, 2026-12-14): the touchdown sink on the
+    /// ground, rising with the height over <paramref name="tauS"/> to at most <paramref name="capFpm"/>. An aircraft
+    /// floating or ballooning above the runway is asked back down at it: 450 fpm from 80 ft, 270 at 20 ft, 210 at 10 ft.
+    /// </summary>
+    public static double RecoverySinkFpm(double wheelFt, double touchdownFpm, double tauS, double capFpm)
+    {
+        double h = double.IsFinite(wheelFt) ? Math.Max(0.0, wheelFt) : 0.0;
+        double law = tauS > 0 && double.IsFinite(tauS) ? touchdownFpm + h * 60.0 / tauS : touchdownFpm;
+        return Math.Max(touchdownFpm, Math.Min(law, double.IsFinite(capFpm) ? capFpm : law));
+    }
+
+    /// <summary>
+    /// The flare's cue floating or ballooning (VG-27, 2026-12-14): as the aircraft's sink falls under the recovery sink
+    /// (<see cref="RecoverySinkFpm"/>), by <paramref name="bandFpm"/> for the whole of it, the cue comes down from
+    /// <paramref name="cueDeg"/> to <paramref name="recoveryAttitudeDeg"/>, the attitude that flies the recovery sink at
+    /// the speed now; never up. Sinking at the recovery sink or faster it is the cue unchanged.
+    /// </summary>
+    public static double BalloonCueDeg(double cueDeg, double recoveryAttitudeDeg, double actualSinkFpm, double recoverySinkFpm, double bandFpm)
+    {
+        if (!double.IsFinite(actualSinkFpm) || !double.IsFinite(recoveryAttitudeDeg) || !(bandFpm > 0)) return cueDeg;
+        double w = Math.Clamp((recoverySinkFpm - actualSinkFpm) / bandFpm, 0.0, 1.0);
+        return cueDeg - w * Math.Max(0.0, cueDeg - recoveryAttitudeDeg);
+    }
+
+    /// <summary>
+    /// The flare's target sink, fpm + down, that never steepens again (VG-27, 2026-12-13): the law's sink at this wheel
+    /// height, but never more than the least it has asked since the flare started (<paramref name="leastSoFarFpm"/>,
+    /// +∞ at the start), nor than the aircraft's own sink once that is gentler (<paramref name="actualSinkFpm"/>, smoothed),
+    /// never under the touchdown sink. So a balloon or a float takes the target to the touchdown sink, and a sink that
+    /// builds after it is corrected (<see cref="RampCueDeg"/>). On KJFK 13L (2026-12-13) a balloon to 42 ft took the
+    /// law's target back to 528 fpm; held at the start's 400, the harness's C680 still landed the balloon at 330 fpm.
+    /// </summary>
+    public static double TargetSinkNeverSteeper(double lawSinkFpm, double leastSoFarFpm, double actualSinkFpm, double touchdownFpm)
+    {
+        double target = double.IsFinite(leastSoFarFpm) ? Math.Min(lawSinkFpm, leastSoFarFpm) : lawSinkFpm;
+        if (double.IsFinite(actualSinkFpm)) target = Math.Min(target, Math.Max(actualSinkFpm, touchdownFpm));
+        return target;
+    }
 }

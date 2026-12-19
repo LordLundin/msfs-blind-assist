@@ -4,7 +4,7 @@ Reference guide for understanding and tuning the visual guidance PID controller 
 
 ## Overview
 
-The visual guidance system uses a **PID controller** to generate pitch and bank commands that guide the aircraft onto the runway centerline and glideslope. It accounts for wind drift using GPS ground track monitoring. The PID outputs are rendered to the pilot as a **dual-tone audio cue** the pilot matches by ear (see [Dual-Tone Audio Cue](#dual-tone-audio-cue)).
+The visual guidance system uses a **PID controller** to generate pitch and bank commands that guide the aircraft onto the runway centerline and glideslope. It accounts for wind drift using GPS ground track monitoring. The PID outputs are rendered to the pilot as **one tone** that plays the correction (see [One tone](#one-tone-the-default)), or as two tones the pilot matches by ear (see [Two tones](#two-tones)).
 
 **Key files:**
 - `MSFSBlindAssist/Services/VisualGuidanceManager.cs` — PID, phase machine, tone modulation, `StandardBank` helper, on-ground auto-deactivation hook
@@ -13,11 +13,21 @@ The visual guidance system uses a **PID controller** to generate pitch and bank 
 - `MSFSBlindAssist/Aircraft/BaseAircraftDefinition.cs` — default A320 profile
 - `MSFSBlindAssist/Settings/UserSettings.cs` — `VisualGuidanceToneWaveform/Volume`, `VisualGuidanceCurrentToneWaveform/Volume`, `VisualGuidanceHardPanTone`
 - `MSFSBlindAssist/Forms/Settings/HandFlyPanel.cs` — UI for all visual-guidance audio settings
-- `MSFSBlindAssist/MainForm.Announcers.cs` — `HandleSpecialAnnouncements` method contains the `SIM_ON_GROUND` handler that auto-deactivates visual guidance on touchdown
+- `MSFSBlindAssist/Services/VisualGuidanceTouchdown.cs` — when visual guidance has landed for good and switches itself off (VG-11)
 
-## Dual-Tone Audio Cue
+## One tone (the default)
 
-Two `AudioToneGenerator` instances always run side-by-side while visual guidance is active. There is no single-tone mode.
+`UserSettings.VisualGuidanceToneStyle` picks the sound: `OneTone` (the default since 2026-12-13, the owner's choice) or `TwoTones`, in the Hand Fly settings' **Visual Guidance Tones** list (VG-34).
+
+One tone is a flight director by ear. The desired tone plays the correction, `VisualGuidanceOneTone.Update(desired pitch − pitch, desired bank − bank)`, through the same mapping as two tones: the centre frequency on target, higher to pull up, panned toward the side to roll. A lone tone has no reference note, so on target is its own sound: steady inside 0.5° of pitch and 2° of bank (left past 1.5 times either), and off target it beeps through `PulseGateProvider` (`AudioToneGenerator.SetPulseRate`, 6 ms faded edges), from 2 beeps a second at the edge to 8 at a full-scale error (`TonePitchRangeDeg`, `ToneBankRangeDeg`). The follower tone is still built and started, its volume 0, so the start, re-arm and pair completion (VG-10, AUD-13) are one path for both styles.
+
+In the flare the pitch error plays on its own scale, `VisualGuidanceVerticalTuning.FlareTonePitchRangeDeg` (3°, never wider than the profile's; `VisualGuidanceOneTone.FlarePitchRangeDeg`): the error is stretched by the two ranges' ratio before `UpdatePitch`, and the beep rate runs over the flare's range. On the C680 (10°) a 2° error goes from 60 Hz and 3.2 beeps a second to 200 Hz and 6. After the C680's KMIA 09 landing (2026-12-14), where 1° to 3° errors could not be told apart. The flare's cue itself (the ramp, the recovery from a float or balloon, the level attitude at the speed now) is VG-27; its words VG-35.
+
+The one tone plays a sawtooth without `AudioToneGenerator`'s 1,200 Hz low-pass (`VisualGuidanceOneTone.SawtoothFiltered`, set in `NewTone`), with its full buzz. Two tones keep the filter, the sound they always had (2026-12-16), as hand fly and the other tones do.
+
+## Two tones
+
+With `TwoTones`, two `AudioToneGenerator` instances play side by side while visual guidance is active.
 
 | Tone | Frequency source | Pan source | Default waveform |
 |------|------------------|------------|------------------|
@@ -78,7 +88,7 @@ Every approach is recorded to `%APPDATA%\MSFSBlindAssist\logs\visual_guidance_fl
 
 ### F: the status readout
 
-F (`HotkeyAction.ReadTargetFPM`, the name kept from when it read the target descent rate) speaks `GetStatusReadout()`, composed by the pure `VisualGuidanceStatusText.Compose` (VG-22): the phase, the sideways position, then the vertical, e.g. *"On final, 6.2 miles. On the centreline. 40 feet high, target 750 down."* Distance is straight-line to the landing threshold (past a displaced one, VG-30); cross-track is signed as the lateral law takes it (+ right of the centreline facing the runway), and on final, in the flare and at touchdown F says that side ("0.1 miles left of the centreline"); joining and vectoring it says where the extended centreline is from the cockpit, by the bearing of its nearest point from the track: "Centreline 6.1 miles to your left", "to your right", "ahead" within 30° of the nose (a base leg), "behind" within 30° of the tail (`VisualGuidanceStatusText.CentrelineFromYou`; the owner, 2026-11-07, heard "6.1 miles left of final" as 6.1 miles of final left to fly); the altitude error and target descent rate are the last update's; the flare reads the wheel height (`altMSL − threshold − FlareAltitudeBiasFt`). "On the centreline" is within 0.05 nm, "On path" within 30 ft; heights round to 10 ft and rates to 50 fpm, all culture-invariant. Before the first update, *"Visual guidance starting."* Whatever visual guidance speaks on its own in a phase belongs in that phase's readout. F stays a quick-access key only: Output mode's F is Fuel Quantity.
+F (`HotkeyAction.ReadTargetFPM`, the name kept from when it read the target descent rate) speaks `GetStatusReadout()`, composed by the pure `VisualGuidanceStatusText.Compose` (VG-22): the phase, the sideways position, then the vertical, e.g. *"On final, 6.2 miles. On the centreline. 40 feet high, target 750 down."* Distance is straight-line to the landing threshold (past a displaced one, VG-30); cross-track is signed as the lateral law takes it (+ right of the centreline facing the runway), and on final, in the flare and at touchdown F says that side ("0.1 miles left of the centreline"); joining and vectoring it says where the extended centreline is from the cockpit, by the bearing of its nearest point from the track: "Centreline 6.1 miles to your left", "to your right", "ahead" within 30° of the nose (a base leg), "behind" within 30° of the tail (`VisualGuidanceStatusText.CentrelineFromYou`; the owner, 2026-11-07, heard "6.1 miles left of final" as 6.1 miles of final left to fly); the altitude error and target descent rate are the last update's; the flare reads the wheel height above the sim's own ground (VG-32, `VisualGuidanceFlare.WheelHeightFt`). "On the centreline" is within 0.05 nm, "On path" within 30 ft; heights round to 10 ft and rates to 50 fpm, all culture-invariant. Before the first update, *"Visual guidance starting."* Whatever visual guidance speaks on its own in a phase belongs in that phase's readout. F stays a quick-access key only: Output mode's F is Fuel Quantity.
 
 Before final (stage 5) the vertical half is the path at the join point: *"Path there 2,470 feet, you're 300 high."* The altitude is MSL (threshold elevation + `PathHeightFt(joinAlong)`), what the altimeter and ATC use; the height is the aircraft's MSL against it now ("you're on it" within 30 ft). Vectoring, every leg, adds BA's target (*"..., target 800 down."*), falling back on `MinimumFinalNm` for the join point as its plan does; joining has none, the altitude being the pilot's or ATC's, and says no height on a heading that does not cross final. A warning that holds now replaces the height: *"you'll be 1,700 feet high at final"* while joining, *"Too high, 600 feet above the path"* or *"Too low, 400 feet below the path"* on final (`VisualGuidanceVerticalWarning`).
 
@@ -93,6 +103,13 @@ Each is queued (`Say(..., immediate: false, HOLD_...)`), holds the bank callouts
 | *"Too low, 400 feet below the path"* | Final: more than `TooLowMarginFt` below (half a degree, at least 60 ft: 319 ft at 6 nm, 160 at 3 nm); once more 10 s later if still that low; once as the datum comes down through `StableGateFt` if still low, unless said in the last 10 s; armed again within 80 % of the margin | 3.3 s (2.72) |
 | *"Prepare to flare"* | 2026-11-06, the owner's request and wording: once per approach, on final, when the flare is `FlarePrepareLeadS` (4 s) away at the smoothed descent rate (`VisualGuidanceFlare.TimeToStartS`: about 100 ft at 740 fpm, 138 at 1,000), so a pilot has warning when 100 ft to the flare takes longer than the aircraft's own callouts suggest. Not said if "Flare" is already due. F on final then ends *"Prepare to flare."* | 1.3 s (1.07) |
 | *"Flare"* | Stage 6 (VG-27), retimed 2026-11-06: once per approach, when the flare is `FlareCallLeadS` (1 s) away (about 65 ft at 740 fpm, 88 at 1,000, 35 ft at 300 fpm before the 30 ft flare height) or has started (Ctrl+V pressed low), so the pilot is pulling as the tone rises; until then it came 2.5 s before touchdown, about 2 s into the flare. Both calls are not said again for a balloon or a bounce; a climb of more than 200 fpm above `FlareEndWheelFt` (100 ft, a go-around) arms them again, so a call made above the band on the way down is never repeated. Through `Say`, not `AnnouncePhaseChange`, whose one-second gap could drop it. F in the flare: *"Flare, 20 feet. On the centreline. Target 350 down."* | 0.6 s (0.49) |
+| *"Too low, 2,230 feet below the path"* | Vectoring (2026-12-13, VG-33): descending faster than `LevelVsFpm` more than the "Too low" margin under the planned descent's floor (`FloorBelowPathFt` under the path at the straight-line distance); the height said against the path there. Repeats as on final (`VisualGuidanceTooLowCall`), also a margin lower at most every 10 s, which final's "Too low" now does too | 3.3 s |
+| *"Sink rate"* | Every phase before the flare (VG-33): EGPWS Mode 1's outer boundary on the wheel height and the smoothed descent, 1,000 fpm at the ground to 4,700 at 2,450 ft (`VisualGuidanceGroundProximity`); again a fifth lower, at least 10 s on (`VisualGuidanceEnvelopeCall`) | 1.0 s (0.80) |
+| *"Too low, terrain"* | Every phase before the flare (VG-33): under the EGPWS terrain clearance floor, 400 ft from 4 to 12 nm, 700 ft from 15 nm, rising from the runway, 0 over it; repeats as "Sink rate" | 1.9 s (1.51) |
+| *"50"*, *"30"*, … | The profile's `RadioHeightCalloutsFt` (empty by default and on every aircraft today, the C680 included: it calls its own), the wheels coming down through each, once per approach; a go-around arms them again | 0.8 s (0.53 to 0.60) |
+| *"Sinking"* | The flare (VG-33): under 20 ft sinking faster than 400 fpm, once until 100 fpm under it. Never after a touchdown (a bounce is silent, VG-11). No bank callouts in the flare | 1.0 s (0.78) |
+| *"Nose up"*, *"Nose down"* | The flare (VG-35, 2026-12-14): the pitch 1.5° or more off the cue, at once, again every 2.5 s while it lasts and at once on the other side; armed again within 0.75°. "Hold" (2026-12-13) is gone: the pilot held 7° on it | 0.8 s (0.69), 1.0 s (0.84) |
+| *"Add power"* | The flare (VG-35): the ground speed 10 kt under the flare's start with the wheels above 15 ft, once per flare | 0.9 s (0.74) |
 | *"3 miles out, 80 feet high"* | Final only (established): the mile call adds the height against the path, *"on path"* within 30 ft; vectoring keeps *"3 miles out"* | 3.4 / 3.2 / 3.0 s for 5 / 3 / 1 (2.77, 2.64, 2.50) |
 
 The holds are measured at their longest likely form (a four-digit height), with `docs/superpowers/measure_speech.ps1` (System.Speech at Rate 0), × 1.2, rounded up to the next 0.1 s. In the harness (run `approach_stage5_t6`) "Too high" comes on the two VERT starts built for it and on every joining run that reaches final 400 to 3,700 ft high (INT, SHALLOW, TURN, NOCROSS, DESCHIGH, one SPEED); "Too low" on the two VERT starts built for it, 2 calls each; none on VEC, VECHIGH, FAR, CLOSE or DW.
@@ -105,6 +122,10 @@ The holds are measured at their longest likely form (a four-digit height), with 
 
 When the pilot fires a readout hotkey (the H/V/Q/S/D/B/P/A/F set) while VG is active, `MainForm` calls `visualGuidanceManager.NotifyManualQuery()`, which holds back the bank callouts (`AnnounceImmediate`) for 3 s so the readout isn't cut off mid-sentence (VG-19). Only they are held back — phase changes and distance callouts (rare one-shots) still fire. Held-back callouts lose nothing: the gate keeps tracking, so the first one after the window speaks the error as it is then. `IsManualReadoutAction` in `MainForm` lists the qualifying hotkey actions.
 
+### Cue priority in the flare and rollout
+
+From visual guidance's first flare call to standstill, no other line plays over a guidance cue or delays it (CUE-1). Every guidance line (visual guidance's, the landing assist's flare and rollout lines, taxi and exit guidance's) is spoken through `ScreenReaderAnnouncer.AnnounceCue`; `GuidanceCuePriority`, consulted by the announcer for every line, holds the window open while visual guidance has made a flare call and not yet switched off, the landing assist is engaged, or exit guidance is on the runway and the aircraft still rolling (a stop on the runway lets go, until it rolls again). With no cue for 15 s the window lets go by itself (`GuidanceCuePriority.HoldWithoutCue`), and the next cue opens it again. The pilot's own keys are never held: a hotkey readout and the bracket keys' "output", "input" and "cancelled" are said at once, after a cue still speaking rather than over it (CUE-3, `ScreenReaderAnnouncer.PilotAsked`). In the window, a line from anywhere else (an FMA change, a caution, "On ground", a ground-speed callout) waits while a cue is speaking and is then said; a cue that comes while such a line is speaking cuts it and the line is said again after. Lines are timed by their length measured through System.Speech at Rate 0 (`SpokenLength`), visual guidance's own by its `HOLD_` constants. Holding cautions and mode changes until the aircraft has slowed is not done (the owner, 2026-12-07: later polish). The dev server's `/speech` shows a held line as `held`, then `released` when it is said.
+
 The centreline deviation callouts ("0.4 nm left of center", "on runway center") were removed in stage 3 of the redesign (2026-11): F speaks the sideways position in every phase instead.
 
 Also: the PID math, phase machine, and lateral arc-capture logic are untouched by the dual-tone work; the glidepath altitude calibration above is the one deliberate vertical-guidance change (a constant offset that shifts where "on glideslope" sits, not a gain/dynamics change). Failure mode of the tone is a missing audible reference, never a wrong steering command — keep it that way.
@@ -115,17 +136,18 @@ All exposed in the Hand Fly Options dialog (`Forms/Settings/HandFlyPanel.cs`):
 
 | Setting | Default | Purpose |
 |---|---|---|
-| `VisualGuidanceToneWaveform` | Triangle | Desired-tone waveform. |
+| `VisualGuidanceToneStyle` | One tone | One tone plays the correction (VG-34); two tones play the attitude asked and the attitude flown. |
+| `VisualGuidanceToneWaveform` | Triangle | Desired-tone waveform (the one tone's too). |
 | `VisualGuidanceToneVolume` | 5 % | Desired-tone volume. |
 | `VisualGuidanceCurrentToneWaveform` | Sine | Current-tone waveform. Pick a different shape from the desired tone so the two stay distinguishable at zero-beat. |
 | `VisualGuidanceCurrentToneVolume` | 5 % | Current-tone volume. Lower it to make the desired tone dominant; don't gate the current tone off. |
 | `VisualGuidanceHardPanTone` | off | When ON, both tones snap to full left / full right once bank exceeds ~1°, instead of proportional pan. Use on stereo speakers where partial pan is hard to distinguish from centred. Headphones generally don't need this. |
 
-Both tones always play when visual guidance is active; there is no single-tone mode.
+With two tones both play while visual guidance is active; with one tone (the default) only the desired tone sounds, playing the correction (VG-34).
 
 ### Lifecycle
 
-- **Auto-deactivation on touchdown:** when `SIM_ON_GROUND` transitions from airborne to on-ground, visual guidance deactivates automatically (the SIM_ON_GROUND handler in `MainForm.Announcers.cs`). From that moment the landing-exit planner / taxi guidance take over — keeping the dual-tone running would compete audibly with the taxi steering tone and serve no useful purpose. `SIM_ON_GROUND` arrives on the 1 Hz batch, so this can come up to a second after the wheels touch: the landing assist's rollout centerline tone, which a destination runway arms, holds its tone and its "Rollout guidance" until then, so it starts after "Visual guidance off" and never plays over the dual tones ([ROL-33]). Manual activation on the ground (preflight test, etc.) is still allowed; the auto-deactivation fires only on the airborne→on-ground edge.
+- **Touchdown and the bounce (VG-11):** the wheels touching after a flight (visual guidance's own every-frame SIM ON GROUND, `VisualGuidanceTouchdown`) hand the runway over on that frame, as when visual guidance switched off there: the dual tones go silent (`SoundsTones`), it says "Touchdown", and the landing assist's rollout centerline tone, which a destination runway arms, takes the tone and its "Rollout guidance" at once ([ROL-33]). Visual guidance stands by: airborne again with the wheels above 5 ft (the height at which the rollout tone ends for a bounce) it is back in the flare with its tones, its cue asking gently back down (VG-27), nothing said; the next touchdown hands over again ("Touchdown"). Airborne after a touchdown with the thrust levers at go-around power (the highest of GENERAL ENG THROTTLE LEVER POSITION:1 and :2, read in visual guidance's own frame, at or above `GoAroundThrottlePercent`, 75 %) is a go-around or touch-and-go, never a bounce: it says "Go around, visual guidance off" once, the tones stop on that frame and guidance ends, so the flare's gentle-descent cue never sounds as "nose down" through the climb-out; Ctrl+V arms it again for the next circuit. A lever not read or not a number counts for nothing, and with none read the climb is a bounce. Under 5 ft a ground bit that drops out is still the runway. It ends with "Visual guidance off" after `BounceStandbyS` (5 s, longer than every recorded ground stint before a bounce) on the runway (until 2026-12-11 that line came at the first contact, while a bounce could still bring the tones back), and climbing above the flare's 100 ft band after a touchdown without go-around power (until 2026-12-10 that end was silent, and a touch-and-go flew the flare's cue up to it). Until 2026-12-09 MainForm switched it off on the first airborne-to-ground edge of the 1 Hz `SIM_ON_GROUND`, which left the C680's bounce at ENGM 01L (1.66 s on the runway, then 6 s airborne) with no guidance. Manual activation on the ground (preflight test, etc.) is still allowed: it stands by only after the aircraft has been airborne since Ctrl+V. Never gated on ground speed: a landing at any speed hands over and ends it.
 - **Deferred Start:** Initialize() instantiates both `AudioToneGenerator` instances but does NOT call `Start()`. The first ProcessUpdate computes real attitude commands and then starts both tones at the correct initial frequencies via `StartTonesIfNeeded`. The phase-continuous oscillator's portamento reaches the target frequency in well under a millisecond, far inside the 150 ms `WasapiOut` buffer that first note is written into (the tone is generated at the endpoint's own mix rate, whatever that endpoint mixes at), so the first *audible* note already reflects the airplane's state — no fused-tone glitch at session start. Concretely: without the deferral, both tones would start immediately at the centre 500 Hz (no real attitude command exists yet), producing an audible fused-tone glitch before the first real command arrives — do not re-add a `Start()` call inside `Initialize`.
 - **Start the current (follower) tone only if the desired tone started.** Without a reference, the follower plays a constant centre-pan tone forever — annoying and meaningless. `StartTonesIfNeeded` enforces this; don't reorder its try blocks.
 - **Idempotent Initialize:** if Initialize is called while existing tones are still running (defensive against future callers that bypass `Stop`), Initialize tears them down first before creating new instances. Today's Toggle flow always Stops first, but the guard prevents future leaks.
@@ -164,6 +186,8 @@ Approach AoA, Vref reference, and the pitch/bank rate caps are aircraft-shaped �
 | `MaxApproachBankDeg` | 25.0° | 25.0° | Largest bank the capture law, vectoring and the pattern ask for; with `MaxBankRateDegPerSec` and the ground speed it sizes the turns BA counts (vectoring's cut, the pattern's base and downwind). |
 | `MinimumFinalNm` | 6.0 | 6.0 | Shortest final BA joins (vectoring, the pattern), and the nearest point an ATC heading may meet final and still count as joining. The owner's starting value for airliners (2026-11-04), to be revisited after testing. |
 | `StableGateFt` | 1,000 | 1,000 | The height above the threshold by which the aircraft should be on the path (the airline gate). Light aircraft take about 300 (the owner, 2026-11-06). |
+| `FlareAboveLevelDeg` | null | null | The flare attitude, degrees above the learned level attitude (VG-27); null ends the ramp at level less the 150 fpm sink's angle. Measured per aircraft: the C680 0.5 (2026-12-13, its recorded flares and the harness's C680 model). |
+| `RadioHeightCalloutsFt` | none | none | Wheel heights said coming down through each (VG-33); empty for aircraft that call their own (all today; the C680's sound.xml has aural_10 to aural_500). |
 
 **COWS DA40 (NG and XLS):** a light single, so nothing of the A320 baseline fits. Datum 2.7 ft above the wheels (`STATIC CG TO GROUND`, and `PLANE ALT ABOVE GROUND` parked, measured 2026-10-12): the inherited 12 ft declared touchdown at about 17 ft real height. Round-out at 15 ft (FAA Airplane Flying Handbook: 10–20 ft for a light single). The manual landing assist's law holds the approach sink (about 350–410 fpm at the AFM's 66–77 KIAS on a 3° path) until a 3 s exponential falls below it, near 15 ft, and touches down at 80 fpm; a jet's 6 s law from 50 ft asked a DA40 on a normal approach for 620 fpm, a "floating" tone all the way down. Rollout tone to 20 kt. Flown on the law at LOWG 16C (2026-10-12, flaps LDG, 70 KIAS, -380 fpm), "Flare" came at 16.9 ft gear height and the sink followed the target down to a ~120 fpm touchdown at 63 kt, 720 ft past the threshold, the attitude rising from -2° to +2.5°. That flight also found the assist's sink rate was the INDICATED `VERTICAL SPEED`, lagging the aeroplane by about two seconds; it now reads `VELOCITY WORLD Y` (SIM-22). Vref 72/73, tone ranges 10°, glideslope bias 50 (ICAO TCH only).
 
@@ -185,7 +209,7 @@ VG measures altitude as the SimConnect **reference datum** (`PLANE ALTITUDE − 
 1. **Threshold Crossing Height.** A bare `distance·tan(3°)` path crosses the runway threshold at **0 ft**. A real ILS glideslope crosses it at the **~50 ft reference datum height** (ICAO Annex 10 — the glideslope *antenna's* threshold crossing height, 50 ft nominal, Cat II/III 50–60 ft). So a perfectly-flown coupled autoland reads as *high* on an uncorrected VG — measured at **~80 ft** on the PMDG 777 — and VG's commanded vertical speed biases into commanding excess descent toward a path one TCH too low.
 2. **Datum vs. wheels.** The SimConnect datum sits above the main gear. Uncorrected, the flare cue fires ~one bias *late* (on the 777, VG's 30 ft reading coincided with the aircraft's radio-altimeter "10" callout), and on a widebody the datum never gets within the 5 ft touchdown threshold of the runway, so the touchdown phase never triggered via altitude at all.
 
-`GlideslopeAltitudeBiasFt` fixes (1): `idealAltitudeAGL = distance·tan(3°) + GlideslopeAltitudeBiasFt`. `FlareAltitudeBiasFt` fixes (2): `wheelHeightAGL = measuredAltitude − FlareAltitudeBiasFt`, and the flare (30 ft) and touchdown (5 ft) phase thresholds test `wheelHeightAGL`. The two are applied in **different code paths** and were measured separately (on the beam vs. near the ground, different attitudes) — they are deliberately **not** one shared constant. Set either to `0` to disable that correction.
+`GlideslopeAltitudeBiasFt` fixes (1): `idealAltitudeAGL = distance·tan(3°) + GlideslopeAltitudeBiasFt`. `FlareAltitudeBiasFt` fixes (2): `wheelHeightAGL = PLANE ALT ABOVE GROUND − FlareAltitudeBiasFt`, and the flare's heights test `wheelHeightAGL` (VG-32, `VisualGuidanceFlare.WheelHeightFt`). The wheel height is above the sim's own ground under the aircraft, not above the threshold's navdata elevation: on the C680's landing at ENGM 01L (MSFS 2020, 2026-12-09) the sim's runway lay 14.4 ft under the navdata's 671 ft, and the flare started 15 ft high with its target already down to the touchdown sink 15 ft up. Where that ground lies more than `GroundTrustFt` (50 ft) from the threshold's elevation (the sea or a valley before a cliff-top runway), the height above the threshold stands in. The glide path stays measured from the threshold: it is the runway's path, wherever the sim's ground is. The touchdown phase is the wheels on the runway, `SIM ON GROUND` in visual guidance's own frame, never a height: until 2026-12-07 it was a wheel height of 5 ft, which said "Touchdown" in the air on the C680's first flight, just before a balloon, and dropped the pitch cue to the ground's 0° through it. The two are applied in **different code paths** and were measured separately (on the beam vs. near the ground, different attitudes) — they are deliberately **not** one shared constant. Set either to `0` to disable that correction.
 
 The 777 numbers are measured against a coupled ILS autoland; the A320 numbers are estimates (≈50 ft TCH + a smaller datum offset) pending in-sim calibration.
 
@@ -219,7 +243,9 @@ from the position, the ground track and the ground speed. Ctrl+V off and on deci
   profile's `MinimumFinalNm` from the threshold. The desired bank is 0, holding the heading flown
   (VG-23), until the capture law, clamped to the intercept being flown, first asks 5° of bank toward
   final (`TurnCueCrossNm`): "Turn onto final", with a countdown at 30 and 15 s before it
-  (`SecondsToTurn`).
+  (`SecondsToTurn`). On an intercept too shallow for that ever to happen (parallel included), the turn
+  comes once the aircraft is lined up beside final, within the distance where the law at the post-turn
+  30° limit asks 5° (`LinedUpBesideFinal`, 0.341 nm at 140 kt), not only at the line.
 - **Vectoring** ("Vectoring to final"): on the approach side, the shallowest whole-degree cut from 30°
   that lines the aircraft up at least the minimum final out, counting the turn onto the cut at the
   profile's bank rate and largest approach bank (`TurnOntoCut`, `JoinAlongNm`); close to the line on
@@ -270,8 +296,10 @@ Desired pitch = the learned trim − the target descent angle, rate limited at t
 `MaxPitchRateDegPerSec`, within ±12°.
 
 - The learned trim (`VisualGuidanceTrimLearner`) is the aircraft's pitch minus its flight path angle
-  (atan(vertical speed / ground speed), smoothed over 1 s), smoothed over 6 s, so a push or a pull
-  barely moves it. The first update at 40 kt or more sets it; before that the profile's
+  (atan(vertical speed / ground speed), smoothed over 1 s), smoothed over 20 s, so a push or a pull
+  barely moves it (6 s until 2026-12-16: a fifth to a third of the pilot's own pitch swings on final
+  reached the cue). The first update at 40 kt or more sets it, and it fades at 6 s for the learner's
+  first 6 s, then at the time learned, up to the 20 s; before that the profile's
   `TypicalApproachAoaDeg` stands in. The live angle of attack is not used, nor the vertical speed's
   rate of change (VG-25): the old law built on them moved the command away from a pilot who
   followed it.
@@ -336,6 +364,13 @@ Desired pitch = the learned trim − the target descent angle, rate limited at t
     review). A balloon or a bounce stays in the flare; above 100 ft of wheel height (a go-around) it is final
     again, the path's cue leaving from the flare's pitch. Ctrl+V pressed in the flare learns the level
     attitude from its first update, then holds it.
+    Since 2026-12-13 (VG-27, the C680 at KJFK 13L, whose balloon was asked +0.2°, 3.2° under level): the
+    cue is a ramp (`VisualGuidanceFlare.RampProgress`, `AttitudeDeg`), never back, from the cue at the
+    flare's start to the flare attitude, the held level attitude plus the profile's measured
+    `FlareAboveLevelDeg` (the C680 0.5°), else stage 6's end, level less the 150 fpm sink's angle; once the
+    aircraft has stopped descending it never asks below that attitude; the target sink never steepens
+    again and follows a gentler sink down to 150 fpm (`TargetSinkNeverSteeper`), and the correction is
+    on that target. The jets and light aircraft of the harness, flown at a held speed, land as before.
 
 The vertical-speed law it replaced (a target rate of the natural descent plus 2 fpm per foot, locked to
 the natural rate inside 1 nm, clamped at `min(−1500, 1.3 × natural)`, flown by a PD controller on the
@@ -378,7 +413,8 @@ The vertical path (stage 5) steers a flight path angle: desired pitch = learned 
 | `CorrectionTimeConstantS` | 27 s | The height error is removed over about this long: the correction is atan(error / (this × ground speed)). FlyByWire's glideslope uses 17 to 27 s; the spec said 20, and the harness picked 27, where a light aircraft's cue moves less with the pilot ([virtual-pilot.md](virtual-pilot.md), "Stage 5") |
 | `PathLimitDeg` | 2.0° | The target stays at most this steeper than the glide path angle; on the shallow side it stops at level (VG-26) |
 | `CorrectionFloorWheelFt` | 60 ft | Under this wheel height the correction stops and the target is the glide path angle (FlyByWire's) |
-| `TrimTimeConstantS` | 6 s | The trim learner's smoothing of pitch minus flight path |
+| `TrimTimeConstantS` | 20 s | The trim learner's smoothing of pitch minus flight path |
+| `TrimStartTimeConstantS` | 6 s | The same for the learner's first seconds, so a first sample taken in a pitch change fades as fast as it always did |
 | `PathAngleTimeConstantS` | 1 s | The flight path angle's smoothing |
 | `VisualGuidanceVertical.MinGroundSpeedKt` | 40 kt | Below it the angles use 40 kt, and the trim learner skips the sample (a slew, a pause) |
 | `VisualGuidanceTrimLearner.MinValidDeg`, `MaxValidDeg` | −5°, 20° | A trim sample outside this band is a sim glitch and skipped |
@@ -402,6 +438,9 @@ The vertical path (stage 5) steers a flight path angle: desired pitch = learned 
 | `FlareCallLeadS` | 1.0 s | "Flare" is due this long before the flare starts (about 65 ft at 740 fpm); until 2026-11-06 `FlareCallS`, 2.5 s before touchdown |
 | `TouchdownSinkFpm` | 150 fpm | The flare's target sink at touchdown (FlyByWire's) |
 | `FlareEndWheelFt` | 100 ft | The flare starts by time only under this wheel height and ends only above it (the landing assist's go-around height) |
+| `GroundTrustFt` | 50 ft | The wheel height is above the sim's own ground while that ground lies within this of the threshold's navdata elevation; further off, the threshold stands in (VG-32) |
+| `BounceStandbyS` | 5 s | After a touchdown visual guidance stands by this long on the runway, its tones silent and the rollout tone sounding, for a bounce to bring it back to the flare; then it ends (VG-11). Recorded ground stints before a bounce: 0.52 to 4.79 s |
+| `GoAroundThrottlePercent` | 75 % | Airborne after a touchdown with the highest thrust lever (GENERAL ENG THROTTLE LEVER POSITION:1/:2) at or above this is a go-around or touch-and-go, not a bounce: "Go around, visual guidance off" and guidance ends (VG-11). Takeoff and go-around settings sit at or near the forward stop (full throttle and TOGA 100 %, the Airbus FLX/MCT detent about 78 %), the flare at idle; not yet checked live |
 | `FlareCorrectionGain` | 1 | For each degree the aircraft descends steeper than the flare's target, this many degrees more nose-up; nothing when floating or ballooning. Without it the harness's jets touched down at 518 fpm (the old fixed flare 382); at 1, 246; 1.5 and 2 floated and drifted ([virtual-pilot.md](virtual-pilot.md), "Stage 6"). The owner chose 1 (2026-11-06) |
 
 The fixed flare pitch (`flareTargetPitchDeg`, 6° on the A320, 4.5° on the 777) and its 10°/s pitch-rate

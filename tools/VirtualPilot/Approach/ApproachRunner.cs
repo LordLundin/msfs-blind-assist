@@ -37,6 +37,7 @@ static class ApproachRunner
     public static int Run(Options opt)
     {
         if (opt.SelfTest) return ApproachSelfTest.Run();
+        if (opt.Replay != null) return ApproachReplay.Run(opt);
         if (opt.CaptureGain != null && CaptureGainHook == null)
         {
             Console.WriteLine("--capture-gain needs an app with VisualGuidanceManager.CaptureGainForHarness (visual guidance stage 4)");
@@ -122,6 +123,13 @@ static class ApproachRunner
     private static readonly System.Reflection.PropertyInfo? StableGateProperty = typeof(VisualGuidanceProfile).GetProperty("StableGateFt");
     internal static readonly System.Reflection.PropertyInfo? VerticalTuningHook = typeof(VisualGuidanceManager).GetProperty("VerticalTuningForHarness", Hidden);
 
+    /// <summary>The flare's own one-tone pitch scale (the tuning's FlareTonePitchRangeDeg), null against an app without one.</summary>
+    public static double? FlareToneRangeOf(VisualGuidanceManager vg)
+    {
+        object? tuning = VerticalTuningHook?.GetValue(vg);
+        return tuning?.GetType().GetProperty("FlareTonePitchRangeDeg")?.GetValue(tuning) is double r && r > 0 ? r : null;
+    }
+
     /// <summary>--vertical's tuning (a <c>VisualGuidanceVerticalTuning</c>, by reflection), for the whole run; null leaves the app's default.</summary>
     public static object? VerticalTuning { get; set; }
 
@@ -168,6 +176,13 @@ static class ApproachRunner
     /// <summary>The light runs' flare height (wheel height, ft): a light aircraft rounds out at about 5 to 15 ft (visual guidance stage 6).</summary>
     public const double LightFlareWheelFt = 10.0;
 
+    /// <summary>
+    /// A bounce scenario leaves the runway climbing at this flight path angle, degrees (about 1,240 fpm at 140 kt): the
+    /// jet's wheels rise to about 15 ft before the pilot's flare brings them back, well above the 5 ft at which the
+    /// rollout cue and visual guidance call it a bounce. At 2° (until VG-11's hand-over) they stayed under 5 ft.
+    /// </summary>
+    public const double BounceClimbDeg = 5.0;
+
     /// <summary>--capture-gain, for the whole run; null leaves the app's default.</summary>
     public static double? CaptureGain { get; set; }
 
@@ -176,6 +191,13 @@ static class ApproachRunner
     {
         // FlareTriggerWheelHeightFt is as old as the profile (stage 1 has it), so it is set directly;
         // the newer fields go by reflection.
+        if (sc.ProfileOverride != null)
+        {
+            // VP_FLARE_ABOVE=<degrees> sweeps the profile's flare attitude above the level attitude (VG-27, 2026-12-13).
+            if (double.TryParse(Environment.GetEnvironmentVariable("VP_FLARE_ABOVE"), NumberStyles.Float, Inv, out double above))
+                typeof(VisualGuidanceProfile).GetProperty("FlareAboveLevelDeg")?.SetValue(sc.ProfileOverride, above);
+            return sc.ProfileOverride;
+        }
         var profile = sc.Kind == ApproachAircraftKind.Light
             ? new VisualGuidanceProfile { FlareTriggerWheelHeightFt = LightFlareWheelFt }
             : new VisualGuidanceProfile();
@@ -216,12 +238,31 @@ static class ApproachRunner
     }
 
     /// <summary>
+    /// The aircraft where a scenario starts: its position, height, heading, wind, speed, flight path and bank. Shared
+    /// by <see cref="RunOne"/> and the flare trainer (<see cref="FlareTrainer"/>), so both start from the same state.
+    /// </summary>
+    public static ApproachAircraft StartAircraft(ApproachScenario sc, VisualGuidanceProfile profile)
+    {
+        var rwy = sc.Runway;
+        var (lat, lon) = ApproachRunways.PointOnApproach(rwy, sc.AlongNm, sc.CrossNm);
+        double alt = ApproachRunways.PathMslFt(rwy, sc.AlongNm, profile) + sc.HeightOffsetFt;
+        double course = rwy.Runway.Heading;
+        double startGamma = StartGammaDeg(sc);
+        // Headings are relative to the centreline's direction where the aircraft starts; the
+        // wind is relative to the threshold's course.
+        return new ApproachAircraft(sc.Kind, rwy, lat, lon, alt, ApproachRunways.LocalCourse(rwy, lat, lon) + sc.HeadingRelDeg,
+            course + sc.WindFromRelDeg, sc.WindKt, sc.TasKt, startGamma, sc.StartBankDeg)
+            { GroundBelowThresholdFt = sc.GroundBelowFt };
+    }
+
+    /// <summary>
     /// Flies one scenario to its end. With <paramref name="trace"/>, prints a frame every 0.5 simulated
     /// seconds; with <paramref name="record"/>, receives the flight recording's lines (VP-2); with
-    /// <paramref name="onFeed"/>, every frame fed to visual guidance, as fed.
+    /// <paramref name="onFeed"/>, every frame fed to visual guidance, as fed; with <paramref name="afterFeed"/>, every
+    /// frame with visual guidance as that frame left it.
     /// </summary>
     public static ApproachMetrics RunOne(ApproachScenario sc, Action<string>? trace, Action<string>? record = null,
-        Action<VgSimFrame>? onFeed = null)
+        Action<VgSimFrame>? onFeed = null, Action<double, VgSimFrame, VisualGuidanceManager>? afterFeed = null)
     {
         var rwy = sc.Runway;
         var profile = ProfileFor(sc);
@@ -238,15 +279,11 @@ static class ApproachRunner
             vg.Toggle();
             vg.Initialize(rwy.Runway, rwy.Airport, HandFlyWaveType.Triangle, 0.0, HandFlyWaveType.Sine, 0.0, false, profile);
 
-            var (lat, lon) = ApproachRunways.PointOnApproach(rwy, sc.AlongNm, sc.CrossNm);
-            double alt = ApproachRunways.PathMslFt(rwy, sc.AlongNm, profile) + sc.HeightOffsetFt;
-            double course = rwy.Runway.Heading;
-            double startGamma = StartGammaDeg(sc);
-            // Headings are relative to the centreline's direction where the aircraft starts; the
-            // wind is relative to the threshold's course.
-            var ac = new ApproachAircraft(sc.Kind, rwy, lat, lon, alt, ApproachRunways.LocalCourse(rwy, lat, lon) + sc.HeadingRelDeg,
-                course + sc.WindFromRelDeg, sc.WindKt, sc.TasKt, startGamma, sc.StartBankDeg);
-            var pilot = new TonePilot(sc.Kind, profile, sc.ReactionDelayS, sc.StartBankDeg, ac.PitchDeg, sc.BankBySpeech);
+            var ac = StartAircraft(sc, profile);
+            int contacts = 0;
+            double groundSince = 0;
+            double? flareAt = null;
+            var pilot = new TonePilot(sc.Kind, profile, sc.ReactionDelayS, sc.StartBankDeg, ac.PitchDeg, sc.BankBySpeech, sc.EarPilot);
             var turns = sc.Turns != null ? new ApproachScriptedTurns(sc.Turns) : null;
             var descent = sc.Descent?.Start();
             var spec = ApproachAircraftSpecs.For(sc.Kind);
@@ -272,11 +309,23 @@ static class ApproachRunner
                 var fed = noise != null ? noise.Apply(frameIn) : frameIn;
                 onFeed?.Invoke(fed);
                 VgFeed.Feed(vg, fed);
+                afterFeed?.Invoke(t, fed, vg);
                 // A scripted turn (a pilot obeying ATC) replaces the bank the pilot flies this frame.
                 double? scripted = turns?.BankFor(t,
                     ((ac.HeadingTrueDeg - ApproachRunways.LocalCourse(rwy, ac.Lat, ac.Lon)) % 360 + 540) % 360 - 180);
                 // A scripted descent (a pilot obeying ATC's "descend and maintain") replaces the pitch.
                 double? scriptedPitch = descent?.PitchFor(t, ac.AglFt, ac.VsFpm, spec.AlphaTrimDeg, ac.TasKt, spec.TauGammaS);
+                // The flare's start: the thrust to idle (the C680 model slows from here), and a scenario's pull (a balloon).
+                if (flareAt == null && vg.PhaseForHarness == "Flare")
+                {
+                    flareAt = t;
+                    ac.Idle();
+                    if (sc.FlarePullDeg is double pullDeg) trace?.Invoke($"      pilot pulls to {pullDeg.ToString("0.0", Inv)}° for {sc.FlarePullS.ToString("0.0", Inv)} s");
+                }
+                if (sc.DescentEndsAtFlare && flareAt != null) scriptedPitch = null;
+                if (sc.FlarePullDeg is double pull && flareAt is double fa && t < fa + sc.FlarePullS) scriptedPitch = pull;
+                // The one tone's pitch scale this frame: the flare's own where the app has one (the ear pilot hears through it).
+                pilot.TonePitchRangeDeg = vg.PhaseForHarness == "Flare" && FlareToneRangeOf(vg) is double flareRange ? flareRange : profile.TonePitchRangeDeg;
                 metrics.Record(t, ac, vg, scripted != null, scriptedPitch != null);   // the state and the command it produced, same frame
                 // Checked after recording, so the step's 10 s sample exists for selfFeedback10s.
                 if (sc.PitchStepAtS is double stepEnd && t >= stepEnd + StepRunAfterS) { endReason = "stepDone"; break; }
@@ -312,16 +361,34 @@ static class ApproachRunner
                     double relTrack = ((ac.TrackTrueDeg - ApproachRunways.LocalCourse(rwy, ac.Lat, ac.Lon)) % 360 + 540) % 360 - 180;
                     ac.SetTas(slowing.Step(ac.TasKt, slowing.TargetKt(alongS, crossS, relTrack), dt));
                 }
-                ac.Step(dt, bank, pitch);
+                // A bounce scenario's ground roll: on the runway until the bounce's time is up (the first
+                // contact) or for good (the second); the pilot's pitch is flown again once airborne.
+                if (ac.OnGround)
+                {
+                    ac.Roll(dt, pitch);
+                    if (contacts == 1 && sc.BounceGroundS is double groundS && t + dt - groundSince >= groundS - 1e-9)
+                    {
+                        trace?.Invoke($"      bounce: airborne after {(t + dt - groundSince).ToString("0.00", Inv)} s on the runway");
+                        ac.LiftOff(BounceClimbDeg);
+                    }
+                }
+                else ac.Step(dt, bank, pitch);
                 t = (frame + 1) * dt;
 
                 // Visual guidance puts the main gear the profile's FlareAltitudeBiasFt below the
                 // datum, so contact is when the wheels, not the datum, reach the ground.
                 var (alongNow, crossNow) = ApproachRunways.Locate(rwy, ac.Lat, ac.Lon);
-                if (ac.AglFt - profile.FlareAltitudeBiasFt <= 0)
+                if (!ac.OnGround && ac.VsFpm <= 0 && ac.AglFt - profile.FlareAltitudeBiasFt <= 0)
                 {
-                    endReason = LandingEndReason(rwy, alongNow, crossNow);
-                    break;
+                    if (sc.BounceGroundS == null)
+                    {
+                        endReason = LandingEndReason(rwy, alongNow, crossNow);
+                        break;
+                    }
+                    contacts++;
+                    groundSince = t;
+                    trace?.Invoke($"      wheel contact {contacts} at {t.ToString("0.00", Inv)} s, {ac.VsFpm.ToString("0", Inv)} fpm");
+                    ac.TouchDown(profile.FlareAltitudeBiasFt);
                 }
                 if (alongNow < farEndNm && reachedField) { endReason = "pastRunwayEnd"; break; }
                 if (alongNow >= farEndNm) reachedField = true;
@@ -371,6 +438,14 @@ static class ApproachRunner
                $"dPath={N(pathErr, "0"),5}ft vs={N(ac.VsFpm, "0"),5} " +
                $"bank {N(vg.DesiredBankForHarness, "0.0"),5}/{N(ac.BankStdDeg, "0.0"),5} " +
                $"pitch {N(vg.DesiredPitchForHarness, "0.00"),6}/{N(ac.PitchDeg, "0.00"),6}" + vertical
-               + (sc.Slowing != null ? $" tas {N(ac.TasKt, "0")}" : "");
+               + (sc.Slowing != null ? $" tas {N(ac.TasKt, "0")}" : "")
+               + (sc.BounceGroundS != null && SoundsTonesOf(vg) is bool sounds
+                   ? (sounds ? " VG tones" : " rollout cue") + (ac.OnGround ? " (ground)" : "") : "");
     }
+
+    // VG-11's hand-over (2026-12-09), by reflection so the harness still builds against an older app: null there.
+    private static readonly System.Reflection.PropertyInfo? SoundsTonesHook = typeof(VisualGuidanceManager).GetProperty("SoundsTones");
+
+    /// <summary>Whether visual guidance's tones sound (false: standing by on the runway, the rollout cue's), null against an app without it.</summary>
+    public static bool? SoundsTonesOf(VisualGuidanceManager vg) => SoundsTonesHook?.GetValue(vg) is bool b ? b : null;
 }

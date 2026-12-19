@@ -29,6 +29,9 @@ public class HandFlyPanel : UserControl, ISettingsPanel
     private CheckBox monitorHeadingCheckBox = null!;
     private CheckBox monitorVSCheckBox = null!;
 
+    private Label guidanceStyleLabel = null!;
+    private ComboBox guidanceStyleCombo = null!;   // one tone or two (VisualGuidanceToneStyle, VG-34)
+
     private Label guidanceToneLabel = null!;
     private ComboBox guidanceToneCombo = null!;
 
@@ -226,6 +229,26 @@ public class HandFlyPanel : UserControl, ISettingsPanel
             AccessibleName = "Monitor Vertical Speed",
             AccessibleDescription = "Enable vertical speed announcements during hand fly mode"
         };
+
+        // Visual Guidance - one tone or two. Its row is inserted above the tone rows; every
+        // control from there down moves down by one row after the AddRange below.
+        guidanceStyleLabel = new Label
+        {
+            Text = "Visual Guidance Tones:",
+            Location = new Point(20, GuidanceStyleRowY + 2),
+            Size = new Size(250, 20),
+            AccessibleName = "Visual Guidance Tones Label"
+        };
+        guidanceStyleCombo = new ComboBox
+        {
+            Location = new Point(280, GuidanceStyleRowY),
+            Size = new Size(190, 25),
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            AccessibleName = "Visual Guidance Tones",
+            AccessibleDescription = "One tone says the correction: higher to pull up, lower to push, toward the side to roll, steady on target and beeping faster the further off. Two tones play the attitude to fly and the attitude flown, to match by ear."
+        };
+        foreach (VisualGuidanceToneStyle style in Enum.GetValues<VisualGuidanceToneStyle>())
+            guidanceStyleCombo.Items.Add(GuidanceStyleName(style));
 
         // Visual Guidance - Tone Waveform Label
         guidanceToneLabel = new Label
@@ -535,6 +558,7 @@ public class HandFlyPanel : UserControl, ISettingsPanel
             titleLabel, feedbackModeGroup, waveTypeLabel, waveTypeCombo,
             volumeLabel, volumeTrackBar, volumeValueLabel,
             testToneButton, monitorHeadingCheckBox, monitorVSCheckBox,
+            guidanceStyleLabel, guidanceStyleCombo,
             guidanceToneLabel, guidanceToneCombo,
             guidanceVolumeLabel, guidanceVolumeTrackBar, guidanceVolumeValueLabel,
             currentToneLabel, currentToneCombo,
@@ -547,6 +571,11 @@ public class HandFlyPanel : UserControl, ISettingsPanel
             legacyTakeoffCheckBox, enableCalloutsCheckBox, autoActivateOnLineupCheckBox,
             handFlyAutoActivateOnTakeoffCheckBox, rolloutCenterlineToneCheckBox
         });
+
+        // Make room for the tones row: everything from its row down moves down one row.
+        foreach (Control c in Controls)
+            if (c != guidanceStyleLabel && c != guidanceStyleCombo && c.Top >= GuidanceStyleRowY)
+                c.Top += GuidanceStyleRowHeight;
 
         // Update control states based on feedback mode (no radio is checked yet at
         // construction, so audio controls start disabled until LoadFrom sets the
@@ -592,6 +621,13 @@ public class HandFlyPanel : UserControl, ISettingsPanel
         autoActivateOnLineupCheckBox.TabIndex = 32;
         handFlyAutoActivateOnTakeoffCheckBox.TabIndex = 33;
         rolloutCenterlineToneCheckBox.TabIndex = 34;
+
+        // The tones row goes right after the vertical speed box: everything from there moves two on.
+        int styleIndex = monitorVSCheckBox.TabIndex + 1;
+        foreach (Control c in Controls)
+            if (c.TabIndex >= styleIndex) c.TabIndex += 2;
+        guidanceStyleLabel.TabIndex = styleIndex;
+        guidanceStyleCombo.TabIndex = styleIndex + 1;
     }
 
     private void UpdateControlStates()
@@ -719,6 +755,17 @@ public class HandFlyPanel : UserControl, ISettingsPanel
         return currentPitch + delta;
     }
 
+    private const int GuidanceStyleRowY = 400;
+    private const int GuidanceStyleRowHeight = 35;
+
+    /// <summary>The name the Visual Guidance Tones list shows for a style.</summary>
+    internal static string GuidanceStyleName(VisualGuidanceToneStyle style) => style switch
+    {
+        VisualGuidanceToneStyle.OneTone => "One tone (correction)",
+        VisualGuidanceToneStyle.TwoTones => "Two tones (match)",
+        _ => style.ToString()
+    };
+
     private void ShowAudioError(string message)
     {
         MessageBox.Show(message, "Audio Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -737,6 +784,7 @@ public class HandFlyPanel : UserControl, ISettingsPanel
         monitorHeadingCheckBox.Checked = settings.HandFlyMonitorHeading;
         monitorVSCheckBox.Checked = settings.HandFlyMonitorVerticalSpeed;
 
+        guidanceStyleCombo.SelectedIndex = Array.IndexOf(Enum.GetValues<VisualGuidanceToneStyle>(), settings.VisualGuidanceToneStyle) is int si and >= 0 ? si : 0;
         guidanceToneCombo.SelectedIndex = (int)settings.VisualGuidanceToneWaveform;
         guidanceVolumeTrackBar.Value = (int)(settings.VisualGuidanceToneVolume * 100);
         guidanceVolumeValueLabel.Text = $"{guidanceVolumeTrackBar.Value}%";
@@ -780,6 +828,8 @@ public class HandFlyPanel : UserControl, ISettingsPanel
         settings.HandFlyMonitorHeading = monitorHeadingCheckBox.Checked;
         settings.HandFlyMonitorVerticalSpeed = monitorVSCheckBox.Checked;
 
+        if (guidanceStyleCombo.SelectedIndex >= 0)
+            settings.VisualGuidanceToneStyle = Enum.GetValues<VisualGuidanceToneStyle>()[guidanceStyleCombo.SelectedIndex];
         settings.VisualGuidanceToneWaveform = (HandFlyWaveType)guidanceToneCombo.SelectedIndex;
         settings.VisualGuidanceToneVolume = guidanceVolumeTrackBar.Value / 100.0;
         settings.VisualGuidanceCurrentToneWaveform = (HandFlyWaveType)currentToneCombo.SelectedIndex;

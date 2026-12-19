@@ -337,6 +337,14 @@ public partial class SimConnectManager
         // nominal converges on the actual stabilized-approach pitch automatically.
         sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "INCIDENCE ALPHA", "radians",
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)11);
+        // Ground contact every frame: visual guidance's touchdown (the 1 Hz batch sample is up to a second late).
+        sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "SIM ON GROUND", "Bool",
+            SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)12);
+        // The thrust levers every frame: airborne after a touchdown at go-around power is a go-around, not a bounce (VG-11).
+        sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "GENERAL ENG THROTTLE LEVER POSITION:1", "percent",
+            SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)13);
+        sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "GENERAL ENG THROTTLE LEVER POSITION:2", "percent",
+            SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)14);
         sc.RegisterDataDefineStruct<VisualGuidanceData>(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA);
 
         // Register takeoff assist data (consolidated position + pitch + heading + airspeed)

@@ -120,14 +120,27 @@ Output I, the wind readout described in [Readout Hotkeys](core-concepts.md#reado
 
 Visual Guidance is an audio instrument for hand-flying an approach. It is BA's equivalent of the flight director needles a sighted pilot follows: it works out what the aircraft should be doing to reach the runway centreline and a normal glide path, and plays it to you as sound. You do not need an ILS. Visual Guidance uses the runway's position and glide-path angle from the navigation database, so it works on any runway in the database, including ones with no instrument approach at all. The glide path starts at the painted threshold, even where the threshold is displaced down the runway, as at KATL 27R or KJFK 22R, so you touch down beyond it, where a sighted pilot would. Its angle is the ILS glideslope's; on a runway with no ILS it is the PAPI's, often 3.5 or 4 degrees at smaller airfields, and 3 degrees when the database gives neither.
 
-It is made of two tones playing together:
+It plays one tone by default. You can switch to two tones on the Hand Fly tab of the Settings window (**Visual Guidance Tones**).
+
+### One tone: follow the correction {#land-vg-one-tone}
+
+The tone tells you which way to move the controls:
+
+- **Up and down (pitch).** A tone above its middle note asks you to raise the nose; below it, to lower the nose. The further from the middle, the bigger the correction.
+- **Left and right (bank).** The tone sits on the side you need to roll toward. Roll toward it and it comes back to the middle as your bank matches.
+- **On target.** When your pitch is within half a degree and your bank within 2 degrees of what the guidance wants, the tone plays steady in the middle. Away from that it beeps, faster the further off you are. Fly to make the beeping stop.
+- **In the flare** the pitch part of the tone becomes much more sensitive: each degree moves the note about three times as far and adds two beeps a second, and 3 degrees off is the fastest beep. You hear the tone step when the flare starts. BA also says *"Nose up"* or *"Nose down"* when you are well off.
+
+### Two tones: match them {#land-vg-two-tones}
+
+With **Two tones (match)** chosen, two tones play together:
 
 - The **guidance tone** (BA calls it the desired tone) is where the aircraft **should** be. Its pitch, high or low, is the pitch attitude the aircraft should have. Its position from left to right is the bank angle the aircraft should have.
 - The **current tone** (the current-attitude tone) is where the aircraft **is**. Its pitch is your actual pitch attitude and its position left to right is your actual bank angle.
 
 By default the two have different sounds: the guidance tone is a triangle wave, which sounds slightly buzzy, and the current tone is a sine wave, which sounds pure and smooth. Different sounds stop them blending into one note when they match, which is exactly when you need to hear that there are two.
 
-### The matching idea {#land-vg-matching}
+#### The matching idea {#land-vg-matching}
 
 Your whole job is to make the current tone sit on top of the guidance tone. You do not need to think about glide paths or angles; you fly the aircraft until the two tones agree.
 
@@ -137,7 +150,7 @@ Your whole job is to make the current tone sit on top of the guidance tone. You 
 
 **Both at once.** The two axes are separate and you fly them together, not one after the other: roll to bring the positions together while you pitch to stop the beating, just as a sighted pilot keeps both flight director bars centred at once.
 
-Remember what the guidance tone is telling you. It is not "where the runway is"; it is "the attitude that will get you there". When you are far left of the centreline, the guidance tone will sit to the right, asking for a right bank to turn back. As you close in, it moves back toward the middle, asking you to roll out. Follow it smoothly and it brings you onto the centreline without overshooting.
+Remember what the guidance is telling you: the attitude that will get you to the runway. When you are far left of the centreline, the guidance asks for a right bank to turn back: one tone sits to the right, and with two tones the guidance tone sits to the right. As you close in, it moves back toward the middle, asking you to roll out. Follow it smoothly and it brings you onto the centreline without overshooting.
 
 <div class="callout tip" role="note" markdown="1">
 
@@ -156,9 +169,10 @@ You do not need Hand Fly mode to use Visual Guidance. If it is on, its tone is m
 ### How to use it {#land-vg-how}
 
 1. Set a destination runway (Input Shift+D).
-2. Press Output Ctrl+V when you want guidance onto final: when ATC hands you the approach, with a heading and "join final" or with "cleared visual approach", or whenever you want it when flying without ATC. BA says *"Visual guidance active, runway 27L"* and both tones start. Once your wings are nearly level, BA says how it will get you onto final (see the next part).
-3. Match the tones as described above. Listen for the callouts (below), which tell you which part of the approach you are in.
-4. At touchdown, Visual Guidance switches itself off and says *"Visual guidance off"*. From there the rollout tones and the Landing Exit Planner take over, if you have set them up.
+2. Press Output Ctrl+V when you want guidance onto final: when ATC hands you the approach, with a heading and "join final" or with "cleared visual approach", or whenever you want it when flying without ATC. BA says *"Visual guidance active, runway 27L"* and the tone starts. Once your wings are nearly level, BA says how it will get you onto final (see the next part).
+3. Follow the tone, or match the two tones, as described above. Listen for the callouts (below), which tell you which part of the approach you are in.
+4. At touchdown BA says *"Touchdown"*, and the Visual Guidance tones stop. From there the rollout tones and the Landing Exit Planner take over, if you have set them up. If you bounce back into the air (above about 5 feet), the Visual Guidance tones come back in the flare to ask you gently back down, and the rollout tone stops; at the next touchdown BA says *"Touchdown"* and the rollout tone takes over again. Once you have stayed on the ground for 5 seconds, BA says *"Visual guidance off"*.
+5. For a touch-and-go or a go-around after touching down, set takeoff or go-around power (the thrust levers at least three quarters forward). As the wheels leave the runway, or as you push the power up after a bounce, BA says *"Go around, visual guidance off"*, the tones stop, and Visual Guidance is off. Press Output Ctrl+V again for your next approach. If you climb back above 100 feet without that much power, BA says *"Visual guidance off"*.
 
 To switch Visual Guidance off yourself, press Output Ctrl+V again. If you press it with no destination runway set, BA says *"No destination runway selected"* and nothing starts.
 
@@ -190,6 +204,7 @@ F tells you where you are: the guidance phase first, then where you are sideways
 - *"Vectoring to a 6.0 mile final, downwind. Centreline 3.0 miles to your right. Path there 2,470 feet, you're on it, target level."* BA is leading you along the pattern's downwind, flying away from the runway with the centreline on your right; you will be lined up on final 6 miles from the threshold, you are at the path's altitude there, and BA wants you level for now.
 - *"Vectoring to a 6.0 mile final, base. Centreline 1.5 miles ahead, turn in about 10 seconds. Path there 2,470 feet, you're 510 high, target 900 down."* On the base you fly toward the centreline, 1.5 miles ahead, and the turn onto final comes in about 10 seconds.
 - *"Flare, 20 feet. On the centreline. Target 350 down."* Your wheels are 20 feet above the runway, and the guidance wants you coming down at about 350 feet per minute here, less as you get lower.
+- When a warning holds as you press F, F ends with it: *"Sink rate."*, *"Too low, terrain."*, *"Too low, 2,230 feet below the path."* while vectoring, or *"Nose down."*, *"Nose up."* or *"Sinking."* in the flare (see [What you will hear](#land-vg-hear)).
 
 *"On path"* and *"you're on it"* mean within about 30 feet of the glide path, and *"On the centreline"* within about 300 feet of it. On final, left and right of the centreline are your aircraft's position as you face the runway. Before final, *"Centreline 2.0 miles to your left"* says where the extended centreline is from the cockpit, relative to the way you are going: *"to your left"*, *"to your right"*, *"ahead"* when it is within about 30 degrees of your nose, as on a base leg, or *"behind"*. Pressed in the first moment after you switch Visual Guidance on, before BA has your position, F says *"Visual guidance starting."* If you press F when Visual Guidance is off, BA says *"Visual guidance not active"*.
 
@@ -209,17 +224,30 @@ If another program is already using one of these keys, BA tells you *"Visual gui
 - *"Heading does not cross final"*: while joining, your heading has stopped taking you onto final ahead of you, or now meets it less than 6 miles out. Said once; said again only if your heading crosses final again for a few seconds and then stops. If you are still cutting toward final, *"Turn onto final"* still comes.
 - *"Established on final"*: you have been within about 600 feet of the centreline and 5 degrees of its direction for 3 seconds. Not said if you pressed Output Ctrl+V already on final.
 - *"You'll be 1,700 feet high at final"*: while joining, once you have been level for about 5 seconds, if from that altitude even a steeper descent after the turn cannot bring you down to the glide path by the point where you should be on it (1,000 feet above the runway on an airliner). Said once. Ask ATC for lower. While you are still climbing or descending BA does not say it, since it does not know where ATC will level you.
+- *"Too low, 2,230 feet below the path"*: while vectoring, you are descending and already well below the lowest height BA plans for you there, 150 feet under the glide path at your distance. Stop the descent: level off, and the guidance brings you onto the path when it comes down to you. Said as *"Too low"* on final is (below), and again each time you have gone that margin lower still, at most every 10 seconds. Flying level below the path, as on the pattern's downwind, it is not said.
+
+**Anywhere before the flare:**
+
+- *"Sink rate"*: you are coming down too fast for your height above the ground: more than 1,000 feet a minute near the ground, rising to 4,700 feet a minute at 2,450 feet. Reduce your descent rate now. Said again only if you have lost another fifth of your height and at least 10 seconds have passed.
+- *"Too low, terrain"*: you are too low for your distance from the runway: under 700 feet above the ground more than 15 miles out, under 400 feet from 12 down to 4 miles, less closer in, and never over the runway itself. Climb or stop descending now. Said again only if you have lost another fifth of your height and at least 10 seconds have passed.
+- Both warnings use the envelopes of the airliner ground-proximity warning system, and F repeats them while they hold.
+- Pressing Output Ctrl+V over the runway, lined up with it, counts as on final: BA says *"On final"*.
 
 **On final:**
 
 - *"Too high, 600 feet above the path"*: even the steepest descent the guidance asks for, 2 degrees steeper than the glide path, cannot bring you back to the path by the point where you should be on it, 1,000 feet above the runway on an airliner. Said once. Airline rules would have you go around if you are not on the path there; BA only warns, it never says "go around".
-- *"Too low, 400 feet below the path"*: you are more than half a degree below the glide path, about where the PAPI would show red: 320 feet low at 6 miles, 160 feet at 3 miles, and never less than 60 feet. The guidance tone asks you to level off until the path comes down to you. Said once, then once more 10 seconds later if you are still that low, and once more as you pass 1,000 feet above the runway if you are still low there. Said again only after you have come back near the path and gone low once more.
+- *"Too low, 400 feet below the path"*: you are more than half a degree below the glide path, about where the PAPI would show red: 320 feet low at 6 miles, 160 feet at 3 miles, and never less than 60 feet. The guidance tone asks you to level off until the path comes down to you. Said once, then once more 10 seconds later if you are still that low, and once more as you pass 1,000 feet above the runway if you are still low there; also again if you go another half degree lower, at most every 10 seconds. Otherwise said again only after you have come back near the path and gone low once more.
 - Neither warning is said when your wheels are 60 feet or less above the runway. Each waits for BA's other announcements to finish, and F repeats it in place of your height.
 - *"Prepare to flare"*: about 4 seconds before the flare starts, at your present descent rate: about 100 feet at a normal descent, higher if you are coming down faster. Get ready to raise the nose.
-- *"Flare"*: about 1 second before the flare starts, so that you are raising the nose as the guidance tone starts to rise: about 65 feet at a normal descent. The flare starts about 4 seconds before touchdown, or when your wheels reach your aircraft's flare height if that comes first (30 feet on the A320, 40 on the Headwind A330 and the PMDG 777, 35 on the MD-11). Coming down faster than normal, you hear both calls earlier and higher. Each is said once per approach: not again if the aircraft floats or balloons, only after you go around, climbing above 100 feet, and come back down. From the flare's start the guidance tone flies the flare: it eases your descent, asking for less and less as you get lower, down to a gentle 150 feet a minute at touchdown; it always wants you still coming down. While you are still coming down faster than it wants, it asks for a little more nose-up, briefly a little above the attitude you would fly level, then eases off as your descent slows. Raise the nose smoothly to match. If the aircraft floats or balloons, the tone asks you gently back down; climb above 100 feet and it goes back to the glide path.
+- *"Flare"*: about 1 second before the flare starts, so that you are raising the nose as the guidance tone starts to rise: about 65 feet at a normal descent. The flare starts about 4 seconds before touchdown, or when your wheels reach your aircraft's flare height if that comes first (30 feet on the A320, 40 on the Headwind A330 and the PMDG 777, 35 on the MD-11). Coming down faster than normal, you hear both calls earlier and higher. Each is said once per approach: not again if the aircraft floats or balloons, only after you go around, climbing above 100 feet, and come back down. From the flare's start the guidance tone flies the flare: it raises the nose steadily as your wheels come down, from your approach attitude to your aircraft's flare attitude at touchdown, and never lowers it again. On most aircraft that flare attitude is just under the attitude you would fly level, for a gentle 150 feet a minute at touchdown; on the Citation Sovereign it is half a degree above it, as the slowing aircraft needs. While you are still coming down faster than the flare wants, the tone asks for a little more nose-up, then eases off as your descent slows. Raise the nose smoothly to match. If the aircraft balloons, the tone holds the flare attitude and never asks you to push the nose down below it; climb above 100 feet and it goes back to the glide path.
+- *"Nose down"* and *"Nose up"*: in the flare, your pitch is a degree and a half or more away from what the guidance wants. Move the nose that way until the beeping slows and the tone turns steady. Said at once, and again every two and a half seconds while you are still that far off. *"Nose down"* in a balloon means lower the nose a little so the aircraft starts down again.
+- *"Add power"*: in the flare, you have lost 10 knots since the flare started and your wheels are still more than 15 feet up. Add thrust, or go around. Said once.
+- *"Sinking"*: in the flare, below 20 feet, you are coming down faster than 400 feet a minute. Raise the nose to the guidance tone now. Said once, and again only after your descent has slowed.
+- In the flare BA speaks no bank callouts: keep the wings level with the tones.
 
   In a crosswind your nose points a little into the wind, so that you travel straight down the centreline. The bank tone keeps your path on the centreline all the way to touchdown and never asks you to bank the nose straight: banking would turn your path as well, and the wind would carry you off the centreline. Straightening the nose is yours to do, with the rudder in the flare, while you hold the wings level; BA gives no cue for the rudder yet. With a small crab of a degree or two, you can touch down without it.
 - *"Touchdown"*: the wheels are a few feet from the runway.
+- *"Go around, visual guidance off"*: after touching down you are in the air again with takeoff or go-around power set, a touch-and-go or a go-around. The tones stop and Visual Guidance is off; press Output Ctrl+V for the next approach.
 
 **Distance callouts.** *"5 miles out"*, *"3 miles out"* and *"1 mile out"* as you pass 5, 3 and 1 miles from the runway threshold. Once you are established on final they add your height against the glide path: *"3 miles out, 80 feet high"*, *"1 mile out, 40 feet low"*, or *"5 miles out, on path"* within about 30 feet. One you are already inside when you press Output Ctrl+V is not said. On the pattern's downwind and base none is said; once the pattern has taken you back out past a mark, it is said on final.
 
@@ -231,6 +259,7 @@ When they come:
 - *"matched"* is said once when you get within about half a degree, and BA stays quiet until you are a full degree off again.
 - Each callout is said once. BA speaks again when the number changes, not on a timer.
 - BA waits for its own announcements, such as *"Flare"* or *"5 miles out"*, to finish, so a bank callout does not cut them off. As soon as one has finished, BA tells you the error as it is then.
+- None in the flare. If you go around, BA tells you the error as it is then.
 
 <div class="callout note" role="note" markdown="1">
 
@@ -242,17 +271,18 @@ When they come:
 
 All Visual Guidance sound settings are on the **Hand Fly** tab of the Settings window (see [The Settings Window](getting-started.md#settings-overview)):
 
-- **Visual Guidance Tone:** the sound of the guidance (desired) tone. Default: triangle.
+- **Visual Guidance Tones:** **One tone (correction)**, the default, or **Two tones (match)**.
+- **Visual Guidance Tone:** the sound of the one tone, or of the guidance (desired) tone with two tones. Default: triangle. Sawtooth is the buzziest and the easiest to tell from a sine; with two tones it plays softened.
 - **Visual Guidance Volume:** its volume.
-- **Current-attitude tone:** the sound of the current tone. Default: sine. Choose a different sound from the guidance tone, or the two become hard to tell apart when matched.
-- **Current-attitude Volume:** its volume. Turning it down makes the guidance tone stand out more. Do not turn it off; you need both.
-- **Hard-pan visual-guidance tones (speaker-friendly):** when ticked, both tones jump fully left or fully right once the bank is more than about one degree, instead of moving smoothly. Use it on speakers, where "a little to the left" is hard to hear. On headphones you will usually leave it off.
+- **Current-attitude tone:** with two tones, the sound of the current tone. Default: sine. Choose a different sound from the guidance tone, or the two become hard to tell apart when matched.
+- **Current-attitude Volume:** with two tones, its volume. Turning it down makes the guidance tone stand out more. Keep it audible; you need both.
+- **Hard-pan visual-guidance tones (speaker-friendly):** when ticked, the tones jump fully left or fully right once the bank is more than about one degree, instead of moving smoothly. Use it on speakers, where "a little to the left" is hard to hear. On headphones you will usually leave it off.
 
 ### If something goes wrong {#land-vg-problems}
 
 - **The tones are always fully to one side during the turn onto final, or a turn BA asks for while vectoring.** Normal. The guidance is asking for more bank than the tone can show. Follow the spoken bank callouts until you are close to the centreline.
 - **The pitch tone feels jumpy.** Make small, smooth pitch changes and give the aircraft a second to respond. Chasing the tone with large inputs makes it worse.
-- **You hear three tones.** Visual Guidance mutes Hand Fly's tone automatically; if you hear a third tone, it is probably another BA tone such as taxi or takeoff assist that is still running. Switch it off.
+- **You hear more tones than you chose.** Visual Guidance mutes Hand Fly's tone automatically; if you hear an extra tone, it is probably another BA tone such as taxi or takeoff assist that is still running. Switch it off.
 
 ## Flare and Rollout Tones {#flare-assist}
 

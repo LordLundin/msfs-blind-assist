@@ -19,8 +19,20 @@ internal sealed record VisualGuidanceVerticalTuning
     public double PathLimitDeg { get; init; } = 2.0;
     /// <summary>Under this wheel height the correction stops and the cue holds the glide path angle.</summary>
     public double CorrectionFloorWheelFt { get; init; } = 60.0;
-    /// <summary>The trim learner's time constant: a push or pull barely moves it.</summary>
-    public double TrimTimeConstantS { get; init; } = 6.0;
+    /// <summary>
+    /// The trim learner's time constant: a push or pull barely moves it. 20 s since 2026-12-16 (it was 6): a
+    /// pilot's pitch swings on final take about 9 s, and at 6 s a fifth to a third of each swing reached the
+    /// cue (five recorded C680 finals; at 20 s under a tenth). In the approach harness the cue's move 3 s after
+    /// a pitch step fell from 0.24° to 0.06° per degree, the 10 s figure stays inside its 0.3 (0.23), and no run
+    /// lands worse; 30 s gains little more and lags a slowing aircraft further (docs/virtual-pilot.md).
+    /// </summary>
+    public double TrimTimeConstantS { get; init; } = 20.0;
+    /// <summary>
+    /// The trim learner's time constant for its first seconds (what the whole one was until 2026-12-16): the
+    /// first sample after Ctrl+V can be taken in a pitch change, and fades at this rate. From this long after
+    /// the first sample the time constant is the time learned, up to <see cref="TrimTimeConstantS"/>.
+    /// </summary>
+    public double TrimStartTimeConstantS { get; init; } = 6.0;
     /// <summary>The flight path angle's smoothing time constant.</summary>
     public double PathAngleTimeConstantS { get; init; } = 1.0;
     /// <summary>While joining, under this vertical speed counts as level.</summary>
@@ -53,6 +65,61 @@ internal sealed record VisualGuidanceVerticalTuning
     /// and drifted; the harness picked 1 and the owner agreed (stage 6, 2026-11-06).
     /// </summary>
     public double FlareCorrectionGain { get; init; } = 1.0;
+    /// <summary>
+    /// The wheel height is the sim's own ground under the aircraft (VG-32) while that ground lies within this of
+    /// the threshold's navdata elevation, ft; further off it is not the runway's (the sea or a valley before a
+    /// cliff-top runway), and the threshold's elevation stands in. The sim's runway can sit off the navdata's:
+    /// ENGM 01L in MSFS 2020 lies 14.4 ft below its 671 ft (2026-12-09), ESGG 2.4 ft (2026-12-07).
+    /// </summary>
+    public double GroundTrustFt { get; init; } = 50.0;
+    /// <summary>
+    /// After a touchdown visual guidance stands by this long on the runway, its tones silent and the rollout cue
+    /// sounding, for a bounce to bring it back to the flare (VG-11); then it ends. Long enough for every ground
+    /// stint before a bounce recorded in landing_assist.log (2026-10-23 to 2026-12-09): 0.52, 0.63, 1.05, 1.66
+    /// (the C680 at ENGM), 1.99, 3.30 and 4.79 s. Nothing waits for it: the rollout cue has the runway at once.
+    /// </summary>
+    public double BounceStandbyS { get; init; } = 5.0;
+    /// <summary>
+    /// Airborne after a touchdown with the highest thrust lever at or above this, percent of its forward travel
+    /// (GENERAL ENG THROTTLE LEVER POSITION), is a go-around or touch-and-go, not a bounce (VG-11): visual
+    /// guidance says so and ends. A takeoff or go-around setting sits at or near the forward stop (a single's full
+    /// throttle and the Airbus TOGA detent at 100 %, the Airbus FLX/MCT detent at 35° of 45°, about 78 %), while the
+    /// flare is flown at or near idle (0 %, the Airbus autothrust retarding to idle) and power carried into a
+    /// soft-field flare or added to cushion a bounce is a fraction of the travel; the Airbus CLB detent (25° of 45°,
+    /// about 56 %) stays below it. Reverse thrust reads below 0 %. Not yet checked against a live touch-and-go.
+    /// </summary>
+    public double GoAroundThrottlePercent { get; init; } = 75.0;
+    /// <summary>
+    /// The flare's attitude ramp (VG-27, 2026-12-13) comes in as (1 − wheel height ÷ start height) to this power: 1 is
+    /// linear in height, under 1 asks the attitude sooner. Picked in the approach harness on the C680 model.
+    /// </summary>
+    public double FlareRampPower { get; init; } = 1.0;
+    /// <summary>
+    /// In the flare the one tone's pitch scale, degrees (VG-34, 2026-12-14): the error at its highest or lowest
+    /// frequency and at its fastest beep, never wider than the profile's own. On the C680's 10° scale a 1° to 3° error
+    /// was 30 to 90 Hz and 2.6 to 3.8 beeps a second; at 3° it is 100 to 300 Hz and 4 to 8 beeps a second.
+    /// </summary>
+    public double FlareTonePitchRangeDeg { get; init; } = 3.0;
+    /// <summary>The recovery sink (<see cref="VisualGuidanceFlare.RecoverySinkFpm"/>) rises with the wheel height over this time, s.</summary>
+    public double FlareRecoveryTauS { get; init; } = 10.0;
+    /// <summary>The recovery sink's most, fpm: what a floating or ballooning aircraft is asked back down at from high in the flare's band.</summary>
+    public double FlareRecoverySinkFpm { get; init; } = 450.0;
+    /// <summary>The cue reaches the recovery attitude once the aircraft's sink is this far under the recovery sink, fpm.</summary>
+    public double FlareRecoveryBandFpm { get; init; } = 200.0;
+    /// <summary>In the flare, "Nose up" or "Nose down" when the pitch is this far off the cue, degrees (<see cref="VisualGuidanceNoseCallGate"/>).</summary>
+    public double FlareNoseCallDeg { get; init; } = 1.5;
+    /// <summary>The nose call is said again after this long while the pitch stays that far off, s.</summary>
+    public double FlareNoseCallRepeatS { get; init; } = 2.5;
+    /// <summary>In the flare, "Add power" once the ground speed is this far under the flare's start speed, kt, above <see cref="FlareAddPowerWheelFt"/>.</summary>
+    public double FlareAddPowerLossKt { get; init; } = 10.0;
+    /// <summary>"Add power" only with the wheels above this, ft: lower, the speed is meant to go.</summary>
+    public double FlareAddPowerWheelFt { get; init; } = 15.0;
+    /// <summary>Until 2026-12-14 "Hold" was said climbing faster than this in the flare; F still reads a balloon by it.</summary>
+    public double FlareHoldClimbFpm { get; init; } = 50.0;
+    /// <summary>In the flare, under <see cref="FlareSinkingWheelFt"/>, "Sinking" when sinking faster than this, fpm (smoothed): the owner, 2026-12-13.</summary>
+    public double FlareSinkingFpm { get; init; } = 400.0;
+    /// <summary>"Sinking" only under this wheel height, ft: the owner, 2026-12-13.</summary>
+    public double FlareSinkingWheelFt { get; init; } = 20.0;
 
     public static VisualGuidanceVerticalTuning Default { get; } = new();
 }

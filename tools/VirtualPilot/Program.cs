@@ -17,7 +17,9 @@ using MSFSBlindAssist.Settings;
 //   dotnet run --project tools/VirtualPilot -p:Platform=x64 -c Release -- <mode> [options]
 //     mode: landings | taxi | all | wrongturn | missturn | departures | traffic | turnpicks | legends | crossthenhold | fetchosm | approach
 //     approach mode (visual guidance): --selftest, --scenario NAME, --trace NAME,
-//           --capture-gain K, --vertical name=value[,name=value...]
+//           --capture-gain K, --vertical name=value[,name=value...],
+//           --replay RECORDING [--approach N] [--aircraft TYPE] [--record FILE]
+//     flare mode: the flare trainer, real time with visual guidance's tone and speech (keys: F1 in it)
 //     --airports N          busiest N airports by taxi-path count (default 100)
 //     --clear-first-crossing  taxi, turnpicks: every flight is flown again with the first runway its route
 //                           crosses cleared (LoadRoute's clearedCrossings), and checked: no stop there, the
@@ -41,6 +43,15 @@ using MSFSBlindAssist.Settings;
 
 var opt = Options.Parse(args);
 if (opt == null) return 2;
+#if !MAINAPP
+// The flare trainer is the one mode with sound and real time: the pilot flies the flare by ear against the
+// real visual guidance (docs/virtual-pilot.md, "Flare trainer"), so it runs before the harness's hooks are set.
+// `flare --selftest` prints each start and the ear pilot's landing from it, with no window and no sound;
+// `flare --joystick` prints the game controllers found, their axes and what they read, with no window and no sound.
+if (opt.Mode == "flare")
+    return opt.Joystick ? VirtualPilot.Approach.GameControllerInput.Probe()
+        : opt.SelfTest ? VirtualPilot.Approach.FlareTrainer.Check() : VirtualPilot.Approach.FlareTrainer.Run();
+#endif
 
 var simNow = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
 MSFSBlindAssist.Utils.SimClock.Override = () => simNow;
@@ -3695,8 +3706,10 @@ sealed class Options
     public string Mode = "all"; public int Airports = 100; public List<string>? Icaos;
     public (int i, int n)? Shard; public int TaxiPerAirport = 6; public string Out = ""; public string? Trace;
     public string? Scenario; public bool SelfTest; public string? Record;   // approach mode
+    public bool Joystick;                                                   // flare mode: --joystick, the controller probe
     public double? CaptureGain;                                             // approach mode, stage 4 apps
     public string? Vertical;                                                // approach mode, stage 5 apps: name=value[,name=value...]
+    public string? Replay; public int ReplayApproach; public string? Aircraft; // approach mode: replay a flight recording
     public string? Sim, Db;
 #if !OLDAPP
     /// <summary>--clear-first-crossing (taxi, turnpicks): each flight is flown a second time with the first runway its route crosses cleared.</summary>
@@ -3720,9 +3733,13 @@ sealed class Options
                 case "--trace": o.Trace = a[++i]; break;
                 case "--scenario": o.Scenario = a[++i]; break;
                 case "--selftest": o.SelfTest = true; break;
+                case "--joystick": o.Joystick = true; break;
                 case "--record": o.Record = a[++i]; break;
                 case "--capture-gain": o.CaptureGain = double.Parse(a[++i], System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--vertical": o.Vertical = a[++i]; break;
+                case "--replay": o.Replay = a[++i]; break;
+                case "--approach": o.ReplayApproach = int.Parse(a[++i], System.Globalization.CultureInfo.InvariantCulture); break;
+                case "--aircraft": o.Aircraft = a[++i]; break;
                 case "--sim": o.Sim = a[++i]; break;
                 case "--db": o.Db = a[++i]; break;
 #if !OLDAPP

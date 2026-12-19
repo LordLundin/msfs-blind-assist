@@ -80,6 +80,9 @@ internal sealed class DevSpeechLog
         SpeechKind.Interrupt => "INTERRUPT",
         SpeechKind.Queued => "queue",
         SpeechKind.Suppressed => "suppressed",
+        SpeechKind.Held => "held",
+        SpeechKind.Released => "released",
+        SpeechKind.Dropped => "dropped",
         _ => kind.ToString(),
     };
 }

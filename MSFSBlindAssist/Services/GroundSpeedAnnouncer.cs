@@ -131,8 +131,9 @@ public class GroundSpeedAnnouncer
         {
             // Plain Announce (queued, not AnnounceImmediate) so a fading ground-speed
             // callout doesn't displace the most recent actionable instruction in any
-            // feature's Repeat-Last buffer.
-            announcer.Announce($"{newBucket * interval} knots.");
+            // feature's Repeat-Last buffer. A passing reading: held in the flare or rollout,
+            // it is out of date, so dropped (CUE-2).
+            announcer.Announce($"{newBucket * interval} knots.", Accessibility.HeldLine.Passing);
             lastAnnouncedBucket = newBucket;
         }
     }

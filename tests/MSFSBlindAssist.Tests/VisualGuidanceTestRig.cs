@@ -20,6 +20,7 @@ internal sealed class VisualGuidanceTestRig
 
     private readonly VisualGuidanceManager _vg;
     private readonly double _pathDeg;
+    private readonly double _groundBelowFt;
     private DateTime _clock = Start;
     private double _seconds;
 
@@ -28,10 +29,14 @@ internal sealed class VisualGuidanceTestRig
     /// <param name="glideslopeAngleDeg">The ILS glideslope's angle the navdata gives (0: no ILS).</param>
     /// <param name="papiAngleDeg">The PAPI's angle the navdata gives (0: none).</param>
     /// <param name="pathDeg">The glide path <see cref="Place"/> puts the aircraft on, by default 3°.</param>
+    /// <param name="groundBelowThresholdFt">How far the sim's own ground lies under the threshold's navdata
+    /// elevation: the AGL fed is the height above that ground (ENGM 01L's runway lies 14.4 ft under its 671 ft).</param>
     public VisualGuidanceTestRig(Action<string>? record = null, double thresholdOffsetFt = 0.0,
-        double glideslopeAngleDeg = 3.0, double papiAngleDeg = 0.0, double pathDeg = 3.0)
+        double glideslopeAngleDeg = 3.0, double papiAngleDeg = 0.0, double pathDeg = 3.0, double groundBelowThresholdFt = 0.0,
+        VisualGuidanceProfile? profile = null)
     {
         _pathDeg = pathDeg;
+        _groundBelowFt = groundBelowThresholdFt;
         double startLat = ThrLat, startLon = ThrLon;
         if (thresholdOffsetFt > 0)
         {
@@ -52,7 +57,7 @@ internal sealed class VisualGuidanceTestRig
             HeadlessForHarness = true, ClockForHarness = () => _clock, FlightRecordForHarness = record ?? (_ => { }),
         };
         _vg.Toggle();
-        _vg.Initialize(runway, airport, HandFlyWaveType.Triangle, 0.0, HandFlyWaveType.Sine, 0.0, false, new VisualGuidanceProfile());
+        _vg.Initialize(runway, airport, HandFlyWaveType.Triangle, 0.0, HandFlyWaveType.Sine, 0.0, false, profile ?? new VisualGuidanceProfile());
     }
 
     /// <summary>Everything the manager spoke, from the activation sentence on.</summary>
@@ -63,6 +68,9 @@ internal sealed class VisualGuidanceTestRig
 
     /// <summary>The guidance phase's name (Deciding, Joining, Vectoring, Final, Flare, Touchdown).</summary>
     public string Phase => _vg.PhaseForHarness;
+
+    /// <summary>Whether visual guidance holds the flare window for its cues (CUE-1).</summary>
+    public bool HoldsFlareCuePriority => _vg.HoldsFlareCuePriority;
 
     /// <summary>The decision visual guidance made (OnFinal, Joining, Vectoring, Pattern), "None" before it.</summary>
     public string Decision => _vg.DecisionForHarness;
@@ -101,11 +109,30 @@ internal sealed class VisualGuidanceTestRig
         _vg.UpdatePitch(VisualGuidanceManager.PitchDegreesFromSimConnect(-pitchDeg * Math.PI / 180));
         _vg.UpdateBank(VisualGuidanceManager.BankDegreesFromSimConnect(-bankDeg * Math.PI / 180));
         _vg.UpdateAoA(VisualGuidanceManager.AoaDegreesFromSimConnect(aoaDeg * Math.PI / 180));
-        _vg.UpdateAGL(alt - Elev);
+        _vg.UpdateAGL(alt - Elev + _groundBelowFt);
     }
+
+    /// <summary>Whether visual guidance is still on (standing by after touchdown included; it ends itself, VG-11).</summary>
+    public bool IsActive => _vg.IsActive;
+
+    /// <summary>Whether the two tones sound: on, and not standing by on the runway after touchdown (VG-11).</summary>
+    public bool SoundsTones => _vg.SoundsTones;
 
     /// <summary>Switches visual guidance off, as Ctrl+V or a landing does.</summary>
     public void Stop() => _vg.Stop();
+
+    /// <summary>SIM ON GROUND, as visual guidance's own frame carries it (false until set).</summary>
+    public void OnGround(bool onGround) => _vg.UpdateOnGround(onGround);
+
+    /// <summary>
+    /// The thrust levers, percent, as visual guidance's own frame carries them (GENERAL ENG THROTTLE LEVER
+    /// POSITION:1 and :2; not read until set, NaN for a reading that is not a number).
+    /// </summary>
+    public void Throttle(double lever1Percent, double lever2Percent)
+    {
+        _vg.UpdateThrottleLever(1, lever1Percent);
+        _vg.UpdateThrottleLever(2, lever2Percent);
+    }
 
     /// <summary>Sets the clock to <paramref name="seconds"/> after the start and runs one update.</summary>
     public void UpdateAt(double seconds)

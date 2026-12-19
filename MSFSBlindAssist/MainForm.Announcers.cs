@@ -375,6 +375,13 @@ public partial class MainForm
                     return; // Skip announcement for disabled variable
                 }
 
+                // Check if disabled in the Sovereign+ Monitor Manager (switches and selectors on the generic path).
+                if (currentAircraft.AircraftCode == "SKYWARD_C680" &&
+                    Settings.SettingsManager.Current.C680DisabledMonitorVariablesSet.Contains(e.VarName))
+                {
+                    return; // Skip announcement for disabled variable
+                }
+
                 // Check if disabled in the HS787 Monitor Manager.
                 if (currentAircraft.AircraftCode == "HS_787" &&
                     Settings.SettingsManager.Current.HS787DisabledMonitorVariablesSet.Contains(e.VarName))
@@ -794,17 +801,9 @@ public partial class MainForm
                 Log.Debug("MainForm", "route-advisory proximity reset (turnaround liftoff)");
             }
 
-            // Auto-deactivate visual guidance on touchdown: from this moment on,
-            // the landing-exit planner / taxi guidance take over the rollout and
-            // taxi guidance respectively, so the dual-tone guidance no longer
-            // has a useful job. Keeping it running would compete with the taxi
-            // steering tone audibly. Only fires on the airborne→on-ground edge,
-            // so a user who manually engages visual guidance on the ramp for any
-            // reason (preflight test, etc.) is not surprised by auto-deactivation.
-            if (justTouchedDown && visualGuidanceManager.IsActive)
-            {
-                visualGuidanceManager.Toggle();
-            }
+            // Visual guidance hands the runway over at touchdown, stands by for a bounce and ends by itself
+            // (VG-11, VisualGuidanceTouchdown, on its own every-frame SIM ON GROUND): never switched off here on
+            // this 1 Hz edge, which ended guidance at the first touch of a bounce (C680, ENGM 01L, 2026-12-09).
 
             // Open the peak-g capture window at the touchdown edge, seeded with the g at contact,
             // so the ReadLastLandingPeakG hotkey reports the impact spike. The landing RATE itself
@@ -965,6 +964,25 @@ public partial class MainForm
             return true;
         }
 
+        // Ground contact every frame (SIM ON GROUND in visual guidance's own frame): its touchdown.
+        if (e.VarName == "VISUAL_GUIDANCE_ON_GROUND" && visualGuidanceManager.IsActive)
+        {
+            visualGuidanceManager.UpdateOnGround(e.Value >= 0.5);
+            return true;
+        }
+
+        // The thrust levers every frame (visual guidance's own frame): a go-around after a touchdown (VG-11).
+        if (e.VarName == "VISUAL_GUIDANCE_THROTTLE_1" && visualGuidanceManager.IsActive)
+        {
+            visualGuidanceManager.UpdateThrottleLever(1, e.Value);
+            return true;
+        }
+        if (e.VarName == "VISUAL_GUIDANCE_THROTTLE_2" && visualGuidanceManager.IsActive)
+        {
+            visualGuidanceManager.UpdateThrottleLever(2, e.Value);
+            return true;
+        }
+
         // Handle visual guidance AGL updates (requested separately)
         if (e.VarName == "VISUAL_GUIDANCE_AGL" && visualGuidanceManager.IsActive)
         {
@@ -1016,9 +1034,12 @@ public partial class MainForm
         // current-altitude readouts (A = MSL, Q = AGL) speak metres instead of feet. Gated to
         // the A380 by both the aircraft-type check and the MetricAlt flag — no other aircraft
         // and no non-metric A380 state reach this branch, so feet behaviour is unchanged.
+        // These answers (to the next ILS_GUIDANCE) come back from a request only a hotkey makes (MainForm.Hotkeys.cs):
+        // the pilot's own readout, never held by the flare/rollout cue hold (CUE-3).
         if ((e.VarName == "ALTITUDE_MSL" || e.VarName == "ALTITUDE_AGL")
             && currentAircraft is Aircraft.FlyByWireA380Definition a380Alt)
         {
+            using var pilotAsked = announcer.PilotAsked();
             // Metric on -> "X meters"; metric off -> "X feet". Previously the off case fell
             // through and spoke just the number with no unit — now it says "feet" for
             // consistency with the "meters" suffix.
@@ -1037,6 +1058,7 @@ public partial class MainForm
             e.VarName == "OUTSIDE_TEMP" || e.VarName == "SQUAWK_CODE" ||
             e.VarName == "LOCAL_TIME_SECONDS" || e.VarName == "ZULU_TIME_SECONDS")
         {
+            using var pilotAsked = announcer.PilotAsked();
             announcer.AnnounceImmediate(e.Description);
             return true;
         }
@@ -1044,6 +1066,7 @@ public partial class MainForm
         // Handle destination runway distance announcements
         if (e.VarName == "DISTANCE_TO_RUNWAY")
         {
+            using var pilotAsked = announcer.PilotAsked();
             announcer.AnnounceImmediate(e.Description);
             return true;
         }
@@ -1051,6 +1074,7 @@ public partial class MainForm
         // Handle ILS guidance announcements
         if (e.VarName == "ILS_GUIDANCE")
         {
+            using var pilotAsked = announcer.PilotAsked();
             announcer.AnnounceImmediate(e.Description);
             return true;
         }
@@ -1650,7 +1674,8 @@ public partial class MainForm
 
         if (shouldAnnounce && !string.IsNullOrEmpty(e.Description))
         {
-            announcer.Announce(e.Description);
+            // Held in the flare or rollout, only the variable's newest value is said (CUE-2).
+            announcer.Announce(e.Description, HeldLine.ForVariable(e.VarName));
         }
     }
 
@@ -2104,6 +2129,7 @@ public partial class MainForm
             if (sim == null || !sim.IsConnected) { announcer.AnnounceImmediate("Not connected to the simulator."); return; }
             if (currentAircraft?.StockComTuningRefusal is { } refusal) { announcer.AnnounceImmediate(refusal); return; }
 
+            currentAircraft?.NoteCom1TunedByApp();   // the read-back below is the one line (CORE-7)
             sim.SendEvent(MSFSBlindAssist.Services.Com1Tuning.StandbySetEvent, (uint)frequencyHz);
             if (active)
             {
@@ -2124,6 +2150,7 @@ public partial class MainForm
             if (ticket != _com1TuneSeq || IsDisposed) return;
             string line = MSFSBlindAssist.Services.Com1Tuning.Describe(active, frequencyHz, read);
             Log.Info("Surroundings", $"COM 1 {(active ? "active" : "standby")} tune {frequencyHz} Hz, read {read?.ToString("F0") ?? "none"}: {line}");
+            currentAircraft?.NoteCom1TunedByApp();
             announcer.AnnounceImmediate(line);
         }
         catch (Exception ex)

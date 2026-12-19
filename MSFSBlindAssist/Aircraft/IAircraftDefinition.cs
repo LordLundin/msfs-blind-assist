@@ -105,6 +105,23 @@ public sealed class VisualGuidanceProfile
     /// aircraft rounds out at about 5 to 15 ft. Keep within 5–50 ft.</summary>
     public double FlareTriggerWheelHeightFt { get; init; } = 30.0;
 
+    /// <summary>The flare attitude visual guidance's cue ramps up to (VG-27, 2026-12-13), in degrees above the level
+    /// attitude it learned on this approach: the level attitude moves with the weight and the speed, so it is the
+    /// reference. Null (the default, an aircraft not measured) ends the ramp where stage 6's flare ended: the level
+    /// attitude less the descent angle of the 150 fpm touchdown sink. Measure it per aircraft; never a guess.</summary>
+    public double? FlareAboveLevelDeg { get; init; }
+
+    /// <summary>The attitude at which the aircraft makes no lift in its landing configuration, degrees (the intercept
+    /// of pitch − flight path against 1 ÷ speed², fitted from recorded approaches): with it the flare's level attitude
+    /// rises as the aircraft slows at idle (VG-27, <c>VisualGuidanceFlare.LevelAttitudeAtSpeed</c>). Null (the default,
+    /// an aircraft not measured, or one whose autothrust holds the speed to touchdown) keeps the attitude learned
+    /// before the flare. Measure it per aircraft; never a guess.</summary>
+    public double? ZeroLiftAttitudeDeg { get; init; }
+
+    /// <summary>Wheel heights (ft) visual guidance speaks as the aircraft comes down through them ("50", "30", …), once
+    /// per approach. Empty (the default) for an aircraft that calls its own radio heights, so they are never said twice.</summary>
+    public IReadOnlyList<int> RadioHeightCalloutsFt { get; init; } = Array.Empty<int>();
+
     /// <summary>Time constant (s) of the manual landing assist's exponential flare law,
     /// targetVS = −(gearAGL/τ·60 + <see cref="FlareTouchdownSinkFpm"/>). The 6 s default
     /// meets a transport jet's ~620 fpm at the 50 ft engage height; a light single wants a
@@ -307,6 +324,16 @@ public interface IAircraftDefinition
     /// only, never request.
     /// </summary>
     bool TryDescribeControlState(string varKey, out string stateText);
+
+    /// <summary>
+    /// Lets an aircraft answer a panel combo's value itself, for a control that is an MSFSBA
+    /// setting rather than a simulator variable (the C680's Crew Seat). Return true and set
+    /// <paramref name="value"/> to a key of the control's ValueDescriptions; MainForm selects it
+    /// when it builds the panel, in place of the last value read from the simulator. Such a
+    /// control's variable is <see cref="SimConnect.UpdateFrequency.Never"/>, so no read ever
+    /// arrives to move the combo. UI thread; must not request.
+    /// </summary>
+    bool TryGetLocalControlValue(string varKey, out double value);
 
     // Variable Update Processing
 
@@ -632,4 +659,11 @@ public interface IAircraftDefinition
     /// (live-verified: its radios tune only through the RMP).
     /// </summary>
     string? StockComTuningRefusal { get; }
+
+    /// <summary>
+    /// The app is tuning COM 1 itself (the surroundings window) and speaks its own read-back: an aircraft that speaks its
+    /// COM rows when they change leaves this change unsaid (CORE-7). Called before the tune and again as the read-back is
+    /// spoken. The default does nothing.
+    /// </summary>
+    void NoteCom1TunedByApp();
 }

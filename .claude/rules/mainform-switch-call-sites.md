@@ -28,3 +28,6 @@ Mirrored from da40-shared-code.md and da40.md (they govern `SwitchAircraft` and 
 - [DA40S-7] A background monitor starts in BOTH `MainForm_Load` and `SwitchAircraft`, or it never runs for the aircraft the app opens with. Full: docs/invariants/da40-shared-code.md#da40s-7
 - [DA40S-12] Take-off-roll speed calls are decided only by `TakeoffRollCallouts` and applied for the CURRENT aircraft on every path that configures `TakeoffAssistManager` (aircraft switch AND Settings save); a profile is never applied without being taken back. Full: docs/invariants/da40-shared-code.md#da40s-12
 - [DA40-15] A DA40 profile follows the airframe the sim has loaded (`DA40Airframe` + `MainForm.SwapDA40ProfileToMatch`): on connect from the TITLE and on every load from the AircraftLoaded path, NG<->XLS only. Full: docs/invariants/da40.md#da40-15
+
+Mirrored from citation680.md (it governs where `SwitchAircraft` attaches the C680's simulator source; change it there and here together):
+- [C680-40] `SwitchAircraft` calls `AttachSimSource` as soon as the C680 is the current aircraft, before the re-registration's DoEvents pump, never only at the switch's end: a SimVar event in the pump built the display-list cache from no source, never rebuilt. Full: docs/invariants/citation680.md#c680-40

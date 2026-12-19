@@ -27,10 +27,14 @@ internal readonly record struct VisualGuidanceStatus(VisualGuidanceReadoutPhase 
     VisualGuidanceLegKind Leg = VisualGuidanceLegKind.Final, double InterceptDeg = 0, bool Turning = false,
     bool CrossesFinal = true, double JoinAlongNm = 0, double? SecondsToTurn = null, double CentrelineBearingDeg = double.NaN,
     double? JoinPathMslFt = null, double JoinHeightErrorFt = 0, VisualGuidanceVerticalWarning Warning = VisualGuidanceVerticalWarning.None,
-    VisualGuidanceFlareCall FlareCall = VisualGuidanceFlareCall.None);
+    VisualGuidanceFlareCall FlareCall = VisualGuidanceFlareCall.None, bool SinkRate = false, bool TooLowTerrain = false,
+    double? PathLowFt = null, VisualGuidanceFlareAdvice FlareAdvice = VisualGuidanceFlareAdvice.None);
 
 /// <summary>The flare's call already said on final, before the flare starts: F repeats it (VG-22).</summary>
 internal enum VisualGuidanceFlareCall { None, Prepare, Flare }
+
+/// <summary>What the flare says as it stands now: "Nose down" or "Nose up" well off the cue (2026-12-14; "Hold" until then), "Sinking" sinking fast low down.</summary>
+internal enum VisualGuidanceFlareAdvice { None, NoseDown, Sinking, NoseUp }
 
 /// <summary>
 /// Composes F's sentence: the phase first, then where the aircraft is sideways, then where it is
@@ -49,7 +53,36 @@ internal static class VisualGuidanceStatusText
     private const double OnPathFt = VisualGuidanceVertical.OnPathFt;
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-    public static string Compose(in VisualGuidanceStatus s) => s.Phase switch
+    public static string Compose(in VisualGuidanceStatus s) => Sentence(s) + Warnings(s);
+
+    // What visual guidance says on its own as it stands now, after the sentence (2026-12-13): " Sink rate.",
+    // " Too low, terrain.", " Too low, 2,000 feet below the path." (vectoring), " Hold." or " Sinking.".
+    private static string Warnings(in VisualGuidanceStatus s)
+    {
+        string w = "";
+        if (s.SinkRate) w += $" {SinkRateLine}.";
+        if (s.TooLowTerrain) w += $" {TooLowTerrainLine}.";
+        if (s.PathLowFt is double low) w += $" {TooLowLine(low)}.";
+        w += s.FlareAdvice switch
+        {
+            VisualGuidanceFlareAdvice.NoseDown => $" {NoseDownLine}.",
+            VisualGuidanceFlareAdvice.NoseUp => $" {NoseUpLine}.",
+            VisualGuidanceFlareAdvice.Sinking => " Sinking.",
+            _ => "",
+        };
+        return w;
+    }
+
+    /// <summary>The flare's spoken direction and its speed call (VG-35, 2026-12-14).</summary>
+    public const string NoseUpLine = "Nose up", NoseDownLine = "Nose down", AddPowerLine = "Add power";
+
+    /// <summary>"Sink rate": EGPWS Mode 1's outer boundary (2026-12-13).</summary>
+    public const string SinkRateLine = "Sink rate";
+
+    /// <summary>"Too low, terrain": under the terrain clearance floor (2026-12-13).</summary>
+    public const string TooLowTerrainLine = "Too low, terrain";
+
+    private static string Sentence(in VisualGuidanceStatus s) => s.Phase switch
     {
         VisualGuidanceReadoutPhase.Deciding => "Visual guidance starting, waiting for wings level.",
         VisualGuidanceReadoutPhase.Joining => Joining(s),

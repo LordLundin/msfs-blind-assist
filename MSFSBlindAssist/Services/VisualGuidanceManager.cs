@@ -1,3 +1,4 @@
+using System.Globalization;
 using MSFSBlindAssist.Accessibility;
 using MSFSBlindAssist.Aircraft;
 using MSFSBlindAssist.Database.Models;
@@ -63,6 +64,8 @@ public class VisualGuidanceManager : IDisposable
     private HandFlyWaveType currentToneWaveType = HandFlyWaveType.Sine;
     private double currentToneVolume = 0.05;
     private bool hardPanTone = false;  // see VisualGuidanceHardPanTone setting
+    private VisualGuidanceToneStyle toneStyle = VisualGuidanceToneStyle.TwoTones;  // VisualGuidanceToneStyle setting (VG-34)
+    private readonly VisualGuidanceOneTone oneTone = new();
     // The aircraft's dual-tone frequency/pan mapping, set from VisualGuidanceProfile in
     // Initialize (populated the same way as the other "aircraft-specific tunables" fields
     // below). Cached here — rather than read once from Initialize's own `profile` parameter —
@@ -98,6 +101,10 @@ public class VisualGuidanceManager : IDisposable
     private double? cachedBank;
     private double? cachedHeading;
     private double? cachedGroundTrack;  // GPS ground track for drift detection
+    private bool cachedOnGround;        // SIM ON GROUND, every frame: the touchdown
+    // GENERAL ENG THROTTLE LEVER POSITION:1 and :2, percent, every frame: a go-around after a touchdown (VG-11).
+    // NaN until read: no reading is no go-around power, so a climb after a touchdown is a bounce.
+    private readonly double[] cachedThrottleLeverPercent = { double.NaN, double.NaN };
 
     // Performance data for dynamic pitch calculation
     private double currentGroundSpeedKnots = 0.0;
@@ -140,11 +147,31 @@ public class VisualGuidanceManager : IDisposable
     // The flare's time constant (stage 6, VisualGuidanceFlare.TauS), set once when the flare starts so its
     // sink profile starts at the aircraft's own descent rate; +∞ asks for the touchdown rate from the start.
     private double flareTauS = double.PositiveInfinity;
+    // The flare's attitude ramp (VG-27, 2026-12-13), set when the flare starts: its start height and the cue then,
+    // how far the ramp has come (never back), and the least target sink so far (it never steepens again).
+    private double flareStartWheelFt = double.NaN, flareStartCueDeg = double.NaN, flareProgress, flareLeastSinkFpm = double.PositiveInfinity;
+    // The ground speed at the flare's start, where the level attitude was last learned (2026-12-14): the level attitude
+    // at the speed now and "Add power" are measured from it.
+    private double flareStartGsKt = double.NaN;
+    // The profile's zero-lift attitude (VisualGuidanceProfile.ZeroLiftAttitudeDeg); null keeps the learned level attitude.
+    private double? zeroLiftAttitudeDeg;
+    // The flare's spoken direction and "Add power" (VG-33, 2026-12-14).
+    private readonly VisualGuidanceNoseCallGate flareNoseCall = new();
+    private bool flareAddPowerSaid;
+    // The aircraft has climbed in this flare (a balloon): from then the ramp ends at the flare attitude of the speed now.
+    private bool flareBallooned;
+    // The profile's flare attitude above the level attitude, degrees (VisualGuidanceProfile.FlareAboveLevelDeg).
+    private double? flareAboveLevelDeg;
     // "Flare" and "Prepare to flare" have been said this approach; armed again only when climbing above the
     // flare's band (a go-around), so a balloon or a bounce is not said again (stage 6), and a call made above
     // the band on the way down is not repeated.
     private bool flareCalled;
     private bool flarePrepareCalled;
+    // Touchdown, the stand-by on the runway and a bounce back to the flare (VG-11).
+    private VisualGuidanceTouchdown touchdown = NewTouchdown(VisualGuidanceVerticalTuning.Default);
+
+    private static VisualGuidanceTouchdown NewTouchdown(VisualGuidanceVerticalTuning tuning)
+        => new(tuning.BounceStandbyS, LandingFlareAssistManager.BOUNCE_AIRBORNE_GEAR_AGL_FT, tuning.FlareEndWheelFt);
     // A climb at least this fast above the flare's band arms the flare's calls again (a go-around, not a gust).
     private const double FLARE_REARM_CLIMB_FPM = 200.0;
 
@@ -201,19 +228,34 @@ public class VisualGuidanceManager : IDisposable
     private const double HOLD_3_MILES_PATH_S = 3.2;        // "3 miles out, 1,000 feet high" 2.64 s
     private const double HOLD_1_MILE_PATH_S = 3.0;         // "1 mile out, 1,000 feet high" 2.50 s
 
+    // The warnings of 2026-12-13 (the C680 at KJFK 13L), measured the same way (2026-12-13).
+    private const double HOLD_SINK_RATE_S = 1.0;           // "Sink rate" 0.80 s
+    private const double HOLD_TOO_LOW_TERRAIN_S = 1.9;     // "Too low, terrain" 1.51 s
+    private const double HOLD_NOSE_UP_S = 0.8;             // "Nose up" 0.69 s (2026-12-14)
+    private const double HOLD_NOSE_DOWN_S = 1.0;           // "Nose down" 0.84 s
+    private const double HOLD_ADD_POWER_S = 0.9;           // "Add power" 0.74 s
+    private const double HOLD_SINKING_S = 1.0;             // "Sinking" 0.78 s
+    private const double HOLD_RADIO_HEIGHT_S = 0.8;        // "50" 0.59 s, "20" 0.60 s, "30" 0.53 s, "10" 0.55 s
+
     // The path warnings (plan decisions 3, 5 and 10): each said at most as the plan allows per approach.
     private bool highAtFinalSaid, tooHighSaid;
-    private bool tooLowArmed = true;
-    private DateTime? tooLowRepeatAt, lastTooLowAt;
+    // "Too low": on final against the path, vectoring against BA's planned descent (2026-12-13).
+    private readonly VisualGuidanceTooLowCall tooLowCall = new();
+    private readonly VisualGuidanceTooLowCall tooLowPlanCall = new();
+    // Ground proximity, every phase before the flare (2026-12-13): Mode 1 "Sink rate" and the terrain clearance floor.
+    private readonly VisualGuidanceEnvelopeCall sinkRateCall = new();
+    private readonly VisualGuidanceEnvelopeCall terrainCall = new();
+    // In the flare (2026-12-13): "Hold" said for this balloon, "Sinking" said for this sink; armed again when it ends.
+    private bool flareSinkingSaid;
+    // The radio heights still to say on the way down (the profile's RadioHeightCalloutsFt); a go-around arms them again.
+    private readonly SortedSet<int> armedRadioHeights = new();
+    private double? previousWheelFt;
     private double? previousHeightFt;   // above the threshold, to see the datum come down through the stable gate
 
     // Where BA's own queued lines are expected to finish (decision 11 of the stage-4 plan): a queued
     // line is spoken after the one before it, so its hold starts where that one's ends. An interrupting
     // line clears the queue, so its own end replaces this.
     private DateTime queuedSpeechEndsUtc = DateTime.MinValue;
-
-    // Guidance constants
-    private const double TOUCHDOWN_ALTITUDE_FT = 5.0;    // Consider touchdown below 5 ft AGL
 
     // The glide path angle — usually 3°, but published per runway (LCY 5.5°, Aspen 6.59°,
     // Innsbruck 3.8°). Populated in Initialize() by VisualGuidanceVertical.PathAngleDeg: the ILS
@@ -261,7 +303,24 @@ public class VisualGuidanceManager : IDisposable
     private const double CROSS_TRACK_RATE_SMOOTHING_PER_SECOND = 0.85;  // Exponential smoothing for cross-track rate, per second (strong filtering to prevent noise spikes)
 
     public bool IsActive => isActive;
+
+    /// <summary>
+    /// The two tones sound: on, and not standing by on the runway after a touchdown (VG-11). From its touchdown frame
+    /// to a bounce the rollout cue has the runway (ROL-33).
+    /// </summary>
+    public bool SoundsTones => isActive && !touchdown.Landed;
     public event EventHandler<bool>? VisualGuidanceActiveChanged;
+
+    /// <summary>
+    /// Visual guidance holds the flare window (CUE-1, <see cref="ScreenReaderAnnouncer.AddGuidanceCueHolder"/>): from
+    /// its first flare call ("Prepare to flare", or "Flare" when that comes first, both said before the flare starts)
+    /// through the flare and touchdown, until it switches off or a go-around arms the calls again. Touchdown counts
+    /// only after a landing: switched on on the ground before flying, its phase is Touchdown too, and holding the
+    /// window there queued every other line and readout behind the one speaking.
+    /// </summary>
+    public bool HoldsFlareCuePriority =>
+        isActive && (flarePrepareCalled || flareCalled || currentPhase == GuidancePhase.Flare
+            || (currentPhase == GuidancePhase.Touchdown && touchdown.Landed));
 
     /// <summary>
     /// VirtualPilot hook (VP-1): when true, <see cref="Initialize"/> builds no tones and
@@ -362,14 +421,15 @@ public class VisualGuidanceManager : IDisposable
 
         double cross = SignedCrossTrackNm(threshold,lat, lon);
         double heightFt = altMSL - thresholdElevationMSL;
+        double wheelFt = WheelHeightFt(altMSL, cachedAGL ?? double.NaN);
         var status = new VisualGuidanceStatus(
             phase,
             DistanceNm: NavigationCalculator.CalculateDistance(lat, lon, threshold.Lat, threshold.Lon),
             CrossTrackNm: cross,
             AltitudeErrorFt: lastCalculatedAltitudeError,
             TargetFpm: lastCalculatedTargetFPM,
-            WheelHeightFt: heightFt - flareAltitudeBiasFt,
-            Warning: FinalWarning(VisualGuidanceJoin.Locate(lat, lon, threshold).AlongNm, heightFt),
+            WheelHeightFt: wheelFt,
+            Warning: FinalWarning(VisualGuidanceJoin.Locate(lat, lon, threshold).AlongNm, wheelFt),
             // On final the flare's calls once said (VG-22): "Prepare to flare", then "Flare" in the second before it starts.
             FlareCall: currentPhase != GuidancePhase.Final ? VisualGuidanceFlareCall.None
                 : flareCalled ? VisualGuidanceFlareCall.Flare
@@ -395,6 +455,27 @@ public class VisualGuidanceManager : IDisposable
                 Warning = HighAtFinalFt(lat, lon, heightFt) != null ? VisualGuidanceVerticalWarning.HighAtFinal : VisualGuidanceVerticalWarning.None,
             };
         }
+        // What it says on its own as it stands now (VG-22, 2026-12-13): the ground warnings before the flare, "Too low"
+        // against the planned descent while vectoring, "Hold" or "Sinking" in the flare.
+        var tuning = VerticalTuningForHarness;
+        double sinkFpm = VisualGuidanceFlare.SinkFpm(trimLearner.PathAngleDeg, currentGroundSpeedKnots);
+        bool beforeFlare = phase is VisualGuidanceReadoutPhase.Deciding or VisualGuidanceReadoutPhase.Joining
+            or VisualGuidanceReadoutPhase.Vectoring or VisualGuidanceReadoutPhase.OnFinal;
+        status = status with
+        {
+            SinkRate = beforeFlare && sinkRateCall.Inside,
+            TooLowTerrain = beforeFlare && terrainCall.Inside,
+            PathLowFt = phase == VisualGuidanceReadoutPhase.Vectoring && verticalMode == VisualGuidanceVerticalMode.Plan
+                        && sinkFpm > tuning.LevelVsFpm
+                        && wheelFt > tuning.CorrectionFloorWheelFt
+                        && PlanFloorErrorFt(heightFt, status.DistanceNm).FloorErrorFt < -VisualGuidanceVertical.TooLowMarginFt(status.DistanceNm, glideslopeAngleDeg)
+                ? PlanFloorErrorFt(heightFt, status.DistanceNm).PathErrorFt : null,
+            FlareAdvice = phase != VisualGuidanceReadoutPhase.Flare || touchdown.HasLanded ? VisualGuidanceFlareAdvice.None
+                : previousDesiredPitch - currentPitch <= -tuning.FlareNoseCallDeg ? VisualGuidanceFlareAdvice.NoseDown
+                : sinkFpm > tuning.FlareSinkingFpm && wheelFt <= tuning.FlareSinkingWheelFt ? VisualGuidanceFlareAdvice.Sinking
+                : previousDesiredPitch - currentPitch >= tuning.FlareNoseCallDeg ? VisualGuidanceFlareAdvice.NoseUp
+                : VisualGuidanceFlareAdvice.None,
+        };
         return VisualGuidanceStatusText.Compose(status);
     }
 
@@ -409,7 +490,7 @@ public class VisualGuidanceManager : IDisposable
         Vectoring,          // BA chose the route onto final, straight in or by the simple pattern ("Vectoring to final")
         Final,              // established on final (or pressed there)
         Flare,              // the main gear under the profile's flare height
-        Touchdown           // the main gear under 5 ft
+        Touchdown           // the wheels on the runway (SIM ON GROUND)
     }
 
     public VisualGuidanceManager(ScreenReaderAnnouncer screenReaderAnnouncer)
@@ -463,7 +544,8 @@ public class VisualGuidanceManager : IDisposable
                           HandFlyWaveType guidanceToneWaveform, double toneVolume,
                           HandFlyWaveType currentToneWaveform, double currentToneVol,
                           bool hardPan,
-                          VisualGuidanceProfile profile)
+                          VisualGuidanceProfile profile,
+                          VisualGuidanceToneStyle style = VisualGuidanceToneStyle.TwoTones)
     {
         // Defensive: if Initialize is called twice without an intervening Stop
         // (Toggle's flow guarantees Stop runs first today, but a future caller
@@ -482,6 +564,8 @@ public class VisualGuidanceManager : IDisposable
         currentToneWaveType = currentToneWaveform;
         currentToneVolume = currentToneVol;
         hardPanTone = hardPan;
+        toneStyle = style;
+        oneTone.Reset();
         // Prefer the runway end's own elevation (runway_end.altitude) over the airport's
         // published field elevation — matters at airports with sloped runways or different
         // threshold elevations between ends (KASE, LSZS, KSEA 16L/34R). Fall back to airport
@@ -537,6 +621,8 @@ public class VisualGuidanceManager : IDisposable
         cachedHeading = null;
         cachedGroundTrack = null;
         cachedAoaDeg = null;
+        cachedOnGround = false;
+        Array.Fill(cachedThrottleLeverPercent, double.NaN);
 
         // Reset the frame clock: the first update after activation has no frame time and no
         // previous command, so it is not rate-limited (VG-20).
@@ -555,8 +641,14 @@ public class VisualGuidanceManager : IDisposable
         levelHold = new VisualGuidanceLevelHold(VerticalTuningForHarness);
         highAtFinalSaid = tooHighSaid = false;
         vectoredUnderPathFt = null;
-        tooLowArmed = true;
-        tooLowRepeatAt = lastTooLowAt = null;
+        tooLowCall.Reset();
+        tooLowPlanCall.Reset();
+        sinkRateCall.Reset();
+        terrainCall.Reset();
+        flareSinkingSaid = false;
+        armedRadioHeights.Clear();
+        foreach (int h in profile.RadioHeightCalloutsFt) armedRadioHeights.Add(h);
+        previousWheelFt = null;
         previousHeightFt = null;
         verticalMode = VisualGuidanceVerticalMode.Follow;
         lastTargetDescentDeg = 0.0;
@@ -565,8 +657,18 @@ public class VisualGuidanceManager : IDisposable
 
         // Reset flare state
         flareTauS = double.PositiveInfinity;
+        flareStartWheelFt = flareStartCueDeg = double.NaN;
+        flareProgress = 0.0;
+        flareLeastSinkFpm = double.PositiveInfinity;
+        flareStartGsKt = double.NaN;
+        flareBallooned = false;
+        flareAddPowerSaid = false;
+        flareNoseCall.Reset();
+        zeroLiftAttitudeDeg = profile.ZeroLiftAttitudeDeg;
+        flareAboveLevelDeg = profile.FlareAboveLevelDeg;
         flareCalled = false;
         flarePrepareCalled = false;
+        touchdown = NewTouchdown(VerticalTuningForHarness);
 
         // Instantiate both generators and apply the aircraft's pitch→frequency mapping. We do
         // NOT Start() them yet — the first ProcessUpdate call kicks off audio output once real
@@ -579,12 +681,8 @@ public class VisualGuidanceManager : IDisposable
         {
             try
             {
-                desiredAttitudeTone = new AudioToneGenerator();
-                currentAttitudeTone = new AudioToneGenerator();
-                desiredAttitudeTone.Configure(profile.ToneMinFrequencyHz, profile.ToneMaxFrequencyHz,
-                                              profile.TonePitchRangeDeg, profile.ToneBankRangeDeg);
-                currentAttitudeTone.Configure(profile.ToneMinFrequencyHz, profile.ToneMaxFrequencyHz,
-                                              profile.TonePitchRangeDeg, profile.ToneBankRangeDeg);
+                desiredAttitudeTone = NewTone(profile, toneStyle);
+                currentAttitudeTone = NewTone(profile, toneStyle);
                 tonesNeedStart = true;
                 Log.Debug("VisualGuidance", $"Tones instantiated ({profile.ToneMinFrequencyHz}–{profile.ToneMaxFrequencyHz} Hz over ±{profile.TonePitchRangeDeg}° pitch, pan ±{profile.ToneBankRangeDeg}° bank); deferring Start until first ProcessUpdate");
             }
@@ -654,10 +752,8 @@ public class VisualGuidanceManager : IDisposable
     /// </summary>
     private void Say(string text, bool immediate, double holdSeconds)
     {
-        if (immediate)
-            announcer.AnnounceImmediate(text);
-        else
-            announcer.Announce(text);
+        // A guidance cue: in the flare no other source's line plays over it or delays it (CUE-1).
+        announcer.AnnounceCue(text, immediate, holdSeconds);
         DateTime now = ClockForHarness();
         DateTime start = immediate || queuedSpeechEndsUtc < now ? now : queuedSpeechEndsUtc;
         DateTime end = start.AddSeconds(Math.Max(0, holdSeconds));
@@ -787,6 +883,20 @@ public class VisualGuidanceManager : IDisposable
     private static double StandardBank(double simConnectBank) => -simConnectBank;
 
     /// <summary>
+    /// One of visual guidance's tones, mapped by the profile. The one tone plays a sawtooth unfiltered
+    /// (2026-12-13); two tones keep the 1200 Hz low-pass, the sound they always had
+    /// (<see cref="VisualGuidanceOneTone.SawtoothFiltered"/>).
+    /// </summary>
+    private static AudioToneGenerator NewTone(VisualGuidanceProfile profile, VisualGuidanceToneStyle style)
+    {
+        var tone = new AudioToneGenerator();
+        tone.Configure(profile.ToneMinFrequencyHz, profile.ToneMaxFrequencyHz,
+                       profile.TonePitchRangeDeg, profile.ToneBankRangeDeg);
+        tone.SetSawtoothFilter(VisualGuidanceOneTone.SawtoothFiltered(style));
+        return tone;
+    }
+
+    /// <summary>
     /// Applies a bank command to a tone, honoring the hard-pan setting. In hard-pan mode the
     /// pan snaps to ±1.0 once bank magnitude exceeds <see cref="HARD_PAN_DEADBAND_DEG"/> — useful
     /// for stereo-speaker setups where partial pan is hard to distinguish from centred.
@@ -812,6 +922,19 @@ public class VisualGuidanceManager : IDisposable
     public void UpdateLatitude(double latitude) => cachedLatitude = latitude;
     public void UpdateLongitude(double longitude) => cachedLongitude = longitude;
     public void UpdateAGL(double agl) => cachedAGL = agl;
+    /// <summary>SIM ON GROUND from visual guidance's own frame: "Touchdown" is the wheels on the runway, never a height.</summary>
+    public void UpdateOnGround(bool onGround) => cachedOnGround = onGround;
+
+    /// <summary>
+    /// An engine's thrust lever (GENERAL ENG THROTTLE LEVER POSITION:<paramref name="engine"/>, percent) from visual
+    /// guidance's own frame: airborne after a touchdown with the highest at go-around power is a go-around, not a
+    /// bounce (VG-11). Engines other than 1 and 2 are not read.
+    /// </summary>
+    public void UpdateThrottleLever(int engine, double percent)
+    {
+        if (engine >= 1 && engine <= cachedThrottleLeverPercent.Length)
+            cachedThrottleLeverPercent[engine - 1] = percent;
+    }
     public void UpdateAltitudeMSL(double altMSL) => cachedAltMSL = altMSL;
 
     /// <summary>
@@ -943,12 +1066,8 @@ public class VisualGuidanceManager : IDisposable
                 // (Stop/Initialize) — set before it, the latch would clear itself and the
                 // re-arm would fire again every tick.
                 toneReArmSpent = true;
-                desiredAttitudeTone = new AudioToneGenerator();
-                currentAttitudeTone = new AudioToneGenerator();
-                desiredAttitudeTone.Configure(visualGuidanceProfile.ToneMinFrequencyHz, visualGuidanceProfile.ToneMaxFrequencyHz,
-                                              visualGuidanceProfile.TonePitchRangeDeg, visualGuidanceProfile.ToneBankRangeDeg);
-                currentAttitudeTone.Configure(visualGuidanceProfile.ToneMinFrequencyHz, visualGuidanceProfile.ToneMaxFrequencyHz,
-                                              visualGuidanceProfile.TonePitchRangeDeg, visualGuidanceProfile.ToneBankRangeDeg);
+                desiredAttitudeTone = NewTone(visualGuidanceProfile, toneStyle);
+                currentAttitudeTone = NewTone(visualGuidanceProfile, toneStyle);
                 tonesNeedStart = true;
             }
             // else: this episode's one re-arm already ran; the registered NeedsDevice
@@ -1017,6 +1136,9 @@ public class VisualGuidanceManager : IDisposable
             // time to touchdown it gives (stage 6), from the first update after Ctrl+V on.
             trimLearner.UpdatePathAngle(currentVerticalSpeedFPM, currentGroundSpeedKnots, frameSeconds);
 
+            // Touchdown, the stand-by and a bounce (VG-11); guidance may end here.
+            if (!HandleTouchdown(altMSL, agl)) return;
+
             // Update phase based on position
             decidedThisUpdate = false;
             UpdatePhase(lat, lon, agl, altMSL);
@@ -1059,25 +1181,44 @@ public class VisualGuidanceManager : IDisposable
             // Init throws (bad audio device, driver issue). Re-check both tones after this — the
             // early-out at the top of ProcessUpdate only proves they were non-null on entry.
             StartTonesIfNeeded();
+            ApplyToneVolumes();
 
-            // Update desired (PID-commanded) attitude tone
-            if (desiredAttitudeTone != null)
+            if (toneStyle == VisualGuidanceToneStyle.OneTone)
             {
+                // One tone (VG-34): the desired tone says the correction; the follower stays silent.
+                // In the flare the pitch error plays on the flare's own, narrower scale (2026-12-14): the tone was
+                // configured for the profile's range, so the error is stretched by the two ranges' ratio.
+                double toneRangeDeg = visualGuidanceProfile.TonePitchRangeDeg;
+                double pitchRangeDeg = currentPhase == GuidancePhase.Flare
+                    ? VisualGuidanceOneTone.FlarePitchRangeDeg(toneRangeDeg, VerticalTuningForHarness.FlareTonePitchRangeDeg) : toneRangeDeg;
+                var cue = oneTone.Update(desiredPitch - currentPitch, desiredBank - currentBankStandard,
+                                         pitchRangeDeg, visualGuidanceProfile.ToneBankRangeDeg);
+                if (desiredAttitudeTone != null)
+                {
+                    desiredAttitudeTone.UpdatePitch(cue.PitchErrorDeg * toneRangeDeg / pitchRangeDeg);
+                    ApplyBank(desiredAttitudeTone, cue.BankErrorDeg);
+                    desiredAttitudeTone.SetPulseRate(cue.PulseHz);
+                }
+            }
+            else if (desiredAttitudeTone != null)
+            {
+                // Update desired (PID-commanded) attitude tone
                 desiredAttitudeTone.UpdatePitch(desiredPitch);
                 ApplyBank(desiredAttitudeTone, desiredBank);
+                desiredAttitudeTone.SetPulseRate(0);
             }
 
             // Update current (actual) attitude tone — same Hz / pan mappings, so frequency match
             // ⇒ correct pitch attitude (and thus correct VS for the glideslope), pan match ⇒
-            // correct bank. Pilot zero-beats the two by ear.
-            if (currentAttitudeTone != null)
+            // correct bank. Pilot zero-beats the two by ear. Silent with one tone (ApplyToneVolumes).
+            if (currentAttitudeTone != null && toneStyle == VisualGuidanceToneStyle.TwoTones)
             {
                 currentAttitudeTone.UpdatePitch(currentPitch);
                 ApplyBank(currentAttitudeTone, currentBankStandard);
             }
 
-            // Announce commanded bank angle
-            AnnounceBankGuidance(desiredBank);
+            // Announce commanded bank angle; never while standing by on the runway, the tones silent (VG-11).
+            if (!touchdown.Landed) AnnounceBankGuidance(desiredBank);
 
             // Distance callouts
             HandleDistanceCallouts(lat, lon);
@@ -1087,6 +1228,50 @@ public class VisualGuidanceManager : IDisposable
             Log.Debug("VisualGuidance", $"Error processing update: {ex.Message}");
         }
     }
+
+    /// <summary>
+    /// Touchdown and the bounce (VG-11), on this frame's own SIM ON GROUND, wheel height and thrust levers, before
+    /// the phase: the wheels touching after a flight hand the runway to the rollout cue (the tones fall silent,
+    /// "Touchdown"); airborne again above the bounce height it is back in the flare with its tones, nothing said.
+    /// Airborne after a touchdown at go-around power it says "Go around, visual guidance off" and ends at once, the
+    /// tones with it: the flare's cue would ask for its gentle descent through the climb-out. Climbing above the
+    /// flare's band without go-around power it ends with "Visual guidance off", as it does standing by long enough:
+    /// never at the touchdown itself, when a bounce still brings the tones back (C680, EDDF 25L, 2026-12-11).
+    /// Returns false when guidance has ended.
+    /// </summary>
+    private bool HandleTouchdown(double altMSL, double agl)
+    {
+        var tuning = VerticalTuningForHarness;
+        bool goAroundPower = VisualGuidanceTouchdown.IsGoAroundPower(cachedThrottleLeverPercent, tuning.GoAroundThrottlePercent);
+        switch (touchdown.Update(cachedOnGround, WheelHeightFt(altMSL, agl), frameSeconds, goAroundPower))
+        {
+            case VisualGuidanceTouchdownEvent.WentAround:
+                Say("Go around, visual guidance off", immediate: false, holdSeconds: 0);   // guidance has ended
+                Stop(announce: false);
+                return false;
+            case VisualGuidanceTouchdownEvent.ClimbedAway:
+                Stop(announce: true);
+                return false;
+            case VisualGuidanceTouchdownEvent.StandbyOver:
+                Stop(announce: true);
+                return false;
+            default:
+                return true;
+        }
+    }
+
+    /// <summary>The tones' volumes this frame: silent while standing by on the runway (VG-11), the pilot's otherwise;
+    /// with one tone (VG-34) the follower is always silent. It still plays, so the pair's start and re-arm stay one path (AUD-13).</summary>
+    private void ApplyToneVolumes()
+    {
+        bool silent = touchdown.Landed;
+        desiredAttitudeTone?.UpdateVolume(silent ? 0.0 : guidanceVolume);
+        currentAttitudeTone?.UpdateVolume(silent || toneStyle == VisualGuidanceToneStyle.OneTone ? 0.0 : currentToneVolume);
+    }
+
+    /// <summary>The main gear's height above the sim's own ground under the aircraft (VG-32, <see cref="VisualGuidanceFlare.WheelHeightFt"/>).</summary>
+    private double WheelHeightFt(double altMSL, double agl)
+        => VisualGuidanceFlare.WheelHeightFt(altMSL, agl, thresholdElevationMSL, flareAltitudeBiasFt, VerticalTuningForHarness.GroundTrustFt);
 
     /// <summary>
     /// Moves a command from its previous value toward <paramref name="raw"/> at no more than
@@ -1104,33 +1289,33 @@ public class VisualGuidanceManager : IDisposable
     {
         if (runway == null) return;
 
-        // Calculate AGL from MSL for consistency with FPM-based vertical guidance
-        // SimConnect AGL sensor can be stale/inaccurate when on ground
+        // The flare's heights are the main gear's above the sim's own ground (VG-32), never the height above
+        // the threshold's navdata elevation alone: ENGM 01L's runway lies 14.4 ft under it in MSFS 2020.
         double calculatedAGL = altMSL - thresholdElevationMSL;
-
-        // calculatedAGL is the SimConnect reference-datum height; the main gear sits
-        // flareAltitudeBiasFt below it in the flare attitude. The touchdown (5 ft) and
-        // flare (30 ft) thresholds are true main-gear heights, so test them against the
-        // corrected wheel height — otherwise the flare cue fires ~one bias too late and,
-        // on a widebody, the datum never gets within 5 ft of the runway so the touchdown
-        // phase would never trigger via altitude at all.
-        double wheelHeightAGL = calculatedAGL - flareAltitudeBiasFt;
+        double wheelHeightAGL = WheelHeightFt(altMSL, agl);
 
         // Diagnostic logging to help identify sensor issues
-        Log.Debug("VisualGuidance", 
+        Log.Debug("VisualGuidance",
             $"AGL: SimConnect={agl:F1}ft, Calculated={calculatedAGL:F1}ft, " +
             $"WheelHeight={wheelHeightAGL:F1}ft, Diff={Math.Abs(agl - calculatedAGL):F1}ft");
 
         GuidancePhase previousPhase = currentPhase;
 
-        // Check for touchdown first
-        if (wheelHeightAGL <= TOUCHDOWN_ALTITUDE_FT)
+        // Touchdown is the wheels on the runway (SIM ON GROUND, every frame), never a height: a wheel
+        // height of 5 ft said "Touchdown" in the air on the C680's first flight (2026-12-07), and the pitch
+        // cue then dropped to the ground's 0° through the balloon that followed. The threshold's elevation
+        // is also not the runway's under the wheels (2.4 ft off at that touchdown point).
+        // After a flight it stays Touchdown while standing by on the runway (VG-11), a ground bit that drops out
+        // under the bounce height included; the bounce height takes it back to the flare below.
+        if (cachedOnGround || touchdown.Landed)
         {
             currentPhase = GuidancePhase.Touchdown;
-            if (previousPhase != currentPhase)
+            // Switched on on the ground before flying it is Touchdown too, without a word: nothing touched down.
+            if (previousPhase != currentPhase && touchdown.Landed)
             {
+                // The rollout cue has the runway now (ROL-33). "Visual guidance off" waits for the stand-by's end:
+                // a bounce still brings the tones back, without a word (VG-11).
                 Say("Touchdown", immediate: false, HOLD_TOUCHDOWN_S);
-                // Continue guidance for centerline tracking during rollout
             }
             return;
         }
@@ -1144,6 +1329,7 @@ public class VisualGuidanceManager : IDisposable
         {
             flareCalled = false;
             flarePrepareCalled = false;
+            foreach (int h in visualGuidanceProfile.RadioHeightCalloutsFt) armedRadioHeights.Add(h);
         }
 
         // A balloon or a bounce stays in the flare with the profile it started with; only above the
@@ -1171,6 +1357,16 @@ public class VisualGuidanceManager : IDisposable
         {
             currentPhase = GuidancePhase.Flare;
             flareTauS = VisualGuidanceFlare.TauS(wheelHeightAGL, sinkFpm, tuning.TouchdownSinkFpm);
+            // The attitude ramp starts where the cue is (VG-27): the last command, or the aircraft's own pitch when
+            // Ctrl+V was pressed in the flare. A balloon back into the flare from final starts a new ramp.
+            flareStartWheelFt = wheelHeightAGL;
+            flareStartCueDeg = hasPreviousCommand ? previousDesiredPitch : currentPitch;
+            flareProgress = 0.0;
+            flareLeastSinkFpm = double.PositiveInfinity;
+            flareStartGsKt = currentGroundSpeedKnots;
+            flareBallooned = false;
+            flareAddPowerSaid = false;
+            flareNoseCall.Reset();
             SayFlareWhenDue(wheelHeightAGL, sinkFpm, tuning);
             return;
         }
@@ -1203,7 +1399,9 @@ public class VisualGuidanceManager : IDisposable
         // The full gain, not the speed-capped one (VG-28): the decision plans for a pilot who slows down for
         // the turns, as the pilot manages the speed (the owner, 2026-11-06). From the next update the
         // pattern's size and every turn follow the capped gain at the speed then.
-        joinPlan = VisualGuidanceJoin.Decide(position, relativeTrack, currentGroundSpeedKnots, CaptureGainForHarness, visualGuidanceProfile);
+        // Pressed over the runway lined up is on final.
+        joinPlan = VisualGuidanceJoin.Decide(position, relativeTrack, currentGroundSpeedKnots, CaptureGainForHarness, visualGuidanceProfile,
+            RunwayLengthNm());
         activeLegIndex = 0;
         levelHold.Reset();
         double underPathFt = VisualGuidanceVertical.PathHeightFt(position.AlongNm, glideslopeAngleDeg, glideslopeAltitudeBiasFt)
@@ -1491,8 +1689,9 @@ public class VisualGuidanceManager : IDisposable
     /// Whether the turn onto final has come: the capture law, clamped to the intercept (joining: the one
     /// being flown, while the track crosses final; vectoring: the chosen angle), first asks
     /// <see cref="VisualGuidanceJoin.TurnCueBankDeg"/> of bank toward final
-    /// (<see cref="VisualGuidanceJoin.TurnCueCrossNm"/>); or the aircraft is within
-    /// <see cref="ARC_MODE_EXIT_NM"/> of the line. Once due it stays due, and joining freezes the
+    /// (<see cref="VisualGuidanceJoin.TurnCueCrossNm"/>); or, joining on an intercept too shallow ever to
+    /// give that cue, the aircraft is lined up beside final (<see cref="VisualGuidanceJoin.LinedUpBesideFinal"/>);
+    /// or the aircraft is within <see cref="ARC_MODE_EXIT_NM"/> of the line. Once due it stays due, and joining freezes the
     /// intercept it was flying, which the capture law then keeps as its limit (at least 30°).
     /// </summary>
     private bool TurnOntoFinalIsDue(double lat, double lon, double cross, double relativeTrack, double speedFactor)
@@ -1502,16 +1701,23 @@ public class VisualGuidanceManager : IDisposable
         bool joining = joinPlan.State == VisualGuidanceJoinState.Joining;
         double liveIntercept = VisualGuidanceJoin.InterceptDeg(cross, relativeTrack);
         double clamp = joinPlan.ClampDeg;
+        double bankPerDeg = LATERAL_HEADING_GAIN * speedFactor;
+        bool linedUpBeside = false;
         if (joining)
         {
             // The intercept being flown, as long as the track still meets final ahead of the threshold,
             // even inside the minimum final (that only decides "Heading does not cross final"); parallel
-            // or diverging, no cue until the aircraft reaches the line.
+            // or diverging, no cue from it.
             var position = new VisualGuidanceApproachPoint(VisualGuidanceJoin.Locate(lat, lon, threshold).AlongNm, cross);
             clamp = VisualGuidanceJoin.MeetsFinalAhead(position, relativeTrack) ? liveIntercept : 0.0;
+            // Lined up beside final on an intercept too shallow ever to give the cue: the turn comes where the
+            // law at the post-turn limit would ask it, not only at the line.
+            linedUpBeside = position.AlongNm > 0 && VisualGuidanceJoin.LinedUpBesideFinal(cross, Math.Min(clamp, liveIntercept),
+                currentGroundSpeedKnots, CaptureGain, bankPerDeg);
         }
         bool due = (clamp > 0 && Math.Abs(cross) <= VisualGuidanceJoin.TurnCueCrossNm(clamp, currentGroundSpeedKnots,
-                       CaptureGain, LATERAL_HEADING_GAIN * speedFactor))
+                       CaptureGain, bankPerDeg))
+                   || linedUpBeside
                    || Math.Abs(cross) <= ARC_MODE_EXIT_NM;
         if (!due) return false;
         turnOntoFinalDue = true;
@@ -1695,17 +1901,44 @@ public class VisualGuidanceManager : IDisposable
 
         if (currentPhase == GuidancePhase.Flare)
         {
-            // The flare (VG-27): the target sink rate eases from the aircraft's own at the flare's start to
-            // 150 fpm at touchdown, always a descent. The cue is the held level attitude minus the target's
-            // descent angle, plus the gain times how much steeper the aircraft still descends, only that way (its smoothed
-            // descent), so it leads the aircraft's lag; at the profile's pitch rate (VG-20).
+            // The flare (VG-27, 2026-12-13): the cue ramps from where it was at the flare's start to the flare
+            // attitude (the level attitude held from before the flare plus the profile's FlareAboveLevelDeg) as the
+            // wheels come down, never back, so once past the level attitude it never asks below it; plus the gain
+            // times how much steeper the aircraft still descends than the target sink, only that way (its smoothed
+            // descent), so it leads the aircraft's lag. The target sink eases from the aircraft's own at the flare's
+            // start to 150 fpm at touchdown and never steepens again after a balloon. At the profile's pitch rate (VG-20).
             verticalMode = VisualGuidanceVerticalMode.Flare;
-            double wheelFt = altMSL - thresholdElevationMSL - flareAltitudeBiasFt;
-            double targetSinkFpm = VisualGuidanceFlare.TargetSinkFpm(wheelFt, flareTauS, tuning.TouchdownSinkFpm);
+            double wheelFt = WheelHeightFt(altMSL, agl);
+            double actualSinkFpm = VisualGuidanceFlare.SinkFpm(trimLearner.PathAngleDeg, currentGroundSpeedKnots);
+            flareLeastSinkFpm = VisualGuidanceFlare.TargetSinkNeverSteeper(
+                VisualGuidanceFlare.TargetSinkFpm(wheelFt, flareTauS, tuning.TouchdownSinkFpm), flareLeastSinkFpm,
+                actualSinkFpm, tuning.TouchdownSinkFpm);
+            // Never under the recovery sink for this height (2026-12-14): a balloon to 80 ft is asked back down at
+            // 450 fpm, not held at the 150 fpm it had reached.
+            double recoverySinkFpm = VisualGuidanceFlare.RecoverySinkFpm(wheelFt, tuning.TouchdownSinkFpm, tuning.FlareRecoveryTauS, tuning.FlareRecoverySinkFpm);
+            double targetSinkFpm = Math.Max(flareLeastSinkFpm, recoverySinkFpm);
             lastTargetDescentDeg = VisualGuidanceFlare.DescentDeg(targetSinkFpm, currentGroundSpeedKnots);
-            double actualDescentDeg = VisualGuidanceFlare.DescentDeg(
-                VisualGuidanceFlare.SinkFpm(trimLearner.PathAngleDeg, currentGroundSpeedKnots), currentGroundSpeedKnots);
-            double cue = VisualGuidanceFlare.CueDeg(trimLearner.TrimDeg, lastTargetDescentDeg, actualDescentDeg, tuning.FlareCorrectionGain);
+            double actualDescentDeg = VisualGuidanceFlare.DescentDeg(actualSinkFpm, currentGroundSpeedKnots);
+            flareProgress = VisualGuidanceFlare.RampProgress(flareProgress, wheelFt, flareStartWheelFt, tuning.FlareRampPower);
+            // The flare attitude above the level attitude: the profile's measured one, else stage 6's end (the touchdown
+            // sink's attitude). Once the aircraft has stopped coming down (a balloon) the ramp never asks below it again,
+            // nor below the level attitude where the profile's flare attitude is above it (the C680).
+            double aboveLevel = flareAboveLevelDeg ?? -VisualGuidanceFlare.DescentDeg(tuning.TouchdownSinkFpm, currentGroundSpeedKnots);
+            // The ramp ends at the flare attitude of the speed the flare started at: held as the aircraft slows, it
+            // settles onto the runway. Raised with the falling speed, the harness's C680 floated 2,300 to 2,900 ft further.
+            // The level attitude at the speed now (2026-12-14): slowing at idle it rises, where the profile measured how.
+            // Only after a balloon (the aircraft has climbed in this flare), when the speed is spent high up: asked the
+            // learned attitude 20 kt slower, the aircraft drops (the harness's balloons landed at 262 to 393 fpm).
+            if (actualSinkFpm <= 0) flareBallooned = true;
+            double levelDeg = VisualGuidanceFlare.LevelAttitudeAtSpeed(trimLearner.TrimDeg, flareStartGsKt, currentGroundSpeedKnots, zeroLiftAttitudeDeg);
+            double attitude = VisualGuidanceFlare.AttitudeDeg(flareStartCueDeg, flareBallooned ? levelDeg : trimLearner.TrimDeg, aboveLevel, flareProgress);
+            double cue = VisualGuidanceFlare.RampCueDeg(attitude, lastTargetDescentDeg, actualDescentDeg, tuning.FlareCorrectionGain);
+            // Floating or ballooning (2026-12-14): the cue comes down to the attitude that flies the recovery sink, the
+            // flare attitude less the angle of what that sink is above the touchdown sink, so on the ground it is the
+            // flare attitude itself. Until then a balloon was asked the flare attitude or more, and "Hold".
+            double recoveryAttitude = levelDeg + aboveLevel
+                - VisualGuidanceFlare.DescentDeg(recoverySinkFpm - tuning.TouchdownSinkFpm, currentGroundSpeedKnots);
+            cue = VisualGuidanceFlare.BalloonCueDeg(cue, recoveryAttitude, actualSinkFpm, recoverySinkFpm, tuning.FlareRecoveryBandFpm);
             double flarePitch = Math.Clamp(RateLimited(previousDesiredPitch, cue, maxPitchRateDegPerSec), -12.0, 12.0);
             // F and the record give the target as a rate (+ a climb).
             lastCalculatedTargetFPM = -targetSinkFpm;
@@ -1797,7 +2030,7 @@ public class VisualGuidanceManager : IDisposable
         else
         {
             verticalMode = VisualGuidanceVerticalMode.Path;
-            double wheelFt = heightFt - flareAltitudeBiasFt;
+            double wheelFt = WheelHeightFt(altMSL, agl);
             lastTargetDescentDeg = wheelFt <= tuning.CorrectionFloorWheelFt
                 ? glideslopeAngleDeg
                 : VisualGuidanceVertical.TargetDescentDeg(glideslopeAngleDeg, error, currentGroundSpeedKnots,
@@ -1870,18 +2103,29 @@ public class VisualGuidanceManager : IDisposable
     }
 
     /// <summary>
-    /// What BA says on its own about the path (stage 5, plan decisions 3, 5 and 10), each queued, holding
-    /// the bank callouts for its measured time (VG-21), and repeated by F:
+    /// What BA says on its own about the height and the path, each queued, holding the bank callouts for its measured
+    /// time (VG-21), and repeated by F:
     /// <list type="bullet">
+    /// <item>Every phase before the flare (2026-12-13, after the C680 dived to 251 ft above the ground 16 nm from
+    /// KJFK 13L with nothing said): "Sink rate" inside Mode 1's outer boundary, "Too low, terrain" under the terrain
+    /// clearance floor (<see cref="VisualGuidanceGroundProximity"/>, Honeywell's EGPWS envelopes), each once on entering
+    /// and again for each further 20% the height falls.</item>
+    /// <item>The profile's radio heights ("50", "30", …) coming down through each, once per approach.</item>
     /// <item>Joining, in the level hold, before the turn onto final, once per approach: "You'll be 1,700
     /// feet high at final" when even 2° steeper from the join point cannot reach the path by the gate.</item>
+    /// <item>Vectoring (2026-12-13): "Too low, 2,000 feet below the path" (the path at the straight-line distance) when
+    /// descending more than the "Too low" margin under the planned descent's floor, said as "Too low" on final is.</item>
     /// <item>On final, once per approach: "Too high, 600 feet above the path" when even 2° steeper cannot
     /// bring the aircraft within half a degree of the path by the stable gate.</item>
     /// <item>On final: "Too low, 400 feet below the path" when more than half a degree low (never under
     /// 60 ft); once more 10 s later if still that low; once as the datum comes down through the stable gate
-    /// if still low, unless said in the last 10 s; armed again back within 80 % of the margin.</item>
+    /// if still low, unless said in the last 10 s; again a further margin lower; armed again back within 80 % of
+    /// the margin (<see cref="VisualGuidanceTooLowCall"/>).</item>
+    /// <item>In the flare (2026-12-13): "Hold" when climbing (a balloon), "Sinking" when sinking faster than
+    /// <see cref="VisualGuidanceVerticalTuning.FlareSinkingFpm"/> under <see cref="VisualGuidanceVerticalTuning.FlareSinkingWheelFt"/>,
+    /// each once until it ends.</item>
     /// </list>
-    /// None at or under 60 ft of wheel height, where the correction stops.
+    /// The path warnings never come at or under 60 ft of wheel height, where the correction stops.
     /// </summary>
     private void HandleVerticalCallouts(double lat, double lon, double altMSL)
     {
@@ -1892,6 +2136,27 @@ public class VisualGuidanceManager : IDisposable
         double gateFt = visualGuidanceProfile.StableGateFt;
         bool throughTheGate = previousHeightFt is double before && before > gateFt && heightFt <= gateFt;
         previousHeightFt = heightFt;
+        double wheelFt = WheelHeightFt(altMSL, cachedAGL ?? double.NaN);
+        // The smoothed descent, never the raw vertical speed (VG-25), + down.
+        double sinkFpm = VisualGuidanceFlare.SinkFpm(trimLearner.PathAngleDeg, currentGroundSpeedKnots);
+
+        if (currentPhase is GuidancePhase.NotStarted or GuidancePhase.Touchdown) { previousWheelFt = wheelFt; return; }
+        SayRadioHeights(wheelFt);
+        previousWheelFt = wheelFt;
+        if (currentPhase == GuidancePhase.Flare)
+        {
+            // A bounce is the flare again without a word (VG-11): "Hold" and "Sinking" are the first flare's.
+            if (!touchdown.HasLanded) SayFlareAdvice(wheelFt, sinkFpm, tuning);
+            return;
+        }
+
+        double distanceNm = NavigationCalculator.CalculateDistance(lat, lon, threshold.Lat, threshold.Lon);
+        var position = VisualGuidanceJoin.Locate(lat, lon, threshold);
+        double floorDistanceNm = VisualGuidanceGroundProximity.FloorDistanceNm(position.AlongNm, position.CrossNm, distanceNm, RunwayLengthNm());
+        if (sinkRateCall.Update(now, sinkFpm > VisualGuidanceGroundProximity.SinkRateLimitFpm(wheelFt), wheelFt))
+            Say(VisualGuidanceStatusText.SinkRateLine, immediate: false, HOLD_SINK_RATE_S);
+        if (terrainCall.Update(now, wheelFt < VisualGuidanceGroundProximity.TerrainFloorFt(floorDistanceNm), wheelFt))
+            Say(VisualGuidanceStatusText.TooLowTerrainLine, immediate: false, HOLD_TOO_LOW_TERRAIN_S);
 
         if (currentPhase == GuidancePhase.Joining)
         {
@@ -1902,7 +2167,20 @@ public class VisualGuidanceManager : IDisposable
             }
             return;
         }
-        if (currentPhase != GuidancePhase.Final || heightFt - flareAltitudeBiasFt <= tuning.CorrectionFloorWheelFt) return;
+        if (wheelFt <= tuning.CorrectionFloorWheelFt) return;
+        if (currentPhase == GuidancePhase.Vectoring)
+        {
+            // Against the planned descent's floor (FloorBelowPathFt under the path at the straight-line distance), the
+            // lowest BA ever plans: under the plan above the floor is a level stretch BA meant, never too low. Only while
+            // descending (faster than LevelVsFpm): level under it is where BA's own pattern leaves an aircraft flying out on
+            // its downwind, the cue asking level. The line says the height against the path there, as F does.
+            if (verticalMode == VisualGuidanceVerticalMode.Plan && sinkFpm > tuning.LevelVsFpm
+                && PlanFloorErrorFt(heightFt, distanceNm) is var (floorError, pathError)
+                && tooLowPlanCall.Update(now, floorError, VisualGuidanceVertical.TooLowMarginFt(distanceNm, glideslopeAngleDeg), throughTheGate: false))
+                Say(VisualGuidanceStatusText.TooLowLine(pathError), immediate: false, HOLD_TOO_LOW_S);
+            return;
+        }
+        if (currentPhase != GuidancePhase.Final) return;
 
         double along = VisualGuidanceJoin.Locate(lat, lon, threshold).AlongNm;
         double error = lastCalculatedAltitudeError;
@@ -1911,34 +2189,75 @@ public class VisualGuidanceManager : IDisposable
             Say(VisualGuidanceStatusText.TooHighLine(error), immediate: false, HOLD_TOO_HIGH_S);
             tooHighSaid = true;
         }
-
-        double margin = VisualGuidanceVertical.TooLowMarginFt(along, glideslopeAngleDeg);
-        bool low = error < -margin;
-        if (error > -VisualGuidanceVertical.TooLowRearmFraction * margin)
-        {
-            tooLowArmed = true;
-            tooLowRepeatAt = null;
-        }
-        if (low && tooLowArmed)
-        {
-            SayTooLow(error, now);
-            tooLowArmed = false;
-            tooLowRepeatAt = now.AddSeconds(VisualGuidanceVertical.TooLowRepeatS);
-        }
-        else if (tooLowRepeatAt is DateTime due && now >= due)
-        {
-            if (low) SayTooLow(error, now);
-            tooLowRepeatAt = null;
-        }
-        if (throughTheGate && low && (lastTooLowAt is not DateTime last || (now - last).TotalSeconds >= VisualGuidanceVertical.TooLowRepeatS))
-            SayTooLow(error, now);
+        if (tooLowCall.Update(now, error, VisualGuidanceVertical.TooLowMarginFt(along, glideslopeAngleDeg), throughTheGate))
+            Say(VisualGuidanceStatusText.TooLowLine(error), immediate: false, HOLD_TOO_LOW_S);
     }
 
-    private void SayTooLow(double errorFt, DateTime now)
+    /// <summary>The runway from the landing threshold (VG-30) to its far end, nm; 0 unknown.</summary>
+    private double RunwayLengthNm()
     {
-        Say(VisualGuidanceStatusText.TooLowLine(errorFt), immediate: false, HOLD_TOO_LOW_S);
-        lastTooLowAt = now;
+        if (runway == null) return 0;
+        double nm = NavigationCalculator.CalculateDistance(threshold.Lat, threshold.Lon, runway.EndLat, runway.EndLon);
+        return double.IsFinite(nm) ? nm : 0;
     }
+
+    /// <summary>While vectoring: the height (ft above the threshold) against the planned descent's floor and against the path, both at the straight-line distance (+ above).</summary>
+    private (double FloorErrorFt, double PathErrorFt) PlanFloorErrorFt(double heightFt, double distanceNm)
+    {
+        double pathFt = VisualGuidanceVertical.PathHeightFt(distanceNm, glideslopeAngleDeg, glideslopeAltitudeBiasFt);
+        return (heightFt - (pathFt - VisualGuidanceVertical.FloorBelowPathFt), heightFt - pathFt);
+    }
+
+    /// <summary>The profile's radio heights, as the wheels come down through each (once per approach; a go-around arms them again).</summary>
+    private void SayRadioHeights(double wheelFt)
+    {
+        if (armedRadioHeights.Count == 0 || !double.IsFinite(wheelFt)) return;
+        // Pressed already below a height: that one is not said (nothing came down through it).
+        if (previousWheelFt is not double before || !double.IsFinite(before))
+        {
+            armedRadioHeights.RemoveWhere(h => h >= wheelFt);
+            return;
+        }
+        // Several passed at once (a slew, a stalled frame): the lowest is said, the others are passed too.
+        int? passed = null;
+        foreach (int h in armedRadioHeights)
+            if (before > h && wheelFt <= h) { passed = h; break; }
+        if (passed is not int said) return;
+        armedRadioHeights.RemoveWhere(h => h >= said);
+        Say(said.ToString(CultureInfo.InvariantCulture), immediate: false, HOLD_RADIO_HEIGHT_S);
+    }
+
+    /// <summary>
+    /// In the flare (2026-12-13): "Hold" once when it climbs (a balloon: the cue then asks no lower than its ramp), armed
+    /// again once descending; "Sinking" once when it sinks faster than <see cref="VisualGuidanceVerticalTuning.FlareSinkingFpm"/>
+    /// under <see cref="VisualGuidanceVerticalTuning.FlareSinkingWheelFt"/>, armed again 100 fpm under it.
+    /// </summary>
+    private void SayFlareAdvice(double wheelFt, double sinkFpm, VisualGuidanceVerticalTuning tuning)
+    {
+        if (!double.IsFinite(sinkFpm)) return;
+        if (sinkFpm < tuning.FlareSinkingFpm - FLARE_SINKING_REARM_FPM) flareSinkingSaid = false;
+        else if (!flareSinkingSaid && sinkFpm > tuning.FlareSinkingFpm && wheelFt <= tuning.FlareSinkingWheelFt)
+        {
+            flareSinkingSaid = true;
+            flareNoseCall.Said(VisualGuidanceNoseCall.Up);
+            Say("Sinking", immediate: false, HOLD_SINKING_S);
+        }
+        // The cue this update less the pitch flown (the cue is computed before the callouts).
+        switch (flareNoseCall.Next(previousDesiredPitch - currentPitch, frameSeconds, tuning.FlareNoseCallDeg, tuning.FlareNoseCallRepeatS))
+        {
+            case VisualGuidanceNoseCall.Up: Say(VisualGuidanceStatusText.NoseUpLine, immediate: false, HOLD_NOSE_UP_S); break;
+            case VisualGuidanceNoseCall.Down: Say(VisualGuidanceStatusText.NoseDownLine, immediate: false, HOLD_NOSE_DOWN_S); break;
+        }
+        if (!flareAddPowerSaid && VisualGuidanceAddPower.Due(flareStartGsKt, currentGroundSpeedKnots, wheelFt,
+                tuning.FlareAddPowerLossKt, tuning.FlareAddPowerWheelFt))
+        {
+            flareAddPowerSaid = true;
+            Say(VisualGuidanceStatusText.AddPowerLine, immediate: false, HOLD_ADD_POWER_S);
+        }
+    }
+
+    // "Sinking" is armed again this far under its rate, so a sink hovering at it is not said over and over.
+    private const double FLARE_SINKING_REARM_FPM = 100.0;
 
     /// <summary>
     /// Joining, in the level hold and before the turn onto final: how far above the path at the join point
@@ -1956,9 +2275,9 @@ public class VisualGuidanceManager : IDisposable
     }
 
     /// <summary>On final, above 60 ft of wheel height: the warning F says in place of the height, as it stands now.</summary>
-    private VisualGuidanceVerticalWarning FinalWarning(double alongNm, double heightFt)
+    private VisualGuidanceVerticalWarning FinalWarning(double alongNm, double wheelFt)
     {
-        if (currentPhase != GuidancePhase.Final || heightFt - flareAltitudeBiasFt <= VerticalTuningForHarness.CorrectionFloorWheelFt)
+        if (currentPhase != GuidancePhase.Final || wheelFt <= VerticalTuningForHarness.CorrectionFloorWheelFt)
             return VisualGuidanceVerticalWarning.None;
         double error = lastCalculatedAltitudeError;
         if (VisualGuidanceVertical.TooHigh(alongNm, error, glideslopeAngleDeg, glideslopeAltitudeBiasFt,
@@ -2051,8 +2370,10 @@ public class VisualGuidanceManager : IDisposable
         double bankNow = StandardBank(cachedBank.Value);
         bool deliberateTurn = currentPhase == GuidancePhase.Joining && !turnOntoFinalDue
             && Math.Abs(bankNow) >= VisualGuidanceJoin.DecideBankDeg;
+        // The flare: no bank numbers (2026-12-13, KJFK 13L: "2 right" to "6 right" spoke through it, over the cue's
+        // own words). The tones still show the bank, and the gate keeps tracking.
         string? callout = bankCalloutGate.Next(desiredBankDegrees, bankNow,
-            maySpeak: !RoutineAnnouncementsSuppressed && currentPhase != GuidancePhase.Deciding && !deliberateTurn);
+            maySpeak: !RoutineAnnouncementsSuppressed && currentPhase is not (GuidancePhase.Deciding or GuidancePhase.Flare) && !deliberateTurn);
         if (callout != null)
             Say(callout, immediate: true, holdSeconds: 0);
     }

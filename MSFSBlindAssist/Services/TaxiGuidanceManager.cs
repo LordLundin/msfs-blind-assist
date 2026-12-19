@@ -1213,6 +1213,9 @@ public partial class TaxiGuidanceManager : IDisposable
     // ROLLOUT_STOPPED_HANDOFF_MAX_DIST_FT). Re-armed once genuinely rolling
     // again so a second full stop gets its own call.
     private bool _rolloutStoppedShortAnnounced = false;
+    // The aircraft stands still in this landing rollout (RolloutExitGate.IsStandstill), set every rollout frame and
+    // read from any thread by the guidance cue hold (HoldsRolloutCueWindow, CUE-3).
+    private volatile bool _rolloutStandstill = false;
     // Set at the turn-now callout by ResolveTurnToneTarget (TaxiGuidanceManager.
     // Rollout.cs): the heading the Normal-exit tone steers toward through the turn
     // (0 = hold runway heading, 360 = due north), and whether the tone should
@@ -2740,6 +2743,8 @@ public partial class TaxiGuidanceManager : IDisposable
                 else RolloutDiag($"Rollout resumed, on the ground: lat={lat:F6} lon={lon:F6} gs={groundSpeedKts:F1}kt");
             }
             if (held) return;
+            _rolloutStandstill = Navigation.RolloutExitGate.IsStandstill(
+                _rolloutStandstill, groundSpeedKts, ROLLOUT_STOPPED_SHORT_REARM_GS_KTS);
             CheckOffPavement(lat, lon, groundSpeedKts);
             UpdateLandingRollout(lat, lon, headingTrue, groundSpeedKts);
             return;

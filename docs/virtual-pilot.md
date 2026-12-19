@@ -51,7 +51,8 @@ tools/VirtualPilot/bin/x64/Release/net10.0-windows/VirtualPilot.exe <mode> [opti
 | `missedexit` | per runway, two flights where the pilot rolled past the planned exit and vacated at the next one, then loaded the gate route with the clearance given for the planned exit. The flight that prompted it (VTBS 02R, 2026-11-18) vacated one exit EARLY, which this mode does not fly; that one is replayed with `--trace ICAO:from:…`. Where the two exits are 300 m or more apart, the same clearance is also loaded while still on the runway, 150 m past the planned exit (`MISSEDEXIT_RWY`) |
 | `all` | landings + taxi |
 | `departures` | per runway end: named (OSM) holding-point departures (`HP`, flown free and on a clearance), intersection departures (`IX`), full-length backtracks where the runway list would say "(backtrack required)" (`BT`); per airport: gate → gate taxis across the field (`G2G`) and ATC clearances with explicit "hold short of runway X" instructions (`HSCLR`) — each also voiced as a written and a spoken-NATO clearance and fed to the SayIntentions import's own parser (`CLR_*`) |
-| `approach` | visual guidance (Output Ctrl+V): 287 simulated approaches through the real `VisualGuidanceManager`, flown by a pilot who follows the two tones and the bank callouts, on four synthetic runways (no navdata database needed). See [Approaches](#approaches-visual-guidance) |
+| `approach` | visual guidance (Output Ctrl+V): 297 simulated approaches through the real `VisualGuidanceManager`, flown by a pilot who follows the two tones and the bank callouts, on four synthetic runways (no navdata database needed). See [Approaches](#approaches-visual-guidance) |
+| `flare` | the flare trainer: a person flies the C680's flare by ear in real time with their own game controller (or the keyboard), against the real visual guidance with its tone and speech. See [Flare trainer](#flare-trainer-2026-12-14) |
 | `turnpicks` | per taxi plan, the clearance a controller would give, then, for every row and both sides, the Turn pick a pilot could set on that row (a Left onto or Right onto step for that Via step since the step list of 2026-11; a Turn list on the taxiway row before it): each is loaded as the planner loads it (`userTurnPicks`, keyed by the Via step's index) and what became of it is recorded (already made, charted, off-chart leg, or refused and why); a pick that changes the route is flown following the tone, and flown once more with the pilot taking the charted way at the junction instead. `turn_report.py runs/NAME` summarises it |
 | `legends` | Progressive Taxi legs that end "hold short of taxiway B", loaded as the form loads them (`FormLegEnd`, wingspan 36 m): the junction first by taxi distance from the node ahead of the aircraft, one it would have to turn round for ranked last (`ClearanceLegEnd.NearestAhead` with `NeedsReversal`, the start's heading facing its junction), as `CalculateLegWithNoDestination` picks it. Until 2026-11-30 the harness kept the pick the mode was written with (the nearest node, `TaxiwayHoldPlacement.NearestByTaxiDistance`, no heading) after the form moved to the new one on 2026-11-25; the run of 2026-11-30 below measured what the move changed. Per airport, up to K pairs (A, B), in a seeded order: "via A" from a node on A 250 to 600 m before the nearest junction, facing it; and, where A meets B on both sides of a T at M where taxiway Z joins A, "via Z, A" from Z 150 to 400 m before M with a Left onto A step, then a Right onto A step (`userTurnPicks` {1: side}; "the Turn on A set Left, then Right" on the taxiway rows before the step list of 2026-11). The pilot brakes on any line ending "Stop." (`VP_LEG_BRAKE_ON_SLOWDOWN=1`: on the leg end's own "… Slow down." too); the flight ends at a standstill after the leg has ended. Where the leg ended and where the aircraft stood are measured by the harness, along the route and on over the graph to the junction the app holds short of (its destination node, read by reflection). One row per leg in `<out>.legends.csv` (with the countdown lines heard, the last segment's length and taxiway, and the heading against it when the leg ended); the share ended and the standstill distances are printed and written into the findings footer |
 | `crossthenhold` | Progressive Taxi legs "cross runway R, hold short of taxiway B" (the KCLE shape: P across 24L, then L): per airport, up to K pairs (A, B) in a seeded order where the way along A to the A/B junction the form picks (the harness's `FormLegEnd`, as in `legends` above) crosses one runway R whose far pavement edge is 150 m or less before the junction. The start is a node on A 150 to 1,200 m before the junction, facing it, whose route as the form loads it ("via A", no destination, hold short of taxiway B, wingspan 36 m) crosses R first; the leg is flown with that crossing cleared (`clearedCrossings: [R]`) and measured as a `legends` leg, plus: HoldShort entered at R's stop, the "Crossing runway R" line, the "… cleared to cross." countdown, and where the stop for B lies against R (metres past its far edge, clear of every runway's margin, its 25 m approach clear). One row per leg in `<out>.crossthenhold.csv`; the summary is printed and written into the findings footer |
@@ -371,7 +372,11 @@ set directly). The jets keep the A320 default's 30 ft.
 | Too close | `CLOSE-A-{JET,LIGHT}-{L,R}-d0.5` | jet 7.5 nm out and 2 nm to the side, light 1.8 nm and 1 nm; cutting toward the line at 45°, so crossing it at 5.5 and 0.8 nm, inside the minimum final; at the path's height | 4 |
 | Turning | `TURN-A-{JET,LIGHT}-{L,R}-d0.5` | the intercept start, flying parallel, level, banked 20° toward the line, with a scripted turn at 0 s to a 30° cut (Ctrl+V pressed in the turn ATC gave) | 4 |
 | Heading change | `NOCROSS-A-{JET,LIGHT}-{L,R}-d0.5` | the 30° intercept start; scripted turns parallel to the course at 20 s and to a 45° cut at 60 s (the jet's new track meets final at about 7.2 nm, outside the 6 nm minimum) | 4 |
+| Beside final | `BESIDE-A-{JET,LIGHT}-{L,R}-d0.5` | the C680's first flight (2026-12-07): jet 8 nm out and 0.6 nm to the side, light 4 nm and 0.3 nm, cutting toward the line at 20°; a scripted turn parallel at 26 s (jet) and 24 s (light), just before the turn cue, leaves it about 0.17 and 0.13 nm beside final; added 2026-12-07, so not in the baselines | 4 |
 | Shallow | `SHALLOW-{A,B}-{JET,LIGHT}-{L,R}-d0.5` | jet 20 nm out and 3 nm to the side, light 10 nm and 1.5 nm; cutting toward the line at 15°, crossing it at about 8.8 and 4.4 nm; at the path's height | 8 |
+| ENGM (C680) | `ENGM-C680-g{0,14}-d{0.5,1.0}` | the C680's flight of 2026-12-09: 0.31 nm out on the centreline, 11 ft above the path, 102.7 kt, the C680's own profile; the sim's ground level with the navdata (g0) or 14.4 ft under it (g14, `GroundBelowFt`); added 2026-12-09, so not in the baselines | 4 |
+| KJFK (C680) | `KJFK-C680-d{0.5,1.0}`, `KJFK-C680-pull7-d{0.5,1.0}`, `ENGM-C680-pull7-d0.5` | the C680's landing of 2026-12-13: Ctrl+V 0.014 nm past the threshold, 11 ft above the path, 106 kt, the C680 model and profile; `pull7` pulls to 7° for 2.5 s at the flare's start (`FlarePullDeg`, `FlarePullS`), as the pilot did, a balloon; since 2026-12-13 the ENGM runs fly the C680 model too (see "The C680 flare") | 5 |
+| Bounce | `BOUNCE-A-JET-s{1.7,2.5}` | the jet final on the centreline and the path with the 0.5 s pilot; the first wheel contact stays on the runway 1.7 or 2.5 s (`BounceGroundS`), then climbs away at 5° and lands again; ends when visual guidance ends its stand-by; added 2026-12-09 | 2 |
 | Off the path | `VERT-A-JET-{a8-h+600,a4-h+600,a3-h-400,a6-h-250}`, `VERT-A-LIGHT-{a4-h+300,a2-h+400,a1.5-h-150,a3-h-100}` | on the centreline and the course, `a` nm out, `h` ft off the path, descending at the path's angle; "Too high" is due on a4 (jet) and a2 (light), "Too low" on a3-h-400 (jet) and a1.5 (light), neither on the others | 8 |
 | Descend and maintain | `DESC-A-{JET,LIGHT}-{L,R}`, `DESCHIGH-A-{JET,LIGHT}-{L,R}` | the 30° intercept start, the jet 1,000 ft and the light aircraft 500 ft above the path, with a scripted descent at 1,500 fpm (jet) or 700 (light) to a level above the threshold: `DESC` 2,500 ft (jet) or 1,300 (light), about 275 and 160 ft above the path where the cut meets final; `DESCHIGH` 3,500 or 1,900, about 1,275 and 760 ft above it, too high for the 2° steeper path to recover by the stable gate | 8 |
 | Vectoring high | `VECHIGH-A-{JET,LIGHT}-{L,R}-par` | the vectoring start flying parallel inbound, level, the jet 1,000 ft and the light aircraft 400 ft above the path | 4 |
@@ -466,7 +471,7 @@ guidance's capture gain (deg·kt/nm, its `CaptureGainForHarness`) for every run;
 reflection and refuses to run against an app from before stage 4. Stage 4's sweep also had
 `--roll-in S` for a profile field `RollInTimeS`; the sweep picked 0 s and both were removed.
 
-`--selftest` runs 38 checks of the harness itself: turn rate and direction, the 3° descent rate,
+`--selftest` runs 39 checks of the harness itself (the 39th, `bounce-hands-over`, 2026-12-09: the BOUNCE runs hand the tone to the rollout cue on every ground frame and back to the flare above 5 ft): turn rate and direction, the 3° descent rate,
 wind drift, the SimConnect signs, the north wrap, the runway geometry, great-circle flight, the
 pilot's delay, roll rate, deadband and saturation, speech timestamps, the frame-rate runs, results
 under a Swedish culture, the matrix size, the step measures, wheel contact, the run ending past the
@@ -536,6 +541,14 @@ Each line starts `VGREC` and holds space-separated `key=value` fields in the inv
 Latitude and longitude have 7 decimals, `t` 3, the angles (`pitch`, `bank`, `aoa`, `dPitch`,
 `dBank`, `tgtDesc`, `trim`) 4, `xte` and `dist` 5, everything else 2. The record holds what visual guidance read, so in
 the harness's NOISE runs `vs`, `aoa` and `trk` carry the noise.
+
+`VirtualPilot.exe approach --replay RECORDING [--approach N] [--aircraft TYPE] [--record FILE]` feeds one
+approach of a recording (the last unless `--approach` picks one; it lists them) open loop to today's
+visual guidance, on a runway built from its `start` line, with the recorded times as the clock and the
+named aircraft definition's own profile (its type name, such as `SkywardC680Definition`; without it the
+A320 default with the recording's two biases). It prints the phase changes, the logged and the new
+commands side by side every 2 s, and both builds' spoken lines: what this build would have said and
+asked for on that flight, up to where the pilot would have flown differently. Added 2026-12-07.
 
 `python tools/VirtualPilot/analyze_vg_flight.py RECORDING [--segment FROM,TO]` reads the file (with
 its rotated older parts first), splits it into approaches at each `start` line and prints for each:
@@ -1315,6 +1328,163 @@ moving from before the painted threshold to past it, D's light intercepts landin
 to 0.0004 °/s; on D's intercepts `maxDescentFpm` 1,603 to 1,922 on the jets (the path's 2° limit is now
 from 4°, not 3°) and pitch rate and jitter up by a few thousandths of a degree. The touchdown sink rate
 is within 3 fpm on C and 6 to 19 fpm softer on D.
+
+### Touchdown and the bounce (2026-12-09)
+
+The C680's landing at ENGM 01L (MSFS 2020): a first touchdown at about 750 fpm, 1.66 s on the runway, then
+6 s airborne. Two faults, two rules: the flare's wheel height was the height above the threshold's navdata
+elevation, 14.4 ft over the sim's runway there (VG-32), and visual guidance switched itself off on the first
+touch, so the bounce had none (VG-11). The harness gained what it needed to fly both (297 approaches, the
+six new ones not in the baselines):
+
+- A scenario's `GroundBelowFt` puts the sim's ground that far under the threshold's navdata elevation: the
+  AGL fed and the wheel contact are the real ground's, the glide path stays the threshold's.
+- A scenario's `BounceGroundS` makes the first wheel contact a bounce: the wheels stay on the runway that long
+  with SIM ON GROUND fed (`VgFeed` feeds `UpdateOnGround` on every frame, false elsewhere), then the aircraft
+  leaves it climbing at 5° (`BounceClimbDeg`, the wheels to about 15 ft) and the pilot follows the tones; the
+  second contact stays down and the run ends when visual guidance ends its stand-by (`vgOff`). For the bounce
+  runs the trace says who has the tone each half second: "VG tones" or "rollout cue" (`SoundsTones`).
+- `ProfileOverride` flies an aircraft definition's own profile. ENGM-C680 flies the recording's Ctrl+V point
+  (0.31 nm, 11 ft above the path, 102.7 kt) with the C680's profile, the ground level with the navdata (g0)
+  or 14.4 ft under it (g14). BOUNCE-A-JET bounces after 1.7 s (the C680's) and 2.5 s on the runway.
+
+The 291 older runs compare as `BETTER {}`, `WORSE {}`, `CHANGED {}` against the app before the change (their
+ground is the navdata's and none touches down twice). On ENGM-C680, `flareStartWheelFt` and the touchdown
+are measured above the real ground (the old wheel height is `--vertical GroundTrustFt=0`):
+
+| run | flare start, real wheels | "Flare" | touchdown sink | touchdown point past the threshold |
+|---|---|---|---|---|
+| g0, 0.5 / 1.0 s pilot | 39.7 / 39.5 ft | 48.9 / 48.7 ft | 216 / 300 fpm | 1,236 / 1,143 ft |
+| g14 before | 54.1 / 53.9 ft | 63.3 / 63.1 ft | 129 / 119 fpm | 2,397 / 2,368 ft |
+| g14 after | 39.6 / 39.4 ft | 48.8 / 48.6 ft | 215 / 300 fpm | 1,507 / 1,415 ft |
+
+On the sim's ground the flare is timed as on a level runway; the touchdown is still about 270 ft longer, the
+path being the threshold's and so 14 ft higher above that ground. The replay of the flight
+(`approach --replay … --aircraft SkywardC680Definition`) now starts the flare 0.5 s later, at 53 ft of real
+wheel height at the smoothed 750 fpm, where it started at 63 ft before.
+
+BOUNCE-A-JET, as first built (visual guidance on for 3 s of ground after each touchdown, holding the rollout
+tone back): back in the flare in the air, the second touchdown at 156 and 217 fpm, "Visual guidance off" 3.0 s
+after it. The owner wanted no wait (2026-12-09), so VG-11 was changed the same day: at touchdown visual
+guidance hands the runway to the rollout cue on that frame ("Touchdown", "Visual guidance off") and stands by
+5 s; a bounce above 5 ft brings the flare back. The bounce climb went from 2° to 5° with it: at 2° the wheels
+stayed under the 5 ft at which a bounce counts. Now, both runs: on every ground frame the rollout cue has the
+tone, on every frame of the bounce above 5 ft visual guidance is in the flare with its tones, its cue up to
+3.4° (1.7 s) and 3.6° (2.5 s); the second touchdowns come at 259 and 244 fpm with "Touchdown" alone, and the
+stand-by ends 5 s later without a word. The self-check `bounce-hands-over` (39 checks) pins it. The 291
+older runs are again unchanged.
+
+### The KMIA flare (2026-12-14)
+
+The C680's KMIA 09 landing (one tone): a final at 1,000 fpm, a balloon from 42 to 81 ft with "Hold" said at 7° of pitch, the speed spent at idle (113 to 89 kt), a touchdown at 535 to 733 fpm. The harness changed first (0f04391f7), then the app (VG-27, VG-34, VG-35).
+
+- **The ear pilot** (`TonePilot`'s `ear`, a scenario's `EarPilot`): the pitch flown by what the one tone conveys, not by the cue's number. Steady inside 0.5° (0.75° once steady): it holds. Beeping, it knows the way only when the tone is 60 Hz or more off its centre (`DirectionJndHz`; on the C680's 10° scale that is 2°, on the flare's 3° scale 0.6°); nearer, it keeps moving the way it was, or the way the last word said ("Flare", "Sinking", "Nose up": up; "Nose down": down) for 2 s. How far off it is it knows only by the beep rate, to 1 beep a second, and it moves at that coarse error over 0.7 s. "Hold" it obeys for 4 s, as the flight shows. All after the reaction delay. The bank is the tone pilot's. The two thresholds are judgements, not measurements of a person; the model is there to show a change in what the sound carries, and it is kinder than the flight was (it pushes over as soon as it hears the way).
+- **Scenarios** (18, 320 in all): `KMIA-C680-fast[-pull7][-ear]-d{0.5,1.0}`: 0.38 nm out, 80 ft above the path, 120 kt into 8 kt of headwind, a scripted 1,000 fpm to the flare's start (`DescentEndsAtFlare`); `pull7` holds 7° for 4.5 s from the flare's start (`VP_KMIA_PULL_S` sweeps it; 4.5 s gives the flight's 42 ft balloon in the model, which climbs faster at 7° than the aircraft did). `KJFK-C680-ear`, `ENGM-C680-ear`, `EAR-A-{C680,JET,LIGHT}`: the ear pilot on the earlier C680 starts and on a C680, jet and light final.
+- **Measures**: `flareBalloonFt` (the most the wheels rose above the lowest they had been in the flare), `flareS`, `flarePitchErrRmsDeg`, `flareWords` (the flare's advice lines).
+
+Before (the app at 0f04391f7) and after, 320 runs each, `compare_approach.py`: `BETTER` touchdownVsFpm on 5 runs, `WORSE` none on touchdown, every jet and light run of the earlier 302 unchanged.
+
+| Run | Touchdown fpm before | after | Balloon ft before | after | Touchdown from the threshold ft before | after |
+| --- | --- | --- | --- | --- | --- | --- |
+| KMIA-C680-fast-pull7-d0.5 / d1.0 | 432 / 435 | 158 / 200 | 42 / 42 | 35 / 35 | 4,769 / 4,750 | 4,946 / 5,092 |
+| KMIA-C680-fast-pull7-ear-d0.5 / d1.0 | 1,144 / 1,266 | 138 / 246 | 67 / 67 | 34 / 33 | 3,468 / 3,435 | 4,923 / 4,991 |
+| KMIA-C680-fast-d0.5 / d1.0 | 121 / 100 | 121 / 100 | 0 | 0 | 2,196 / 2,267 | 2,196 / 2,267 |
+| KMIA-C680-fast-ear-d0.5 / d1.0 | 158 / 287 | 164 / 192 | 1.7 / 2.3 | 0 / 0 | 3,334 / 3,689 | 2,142 / 2,380 |
+| KJFK-C680-pull7-d0.5 / d1.0 | 276 / 271 | 124 / 250 | 2.4 | 2.4 | 2,563 / 2,482 | 2,207 / 2,081 |
+| ENGM-C680-pull7-d0.5 | 287 | 336 | 1.5 | 1.5 | 1,911 | 1,877 |
+| KJFK / ENGM / EAR-A-C680-ear-d1.0 | 353 / 346 / 353 | 281 / 281 / 280 | 5.1 / 4.8 / 5.1 | 0 | 2,116 / 2,050 / 1,920 | 1,598 / 1,553 / 1,402 |
+| EAR-A-JET-d0.5 / d1.0 | 137 / 229 | 213 / 195 | 0 / 1.9 | 0 / 0 | 1,502 / 2,203 | 1,400 / 1,683 |
+
+The ear pilot before the change, sent into the balloon and told "Hold", left the flare's band and came down at over 1,100 fpm; after it, it lands the same balloon at 138 to 246. Without the scripted pull it no longer balloons and no longer floats (1,200 ft shorter on the KMIA start). The balloon runs still float about 30 s and land 4,900 to 5,100 ft down the runway: the model has no thrust, and the speed is spent in the air; "Add power" is said in each of them. The ENGM balloon (287 to 336) and the jet at 0.5 s (137 to 213) land a little harder, both under the 350 the earlier stages accepted.
+
+Two versions on the way: the level attitude at the speed now from the flare's start (the C680 held off and floated 2,300 to 2,900 ft further, touching down at 2 fpm), and never in the ramp (the balloons landed at 262 to 393 fpm); the app uses it in the ramp only after the aircraft has climbed in the flare.
+
+### The C680 flare (2026-12-13)
+
+The C680's KJFK 13L landing (hand flown, a balloon to 42 ft, about 600 fpm at touchdown) and the vectoring before it (a dive to 251 ft 16 nm out, nothing said) changed the flare and added the warnings (VG-27, VG-33). The harness changed first:
+
+- A third aircraft, `ApproachAircraftKind.C680` (`C680Model`), fitted to the eight recorded C680 approaches (5,234 steady frames from 3 to 400 ft of wheel height): the angle of attack it flies falls with speed as lift does, α = −3.35° + 64,562 / V² (V the ground speed, kt; residual 0.67°); the flight path follows pitch − α with a 2.0 s lag (the best of 5 s windows; 2.5 s equally good); at the flare's start the thrust goes to idle and it slows 1.5 kt/s (the median of the four idle floats recorded, 1.37 to 1.80); the pilot pitches at 3°/s (the KJFK pull). The jet and the light aircraft keep a held speed, so holding an attitude they never sink: that is why a level-attitude floor is the profile's, not every aircraft's.
+- The KJFK family above, and the ENGM runs on the C680 model; `VP_FLARE_ABOVE=<deg>` sweeps the profile's `FlareAboveLevelDeg`; `--vertical FlareRampPower=…` the ramp. 302 scenarios; the self-test's matrix size with them.
+
+The sweep (touchdown fpm, all nine C680 runs): 0.0 above level, linear ramp: 192 to 327 (the ENGM balloon 327); 0.5: 132 to 288; 1.0: 82 to 279, floating 150 to 270 ft further; a 0.5 power ramp floats longer at each. 0.5 linear is in the C680's profile. Before the target-follows-the-sink change the balloons landed at 330 to 446.
+
+This harness against the app before the change (f2bae7fc6) and after it, 302 runs each: `WORSE {}`; `BETTER` the 8 C680 runs' touchdown sink (ENGM 297/367 to 144/233 fpm, KJFK 287/411 to 132/226), the KJFK runs now touching down on the centreline (decided `OnFinal`, not the 25° pattern: 146 ft off before) and their bank callouts (30 a minute to none). Every jet and light run lands as before. The balloon runs: 276, 271 (KJFK) and 287 fpm (ENGM). `CHANGED` only the KJFK runs' decision and touchdown point. Two versions on the way showed nuisances, fixed before this run: vectoring's "Too low" said twice on the SLOW-DW jets' level downwind (now only while descending), and the INT jets diving onto the runway from 730 ft high heard "Too low, terrain" over the runway and "Sink rate" three times in 2.6 s (the floor is now 0 over the runway; repeats at least 10 s apart).
+
+The replays (`--replay`, open loop, the C680 profile): 12:45 says "On final", "Prepare to flare", "Flare", "Sinking", "Hold" in the balloon, "Sinking" at 15 ft, no bank number (the radio heights are the C680's own); through the balloon the cue asked 3.9° where the flight's asked 0.2°, and at 15 ft sinking 550 fpm 5.3° where it asked 1.7°. 12:20 says "Too low, 2,230 feet below the path" at the press (2,340 ft above the ground, descending), "Sink rate" at 2,400 ft in the dive, "Too low, 3,120 feet below the path" at about 2,100 ft, "Too low, 4,010 …" and "Too low, terrain" under 700 ft, each warning at most every 10 s.
+
+### The trim's time constant (2026-12-16)
+
+On final the cue followed the pilot's own pitch: the trim learner's 6 s is too short for swings of about 9 s. Five recorded C680 finals, replayed open loop through the learner (the last 60 to 90 s before the flare; "follows" is the slope of the learned trim on the pitch flown): at 6 s it follows 20 to 35 % (MYNN 14, 2026-12-14: the trim moved 1.32° while the pitch swung 4.5°); at 20 s with the 6 s start, 4 to 14 % (MYNN 0.57°, EDDF 0.16° against 0.55°). A speed law built on the profile's zero-lift attitude (level attitude = −3.35° + K ÷ ground speed²) was no better at a steady speed and worse while the aircraft slowed and configured (132 to 90 kt: 4.2° of change predicted, 1.6° flown), so the learner stays the same for every aircraft.
+
+The whole matrix (320 runs) at `--vertical TrimTimeConstantS=20` and `=30` against 6, then with the committed start-up:
+
+- `selfFeedback3s` (the cue's move 3 s after a pitch step, per degree): jet 0.241 to 0.058, light 0.182 to 0.027. `selfFeedback10s`: jet −0.10 to −0.16, light −0.20 to −0.23, inside check B's 0.3 (30 s: −0.19 and −0.25).
+- `maxDescentFpm` lower on 107 runs, higher by over 5 % on none (the intercepts 1,603 to 1,383 fpm); two more runs touch down (`DATUM-D-JET-INT-{L,R}30`, past the runway's end before); the 23 C680 runs' touchdown sinks within 25 fpm (the two KMIA ear runs 138 to 113 and 164 to 181; the rest within 11).
+- Worse: the jet slowing through the intercept (`SLOW-INT-A-JET-*-t210`) reads 150 ft of `pathRmsFt` against 124 and 438 ft high against 364, since the trim lags the falling speed; `DESCHIGH-A-JET` lands at 131 fpm against 94. At 30 s those are 162 and 456 ft for little more on the 3 s figure, so 20.
+- A warm start that averaged from the first second (a time constant of the time learned, from 0) was dropped: it follows the pilot's first corrections, and 66 runs descended faster than at a plain 20 s, some by 500 fpm (`SLOW-VEC18` 1,964 against 1,420), the KMIA ear run landing at 300 fpm against 257. The committed start-up never learns faster than the old 6 s (`TrimStartTimeConstantS`): with it no run's max descent is over 5 % above its 6 s figure, and against the plain 20 s few runs move by over 5 % on any other measure.
+
+### Flare trainer (2026-12-14)
+
+`flare` is the one mode a person flies: the C680 model's last 150 to 250 ft, in real time, by ear, with their own game controller or the keyboard,
+against the REAL `VisualGuidanceManager` (not headless: its own tone, from the pilot's saved tone settings, on the
+saved output device) and its own lines, spoken through the app's own `ScreenReaderAnnouncer` (the screen reader through
+Prism, or Windows speech, as the saved announcement mode says). It answers one question about a landing gone wrong:
+was it the guidance or the following?
+
+```
+dotnet run --project tools/VirtualPilot -c Release -p:Platform=x64 -- flare
+dotnet run --project tools/VirtualPilot -c Release -p:Platform=x64 -- flare --selftest
+dotnet run --project tools/VirtualPilot -c Release -p:Platform=x64 -- flare --joystick
+```
+
+A window (one read-only results box), not a console: a held key needs its key-up, and the announcer's queue its
+message loop. F1 says the keys: Up and Down arrows pitch (a tap 0.25°, held it ramps from a third of the C680's 3°/s to
+all of it over a second, `KeyRamp`), Left and Right bank, T approach power or idle, Space or Enter a try, 1 to 3 the
+start, F visual guidance's own status readout (`GetStatusReadout`), P pitch, height and speed, R the last result, I
+swaps the arrows, Escape quits. The starts are harness scenarios' start states (`ApproachRunner.StartAircraft`, shared
+with `RunOne`): `ENGM-C680-ear-d0.5` (normal), `KMIA-C680-fast-ear-d0.5` (fast final, 1,000 fpm; the person flies
+from the start, the scripted descent is not flown for them) and `ENGM-C680-pull7-d0.5` (balloon: at the flare the nose
+is taken to 7° for 2.5 s, then "Your controls."). At the flare the model's thrust goes to idle as in `RunOne`; T puts
+back approach power, which holds the speed (`ApproachAircraft.ApproachPower`): the recordings fit those two states and
+nothing more, so power neither accelerates nor climbs.
+
+At touchdown it says the sink, where the wheels came down, and the pitch against the cue (`DesiredPitchForHarness`)
+over the last 50 ft of wheel height (`FlareFollowStats`: mean and worst difference, and the side; a balloon's pull and
+the reaction plus closing time after it left out), then whose landing it was (`FlareVerdict`): over 360 fpm is firm (a
+judgement); followed means on average within half the nose-call threshold (`FlareNoseCallDeg`) and never past the nose
+call or the harness's ear pilot's own worst; the ear pilot (`TonePilot`, the same scenario headless) is the reference
+for what following by ear lands. One `TRY|…` line per try goes to `flare_trainer.log` and visual guidance's flight
+recording (VP-2) to `flare_trainer_flight.log`, both in the app's logs folder; every other log line is dropped
+(`Log.Redirect`), so the pilot's `debug.log` gets nothing. The settings are read, never written: the file is parsed
+and handed to `SettingsManager` in place of its own load (which can save a migration). `--selftest` prints each start,
+the ear pilot's landing from it, and the trainer's own loop flown headless on the cue and hands off. The pure logic is
+`FlareTrainerLogic.cs`, compiled into the tests by link (`FlareTrainerLogicTests`).
+
+**The game controller (2026-12-14).** The trainer flies with the pilot's own yoke, stick, HOTAS or gamepad, read
+through DirectInput (`GameControllerInput`, the `Vortice.DirectInput` package), which every flight controller speaks.
+It picks the first flight controller or joystick attached (a gamepad only if there is nothing else; wheels and rudder
+pedals are passed over), at start and again whenever Windows reports a device change (`WM_DEVICECHANGE`, plus a scan
+every two seconds while none is open), and says it by name ("Using T.Flight Hotas X."); a controller unplugged is
+said and the arrows fly on. It is read non-exclusive and in the background, so it keeps flying whichever window has
+the focus. X is roll and Y pitch; the throttle is the first slider, else the Z axis (none on a gamepad).
+
+The stick commands a RATE, as an elevator and ailerons do, never an attitude (`StickMapping`, `RateResponse`): full aft
+stick asks 5°/s nose up and full aileron 10°/s of roll, each reached through a first-order lag (0.3 s in pitch, a
+short period; 0.5 s in roll); let go, the rate dies away and the attitude holds. The gains are fitted to the C680
+model's own pilot rates (`ApproachAircraftSpecs`: 3°/s pitch in the flare, recorded at KJFK 13L; 5°/s roll on final):
+the recorded flare pitch rate is 60 % of the stick's travel, leaving room past it to stop a balloon. The centre
+deadzone is 5 % of the travel, rescaled so leaving it gives no step. Half a second after a controller is found, a
+stick resting more than 10 % off its centre is said once ("The stick rests 15 percent aft of centre…"). The arrows
+add to the stick, so either flies.
+
+The throttle (`ThrottleLever`) works the model's two thrust states: once it has moved 10 % from where it was, its
+forward half asks for approach power and its back half for idle ("Approach power." / "Idle." said). A lever left
+where it is changes nothing, so the flare's own idle holds until the pilot moves it, and a lever resting at idle at
+the start of a try does not take the approach power away. Most throttles read their minimum full forward; Shift T
+reverses that. Shift I reverses the stick's pitch; I still swaps the arrows; the three are kept between runs in
+`flare_trainer.json` beside the app's settings file (which the trainer never writes). C says the controller and where
+its stick and throttle are. `flare --joystick` prints every controller attached, which one the trainer would use,
+each axis's range and what it read over three seconds, with no window and no sound.
 
 ## Findings of the first run (2026-09-18, 100 busiest fs2020 airports)
 

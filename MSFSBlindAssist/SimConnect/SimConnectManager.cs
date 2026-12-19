@@ -802,6 +802,14 @@ public partial class SimConnectManager
         // TypicalApproachAoaDeg estimate. With autothrust holding Vref this is a near-constant;
         // gusts and configuration changes shift it transiently.
         public double AlphaRadians;
+        // SIM ON GROUND (bool as double), fresh every frame, unlike the 1 Hz continuous-batch sample:
+        // visual guidance's "Touchdown" is the wheels on the runway, never a height (the C680's first
+        // flight said it 5 ft up, before a balloon).
+        public double OnGround;
+        // GENERAL ENG THROTTLE LEVER POSITION:1 and :2, percent, every frame: airborne after a touchdown at
+        // go-around power is a go-around or touch-and-go, not a bounce (VG-11).
+        public double ThrottleLever1Percent;
+        public double ThrottleLever2Percent;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi, Pack = 1)]

@@ -25,4 +25,7 @@
   <ItemGroup Condition="'$(MainApp)' == 'true'">
     <Compile Remove="Approach/**" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Vortice.DirectInput" Version="3.9.0" />
+  </ItemGroup>
 </Project>

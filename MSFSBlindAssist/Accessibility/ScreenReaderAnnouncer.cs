@@ -201,7 +201,175 @@ public class ScreenReaderAnnouncer : IDisposable
             // Log.Debug("Accessibility", $"[ScreenReaderAnnouncer] Announce called - Mode: {currentMode}, Message: {message}");
 
             // Queued: the reader speaks it when idle.
-            Deliver(message, interrupt: false);
+            Speak(message, interrupt: false);
+        }
+
+        // ---- Guidance cue priority (CUE-1) ----------------------------------------------------------------------
+        // While a guidance owner holds the flare/rollout window, no other line plays over a guidance cue or delays
+        // it (GuidanceCuePriority). The one place every line passes, so no source needs its own gate.
+
+        private readonly GuidanceCuePriority cuePriority = new(SpokenLength.Seconds, SpokenLength.Margin)
+        {
+            Dropped = line => DevSpeechTap.Report(SpeechKind.Dropped, line),
+        };
+        private readonly object cueSpeakLock = new();
+        private System.Threading.Timer? cueReleaseTimer;
+        private const int CueReleaseIntervalMs = 100;
+
+        // Set by AnnounceCue for the length of its own call, on its own thread: the line Announce or AnnounceImmediate
+        // is about to speak is a guidance cue, with this measured hold (0 for none). Thread-static, so another
+        // source speaking on another thread at that moment is never taken for the cue.
+        [ThreadStatic] private static double? cueHoldSeconds;
+
+        // Set by Announce(string, HeldLine) for the length of its own call, on its own thread (CUE-2).
+        [ThreadStatic] private static HeldLine? heldLine;
+
+        // Set by PilotAsked() on its own thread: when the pilot's key press began, null outside one (CUE-3).
+        [ThreadStatic] private static DateTime? pilotAskedSince;
+
+        /// <summary>
+        /// How long after the key press a line spoken inside <see cref="PilotAsked"/> still counts as the pilot's
+        /// answer (CUE-3). A readout composed on the press takes milliseconds; a hotkey that opens a modal window keeps
+        /// its scope open while the window's message loop runs, and lines from elsewhere spoken then must not pass as
+        /// the pilot's. One second covers the first and ends the second.
+        /// </summary>
+        internal static readonly TimeSpan PilotAskedSpan = TimeSpan.FromSeconds(1);
+
+        /// <summary>
+        /// Marks every line spoken on this thread until the returned scope is disposed as the pilot's own answer to a
+        /// key they pressed (a hotkey readout, the bracket keys' mode echo): the flare/rollout window never holds it
+        /// (CUE-3, <see cref="GuidanceCuePriority.Asked"/>). For a line spoken in the press's own call, within
+        /// <see cref="PilotAskedSpan"/> of it.
+        /// </summary>
+        public PilotAskedScope PilotAsked()
+        {
+            var outer = pilotAskedSince;
+            pilotAskedSince = DateTime.UtcNow;
+            return new PilotAskedScope(outer);
+        }
+
+        /// <summary>When the open <see cref="PilotAsked"/> scope on this thread began; null outside one.</summary>
+        internal static DateTime? PilotAskedSince => pilotAskedSince;
+
+        /// <summary>Whether a line spoken at <paramref name="now"/> in a scope begun at <paramref name="since"/> is the
+        /// pilot's own answer (CUE-3).</summary>
+        internal static bool CountsAsAsked(DateTime? since, DateTime now) =>
+            since.HasValue && now - since.Value <= PilotAskedSpan;
+
+        /// <summary>Ends a <see cref="PilotAsked"/> scope.</summary>
+        public readonly struct PilotAskedScope : IDisposable
+        {
+            private readonly DateTime? outer;
+            private readonly bool active;   // false for default(PilotAskedScope): no scope, nothing to end
+            internal PilotAskedScope(DateTime? outer) { this.outer = outer; active = true; }
+            public void Dispose() { if (active) pilotAskedSince = outer; }
+        }
+
+        /// <summary>
+        /// <see cref="Announce(string)"/>, with what becomes of the line if the flare/rollout window holds it
+        /// (CUE-2): replaced by a newer line with the same key, dropped as a passing reading, or dropped once its
+        /// check says it no longer holds. Outside a hold it is spoken as <see cref="Announce(string)"/> would.
+        /// </summary>
+        public void Announce(string message, HeldLine held)
+        {
+            HeldLine? outer = heldLine;
+            heldLine = held;
+            try { Announce(message); }
+            finally { heldLine = outer; }
+        }
+
+        /// <summary>
+        /// Speaks a guidance cue (visual guidance, the landing assist's flare and rollout, taxi and exit guidance):
+        /// <see cref="AnnounceImmediate"/> when <paramref name="interrupt"/>, else <see cref="Announce"/>, so the
+        /// test doubles that capture those still hear it. While the flare/rollout window is open
+        /// (<see cref="AddGuidanceCueHolder"/>) no other source's line plays over it or delays it (CUE-1);
+        /// <paramref name="measuredSeconds"/> is the line's measured hold when its owner has one, else it is measured
+        /// here (<see cref="SpokenLength"/>).
+        /// </summary>
+        public void AnnounceCue(string message, bool interrupt, double measuredSeconds = 0)
+        {
+            double? outer = cueHoldSeconds;
+            cueHoldSeconds = Math.Max(0, measuredSeconds);
+            try
+            {
+                if (interrupt) AnnounceImmediate(message);
+                else Announce(message);
+            }
+            finally { cueHoldSeconds = outer; }
+        }
+
+        /// <summary>Adds a guidance owner of the flare/rollout window: open while any holder returns true (CUE-1).
+        /// Read on every line spoken, from any thread, so a holder only reads a field or two.</summary>
+        public void AddGuidanceCueHolder(Func<bool> holds)
+        {
+            cuePriority.AddHolder(holds);
+            SpokenLength.WarmUp();
+        }
+
+        // Every line Announce and AnnounceImmediate let through comes here: a cue first, then the lines due behind
+        // it (an interrupting cue would cut them); another line after the lines due, held, or as it came.
+        private void Speak(string message, bool interrupt)
+        {
+            double? cue = cueHoldSeconds;
+            HeldLine? held = heldLine;
+            DateTime? asked = pilotAskedSince;
+            lock (cueSpeakLock)
+            {
+                var now = DateTime.UtcNow;
+                if (cue.HasValue)
+                {
+                    Deliver(message, cuePriority.Cue(message, interrupt, cue.Value, now));
+                    ReleaseDue(now);
+                }
+                else if (CountsAsAsked(asked, now))
+                {
+                    // The pilot's own answer: never held, ahead of any waiting line (CUE-3).
+                    Deliver(message, cuePriority.Asked(message, interrupt, now));
+                }
+                else
+                {
+                    ReleaseDue(now);
+                    if (cuePriority.Other(message, interrupt, now, held))
+                        Deliver(message, interrupt);
+                    else
+                        DevSpeechTap.Report(SpeechKind.Held, message);
+                }
+                if (cuePriority.WaitingCount > 0) StartCueReleaseTimer();
+            }
+        }
+
+        private void ReleaseDue(DateTime now)
+        {
+            foreach (var line in cuePriority.Due(now))
+            {
+                DevSpeechTap.Report(SpeechKind.Released, line);
+                Deliver(line, interrupt: false);
+            }
+        }
+
+        private void StartCueReleaseTimer()
+        {
+            if (disposed) return;
+            cueReleaseTimer ??= new System.Threading.Timer(_ => CueReleaseTick(), null, Timeout.Infinite, Timeout.Infinite);
+            cueReleaseTimer.Change(CueReleaseIntervalMs, CueReleaseIntervalMs);
+        }
+
+        private void CueReleaseTick()
+        {
+            try
+            {
+                lock (cueSpeakLock)
+                {
+                    if (disposed) return;
+                    ReleaseDue(DateTime.UtcNow);
+                    if (cuePriority.WaitingCount == 0)
+                        cueReleaseTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Debug("Accessibility", $"Releasing held speech failed: {ex.Message}");
+            }
         }
 
         // One announcement to this announcer's reader and Windows voice (Route). Never throws. Braille follows the
@@ -289,8 +457,9 @@ public class ScreenReaderAnnouncer : IDisposable
 
             // Log.Debug("Accessibility", $"[ScreenReaderAnnouncer] AnnounceImmediate called - Mode: {currentMode}, Message: {message}");
 
-            // Cutting off what is being said, on the reader and on Windows speech alike.
-            Deliver(message, interrupt: true);
+            // Cutting off what is being said, on the reader and on Windows speech alike (unless the flare/rollout
+            // window holds it while a guidance cue speaks, CUE-1).
+            Speak(message, interrupt: true);
         }
 
         public virtual void AnnounceQueued(string message)
@@ -388,6 +557,13 @@ public class ScreenReaderAnnouncer : IDisposable
                     }
                     catch { }
                     queueTimer = null!;
+                }
+
+                lock (cueSpeakLock)
+                {
+                    try { cueReleaseTimer?.Dispose(); } catch { }
+                    cueReleaseTimer = null;
+                    disposed = true;   // set here too, so a release tick already waiting on the lock speaks nothing
                 }
 
                 // Clear any pending announcements

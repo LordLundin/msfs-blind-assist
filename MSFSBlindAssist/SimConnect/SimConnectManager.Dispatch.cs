@@ -843,6 +843,28 @@ public partial class SimConnectManager
                     Description = ""
                 });
 
+                // Ground contact, before AGL so this frame's ProcessUpdate sees it.
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_ON_GROUND",
+                    Value = vgData.OnGround,
+                    Description = ""
+                });
+
+                // The thrust levers, before AGL so this frame's ProcessUpdate tells a go-around from a bounce (VG-11).
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_THROTTLE_1",
+                    Value = vgData.ThrottleLever1Percent,
+                    Description = ""
+                });
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_THROTTLE_2",
+                    Value = vgData.ThrottleLever2Percent,
+                    Description = ""
+                });
+
                 // AGL last — its handler triggers ProcessUpdate() with all the above already
                 // applied to this frame's caches.
                 SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs

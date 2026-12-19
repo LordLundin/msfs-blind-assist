@@ -776,7 +776,7 @@ public class ClaudeContextBudgetTests
             "DA40-14 OwnerMute", "DA40-23 SetLVar", "DA40-9 _uiSetEcho", "DA40A-3 ExecuteCalculatorCodeUnique",
             "DA40A-9 AnnounceImmediate", "DA40A-16 BaseAircraftDefinition", "DA40F-3 ExecuteCalculatorCodeUnique",
             "DA40F-4 ExecuteCalculatorCodeUnique", "DA40G-2 ExecuteCalculatorCodeUnique",
-            "DA40A-22 RefreshControlWhenDefHandled",
+            "DA40A-22 RefreshControlWhenDefHandled", "C680-22 GetBaseVariables", "C680-24 ExecuteCalculatorCodeUnique", "C680-24 SetLVar",
             "FOA-1 FlyByWireA320Definition.ApplyUIVariable", "B757-38 HotkeyAction.ReadNDWaypoint",
             "FOA-8 ChecklistItem.LiveValue", "FOA-9 LiveValue", "FOB-1 IsReady", "FOB-2 PmdgSpeedBrakeLever.B777",
             "FOB-6 MOUSE_FLAG_LEFTSINGLE", "FOB-17 IFly737MAXDefinition.ApplyUIVariable",

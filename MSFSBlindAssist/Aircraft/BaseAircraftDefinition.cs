@@ -660,6 +660,32 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     }
 
     /// <summary>
+    /// For a panel button whose label shows a state the definition composes (<see cref="TryDescribeControlState"/>):
+    /// the row its label reads and the value a panel press should leave it at, so MainForm marks that row in its echo
+    /// window before the press (<c>MarkStateLightEchoForPress</c>), as it marks a <see cref="SimVarDefinition.StateVariable"/>
+    /// light: the screen reader reads the button's new label, and the row's own announcement would repeat it (CORE-7).
+    /// Default null: nothing marked.
+    /// </summary>
+    public virtual (string row, double expected)? PanelPressEcho(string buttonKey) => null;
+
+    /// <summary>
+    /// Raised when a control's composed state (<see cref="TryDescribeControlState"/>) changed with no variable update to
+    /// say so (the C680's mode buttons, worded from its FMA): MainForm relabels that control as it does on a dependency's
+    /// update. Raised on the UI thread.
+    /// </summary>
+    public event Action<string>? ControlStateChanged;
+
+    /// <summary>Raises <see cref="ControlStateChanged"/> for <paramref name="varKey"/>.</summary>
+    protected void RaiseControlStateChanged(string varKey) => ControlStateChanged?.Invoke(varKey);
+
+    /// <summary>Default: every panel control shows what the simulator last read.</summary>
+    public virtual bool TryGetLocalControlValue(string varKey, out double value)
+    {
+        value = 0;
+        return false;
+    }
+
+    /// <summary>
     /// Generic ARINC429 decode. If the var is flagged <see cref="SimConnect.SimVarDefinition.IsArinc429"/>,
     /// decode the raw double via <see cref="SimConnect.Arinc429Word"/> and return "&lt;value&gt; &lt;unit&gt;"
     /// (SSM NormalOperation/FunctionalTest) or the not-available text. Returns false for non-ARINC vars so
@@ -793,6 +819,17 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     }
 
     /// <summary>
+    /// Keeps the <c>MON_ElevatorTrim</c> call-out quiet for <paramref name="ms"/>: a trim press whose own read-back
+    /// will say where the stabiliser stopped (the C680's trim buttons). No target to arrive at (a key no value
+    /// has), so only the time ends it; the read-back then calls <see cref="NoteElevatorTrimAnnounced"/>.
+    /// </summary>
+    protected void QuietElevatorTrimFor(long ms)
+    {
+        _typedTrimTargetKey = double.PositiveInfinity;
+        _typedTrimUntilMs = TrimClockMs() + ms;
+    }
+
+    /// <summary>
     /// Renders <c>ELEVATOR TRIM POSITION</c> (degrees) for announcement, returning BOTH the
     /// spoken phrase and the key the debounce compares — the two must move together, or a type
     /// announcing a coarser scale would re-speak the same phrase on every sub-step change.
@@ -889,10 +926,11 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
             // NAV 1 is not this aircraft's receiver: never registered, and silent should it arrive.
             if (!UsesStockNavReceivers) return true;
             bool alive = value > 0;
+            // Held in the flare or rollout, only the newest of alive and lost is said (CUE-2).
             if (alive && !_previousGlideSlopeAlive)
-                announcer.Announce("Glideslope alive");
+                announcer.Announce("Glideslope alive", Accessibility.HeldLine.ForVariable(varName));
             else if (!alive && _previousGlideSlopeAlive)
-                announcer.Announce("Glideslope lost");
+                announcer.Announce("Glideslope lost", Accessibility.HeldLine.ForVariable(varName));
             _previousGlideSlopeAlive = alive;
             return true;
         }
@@ -1092,6 +1130,9 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     public virtual bool PlaysOwnTakeoffSpeedCallouts => false;
 
     public virtual string? StockComTuningRefusal => null;
+
+    /// <inheritdoc />
+    public virtual void NoteCom1TunedByApp() { }
 
     // One capture at a time, app-wide — the scene description takes the same gate, because the
     // camera both of them capture is the SIMULATOR's, not this definition's. See

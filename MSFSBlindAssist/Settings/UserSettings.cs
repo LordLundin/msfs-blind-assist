@@ -33,6 +33,17 @@ public enum HandFlyWaveType
 }
 
 /// <summary>
+/// How visual guidance sounds.
+/// </summary>
+public enum VisualGuidanceToneStyle
+{
+    /// <summary>One tone that says the correction: higher to pull up, panned to the side to roll toward, steady on target, beeping faster the further off.</summary>
+    OneTone,
+    /// <summary>Two tones: the attitude to fly and the attitude flown, matched by ear.</summary>
+    TwoTones
+}
+
+/// <summary>
 /// User settings for FBWBA application.
 /// Stores all user preferences in a version-independent location.
 /// </summary>
@@ -95,10 +106,12 @@ public class UserSettings
         public int HandFlyAnnouncementIntervalMs { get; set; } = 1000; // Configurable interval for heading/VS announcements
 
         // Visual Guidance Settings
+        // One tone by default (the owner, 2026-12-13); two tones stay a choice in the Hand Fly settings.
+        public VisualGuidanceToneStyle VisualGuidanceToneStyle { get; set; } = VisualGuidanceToneStyle.OneTone;
         public HandFlyWaveType VisualGuidanceToneWaveform { get; set; } = HandFlyWaveType.Triangle;
         public double VisualGuidanceToneVolume { get; set; } = 0.05; // 0.0 to 1.0 (default 5%)
 
-        // Visual Guidance — "current attitude" follower tone. Always plays alongside the desired tone:
+        // Visual Guidance — "current attitude" follower tone. With two tones it plays alongside the desired tone:
         // pilot matches the two pans (lateral) and zero-beats the two frequencies (vertical) by ear.
         // Waveform defaults to Sine so it stays timbrally distinct from the Triangle desired tone.
         public HandFlyWaveType VisualGuidanceCurrentToneWaveform { get; set; } = HandFlyWaveType.Sine;
@@ -331,6 +344,11 @@ public class UserSettings
         // Climb / on at Top of Descent (vertical-speed profile). See FoSeatbeltMode.
         public int FOAutoSeatbeltMode { get; set; } = 0;
 
+        // Citation Sovereign+ First Officer: switch the yaw damper off for the ground rolls (its flows) and
+        // for a landing (once the autopilot is off on the approach, and at touchdown). With the yaw damper on
+        // the rudder does not steer the nosewheel. Default ON; off, the yaw damper is left to the pilot.
+        public bool FOManageYawDamperEnabled { get; set; } = true;
+
         /// <summary>737 GPWS self-test variant run by the First Officer preflight flow and
         /// checklist tick: false = short test (quick press), true = long test (5 s hold).
         /// Both panel buttons exist regardless; this only selects the flow/checklist variant.
@@ -385,6 +403,21 @@ public class UserSettings
         /// <summary>Runtime-only HashSet sidecar of <see cref="HS787DisabledMonitorVariables"/>. See <see cref="FenixDisabledMonitorVariablesSet"/>.</summary>
         [JsonIgnore]
         public HashSet<string> HS787DisabledMonitorVariablesSet { get; private set; } = new HashSet<string>();
+
+        // Auto-announced Skyward Citation Sovereign+ (C680) variables the user has muted via its
+        // Monitor Manager (Ctrl+M, C680MonitorManagerForm). Consulted at BOTH MainForm gates
+        // (generic path and the Suppressed-wrap). Persisted across sessions.
+        public List<string> C680DisabledMonitorVariables { get; set; } = new List<string>();
+
+        /// <summary>Runtime-only HashSet sidecar of <see cref="C680DisabledMonitorVariables"/>. See <see cref="FenixDisabledMonitorVariablesSet"/>.</summary>
+        [JsonIgnore]
+        public HashSet<string> C680DisabledMonitorVariablesSet { get; private set; } = new HashSet<string>();
+
+        /// <summary>Sovereign+ crew seat: 1 = Pilot, 2 = Copilot. Which touchscreens the windows open on and which PFD the altimeter reads.</summary>
+        public int C680CrewSeat { get; set; } = 1;
+
+        /// <summary>Sovereign+ touchscreen windows: the radio and bottom bars hidden (Ctrl+R), kept for every window opened after.</summary>
+        public bool C680TouchscreenBarsHidden { get; set; }
 
         // FlyByWire A32NX Monitor Manager — variable keys the user has un-checked in
         // FlyByWireA320MonitorManagerForm. Consulted (and ECAM-memo sentinel honoured)
@@ -689,6 +722,7 @@ public class UserSettings
         PMDGDisabledMonitorVariablesSet = new HashSet<string>(PMDGDisabledMonitorVariables);
         A380DisabledMonitorVariablesSet = new HashSet<string>(A380DisabledMonitorVariables);
         HS787DisabledMonitorVariablesSet = new HashSet<string>(HS787DisabledMonitorVariables);
+        C680DisabledMonitorVariablesSet = new HashSet<string>(C680DisabledMonitorVariables);
         A32NXDisabledMonitorVariablesSet = new HashSet<string>(A32NXDisabledMonitorVariables);
         IFlyDisabledMonitorVariablesSet = new HashSet<string>(IFlyDisabledMonitorVariables);
         DA40DisabledMonitorVariablesSet = new HashSet<string>(DA40DisabledMonitorVariables);
