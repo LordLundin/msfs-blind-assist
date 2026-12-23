@@ -23,21 +23,16 @@ public enum FCUControlType
 /// </summary>
 public sealed class VisualGuidanceProfile
 {
-    /// <summary>The trim (degrees, pitch minus flight path) the vertical cue starts from until its
-    /// first sample: visual guidance learns the aircraft's own trim from the first update at 40 kt
-    /// or more (<c>VisualGuidanceTrimLearner</c>), so this is only the guess for the update or two
-    /// before it. About the airframe's approach angle of attack.</summary>
-    public double TypicalApproachAoaDeg { get; init; } = 6.0;
-
-    /// <summary>Reference Vref (knots) used as the denominator in the lateral airspeed-compensation
-    /// scaler sqrt(GS / Vref). Only matters when an airframe's approach speed differs markedly from A320.</summary>
-    public double ReferenceVrefKnots { get; init; } = 140.0;
-
-    /// <summary>Cap on commanded-pitch change rate (deg/sec). Heavier aircraft have slower pitch
-    /// authority and benefit from a tighter cap so the audio tone does not chase impossible attitudes.</summary>
+    /// <summary>Cap on commanded-pitch change rate (deg/sec): how fast the desired tone may move in
+    /// pitch, the flare's cue included. 2.5 on every airliner, the value the approach harness measured
+    /// (<c>VisualGuidanceToneRateTests</c>); in three recorded flights the cue reached 2.0 for 2 s of
+    /// 2,251. Give an aircraft another value only once the harness has measured it there.</summary>
     public double MaxPitchRateDegPerSec { get; init; } = 2.5;
 
-    /// <summary>Cap on commanded-bank change rate (deg/sec). Same rationale as the pitch cap.</summary>
+    /// <summary>Cap on commanded-bank change rate (deg/sec): how fast the desired tone may move in
+    /// bank. It also sizes the room a turn takes (<c>VisualGuidanceJoin.TurnOntoCut</c>). 3 on every
+    /// airliner, measured the same way; in the recorded flights the cue was at 2.5 or more for a fifth
+    /// of the vectoring time, so a lower value rolls every turn in more slowly.</summary>
     public double MaxBankRateDegPerSec { get; init; } = 3.0;
 
     /// <summary>Minimum frequency (Hz) of the dual-tone pitch mapping. Saturates here at full
@@ -61,7 +56,9 @@ public sealed class VisualGuidanceProfile
     /// error produces a 5 Hz beat (slow audible wobble); 0.5° produces a 25 Hz beat (clear
     /// fluttering). Wider envelopes (aerobatic, fighter) should raise this; tighter envelopes
     /// can lower it further for even finer resolution near zero (at the cost of earlier
-    /// saturation outside the approach phase).</summary>
+    /// saturation outside the approach phase). Every aircraft uses 6 for now (the owner,
+    /// 2026-11-09, until the tones themselves are redesigned; <c>VisualGuidanceToneSoundTests</c>):
+    /// the 777 and the MD-11 had 10.</summary>
     public double TonePitchRangeDeg { get; init; } = 6.0;
 
     /// <summary>Bank (degrees) at which the tone pan saturates to ±1.0. Default ±10°, a 0.10 pan/°
@@ -86,13 +83,15 @@ public sealed class VisualGuidanceProfile
 
     /// <summary>Height (ft) by which VG's datum-referenced altitude sits ABOVE true radio
     /// altitude (main-gear height over the runway) in the flare attitude. Subtracted from the
-    /// measured altitude before the flare and touchdown phase thresholds are tested, so the
-    /// flare cue fires at a real ~30 ft of gear height (Boeing/Airbus FCTM flare initiation)
-    /// rather than ~20 ft late, and "touchdown" actually triggers (on a widebody the datum
-    /// never gets within the 5 ft touchdown threshold of the runway, so the uncorrected check
-    /// never fired at all). The 777 value (30) is measured against an actual flare attitude
-    /// (pitches up further than approach attitude → larger datum-vs-gear offset than on the
-    /// approach); the A320 default (12) is estimated and should be calibrated in-sim.</summary>
+    /// measured altitude to get the wheel height the flare is timed by (its start, "Prepare to
+    /// flare", "Flare" and F's height), so the flare starts at a real gear height rather than
+    /// one offset late. Touchdown is the sim's on-ground flag, never this height: until
+    /// 2026-11-09 a wheel height of 5 ft declared it and levelled the cue, early by however
+    /// much this is set too large. Each aircraft's value is read from its flight_model.cfg: the
+    /// lowest main wheel's contact point at 3° of pitch, -vertical × cos 3° - longitudinal × sin 3°
+    /// (<c>VisualGuidanceWheelOffsetTests</c> lists them; docs/visual-guidance.md, "Reading the
+    /// wheel offset"). The default (12, the A320 estimate from before) is for an aircraft not read
+    /// yet. The landing flare assist reads this too.</summary>
     public double FlareAltitudeBiasFt { get; init; } = 12.0;
 
     /// <summary>True main-gear height (ft) by which the flare has started: the backstop of the
@@ -599,9 +598,9 @@ public interface IAircraftDefinition
     // Visual Landing Guidance Profile
 
     /// <summary>
-    /// Returns the per-aircraft visual-guidance tunables (approach AoA, reference Vref, pitch/bank rate caps).
+    /// Returns the per-aircraft visual-guidance tunables (pitch/bank rate caps, height offsets, tone ranges).
     /// Default implementation in <c>BaseAircraftDefinition</c> returns A320 numbers; override on heavier
-    /// or smaller airframes (e.g., 777, 747) to bias the nominal commanded pitch and rate limits.
+    /// or smaller airframes (e.g., 777, 747) for their own wheel offset and rate limits.
     /// </summary>
     VisualGuidanceProfile GetVisualGuidanceProfile();
 
@@ -666,4 +665,25 @@ public interface IAircraftDefinition
     /// spoken. The default does nothing.
     /// </summary>
     void NoteCom1TunedByApp();
+
+    /// <summary>
+    /// Null when this aircraft has no way of its own to tune COM 1; otherwise tunes it in place of the stock events and
+    /// answers what that slot then holds, in Hz, or null when it did not report: the iniBuilds A350's RMP keys
+    /// (it has no stock COM radio). Called on the UI thread.
+    /// </summary>
+    Task<double?>? TuneCom1Own(SimConnect.SimConnectManager sim, int frequencyHz, bool active);
+
+    /// <summary>
+    /// Null when <see cref="TuneCom1Own"/> can run now; otherwise the sentence to speak INSTEAD of calling it: the iniBuilds
+    /// A350's RMPs busy with a tuning panel's tune, or no way to write to the aircraft. Asked right before it, on the UI thread.
+    /// </summary>
+    string? OwnComTuningRefusal(SimConnect.SimConnectManager sim);
+
+    /// <summary>
+    /// Null when this aircraft has no metric altitude mode (the A and Q read-outs speak the bare
+    /// number); otherwise whether it is on: the FBW A380's FCU MTRS, the iniBuilds A350's METRIC ALT.
+    /// While it is on, A and Q read metres and the altitude call-outs run in 300 m bands ([TKO-4]);
+    /// while it is off, A and Q say "feet".
+    /// </summary>
+    bool? MetricAltitude { get; }
 }

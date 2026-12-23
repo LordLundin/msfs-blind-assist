@@ -17,7 +17,7 @@ namespace MSFSBlindAssist.Services;
 /// fly) and commanded bank (stereo pan over ±5° by default). The CURRENT tone plays alongside it, mirroring
 /// the same mapping against the aircraft's *actual* pitch and bank, so frequency match
 /// (zero-beat) means correct pitch attitude / vertical speed and pan match means correct bank.
-/// Aircraft-specific tunables (approach AoA, Vref, rate caps, tone frequency range) come from
+/// Aircraft-specific tunables (rate caps, height offsets, tone frequency range) come from
 /// <see cref="VisualGuidanceProfile"/>.
 /// </summary>
 public class VisualGuidanceManager : IDisposable
@@ -115,7 +115,7 @@ public class VisualGuidanceManager : IDisposable
 
     // The vertical path (the redesign's piece 4, stage 5). The cue is desired pitch = learned trim − the
     // target descent angle (VG-25); the mode says which reference the target comes from.
-    private VisualGuidanceTrimLearner trimLearner = new(6.0, VisualGuidanceVerticalTuning.Default);
+    private VisualGuidanceTrimLearner trimLearner = new(STARTING_LEVEL_ATTITUDE_DEG, VisualGuidanceVerticalTuning.Default);
     private VisualGuidanceVerticalMode verticalMode = VisualGuidanceVerticalMode.Follow;
     private VisualGuidanceLevelHold levelHold = new(VisualGuidanceVerticalTuning.Default);   // joining only
     // At the decision, on the glide path (within OnPathFt above it, counted as 0) or under it, at the
@@ -204,8 +204,8 @@ public class VisualGuidanceManager : IDisposable
     // reworded line is measured the same way, never estimated (VG-1, VG-21).
     private const double HOLD_ACTIVATION_S = 4.0;          // "Visual guidance active, runway 27L" 3.31 s
     private const double HOLD_FLARE_S = 0.6;               // "Flare" 0.49 s
-    private const double HOLD_FLARE_PREPARE_S = 1.3;       // "Prepare to flare" 1.07 s (2026-11-06)
     private const double HOLD_TOUCHDOWN_S = 0.9;           // "Touchdown" 0.72 s
+    private const double HOLD_FLARE_PREPARE_S = 1.3;       // "Prepare to flare" 1.07 s (2026-11-06)
     // Joining final's lines, measured 2026-11-04 the same way.
     private const double HOLD_ON_FINAL_S = 0.9;            // "On final" 0.70 s
     private const double HOLD_JOINING_S = 1.1;             // "Joining final" 0.90 s
@@ -257,6 +257,10 @@ public class VisualGuidanceManager : IDisposable
     // line clears the queue, so its own end replaces this.
     private DateTime queuedSpeechEndsUtc = DateTime.MinValue;
 
+    // The sim's own glideslope needles, NAV 1 to 4 (UpdateGlideslopeNeedle), for the flight record only.
+    // Cleared at every Initialize, so a needle from before Ctrl+V is never recorded.
+    private readonly (bool Has, double ErrorDeg, double AngleDeg)[] glideslopeNeedles = new (bool, double, double)[4];
+
     // The glide path angle — usually 3°, but published per runway (LCY 5.5°, Aspen 6.59°,
     // Innsbruck 3.8°). Populated in Initialize() by VisualGuidanceVertical.PathAngleDeg: the ILS
     // glideslope's, else the PAPI's, else 3°. The vertical path's height, its angle, its 2° limit
@@ -267,9 +271,24 @@ public class VisualGuidanceManager : IDisposable
     private const double LATERAL_GAIN_TRACKING = 120.0;    // Cross-track error (NM) to bank for tracking (increased for faster convergence)
     private const double LATERAL_RATE_DAMPING = 12.0;    // Cross-track rate damping
     private const double LATERAL_HEADING_GAIN = 1.0;     // Track/heading error to bank for alignment (Boeing 747: 1.0-2.8)
+    // The bank scale (BankScale): at 140 kt of ground speed a degree of heading error asks a degree of
+    // bank; faster asks more, slower less, the ground speed taken as at least 80 kt. One fixed scale for
+    // every aircraft, not an aircraft's Vref and not a speed to fly: the speed being flown comes in
+    // through the live ground speed. Until 2026-11-09 it was the profile's ReferenceVrefKnots, and
+    // aircraft were given their own Vref there (the PMDG 777 its FMC's), which cancels the adjustment
+    // between aircraft: a slow aircraft needs less bank for the same turn than a fast one (the owner).
+    private const double BANK_SCALE_SPEED_KT = 140.0;
+    private const double BANK_SCALE_MIN_SPEED_KT = 80.0;
+
+    /// <summary>
+    /// How much bank a degree of heading error asks at this ground speed: the square root of (the ground
+    /// speed, at least 80 kt, ÷ 140 kt). It takes no aircraft: the scale is the same for all of them.
+    /// </summary>
+    internal static double BankScale(double groundSpeedKt)
+        => Math.Sqrt(Math.Max(groundSpeedKt, BANK_SCALE_MIN_SPEED_KT) / BANK_SCALE_SPEED_KT);
+
     // Aircraft-specific tunables — populated from IAircraftDefinition.GetVisualGuidanceProfile() in Initialize().
     // Defaults below are the A320 numbers used historically (preserved when no profile is supplied).
-    private double airspeedReferenceKnots = 140.0;       // Reference Vref for sqrt(GS/Vref) lateral gain scaling
     private double maxBankRateDegPerSec = 3.0;           // Cap on commanded bank change rate (deg/sec)
 
     // Within this of the centreline the precision track flies (unchanged from before the redesign);
@@ -277,9 +296,15 @@ public class VisualGuidanceManager : IDisposable
     // the 60° and 45° intercepts and the fixed-gain arc in stage 4.
     private const double ARC_MODE_EXIT_NM = 0.05;
 
+    // The level attitude (pitch minus flight path) the learner starts from, degrees. The first reading
+    // replaces it outright on the first update after Ctrl+V, before the first tone is worked out, so it
+    // is never heard in flight: it only stands while there is no reading, under 40 kt of ground speed.
+    // One fixed number, not an aircraft setting: until 2026-11-09 it was the profile's
+    // TypicalApproachAoaDeg (6° on the A320s, 4.5° on the A330 and 777, 5° on the MD-11), a guess per
+    // aircraft for something the guidance measures.
+    private const double STARTING_LEVEL_ATTITUDE_DEG = 6.0;
+
     // Vertical guidance — aircraft-specific (set from VisualGuidanceProfile in Initialize).
-    // typicalApproachAoaDeg is the trim the learner starts from until its first sample.
-    private double typicalApproachAoaDeg = 6.0;
     private double maxPitchRateDegPerSec = 2.5;          // Cap on commanded pitch change rate (deg/sec)
 
     // Live angle of attack (degrees, SimConnect INCIDENCE ALPHA), for the flight record only: the
@@ -344,13 +369,17 @@ public class VisualGuidanceManager : IDisposable
     /// </summary>
     internal Action<string> FlightRecordForHarness { get; init; } = static line => FlightRecordLog.Info(line);
 
-    private static readonly LogChannel FlightRecordLog = Log.Channel(VisualGuidanceFlightRecord.LogChannelName);
+    private static readonly LogChannel FlightRecordLog = Log.Channel(VisualGuidanceFlightRecord.LogChannelName,
+        olderParts: VisualGuidanceFlightRecord.LogOlderParts);
 
     // The flight recording's clock zero: the Initialize that started this approach. Recording is
     // true from that Initialize to the Stop, so an activation that fails before Initialize (Stop
     // with no runway) writes no stop line without a start.
     private DateTime recordStartUtc;
     private bool recording;
+    // The aircraft this approach is flown in, as its definition names it, and the simulator ("FS2020",
+    // "FS2024"), for the recording only.
+    private string recordAircraftName = "", recordSimulator = "";
 
     /// <summary>VirtualPilot hook (VP-1): the pitch (nose-up positive) commanded on the last <see cref="ProcessUpdate"/>, before tone saturation.</summary>
     internal double DesiredPitchForHarness { get; private set; }
@@ -539,13 +568,16 @@ public class VisualGuidanceManager : IDisposable
     /// command, pan = bank command); the current tone mirrors the same mapping against the
     /// aircraft's actual attitude. The pilot matches pans (lateral) and zero-beats frequencies
     /// (vertical) by ear.
+    /// <paramref name="aircraftName"/> and <paramref name="simulator"/> go into the flight recording and
+    /// nowhere else.
     /// </summary>
     public void Initialize(Runway destinationRunway, Airport destinationAirport,
                           HandFlyWaveType guidanceToneWaveform, double toneVolume,
                           HandFlyWaveType currentToneWaveform, double currentToneVol,
                           bool hardPan,
                           VisualGuidanceProfile profile,
-                          VisualGuidanceToneStyle style = VisualGuidanceToneStyle.TwoTones)
+                          VisualGuidanceToneStyle style = VisualGuidanceToneStyle.TwoTones,
+                          string aircraftName = "", string simulator = "")
     {
         // Defensive: if Initialize is called twice without an intervening Stop
         // (Toggle's flow guarantees Stop runs first today, but a future caller
@@ -579,8 +611,6 @@ public class VisualGuidanceManager : IDisposable
             destinationRunway.GlideslopeAngleDeg, destinationRunway.PapiAngleDeg);
 
         // Apply aircraft-specific tunables (preserves A320 defaults if profile is the base instance).
-        typicalApproachAoaDeg = profile.TypicalApproachAoaDeg;
-        airspeedReferenceKnots = profile.ReferenceVrefKnots;
         maxPitchRateDegPerSec = profile.MaxPitchRateDegPerSec;
         maxBankRateDegPerSec = profile.MaxBankRateDegPerSec;
         glideslopeAltitudeBiasFt = profile.GlideslopeAltitudeBiasFt;
@@ -623,6 +653,7 @@ public class VisualGuidanceManager : IDisposable
         cachedAoaDeg = null;
         cachedOnGround = false;
         Array.Fill(cachedThrottleLeverPercent, double.NaN);
+        Array.Clear(glideslopeNeedles);
 
         // Reset the frame clock: the first update after activation has no frame time and no
         // previous command, so it is not rate-limited (VG-20).
@@ -635,9 +666,9 @@ public class VisualGuidanceManager : IDisposable
         smoothedCrossTrackRate = null;
         crossTrackRateWindow.Clear();
 
-        // The vertical path: a fresh trim learner from the profile's starting guess, no hold and no target yet.
+        // The vertical path: a fresh trim learner from the fixed starting value, no hold and no target yet.
         previousDesiredPitch = 0.0;
-        trimLearner = new VisualGuidanceTrimLearner(typicalApproachAoaDeg, VerticalTuningForHarness);
+        trimLearner = new VisualGuidanceTrimLearner(STARTING_LEVEL_ATTITUDE_DEG, VerticalTuningForHarness);
         levelHold = new VisualGuidanceLevelHold(VerticalTuningForHarness);
         highAtFinalSaid = tooHighSaid = false;
         vectoredUnderPathFt = null;
@@ -700,8 +731,11 @@ public class VisualGuidanceManager : IDisposable
         // The flight recording (VP-2): one start line per approach, then a line per update.
         recordStartUtc = ClockForHarness();
         recording = true;
+        recordAircraftName = aircraftName;
+        recordSimulator = simulator;
         Record(VisualGuidanceFlightRecord.Start(destinationAirport.ICAO, runway.RunwayID, threshold.Lat, threshold.Lon,
-            runway.Heading, runway.HeadingMag, thresholdElevationMSL, glideslopeAngleDeg, glideslopeAltitudeBiasFt, flareAltitudeBiasFt));
+            runway.Heading, runway.HeadingMag, thresholdElevationMSL, glideslopeAngleDeg, glideslopeAltitudeBiasFt, flareAltitudeBiasFt,
+            recordAircraftName, recordSimulator, AppVersion.DisplayString));
 
         Say($"Visual guidance active, runway {runway.RunwayID}", immediate: true, HOLD_ACTIVATION_S);
         Log.Debug("VisualGuidance", $"Initialized for runway {runway.RunwayID}");
@@ -736,7 +770,7 @@ public class VisualGuidanceManager : IDisposable
         VisualGuidanceActiveChanged?.Invoke(this, false);
         if (announce)
             Say("Visual guidance off", immediate: false, holdSeconds: 0);   // guidance has ended
-        Record(VisualGuidanceFlightRecord.Stop(RecordSeconds()));
+        Record(VisualGuidanceFlightRecord.Stop(RecordSeconds(), recordAircraftName, recordSimulator, AppVersion.DisplayString));
         recording = false;
         Log.Debug("VisualGuidance", $"Stopped (announce={announce})");
     }
@@ -953,22 +987,38 @@ public class VisualGuidanceManager : IDisposable
     public void UpdateAoA(double aoaDegrees) => cachedAoaDeg = aoaDegrees;
 
     /// <summary>
-    /// Optional live override for the lateral airspeed-compensation Vref. Aircraft models
-    /// that publish their pilot-entered landing Vref (e.g., PMDG 777's FMC_LandingVREF in
-    /// the CDA broadcast) can push it here to replace the profile-default reference. Values
-    /// ≤0 are ignored — the profile default is preserved when no FMC entry exists. Used by
-    /// the lateral PID's sqrt(GS / Vref) scaler; the effect on bank command is second-order
-    /// (a ±10 kt Vref error shifts speedFactor by ~3%), so this is a polish improvement
-    /// rather than a correctness fix.
+    /// One NAV radio's glideslope needle from the sim (NAV HAS GLIDE SLOPE, NAV GLIDE SLOPE ERROR and NAV
+    /// RAW GLIDE SLOPE, <paramref name="navIndex"/> 1 to 4), about once a second, for the flight record
+    /// only: guidance never uses it. The record writes the lowest-numbered radio that has a glideslope,
+    /// so a recorded ILS approach shows where visual guidance's path sits against the sim's own. A radio
+    /// number outside 1 to 4 is ignored.
     /// </summary>
-    public void UpdateReferenceVref(double knots)
+    public void UpdateGlideslopeNeedle(int navIndex, bool hasGlideslope, double errorDeg, double angleDeg)
     {
-        if (knots > 0)
-        {
-            airspeedReferenceKnots = knots;
-            Log.Debug("VisualGuidance", $"ReferenceVref updated to {knots:F0} kt (live override)");
-        }
+        if (navIndex < 1 || navIndex > glideslopeNeedles.Length) return;
+        glideslopeNeedles[navIndex - 1] = (hasGlideslope, errorDeg, angleDeg);
     }
+
+    /// <summary>
+    /// Airspeed, flaps, gear and wind from the sim, about once a second, written straight to the flight
+    /// record (a line of its own) and kept nowhere: guidance never uses them. They say why an approach
+    /// went as it did: too fast or slow, a flap step or the gear pushing the aircraft off the path, a
+    /// crosswind.
+    /// </summary>
+    public void RecordAircraftState(double airspeedKt, double flapsHandleIndex, double flapsAngleDeg, double gearPercent,
+        double windKt, double windFromTrueDeg)
+        => Record(VisualGuidanceFlightRecord.State(RecordSeconds(), airspeedKt, flapsHandleIndex, flapsAngleDeg, gearPercent,
+            windKt, windFromTrueDeg));
+
+    // The needle the record writes: the lowest-numbered radio with a glideslope, else radio 0 and no numbers.
+    private (int Nav, double ErrorDeg, double AngleDeg) RecordedGlideslopeNeedle()
+    {
+        for (int i = 0; i < glideslopeNeedles.Length; i++)
+            if (glideslopeNeedles[i].Has)
+                return (i + 1, glideslopeNeedles[i].ErrorDeg, glideslopeNeedles[i].AngleDeg);
+        return (0, double.NaN, double.NaN);
+    }
+
     public void UpdateHeading(double headingDegrees) => cachedHeading = headingDegrees;
     public void UpdateGroundTrack(double groundTrackDegrees) => cachedGroundTrack = groundTrackDegrees;
 
@@ -1159,6 +1209,7 @@ public class VisualGuidanceManager : IDisposable
 
             // The flight recording (VP-2): the state this update read and the commands it produced,
             // before anything it speaks.
+            var needle = RecordedGlideslopeNeedle();
             Record(VisualGuidanceFlightRecord.Frame(new VisualGuidanceFrameRecord(
                 T: (now - recordStartUtc).TotalSeconds, Phase: currentPhase.ToString(),
                 Lat: lat, Lon: lon, AltMslFt: altMSL, AglFt: agl,
@@ -1170,7 +1221,8 @@ public class VisualGuidanceManager : IDisposable
                 TargetFpm: lastCalculatedTargetFPM, AltitudeErrorFt: lastCalculatedAltitudeError,
                 VerticalMode: verticalMode.ToString(), TargetDescentDeg: lastTargetDescentDeg, TrimDeg: trimLearner.TrimDeg,
                 CrossTrackNm: SignedCrossTrackNm(threshold,lat, lon),
-                DistanceNm: NavigationCalculator.CalculateDistance(lat, lon, threshold.Lat, threshold.Lon))));
+                DistanceNm: NavigationCalculator.CalculateDistance(lat, lon, threshold.Lat, threshold.Lon),
+                GsNav: needle.Nav, GsErrorDeg: needle.ErrorDeg, GsAngleDeg: needle.AngleDeg)));
 
             // First-frame deferred Start — by the time the 150 ms WasapiOut buffer fills, the
             // phase-continuous oscillator's portamento has reached the target frequency (well
@@ -1543,9 +1595,8 @@ public class VisualGuidanceManager : IDisposable
             double trackAngleError = NormalizeHeading(runway.HeadingMag - actualTrackAngle);
             double relativeTrack = VisualGuidanceJoin.Normalize(actualTrackAngle - runway.HeadingMag);
 
-            // Airspeed compensation scaling
-            // Higher speeds need stronger corrections (compensates for larger turn radius)
-            double speedFactor = Math.Sqrt(Math.Max(currentGroundSpeedKnots, 80.0) / airspeedReferenceKnots);
+            // The bank scale: a faster aircraft needs more bank for the same turn (BankScale).
+            double speedFactor = BankScale(currentGroundSpeedKnots);
 
             double absXTE = Math.Abs(signedCrossTrackNM);
             double desiredBank;
@@ -1730,7 +1781,7 @@ public class VisualGuidanceManager : IDisposable
     private readonly record struct JoinPicture(double InterceptDeg, bool CrossesFinal, double? SecondsToTurn,
         double JoinAlongNm, double CentrelineBearingDeg);
 
-    private double SpeedFactor() => Math.Sqrt(Math.Max(currentGroundSpeedKnots, 80.0) / airspeedReferenceKnots);
+    private double SpeedFactor() => BankScale(currentGroundSpeedKnots);
 
     /// <summary>
     /// The join from here, for the heading and speed flown now: the intercept toward final; whether the
@@ -1895,7 +1946,7 @@ public class VisualGuidanceManager : IDisposable
         // The trim is learned on every update outside the flare and touchdown, whatever the mode, from the
         // flight path ProcessUpdate has just read; in the flare the level attitude learned before it is held.
         // Ctrl+V pressed in the flare still takes the first sample, so the flare does not run on the
-        // profile's guess (the stage 6 final review).
+        // starting value (the stage 6 final review).
         if (currentPhase is not (GuidancePhase.Flare or GuidancePhase.Touchdown) || !trimLearner.HasData)
             trimLearner.UpdateTrim(currentPitch, currentGroundSpeedKnots, frameSeconds);
 
@@ -1964,10 +2015,11 @@ public class VisualGuidanceManager : IDisposable
         double desiredPitch;
         if (currentPhase == GuidancePhase.Joining && levelHold.HeldAltitudeFt is double heldFt)
         {
-            // The held altitude, + above it; back toward it from either side, within the 2° limit.
+            // The held altitude, + above it: gently back down from above, within the 2° limit; below it level
+            // flight, never a climb (VG-26; the owner, 2026-12-22: being low is the pilot's to correct).
             verticalMode = VisualGuidanceVerticalMode.Hold;
             lastTargetDescentDeg = VisualGuidanceVertical.TargetDescentDeg(0.0, altMSL - heldFt, currentGroundSpeedKnots,
-                tuning.CorrectionTimeConstantS, -tuning.PathLimitDeg, tuning.PathLimitDeg);
+                tuning.CorrectionTimeConstantS, 0.0, tuning.PathLimitDeg);
             desiredPitch = Math.Clamp(RateLimited(previousDesiredPitch, trim - lastTargetDescentDeg, maxPitchRateDegPerSec), -12.0, 12.0);
         }
         else if (currentPhase is GuidancePhase.Deciding or GuidancePhase.Joining)

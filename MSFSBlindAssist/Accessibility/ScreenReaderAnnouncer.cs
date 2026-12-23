@@ -31,6 +31,13 @@ public class ScreenReaderAnnouncer : IDisposable
     /// </summary>
     public bool OwnerMute { get; set; }
 
+    /// <summary>
+    /// Told every sentence an announce entry point takes and how ("announce", "immediate", "queue", or "dropped" when
+    /// <see cref="Suppressed"/> drops it), for an aircraft's speech log; null, the usual case, costs nothing. MainForm sets
+    /// it only while the A350's reader runs (a350_speech.log).
+    /// </summary>
+    public Action<string, string>? Trace { get; set; }
+
     // Every screen reader (NVDA, JAWS, ZDSR and the rest) through Prism; SAPI is speechSynthesizer above.
     private readonly ScreenReaderOutput screenReaders;
     private AnnouncementMode currentMode;
@@ -191,12 +198,14 @@ public class ScreenReaderAnnouncer : IDisposable
             if (Suppressed || OwnerMute)
             {
                 DevSpeechTap.Report(SpeechKind.Suppressed, message);
+                Trace?.Invoke("dropped", message);
                 return;
             }
 
             DevSpeechTap.Report(SpeechKind.Polite, message);
             if (DevSpeechTap.Muted)
                 return;
+            Trace?.Invoke("announce", message);
 
             // Log.Debug("Accessibility", $"[ScreenReaderAnnouncer] Announce called - Mode: {currentMode}, Message: {message}");
 
@@ -454,6 +463,7 @@ public class ScreenReaderAnnouncer : IDisposable
             DevSpeechTap.Report(SpeechKind.Interrupt, message);
             if (DevSpeechTap.Muted)
                 return;
+            Trace?.Invoke("immediate", message);
 
             // Log.Debug("Accessibility", $"[ScreenReaderAnnouncer] AnnounceImmediate called - Mode: {currentMode}, Message: {message}");
 
@@ -478,10 +488,12 @@ public class ScreenReaderAnnouncer : IDisposable
             if (Suppressed || OwnerMute)
             {
                 DevSpeechTap.Report(SpeechKind.Suppressed, message);
+                Trace?.Invoke("dropped", message);
                 return;
             }
 
             DevSpeechTap.Report(SpeechKind.Queued, message);
+            Trace?.Invoke("queue", message);
 
             lock (announcementQueue)
             {

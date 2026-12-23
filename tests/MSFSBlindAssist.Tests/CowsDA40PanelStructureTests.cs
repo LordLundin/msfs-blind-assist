@@ -140,7 +140,6 @@ public class CowsDA40PanelStructureTests
     {
         var p = Ng().GetVisualGuidanceProfile();
 
-        Assert.Equal(72.0, p.ReferenceVrefKnots);          // A320 default is 140
         Assert.True(p.MaxPitchRateDegPerSec > 2.5);        // light airframe, more authority
         Assert.True(p.TonePitchRangeDeg > 6.0);            // wider GA attitude envelope
     }

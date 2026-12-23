@@ -7,7 +7,7 @@ namespace MSFSBlindAssist.Services;
 /// instantaneous rate of change, never the live angle of attack. The flight path angle is
 /// atan(vertical speed / ground speed), smoothed over about 1 s.
 ///
-/// Starts from the profile's <c>TypicalApproachAoaDeg</c>; the first sample (ground speed 40 kt or
+/// Starts from the manager's one fixed value (6°, no aircraft sets it); the first sample (ground speed 40 kt or
 /// more, pitch minus flight path between −5° and 20°) replaces it outright (plan decision 2), and fades at
 /// the start-up time constant (6 s) until the learner has run that long, then ever more slowly up to the full one.
 /// </summary>

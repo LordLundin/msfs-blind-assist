@@ -563,6 +563,11 @@ public partial class MainForm
         SwitchAircraft(new Aircraft.DA40.CowsDA40Definition(Aircraft.DA40.DA40Variant.XLS));
     }
 
+    private void IniBuildsA350MenuItem_Click(object? sender, EventArgs e)
+    {
+        SwitchAircraft(new IniBuildsA350Definition());
+    }
+
     /// <summary>
     /// Guards against the startup check and the menu item running at once — either would
     /// otherwise open its own update dialog.

@@ -525,18 +525,22 @@ Visual guidance records every approach, so a flight in the sim can be measured w
 own measures instead of judged by feel (VP-2, added in stage 3 of the redesign, 2026-11-04). In the
 app the lines go to `%APPDATA%\MSFSBlindAssist\logs\visual_guidance_flight.log`, through the log
 channel `visual_guidance_flight`, behind the usual time stamp and tags. The file rotates at 5 MB
-into `visual_guidance_flight.1.log` to `.3.log`; a frame line is about 300 bytes, so at 30 frames
-a second that is about every 10 minutes of guidance (5 at 60), and a long approach can span two files. The harness writes the same lines,
+into `visual_guidance_flight.1.log` to `.15.log` (`VisualGuidanceFlightRecord.LogOlderParts`; other
+logs keep 3 parts). Measured on the flight of 2026-11-07, 65 updates a second fill 1.4 MB a minute, so
+a file lasts just under 4 minutes and the sixteen together about an hour of guidance (80 MB), less at a
+higher frame rate. The file grows only while visual guidance is on. An approach usually spans several
+files, so a pilot sends all of them (they zip to about a sixth). The harness writes the same lines,
 without the log's prefix, with `--record FILE`.
 
 Each line starts `VGREC` and holds space-separated `key=value` fields in the invariant culture:
 
 | line | when | fields |
 |---|---|---|
-| `VGREC start` | Ctrl+V (`Initialize`) | `apt`, `rwy`, threshold `lat` and `lon`, course `crs` (true) and `crsMag`, threshold `elev`, glide path `gp`, `gsBias` and `flareBias` (the profile's glideslope and flare altitude biases) |
-| `VGREC f` | every update | `t` (seconds since Ctrl+V), `ph` (the phase), `lat`, `lon`, `alt` (MSL), `agl`, `gs`, `vs`, `trk` and `hdg` (magnetic), `pitch` (nose up +), `bank` (right +), `aoa`, the commands `dPitch` and `dBank`, the vertical cue's target as a rate `tFpm` and its height error against the path `altErr` (+ high), the vertical mode `vmode` (Follow, Hold, Plan, Path, Flare), its target descent angle `tgtDesc` (degrees, + down) and the learned trim `trim` (pitch minus flight path; the last three since stage 5), cross-track `xte` (nm, + right of the centreline facing the runway) and straight-line `dist` (nm) to the threshold |
+| `VGREC start` | Ctrl+V (`Initialize`) | `apt`, `rwy`, threshold `lat` and `lon`, course `crs` (true) and `crsMag`, threshold `elev`, glide path `gp`, `gsBias` and `flareBias` (the profile's glideslope and flare altitude biases); since 2026-12-21, last, `ac` (the aircraft as its definition names it, spaces as `_`), `sim` (`FS2020` or `FS2024`) and `ver` (the app's version as About shows it); `ac` and `sim` are `-` in the harness |
+| `VGREC f` | every update | `t` (seconds since Ctrl+V), `ph` (the phase), `lat`, `lon`, `alt` (MSL), `agl`, `gs`, `vs`, `trk` and `hdg` (magnetic), `pitch` (nose up +), `bank` (right +), `aoa`, the commands `dPitch` and `dBank`, the vertical cue's target as a rate `tFpm` and its height error against the path `altErr` (+ high), the vertical mode `vmode` (Follow, Hold, Plan, Path, Flare), its target descent angle `tgtDesc` (degrees, + down) and the learned trim `trim` (pitch minus flight path; the last three since stage 5), cross-track `xte` (nm, + right of the centreline facing the runway) and straight-line `dist` (nm) to the threshold; since 2026-11-09, last, the sim's own glideslope needle: `gsNav` (the lowest-numbered NAV radio, 1 to 4, that has a glideslope; 0 none), `gsErr` (the sim's `NAV GLIDE SLOPE ERROR`, degrees) and `gsAng` (`NAV RAW GLIDE SLOPE`, degrees), both `NaN` with none. The needle is read about once a second, so it repeats between readings; the harness never sets it |
 | `VGREC say` | everything visual guidance speaks | `t`, `imm` (1: it interrupted), `text` (last, to the end of the line) |
-| `VGREC stop` | visual guidance off | `t` |
+| `VGREC state` | about once a second, since 2026-12-21; never in the harness | `t`, indicated airspeed `ias` (knots), the flap handle's detent `flapIdx`, the flaps' angle `flapDeg` (degrees), the left main gear `gear` (percent down), the wind `windKt` and the direction `windFrom` it blows from (degrees true, to compare with `crs`). Both the handle and the surface are there because an add-on may drive only one. The autopilot is left out on purpose: the stock `AUTOPILOT MASTER` reads 0 on the BlueBird 757 with three autopilots engaged |
+| `VGREC stop` | visual guidance off | `t`, then `ac`, `sim` and `ver` again: when the file rotates, a long approach loses its start line but never its last |
 
 Latitude and longitude have 7 decimals, `t` 3, the angles (`pitch`, `bank`, `aoa`, `dPitch`,
 `dBank`, `tgtDesc`, `trim`) 4, `xte` and `dist` 5, everything else 2. The record holds what visual guidance read, so in
@@ -569,7 +573,17 @@ records no frame there, so when the last frame is above the runway but the next 
 next frame is extrapolated from the last two; an approach that never got that low reads NA. Then
 bank callouts a minute, and last the seconds the vertical cue spent in each mode with the learned trim
 at the end (`verticalModeS`, `trimDeg`; a recording from before stage 5 has no `vmode` and reads
-`none`).
+`none`). The last line is the sim's glideslope needle: the radio and how long it had a glideslope, the
+glideslope's angle, the range of `gsErr`, and the median `altErr` while the needle was within 0.05° of
+centre, overall and by distance (8 to 5, 5 to 3, 3 to 1 and 1 to 0.3 nm). On an approach flown down
+the ILS, by the autopilot or by hand, that median is how far visual guidance's path sits from the sim's
+glideslope, which is what `GlideslopeAltitudeBiasFt` is meant to close.
+
+The needle comes from four small SimConnect requests of their own, one per NAV radio
+(`REQUEST_GLIDESLOPE_NEEDLE_1` to `_4`, ids 352 to 355, every second while visual guidance runs), not
+from the guidance's own frame: a radio number or a name the sim refuses then costs that needle only.
+Whether an add-on feeds the sim's NAV radios at all is per aircraft; one that keeps its ILS to itself
+records `gsNav=0`.
 
 Checked against the harness on 2026-11-04, a recording of `--trace` against the results line the
 same run prints:

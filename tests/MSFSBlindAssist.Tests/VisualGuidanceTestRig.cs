@@ -57,7 +57,8 @@ internal sealed class VisualGuidanceTestRig
             HeadlessForHarness = true, ClockForHarness = () => _clock, FlightRecordForHarness = record ?? (_ => { }),
         };
         _vg.Toggle();
-        _vg.Initialize(runway, airport, HandFlyWaveType.Triangle, 0.0, HandFlyWaveType.Sine, 0.0, false, profile ?? new VisualGuidanceProfile());
+        _vg.Initialize(runway, airport, HandFlyWaveType.Triangle, 0.0, HandFlyWaveType.Sine, 0.0, false, profile ?? new VisualGuidanceProfile(),
+            aircraftName: "Test Aircraft 1", simulator: "FS2024");
     }
 
     /// <summary>Everything the manager spoke, from the activation sentence on.</summary>
@@ -117,6 +118,14 @@ internal sealed class VisualGuidanceTestRig
 
     /// <summary>Whether the two tones sound: on, and not standing by on the runway after touchdown (VG-11).</summary>
     public bool SoundsTones => _vg.SoundsTones;
+
+    /// <summary>One NAV radio's glideslope needle (the sim's NAV HAS GLIDE SLOPE, NAV GLIDE SLOPE ERROR and NAV RAW GLIDE SLOPE), as MainForm passes it on.</summary>
+    public void Needle(int nav, bool hasGlideslope, double errorDeg, double angleDeg)
+        => _vg.UpdateGlideslopeNeedle(nav, hasGlideslope, errorDeg, angleDeg);
+
+    /// <summary>Airspeed, flaps, gear and wind for the recording, as MainForm passes them on.</summary>
+    public void AircraftState(double airspeedKt, double flapsHandleIndex, double flapsAngleDeg, double gearPercent, double windKt, double windFromTrueDeg)
+        => _vg.RecordAircraftState(airspeedKt, flapsHandleIndex, flapsAngleDeg, gearPercent, windKt, windFromTrueDeg);
 
     /// <summary>Switches visual guidance off, as Ctrl+V or a landing does.</summary>
     public void Stop() => _vg.Stop();

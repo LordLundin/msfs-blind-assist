@@ -1076,8 +1076,6 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
 
     public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
     {
-        TypicalApproachAoaDeg     = 5.0,
-        ReferenceVrefKnots        = IsNG ? 72.0 : 73.0,
         MaxPitchRateDegPerSec     = 5.0,    // light airframe: far more pitch authority
         MaxBankRateDegPerSec      = 8.0,
         TonePitchRangeDeg         = 10.0,   // wider GA attitude envelope than a jet

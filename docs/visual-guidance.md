@@ -84,7 +84,7 @@ The two axes are **independent and continuous** — the pilot is not "first cent
 
 ### The flight recording
 
-Every approach is recorded to `%APPDATA%\MSFSBlindAssist\logs\visual_guidance_flight.log` (VP-2): a start line at Ctrl+V, one line per update with the state guidance read and the commands it produced, a line for everything it spoke (all speech goes through the manager's `Say`), and a stop line. `VisualGuidanceFlightRecord` formats the lines; `tools/VirtualPilot/analyze_vg_flight.py` reads them back and prints the harness's measures for a real flight, plus how closely the pilot or autopilot followed the commands and the sensor noise. The line format and the script are in [virtual-pilot.md](virtual-pilot.md), "Flight recordings". Nothing is spoken or shown: it is a diagnostic file.
+Every approach is recorded to `%APPDATA%\MSFSBlindAssist\logs\visual_guidance_flight.log` (VP-2): a start line at Ctrl+V, one line per update with the state guidance read and the commands it produced, a line for everything it spoke (all speech goes through the manager's `Say`), a line about once a second with airspeed, flaps, gear and wind, and a stop line. It is always on, and keeps about an hour of guidance at 65 frames a second. `VisualGuidanceFlightRecord` formats the lines; `tools/VirtualPilot/analyze_vg_flight.py` reads them back and prints the harness's measures for a real flight, plus how closely the pilot or autopilot followed the commands and the sensor noise. The line format and the script are in [virtual-pilot.md](virtual-pilot.md), "Flight recordings". Nothing is spoken or shown: it is a diagnostic file.
 
 ### F: the status readout
 
@@ -163,22 +163,20 @@ For aircraft with attitude envelopes very different from a transport jet (aeroba
 | `TonePitchRangeDeg` | **6** | Pitch (degrees) at which frequency saturates, applied symmetrically. Tighter than `AudioToneGenerator`'s native nose-down default (−10°, 30 Hz/°) → **50 Hz/° matching slope** (+67% precision against that half; the native nose-up half is +20° at 15 Hz/°, so the gain there is larger). Covers the -3° glideslope + 6° flare command (saturating at the edge). |
 | `ToneBankRangeDeg` | **10** | Bank (degrees) at which pan saturates, 0.10 pan/°, the same as `AudioToneGenerator`'s native default. It was 5 (0.20 pan/°) from May 2026 for finer matching on final; the owner widened it to 10 on 2026-11-06 after the first sim flight, where on the pattern's downwind at 230 kt the guidance asked 4 to 6° and any bank past 5° sounded the same as the target. Past 10° (the turns) the spoken bank callouts say how far. |
 
-A320, Fenix A320, and PMDG 777 all keep these visual-guidance defaults. Override per airframe via `VisualGuidanceProfile`; behaviour is unchanged for aircraft that don't override. HandFly mode's own `AudioToneGenerator` instance never calls `Configure` and so keeps the native **−10°/+20° pitch and ±10° bank** defaults — VG's tighter, and deliberately symmetric, pitch precision is scoped to its two tones only (its bank range is the native ±10° again since 2026-11-06).
+Every aircraft keeps these visual-guidance defaults (`VisualGuidanceToneSoundTests`; "Aircraft Profile" below says why none sets its own). HandFly mode's own `AudioToneGenerator` instance never calls `Configure` and so keeps the native **−10°/+20° pitch and ±10° bank** defaults — VG's tighter, and deliberately symmetric, pitch precision is scoped to its two tones only (its bank range is the native ±10° again since 2026-11-06).
 
 ## Aircraft Profile (per-airframe tunables)
 
-Approach AoA, Vref reference, and the pitch/bank rate caps are aircraft-shaped — A320 numbers do not fit a 777 or a 747. They live on the aircraft definition as `VisualGuidanceProfile`, with A320 numbers as the default. Override only the fields that change for your airframe.
+The wheel offset and the pitch/bank rate caps are aircraft-shaped — A320 numbers do not fit a 777 or a 747. They live on the aircraft definition as `VisualGuidanceProfile`, with A320 numbers as the default. Override only the fields that change for your airframe.
 
 | Field | A320 default | PMDG 777 override | Purpose |
 |-------|-------------|-------------------|---------|
-| `TypicalApproachAoaDeg` | 6.0° | 4.5° | The trim (pitch minus flight path) the vertical cue starts from until its first sample: the trim learner replaces it at the first update at 40 kt or more, so it stands for an update or two at most. |
-| `ReferenceVrefKnots` | 140 | 145 | Denominator in lateral airspeed-compensation scaler `sqrt(GS / Vref)`. |
-| `MaxPitchRateDegPerSec` | 2.5 | 2.0 | Cap on commanded-pitch change rate; heavier aircraft = slower authority. |
-| `MaxBankRateDegPerSec` | 3.0 | 3.0 | Cap on commanded-bank change rate. |
+| `MaxPitchRateDegPerSec` | 2.5 | 2.5 | Cap on commanded-pitch change rate, the flare's cue included. 2.5 on every airliner, the value the approach harness measured (`VisualGuidanceToneRateTests`). |
+| `MaxBankRateDegPerSec` | 3.0 | 3.0 | Cap on commanded-bank change rate; it also sizes the room a turn takes. 3 on every airliner, measured the same way. |
 | `GlideslopeAltitudeBiasFt` | 60 *(est.)* | 80 *(measured)* | Added to the ideal `distance·tan(3°)` glidepath so VG's "on glideslope" matches the real ILS. See below. |
-| `FlareAltitudeBiasFt` | 12 *(est.)* | 30 *(measured)* | Subtracted from measured altitude before the flare/touchdown thresholds so they fire at true main-gear height. See below. |
+| `FlareAltitudeBiasFt` | 12 (an aircraft not read yet; the A320s have 11) | 16 (read from its file) | The wheel offset: subtracted from measured altitude to get the wheel height the flare is timed by, so it starts at true main-gear height. Every aircraft has its own, read from its files: see "Reading the wheel offset" below. |
 | `FlareTriggerWheelHeightFt` | 30 (FCTM) | 40 (autoland) | True main-gear height by which the flare has started: the backstop of the time-based start (about 4.3 s before touchdown, VG-27), and of "Flare". A320 follows FCTM 30 ft initiation; PMDG 777 uses 40 to match its autopilot's autoland flare; a light aircraft rounds out at about 5 to 15 ft. The fixed flare pitch (`FlareTargetPitchDeg`, 6° and 4.5°) went in stage 6. |
-| `TonePitchRangeDeg` | 6 | 10 | Pitch saturation. 777 widens to 10° (30 Hz/° matching slope) for gentler beat at small errors during a stabilized approach; A320 keeps the precision-oriented 6°. |
+| `TonePitchRangeDeg` | 6 | 6 | Pitch saturation: 6° (50 Hz/°) on every aircraft (`VisualGuidanceToneSoundTests`). See the note below the table. |
 | `FlareSinkTauSec` | 6 s | 6 s | The manual landing assist's exponential flare, targetVS = −(gear height/τ·60 + touchdown sink). Not used by VG. |
 | `FlareTouchdownSinkFpm` | 120 | 120 | The sink the manual landing assist's flare law asks for at touchdown. |
 | `FlareHoldsEntrySink` | false | false | When true the assist's law never asks for more sink than the aircraft had at its 50 ft engage, so a short τ rounds out low instead of calling a slow approach "floating". |
@@ -190,6 +188,19 @@ Approach AoA, Vref reference, and the pitch/bank rate caps are aircraft-shaped �
 | `RadioHeightCalloutsFt` | none | none | Wheel heights said coming down through each (VG-33); empty for aircraft that call their own (all today; the C680's sound.xml has aural_10 to aural_500). |
 
 **COWS DA40 (NG and XLS):** a light single, so nothing of the A320 baseline fits. Datum 2.7 ft above the wheels (`STATIC CG TO GROUND`, and `PLANE ALT ABOVE GROUND` parked, measured 2026-10-12): the inherited 12 ft declared touchdown at about 17 ft real height. Round-out at 15 ft (FAA Airplane Flying Handbook: 10–20 ft for a light single). The manual landing assist's law holds the approach sink (about 350–410 fpm at the AFM's 66–77 KIAS on a 3° path) until a 3 s exponential falls below it, near 15 ft, and touches down at 80 fpm; a jet's 6 s law from 50 ft asked a DA40 on a normal approach for 620 fpm, a "floating" tone all the way down. Rollout tone to 20 kt. Flown on the law at LOWG 16C (2026-10-12, flaps LDG, 70 KIAS, -380 fpm), "Flare" came at 16.9 ft gear height and the sink followed the target down to a ~120 fpm touchdown at 63 kt, 720 ft past the threshold, the attitude rising from -2° to +2.5°. That flight also found the assist's sink rate was the INDICATED `VERTICAL SPEED`, lagging the aeroplane by about two seconds; it now reads `VELOCITY WORLD Y` (SIM-22). Vref 72/73, tone ranges 10°, glideslope bias 50 (ICAO TCH only).
+
+The level attitude the trim learner starts from is not in the profile either. It is the manager's fixed `STARTING_LEVEL_ATTITUDE_DEG` (6°), and the first reading replaces it on the first update after Ctrl+V, before the first tone is worked out, so it only stands while there is no reading (under 40 kt of ground speed). Until 2026-11-09 it was the profile field `TypicalApproachAoaDeg`: 6° on the A320s, 4.5° on the A330 and 777, 5° on the MD-11, a guess per aircraft for something the guidance measures (the owner removed it). An aircraft that still sets it drops the line (`VisualGuidanceTrimLearnerTests`).
+
+The tones sound the same on every aircraft: 200 to 800 Hz over 6° of pitch each way and the full pan at 10° of bank. How they sound is the pilot's ear, not a property of the aircraft. Until 2026-11-09 the PMDG 777 and the TFDi MD-11 spread the pitch tone over 10° (30 Hz/°): on the 777 from May 2026, because 6° was found too dissonant at the ±0.1° pitch errors of a stabilized approach, and the MD-11 copied it. The owner set every aircraft to the 6° flown on the Fenix "for now": the tones themselves are to be redesigned, and the range is decided again then for all aircraft at once, with that finding in hand. In three recorded Fenix flights the pitch stayed inside 6° but for 3.7 s of 2,265.
+
+The two rate caps are the same on every airliner. Until 2026-11-09 the A330, the 777 and the MD-11 had 2.0 in pitch and the A330 2.5 in bank, guesses that a heavier aircraft wants a slower tone; none was measured. In three recorded Fenix flights (2,251 s of guidance) the desired pitch moved at 2.0° a second or faster for 2 s, so the pitch guesses changed nothing to hear; the desired bank moved at 2.5° a second or faster for 21% of the vectoring time, so the A330's rolled every turn in more slowly than anything measured. The owner set them back. An aircraft gets a different rate once the harness has measured it at that rate, as a light aircraft may need.
+
+The bank scale is not in the profile. `VisualGuidanceManager.BankScale` multiplies the bank asked for each degree of track error by √(ground speed ÷ 140 kt), the ground speed taken as at least 80 kt, for every aircraft: 10° off asks 10° of bank at 140 kt, 11.3° at 180 kt, 8.5° at 100 kt. The 140 is a scale, not a speed to fly; the speed being flown comes in through the live ground speed.
+
+- Until 2026-11-09 the 140 was a profile field, `ReferenceVrefKnots`, and aircraft had been given their own Vref there: the A330 and 777 145, the MD-11 155, and the 777 its FMC's landing Vref, read at Ctrl+V.
+- An aircraft's own Vref cancels the adjustment between aircraft. Each then gets a degree of bank for a degree of error at its own approach speed, though a slow aircraft needs less bank for the same turn than a fast one.
+- The owner chose one fixed number. It asks 1.8% more bank per degree on the A330 than before and 5.2% more on the MD-11. On the 777 it is 1.8% more with no Vref in the FMC, else √(that Vref ÷ 140) times the bank before (135 kt: 1.8% less). The other aircraft were on 140 already, as is every run of the approach harness, so the harness has not flown this change on those three.
+- A light aircraft that turns out to need a different scale gets it measured in the harness and a setting of its own, never its Vref: the harness's light runs fly with 140.
 
 ### Where the path starts and how steep it is
 
@@ -207,27 +218,59 @@ The glide path's angle (`glideslopeAngleDeg`, VG-31) is `VisualGuidanceVertical.
 VG measures altitude as the SimConnect **reference datum** (`PLANE ALTITUDE − threshold elevation`). Two facts make a raw `distance × tan(3°)` glidepath wrong:
 
 1. **Threshold Crossing Height.** A bare `distance·tan(3°)` path crosses the runway threshold at **0 ft**. A real ILS glideslope crosses it at the **~50 ft reference datum height** (ICAO Annex 10 — the glideslope *antenna's* threshold crossing height, 50 ft nominal, Cat II/III 50–60 ft). So a perfectly-flown coupled autoland reads as *high* on an uncorrected VG — measured at **~80 ft** on the PMDG 777 — and VG's commanded vertical speed biases into commanding excess descent toward a path one TCH too low.
-2. **Datum vs. wheels.** The SimConnect datum sits above the main gear. Uncorrected, the flare cue fires ~one bias *late* (on the 777, VG's 30 ft reading coincided with the aircraft's radio-altimeter "10" callout), and on a widebody the datum never gets within the 5 ft touchdown threshold of the runway, so the touchdown phase never triggered via altitude at all.
+2. **Datum vs. wheels.** The SimConnect datum sits above the main gear. Uncorrected, the flare cue fires ~one bias *late* (on the 777, VG's 30 ft reading coincided with the aircraft's radio-altimeter "10" callout).
 
 `GlideslopeAltitudeBiasFt` fixes (1): `idealAltitudeAGL = distance·tan(3°) + GlideslopeAltitudeBiasFt`. `FlareAltitudeBiasFt` fixes (2): `wheelHeightAGL = PLANE ALT ABOVE GROUND − FlareAltitudeBiasFt`, and the flare's heights test `wheelHeightAGL` (VG-32, `VisualGuidanceFlare.WheelHeightFt`). The wheel height is above the sim's own ground under the aircraft, not above the threshold's navdata elevation: on the C680's landing at ENGM 01L (MSFS 2020, 2026-12-09) the sim's runway lay 14.4 ft under the navdata's 671 ft, and the flare started 15 ft high with its target already down to the touchdown sink 15 ft up. Where that ground lies more than `GroundTrustFt` (50 ft) from the threshold's elevation (the sea or a valley before a cliff-top runway), the height above the threshold stands in. The glide path stays measured from the threshold: it is the runway's path, wherever the sim's ground is. The touchdown phase is the wheels on the runway, `SIM ON GROUND` in visual guidance's own frame, never a height: until 2026-12-07 it was a wheel height of 5 ft, which said "Touchdown" in the air on the C680's first flight, just before a balloon, and dropped the pitch cue to the ground's 0° through it. The two are applied in **different code paths** and were measured separately (on the beam vs. near the ground, different attitudes) — they are deliberately **not** one shared constant. Set either to `0` to disable that correction.
 
-The 777 numbers are measured against a coupled ILS autoland; the A320 numbers are estimates (≈50 ft TCH + a smaller datum offset) pending in-sim calibration.
+The 777's glideslope bias (80) is measured against a coupled ILS autoland, and the iniBuilds A350's (53) on three coupled ILS approaches: `PLANE ALTITUDE − threshold elevation − distance·tan(3°)`, the distance from the landing threshold, had a median of 52 to 54 ft (OMDB 12L twice on 2026-10-30, VCBI 04 on 2026-11-03, before the A350's version 2). The other aircraft's glideslope biases are estimates (≈50 ft TCH + a smaller datum offset) pending in-sim calibration. The wheel offsets are read from the aircraft's files.
+
+### Reading the wheel offset
+
+`FlareAltitudeBiasFt` is how far the main wheels hang below the flight model's datum with the gear fully extended. It is read from the add-on's `flight_model.cfg`, never estimated (the owner, 2026-11-09).
+
+- In `[CONTACT_POINTS]` each line is `point.N = class, longitudinal, lateral, vertical, ...`, in feet from the datum, longitudinal positive forward and vertical positive up. Class 1 is a wheel. PMDG writes `point.N = Name:Wheel_Left#Properties:1, ...`; the values start after `#Properties:`.
+- The main wheels are every class 1 point except the most forward one. At a pitch of θ, nose up, a wheel's offset is `-vertical × cos θ - longitudinal × sin θ`; the aircraft's is the largest over its main wheels. The value in the code is the 3° figure, rounded to a foot.
+- A modular package splits its flight model over `common\config`, `presets\...` and `attachments\...`; the wheel points are in whichever file has them. Every file read so far has `reference_datum_position = 0, 0, 0`.
+
+| Aircraft | Level | 3° | 5° | In the code | Before |
+| --- | --- | --- | --- | --- | --- |
+| Fenix A320 (CFM and IAE, sharklets and fences) | 10.0 | 10.7 | 11.2 | 11 | 12, estimated |
+| FlyByWire A320neo | 9.8 | 10.6 | 11.0 | 11 | 12, estimated |
+| FlyByWire A380 (the body gear) | 15.8 | 16.0 | 16.2 | 16 | the default 12 |
+| PMDG 777-300ER | 15.1 | 15.8 | 16.3 | 16 | 40 |
+| PMDG 737-800 and -900 (every variant) | 9.4 | 9.9 | 10.3 | 10 | the default 12 |
+| iFly 737 MAX 8 (all four variants) | 12.6 | 13.0 | 13.2 | 13 | the default 12 |
+| Headwind A330-900neo | 16.9 | 18.6 | 19.7 | 19 | 30, estimated |
+| TFDi MD-11 | 18.0 | 19.0 | 19.6 | 19 | 35, estimated |
+| HorizonSim 787-9 | 17.3 | 17.9 | 18.2 | 18 | the default 12 |
+| iniBuilds A350-900 and -900 ULR | 17.1 | 18.0 | 18.6 | 18 | new |
+| iniBuilds A350-1000 | 16.9 | 17.8 | 18.4 | 18 | new |
+
+The first six were read on the owner's PC (MSFS 2024, 2026-11-09). The A330's, the MD-11's and the 787's were read by danielw97 the same day with the same script; his report gave the figures, and that every datum was 0, 0, 0 and each aircraft's main wheels share one vertical position, but not the simulator, the add-on versions or which MD-11 variants. The A350's were read on the owner's PC on 2026-12-22, from version 2.0.0.
+
+How far the method is checked:
+
+- The Fenix's three recorded touchdowns (2026-11-06 and 07) read 10.0 to 10.8 ft at 1.5 to 2.9° of pitch, where its file gives 10.4 to 10.7. Parked it read 9.17 ft against the file's 8.9 at full static compression.
+- The COWS DA40's file gives 2.7 ft parked, and 2.7 ft was measured parked on 2026-10-12. Its centre of gravity is 1.1 ft above its datum, so the sim's height is the datum's, not the centre of gravity's. That matters on the 777 (3.3 ft apart) and the A380 (2.8 ft).
+- No other aircraft's number is checked on that aircraft. A landing with visual guidance on checks it: the recording's last `agl` before the `stop` line is the offset.
+- The 777's 40 came from three in-sim runs that do not agree: bias 0 with the cue at 30 ft fired at radio altitude 10 (an offset of 20), bias 20 at 30 ft at 20 (30), bias 30 at 40 ft at 30 (40). The first, with no bias applied, is the nearest to the file's 16, and still 4 ft from it: its first recorded landing settles it.
+- One definition serves every variant the pilot may fly with it: the Fenix A319 and A321, the PMDG 777-200s and freighter and the PMDG 737-600 and -700 were not read.
+
+What the old values did, at 700 fpm: the 777's flare and its two calls came about 2 s early and the flare reached its touchdown rate with the wheels 24 ft up; the MD-11's came about 1.4 s early and the A330's about 1 s; the 787's came about half a second late and the A380's a third. The landing flare assist subtracts the same number (`MainForm`'s `flareAssistManager` delegate), so its flare tones moved by the same heights. Pinned by `VisualGuidanceWheelOffsetTests`.
 
 Override pattern:
 
 ```csharp
 public override VisualGuidanceProfile GetVisualGuidanceProfile() => new()
 {
-    TypicalApproachAoaDeg    = 4.5,
-    ReferenceVrefKnots       = 145.0,
-    MaxPitchRateDegPerSec    = 2.0,
+    MaxPitchRateDegPerSec    = 2.5,
     MaxBankRateDegPerSec     = 3.0,
     GlideslopeAltitudeBiasFt = 80.0,
-    FlareAltitudeBiasFt      = 20.0
+    FlareAltitudeBiasFt      = 16.0
 };
 ```
 
-Every concrete aircraft declares its own `GetVisualGuidanceProfile()` override — `FlyByWireA320Definition`, `FenixA320Definition`, and `PMDG777Definition` each spell out a full profile, so the math is explicitly keyed per airframe and the FBW / Fenix glidepath biases can be calibrated independently. The `BaseAircraftDefinition` default is only a fallback for aircraft with no visual-guidance tuning. The Fenix A320's approach AoA / Vref / rate caps are the values validated in earlier flight testing — left unchanged; only its glidepath biases (60 / 12) are still estimates.
+Every concrete aircraft declares its own `GetVisualGuidanceProfile()` override. `FlyByWireA320Definition`, `FenixA320Definition`, `HeadwindA330Definition`, `PMDG777Definition`, `TFDiMD11Definition` and `IniBuildsA350Definition` each spell out a profile, so the math is explicitly keyed per airframe and the FBW / Fenix glidepath biases can be calibrated independently. The A380, the 787 and both 737s override only the wheel offset and take every other value from the default. The `BaseAircraftDefinition` default is only a fallback for an aircraft with no visual-guidance tuning. The Fenix A320's rate caps are the values validated in earlier flight testing — left unchanged; its glideslope bias (60) is still an estimate.
 
 ## How the guidance law works
 
@@ -279,10 +322,10 @@ and the capped gain (`ResizePattern`: the base moves in as the aircraft slows, t
 narrows). Only the decision at the press takes the full gain, planning for a pilot who slows down for the
 turns, as the pilot manages the speed.
 
-- Bank is the track error to that desired track × the speed factor √(ground speed / Vref), rate-limited,
-  at most the profile's `MaxApproachBankDeg`.
+- Bank is the track error to that desired track × the bank scale √(ground speed ÷ 140 kt)
+  (`BankScale`, the same for every aircraft), rate-limited, at most the profile's `MaxApproachBankDeg`.
 - Precision track, inside 0.05 nm of the centreline: bank = P on the cross-track (120° per nm) + D on
-  its rate (12) + the track error to the course, each × the speed factor, at most 10°. Unchanged by
+  its rate (12) + the track error to the course, each × the bank scale, at most 10°. Unchanged by
   the redesign.
 - Established on final: within 0.1 nm and 5° for 3 s on the final leg, "Established on final".
 
@@ -299,8 +342,8 @@ Desired pitch = the learned trim − the target descent angle, rate limited at t
   (atan(vertical speed / ground speed), smoothed over 1 s), smoothed over 20 s, so a push or a pull
   barely moves it (6 s until 2026-12-16: a fifth to a third of the pilot's own pitch swings on final
   reached the cue). The first update at 40 kt or more sets it, and it fades at 6 s for the learner's
-  first 6 s, then at the time learned, up to the 20 s; before that the profile's
-  `TypicalApproachAoaDeg` stands in. The live angle of attack is not used, nor the vertical speed's
+  first 6 s, then at the time learned, up to the 20 s; before that one fixed value stands in
+  (`STARTING_LEVEL_ATTITUDE_DEG`, 6°, no aircraft's own). The live angle of attack is not used, nor the vertical speed's
   rate of change (VG-25): the old law built on them moved the command away from a pilot who
   followed it.
 - The mode says where the target descent angle comes from, in the order an approach meets them, and the
@@ -308,15 +351,21 @@ Desired pitch = the learned trim − the target descent angle, rate limited at t
   - **Follow** (deciding, joining while climbing or descending): the aircraft's own pitch, since the
     altitude is ATC's or the pilot's there.
   - **Hold** (joining only, `VisualGuidanceLevelHold`): once the vertical speed has been under 200 fpm
-    for 5 s, the altitude of that update is held: atan(height error / (27 s × ground speed)) either way,
-    within ±2°, so the cue asks back down from above and back up from below (VG-24). A pitch more than
-    1.5° from both the cue the pilot heard (the previous update's) and the learned level attitude ends
-    the hold at once, so a descent ATC clears is never fought, while a pilot who follows the cue, or who
-    keeps the level pitch while the air carries the aircraft off the altitude, is still held (the stage-5
-    final review: the cue alone let go after a 167 ft drift at 140 kt); the next level-off is held the
+    for 5 s, the altitude of that update is held. Above it the cue asks gently back down,
+    atan(height error / (27 s × ground speed)), at most 2° (VG-24); below it, for level flight and never
+    a climb (VG-26, the owner's rule: being low is the pilot's to correct). Two things end the hold, so a
+    descent ATC clears is not fought. A pitch more than 1.5° from both the cue the pilot heard (the
+    previous update's) and the learned level attitude ends it at once. Leaving the altitude at 200 fpm or
+    more for 5 s ends it too, unless the pitch is within 0.5° of the cue: that pilot is following it and
+    sinks for another reason, such as a turn. The second is there because a gentle descent is only about
+    1° of pitch: a PMDG 777 whose descent paused at 3,328 ft (CYUL 24R, 2026-12-22, recorded by a tester)
+    was held there for a minute of the descent that followed, the cue up to 3.5° above its pitch. Replayed
+    through the changed code, the hold lets go after 6 s and asks for no climb, and the cue from 10 nm in
+    is the same. A drift slower than 200 fpm at the level pitch is still held; a faster one cannot be told
+    from a gentle climb or descent made on purpose. The next level-off is held the
     same way. Each decision starts without a
-    hold. In the harness the scripted jets level by the altimeter about 30 ft low and climb back
-    slowly, so the hold takes an altitude about 28 ft under the cleared one (DESC runs,
+    hold. In the harness the scripted jets level by the altimeter about 30 ft low,
+    so the hold takes an altitude about 28 ft under the cleared one (DESC runs,
     `holdDriftMaxFt`); for about 15 s after a level-off from 1,500 fpm the learned trim reads up to
     0.6° high (the flight path lags the pitch), so the cue sits that much above the aircraft.
   - **Plan** (vectoring and the pattern, every leg until established): BA chose the route, so it plans
@@ -394,7 +443,8 @@ Constants and instance fields in `VisualGuidanceManager.cs` and the pure classes
 | `LATERAL_GAIN_TRACKING` | 120.0 | Cross-track error (NM) → bank during precision tracking |
 | `LATERAL_RATE_DAMPING` | 12.0 | Cross-track rate damping (derivative) |
 | `LATERAL_HEADING_GAIN` | 1.0 | Track-error alignment gain |
-| `airspeedReferenceKnots` `[profile]` | 140 | Reference Vref for `sqrt(GS / Vref)` scaling |
+| `BANK_SCALE_SPEED_KT` | 140 kt | The bank scale's speed: every bank term is × √(ground speed ÷ this) (`BankScale`); one number for every aircraft, never an aircraft's Vref |
+| `BANK_SCALE_MIN_SPEED_KT` | 80 kt | The least ground speed the bank scale takes |
 | `maxBankRateDegPerSec` `[profile]` | 3.0 | Cap on commanded bank change rate (deg/sec), applied over the measured frame time |
 | `CROSS_TRACK_RATE_WINDOW_S` | 4.0 s | Time window the cross-track rate (the D term) is measured over, oldest to newest sample |
 | `CROSS_TRACK_RATE_SMOOTHING_PER_SECOND` | 0.85 | Exponential smoothing of that rate, per second (α = 0.85^dt) |
@@ -418,8 +468,9 @@ The vertical path (stage 5) steers a flight path angle: desired pitch = learned 
 | `PathAngleTimeConstantS` | 1 s | The flight path angle's smoothing |
 | `VisualGuidanceVertical.MinGroundSpeedKt` | 40 kt | Below it the angles use 40 kt, and the trim learner skips the sample (a slew, a pause) |
 | `VisualGuidanceTrimLearner.MinValidDeg`, `MaxValidDeg` | −5°, 20° | A trim sample outside this band is a sim glitch and skipped |
-| `LevelVsFpm`, `LevelHoldS` | 200 fpm, 5 s | While joining, under this vertical speed for this long counts as level, and the hold takes that update's altitude |
+| `LevelVsFpm`, `LevelHoldS` | 200 fpm, 5 s | While joining, under this vertical speed for this long counts as level, and the hold takes that update's altitude. While holding, leaving that altitude at this speed or more for this long ends the hold |
 | `HoldBreakPitchDeg` | 1.5° | While holding, a pitch this far from the cue the pilot heard ends the hold: the pilot means it |
+| `HoldFollowingDeg` | 0.5° | A pilot within this of the cue is following it, so leaving the altitude then does not end the hold |
 | `VisualGuidanceVertical.ArrivalBelowDeg` | 0.25° | The plan levels off this far under the path at the join point (159 ft at a jet's 6 nm, 27 ft at a light aircraft's 1 nm) |
 | `VisualGuidanceVertical.FloorBelowPathFt` | 150 ft | Before established the plan is never lower than this under the path at the aircraft's straight-line distance (the owner, 2026-11-02); a jet's plan is this floor all the way in |
 | `VisualGuidanceVertical.LevelOffLeadS` | 20 s | The plan is level for this long of flight before the join point |
@@ -427,12 +478,11 @@ The vertical path (stage 5) steers a flight path angle: desired pitch = learned 
 | `VisualGuidanceVertical.TooLowDeg` | 0.5° | "Too low" below the path by this angle, about where the PAPI shows red; "Too high" adds the same at the gate |
 | `VisualGuidanceVertical.WarningFloorFt` | 60 ft | The warnings never come within this of the path, twice the 30 ft "On path" (`OnPathFt`) |
 | `VisualGuidanceVertical.TooLowRepeatS`, `TooLowRearmFraction` | 10 s, 0.8 | "Too low" is said once more after 10 s if still that low, and armed again back within 80 % of its margin |
-| `typicalApproachAoaDeg` `[profile]` | 6.0° | The trim the learner starts from until its first sample. PMDG 777 overrides to 4.5°. |
+| `STARTING_LEVEL_ATTITUDE_DEG` | 6.0° | The level attitude the trim learner starts from until its first sample, which comes on the first update at 40 kt or more. One fixed number, no aircraft's own. |
 | `maxPitchRateDegPerSec` `[profile]` | 2.5 | Cap on commanded pitch change rate (deg/sec), applied over the measured frame time |
 | `glideslopeAltitudeBiasFt` `[profile]` | 60 *(est.)* | Added to ideal glidepath so VG matches the real ILS (TCH + datum). PMDG 777 = 80 (measured). |
-| `flareAltitudeBiasFt` `[profile]` | 12 *(est.)* | Subtracted from measured altitude before flare/touchdown checks → true gear height. PMDG 777 = 30 (measured). |
+| `flareAltitudeBiasFt` `[profile]` | 12 (an aircraft not read yet) | The wheel offset: subtracted from measured altitude before the flare's checks → true gear height. Each aircraft's is read from its files ("Reading the wheel offset"): 10 to 19 ft. |
 | `flareTriggerWheelHeightFt` `[profile]` | 30 | True gear height by which the flare has started (the backstop of the 4.3 s start). PMDG 777 = 40 (matches autopilot autoland). |
-| `TOUCHDOWN_ALTITUDE_FT` | 5.0 | Touchdown phase entry — true main-gear height (`wheelHeightAGL`) |
 | `FlareStartS` | 4.3 s | The flare starts this long before touchdown, under `FlareEndWheelFt` (FlyByWire's flare law) |
 | `FlarePrepareLeadS` | 4.0 s | "Prepare to flare" is due this long before the flare starts (about 100 ft at 740 fpm) |
 | `FlareCallLeadS` | 1.0 s | "Flare" is due this long before the flare starts (about 65 ft at 740 fpm); until 2026-11-06 `FlareCallS`, 2.5 s before touchdown |
@@ -448,7 +498,7 @@ exception went in stage 6: the flare's cue runs at the profile's pitch rate (VG-
 
 ### Vertical sign
 
-Above the reference (the path on final, BA's plan while vectoring and on the pattern, the held altitude while joining) means a larger target descent angle and a lower desired pitch (VG-24). Below the path or the plan the cue asks for level, never a climb; only the joining hold asks back up, within 2° (VG-26). A height error is + above the path, a descent angle + down, the glide path angle + (3.0): with autothrust holding the speed, less pitch is more descent. The old pitch PID once had this backwards (a leading minus, masked by autopilot tests that kept the error near zero) and would have steered a pilot away from the glideslope; the tests that pin the sign today are named in VG-24. If one fails, work out by hand which way the aircraft has to go; never flip the test.
+Above the reference (the path on final, BA's plan while vectoring and on the pattern, the held altitude while joining) means a larger target descent angle and a lower desired pitch (VG-24). Below the path, the plan or the held altitude the cue asks for level, never a climb (VG-26). A height error is + above the path, a descent angle + down, the glide path angle + (3.0): with autothrust holding the speed, less pitch is more descent. The old pitch PID once had this backwards (a leading minus, masked by autopilot tests that kept the error near zero) and would have steered a pilot away from the glideslope; the tests that pin the sign today are named in VG-24. If one fails, work out by hand which way the aircraft has to go; never flip the test.
 
 ## Tuning Guide
 
