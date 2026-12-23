@@ -86,6 +86,21 @@ public class DevSpeechLogTests
     }
 }
 
+public class DevWebTests
+{
+    [Fact]
+    public void A_masked_box_says_how_much_it_holds_and_anything_else_says_nothing()
+    {
+        Assert.Equal("", DevWeb.MaskedNote(null));
+        Assert.Equal(", masked: holds 0 characters", DevWeb.MaskedNote(0));
+        Assert.Equal(", masked: holds 1 character", DevWeb.MaskedNote(1));
+        var saved = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+        try { Assert.Equal(", masked: holds 1234 characters", DevWeb.MaskedNote(1234)); }
+        finally { System.Globalization.CultureInfo.CurrentCulture = saved; }
+    }
+}
+
 public class DevRequestTests
 {
     [Fact]

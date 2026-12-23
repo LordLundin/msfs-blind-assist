@@ -233,7 +233,9 @@ internal sealed class DevServer
         GET  /web?form=F&control=C&tree=1     a window's web page: the focused element as the screen
                                               reader gets it; tree=1 the page in reading order
         POST /web?form=F&key=K&n=N&shift=1    keys into the page as a keyboard user (Tab, Enter,
-        POST /web?form=F&type=TEXT            Space, arrows...); answers the new focus and what BA said
+        POST /web?form=F&type=TEXT            Space, arrows...); answers the new focus and what BA said.
+                                              type=TEXT&key=Enter types, then presses, in one call; a
+                                              masked (password) box reads value "" and "masked: holds N"
         POST /mouse?do=A&x=X&y=Y             real mouse in the sim, at screenshot pixels. A = move,
                                               click, double, right, hold (ms=), wheel (n=, minus is
                                               down), drag or rdrag (to x2=,y2=). Takes the real
@@ -384,12 +386,14 @@ internal sealed class DevServer
             if (web == null) return "error: " + form.GetType().Name + " has no web page" + (r.Q("control") is { } c ? $" named \"{c}\"" : "");
             if (!post) return r.Flag("tree") ? await DevWeb.TreeAsync(web, Math.Clamp(IntQ(r, "max", 400), 1, 20000)) : await DevWeb.FocusedAsync(web);
 
-            if (r.Q("key") is { } key)
+            // Both in one call: the text, then the key (type=…&key=Enter), with nothing in between.
+            // A box that takes its text only on Enter drops it when it loses the focus first.
+            string? key = r.Q("key"), text = r.Q("type") ?? (r.Body.Length > 0 ? r.Body : null);
+            if (key == null && text == null)
+                return "error: POST needs key= (with n=, shift=1, ctrl=1, alt=1), type= (or the text as the body), or both (typed first)";
+            if (text != null) await DevWeb.TypeAsync(web, text);
+            if (key != null)
                 for (int i = 0, n = Math.Clamp(IntQ(r, "n", 1), 1, 200); i < n; i++) await DevWeb.KeyAsync(web, key, modifiers);
-            else if ((r.Q("type") ?? (r.Body.Length > 0 ? r.Body : null)) is { } text)
-                await DevWeb.TypeAsync(web, text);
-            else
-                return "error: POST needs key= (with n=, shift=1, ctrl=1, alt=1) or type= (or the text as the body)";
 
             await Task.Delay(waitMs);
             string said = _speech.Render(since, out _);
