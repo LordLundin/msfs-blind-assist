@@ -130,7 +130,7 @@ Each area's rules load automatically when Claude reads its code; their full text
 | [variable-system.md](docs/variable-system.md) | The three variable patterns (panel, monitoring, hotkey) | — |
 | [hotkey-system.md](docs/hotkey-system.md) | Adding or changing hotkeys | — |
 | [development.md](docs/development.md) | Dependencies, key files, build output paths and traps, and the Claude Code hooks | claude-tooling |
-| [dev-server.md](docs/dev-server.md) | Checking the running app without a person reporting back: what it said, what a window or the screen reader shows, variables, hotkeys, C# eval (`tools/devserver.sh`, Debug builds only) | dev-server |
+| [dev-server.md](docs/dev-server.md) | Checking the running app yourself: speech, windows, what the screen reader shows, variables, hotkeys, C# eval (`tools/devserver.sh`, Debug builds only) | dev-server |
 | [tooling.md](docs/tooling.md) | Live debugging over the Coherent debugger (`:19999`), the probes in `tools/`, crash diagnosis | coherent-clients, coherent-tooling |
 | [troubleshooting-playbook.md](docs/troubleshooting-playbook.md) | A control "doesn't work": read this FIRST, before calling it broken or unsettable | troubleshooting |
 | [taxi-guidance.md](docs/taxi-guidance.md) | Taxi guidance, runway holds, landing exits and rollout, ground traffic, surroundings, takeoff assist | taxi-routing, taxi-bridge, route-runway-start, taxi-turn-picks, taxiway-holds, cleared-crossings, taxi-graph, taxi-position, runway-holds, runway-end-crossings, hold-abeam, taxi-steering, landing-exits, exit-geometry, landing-rollout, rollout-exit-turn, landing-touchdown, rollout-geometry, runway-vacate, runway-backtrack, runway-entry, ground-traffic, ground-traffic-models, surroundings, scenery-index, taxi-augmentation, takeoff-and-callouts |
@@ -139,9 +139,9 @@ Each area's rules load automatically when Claude reads its code; their full text
 | [weather.md](docs/weather.md) | ActiveSky, the weather radar, METAR readouts, weather announcements | weather |
 | [sayintentions.md](docs/sayintentions.md) | SayIntentions: clearance parsing, the taxi-route import, readouts | sayintentions-clearance, sayintentions-import, sayintentions-gates, sayintentions-readouts, sayintentions-taxi-route |
 | [vatsim.md](docs/vatsim.md) | VATSIM: the vPilot plugin, pipe server, announcement settings | vatsim |
-| [volanta.md](docs/volanta.md) | Extras, Volanta: Volanta's public web map read in a hidden WebView2, the traffic, friends and ATC tabs, logging in | volanta |
+| [volanta.md](docs/volanta.md) | Extras, Volanta: its public web map read in a hidden WebView2; traffic, friends, ATC tabs; logging in | volanta |
 | [updates.md](docs/updates.md) | Release and preview channels, the updater, release workflows, the startup data check | updates |
-| [visual-guidance.md](docs/visual-guidance.md) | Visual landing guidance (dual tone), hand fly, the liftoff handoff | visual-guidance, visual-guidance-runway, guidance-cues |
+| [visual-guidance.md](docs/visual-guidance.md) | Visual guidance, hand fly, liftoff handoff | visual-guidance, visual-guidance-runway, guidance-cues |
 | [audio.md](docs/audio.md) | Which Windows audio endpoint guidance tones play on | audio-output |
 | [fenix-increment-decrement.md](docs/fenix-increment-decrement.md) | Fenix knob and push/pull counters (FCU, EFIS and ISIS baro) | — |
 | [a32nx.md](docs/a32nx.md) | FlyByWire A32NX, Fenix A320, Headwind A330: panels, MCDU, DCDU, cockpit controls | a32nx-fenix, fenix-data, fenix-channel, fenix-channel-displays, fenix-windows, fcu-callouts, tcas-ra, a32nx-mcdu, fbw-arinc |
@@ -160,8 +160,8 @@ Each area's rules load automatically when Claude reads its code; their full text
 | [citation680.md](docs/citation680.md) | Skyward Citation Sovereign+ (C680): vendor L:vars, the four G5000 touchscreens as windows, CAS, synoptics, the vendor EFB; measured variables in [citation680-variables.md](docs/citation680-variables.md) | citation680, citation680-agents, citation680-announce, citation680-cas |
 | [gemini.md](docs/gemini.md) | AI providers (Gemini or Claude): display reads, scene and route description, route briefing | ai-display, route-briefing |
 | [location-data.md](docs/location-data.md) | Output C and Location Info (Shift+L): the offline GeoNames + Natural Earth download, its database and lookups | location-data |
-| [user-guide.md](docs/user-guide.md) | The pilot's user guide in `guide/`: writing it, how the website and the Help menu publish it, the one-page build, the PR line (CORE-19) | user-guide |
-| [sim-tablet.md](docs/sim-tablet.md) | MSFS 2024's own tablet (Extras, In-Sim Tablet, for every aircraft): its reader, input, and the SimBrief import into its Flight Planner | sim-tablet |
+| [user-guide.md](docs/user-guide.md) | The pilot's user guide in `guide/`: writing it, publishing (website, Help menu), the one-page build, the PR line (CORE-19) | user-guide |
+| [sim-tablet.md](docs/sim-tablet.md) | MSFS 2024's own tablet (Extras, In-Sim Tablet): reader, input, SimBrief import | sim-tablet |
 | [sim-toolbar.md](docs/sim-toolbar.md) | MSFS 2024's own toolbar panels (Extras, In-Sim Toolbar): the reader | sim-toolbar |
 
 ## Adding or changing a rule
