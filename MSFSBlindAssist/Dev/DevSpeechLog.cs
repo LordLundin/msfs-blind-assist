@@ -8,25 +8,40 @@ namespace MSFSBlindAssist.Dev;
 /// Thread-safe ring buffer of the lines the app handed to its announcer, so the developer
 /// driver (which cannot hear the screen reader) can read back what was said. Every line has
 /// a stable, ever-increasing index; a reader passes the cursor it was last given and gets
-/// only what is new, even after older lines have been evicted.
+/// only what is new, even after older lines have been evicted. Every line can also go to a
+/// sink as it arrives (the server's speech file), so a flight nobody polled is still on disk.
 /// </summary>
 internal sealed class DevSpeechLog
 {
-    public const int DefaultCapacity = 1000;
+    /// <summary>
+    /// Lines kept in memory. A 2-hour flight spoke about 2,400 lines (2026-12-23), so this holds
+    /// a day of flying; the ring is one array of small structs, the texts are the cost (a few MB).
+    /// </summary>
+    public const int DefaultCapacity = 50000;
 
     private readonly record struct Entry(DateTime Time, SpeechKind Kind, string Text);
 
     private readonly object _lock = new();
-    private readonly List<Entry> _lines = new();
-    private readonly int _capacity;
-    private long _base; // global index of _lines[0]
+    private readonly Entry[] _ring;
+    private readonly Action<string>? _sink;
+    private int _start;  // position in _ring of the oldest line kept
+    private int _count;
+    private long _base;  // global index of the oldest line kept
 
-    public DevSpeechLog(int capacity = DefaultCapacity) => _capacity = Math.Max(1, capacity);
+    /// <param name="sink">
+    /// Gets every recorded line as <c>index kind: text</c> (no time: the sink stamps its own),
+    /// in index order. It is called under the log's lock, so it must not block.
+    /// </param>
+    public DevSpeechLog(int capacity = DefaultCapacity, Action<string>? sink = null)
+    {
+        _ring = new Entry[Math.Max(1, capacity)];
+        _sink = sink;
+    }
 
     /// <summary>The index the next line will receive; pass it as <c>since</c> to wait for new lines only.</summary>
     public long Next
     {
-        get { lock (_lock) return _base + _lines.Count; }
+        get { lock (_lock) return _base + _count; }
     }
 
     public void Add(SpeechKind kind, string text, DateTime time)
@@ -34,11 +49,24 @@ internal sealed class DevSpeechLog
         if (string.IsNullOrEmpty(text)) return;
         lock (_lock)
         {
-            _lines.Add(new Entry(time, kind, text));
-            if (_lines.Count > _capacity)
+            long index = _base + _count;
+            var entry = new Entry(time, kind, text);
+            if (_count < _ring.Length)
             {
-                _lines.RemoveAt(0);
+                _ring[(_start + _count) % _ring.Length] = entry;
+                _count++;
+            }
+            else
+            {
+                _ring[_start] = entry;
+                _start = (_start + 1) % _ring.Length;
                 _base++;
+            }
+            if (_sink != null)
+            {
+                // A failing sink must never cost the line its place in the buffer, or speech itself.
+                try { _sink(index.ToString(CultureInfo.InvariantCulture) + " " + KindLabel(kind) + ": " + Flat(text)); }
+                catch { }
             }
         }
     }
@@ -53,7 +81,7 @@ internal sealed class DevSpeechLog
     {
         lock (_lock)
         {
-            long end = _base + _lines.Count;
+            long end = _base + _count;
             var sb = new StringBuilder();
             if (since < _base)
             {
@@ -63,16 +91,18 @@ internal sealed class DevSpeechLog
             }
             for (long i = since; i < end; i++)
             {
-                var e = _lines[(int)(i - _base)];
+                var e = _ring[(int)((_start + (i - _base)) % _ring.Length)];
                 sb.Append(i).Append(' ')
                   .Append(e.Time.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture)).Append(' ')
                   .Append(KindLabel(e.Kind)).Append(": ")
-                  .Append(e.Text.Replace("\r", " ").Replace("\n", " ")).Append('\n');
+                  .Append(Flat(e.Text)).Append('\n');
             }
             next = end;
             return sb.ToString();
         }
     }
+
+    private static string Flat(string text) => text.Replace("\r", " ").Replace("\n", " ");
 
     public static string KindLabel(SpeechKind kind) => kind switch
     {

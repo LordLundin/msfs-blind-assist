@@ -39,6 +39,43 @@ public class DevSpeechLogTests
     }
 
     [Fact]
+    public void The_ring_keeps_the_newest_lines_in_order_across_many_wraps()
+    {
+        var log = new DevSpeechLog(capacity: 3);
+        for (int i = 0; i < 11; i++) log.Add(SpeechKind.Polite, "line " + i, T);
+
+        Assert.Equal("8 14:03:07.250 say: line 8\n9 14:03:07.250 say: line 9\n10 14:03:07.250 say: line 10\n", log.Render(8, out long next));
+        Assert.Equal(11, next);
+        Assert.StartsWith("# 8 older line(s) evicted\n8 ", log.Render(0, out _));
+    }
+
+    [Fact]
+    public void A_long_flight_fits_without_eviction()
+    {
+        // 2026-12-23: a 2-hour flight spoke about 2,400 lines and the 1,000-line buffer lost 1,440.
+        var log = new DevSpeechLog();
+        for (int i = 0; i < 20000; i++) log.Add(SpeechKind.Polite, "x", T);
+        Assert.StartsWith("0 ", log.Render(0, out long next));
+        Assert.Equal(20000, next);
+    }
+
+    [Fact]
+    public void Every_line_reaches_the_sink_evicted_or_not_and_a_failing_sink_loses_nothing()
+    {
+        var file = new List<string>();
+        var log = new DevSpeechLog(capacity: 2, sink: file.Add);
+        log.Add(SpeechKind.Interrupt, "Heading 270", T);
+        log.Add(SpeechKind.Suppressed, "a\r\nb", T);
+        log.Add(SpeechKind.Polite, "", T);
+        log.Add(SpeechKind.Queued, "Gear down", T);
+        Assert.Equal(new[] { "0 INTERRUPT: Heading 270", "1 suppressed: a  b", "2 queue: Gear down" }, file);
+
+        var broken = new DevSpeechLog(sink: _ => throw new IOException("disk full"));
+        broken.Add(SpeechKind.Polite, "still here", T);
+        Assert.Contains("still here", broken.Render(0, out _));
+    }
+
+    [Fact]
     public void Empty_text_is_not_recorded_and_newlines_are_flattened()
     {
         var log = new DevSpeechLog();

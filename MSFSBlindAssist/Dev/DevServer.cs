@@ -74,10 +74,17 @@ internal sealed class DevServer
     public const string TokenFile = "devserver.token";
     public const string PortFile = "devserver.port";
 
+    /// <summary>The speech file's channel name: <c>dev_speech.log</c> in the logs folder ([CORE-14], [CORE-15]).</summary>
+    public const string SpeechChannel = "dev_speech";
+
     private static DevServer? _instance;
 
+    // Every spoken line also goes to a file, so a long flight's speech is there afterwards
+    // whether or not anyone polled /speech; the log writer rotates it like every other log.
+    private static readonly LogChannel SpeechFile = Log.Channel(SpeechChannel);
+
     private readonly IDevHost _host;
-    private readonly DevSpeechLog _speech = new();
+    private readonly DevSpeechLog _speech = new(sink: SpeechFile.Info);
     private readonly string _token;
     private readonly DevEval _eval;
     private readonly DevCamera _camera = new();
@@ -122,6 +129,8 @@ internal sealed class DevServer
             File.WriteAllText(Path.Combine(Folder, TokenFile), server._token);
             File.WriteAllText(Path.Combine(Folder, PortFile), server._http.Port.ToString(CultureInfo.InvariantCulture));
 
+            // Line indexes start at 0 with every start: the marker says where one run's begin.
+            SpeechFile.Info($"---- developer server started, pid {Environment.ProcessId}, version {Services.AppVersion.DisplayString}; line indexes start at 0 ----");
             DevSpeechTap.Observer = (kind, text) => server._speech.Add(kind, text, DateTime.Now);
             // A driver that launches the app itself can start it quiet, so it does not talk
             // over the person at the keyboard; /quiet?on=0 turns speech back on.
@@ -187,6 +196,7 @@ internal sealed class DevServer
         GET  /health                          liveness (no token needed)
         GET  /speech?since=N&wait=MS          lines the app spoke since cursor N; wait= holds the
                                               request up to MS ms for a new line. Last line: "next N".
+                                              Every line is also in logs\dev_speech.log
         POST /quiet?on=1|0                    record speech but do not speak it (off by default)
         GET  /state                           aircraft, connection, version
         GET  /forms                           open windows, by index
