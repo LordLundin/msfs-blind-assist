@@ -103,7 +103,9 @@ missing.
 A fork has no `LAYOUTS_DEPLOY_KEY`, so with the secret empty both workflows skip that checkout and
 run `tools/fork-layouts.sh` instead: it takes the `layouts` folder from the parent repository's
 newest published ZIP (the rolling preview while one stands, else the latest release) into the same
-`layout-store` folder, and the bundle step checks it as it checks the store. A repository with
+`layout-store` folder, with the same ZIP's `a350-display` folder filed under
+`a350-display/<contract version>/` (the version read from `A350EngineContract.Version`'s source),
+and the bundle steps check them as they check the store. A repository with
 neither the key nor a parent fails the run.
 
 Both workflows build with `-p:UpdateRepository=${{ github.repository }}`, which the csproj writes

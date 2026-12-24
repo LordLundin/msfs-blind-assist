@@ -4,8 +4,10 @@
 # For a fork, which has no deploy key for the layouts store (UPD-10): fills <store folder> with the
 # layouts folder of the parent repository's newest published ZIP, the rolling preview while one
 # exists (release.yml deletes it when a release is cut, so a standing preview is newer than the latest
-# release), else the latest release. The workflow's LayoutBundle step then checks every file loads in
-# this build, exactly as it does for the store. Needs gh with GH_TOKEN, and GITHUB_REPOSITORY.
+# release), else the latest release, and with the iniBuilds A350's closed display component from the
+# same ZIP, filed under a350-display/<this build's contract version>/ as the store files it (UPD-11).
+# The workflow's LayoutBundle steps then check every file loads in this build, exactly as they do for
+# the store. Needs gh with GH_TOKEN, and GITHUB_REPOSITORY.
 set -euo pipefail
 
 store="${1:?usage: fork-layouts.sh <store folder>}"
@@ -37,6 +39,20 @@ if [ ! -d "$work/x/layouts" ]; then
     exit 1
 fi
 
+if [ ! -d "$work/x/a350-display" ]; then
+    echo "::error::$parent's $tag ZIP has no a350-display folder (UPD-11)."
+    exit 1
+fi
+
+# The contract version this build was compiled against, read from the contract's own source.
+contract=$(sed -n 's/.*public const int Version = \([0-9][0-9]*\);.*/\1/p' MSFSBlindAssist.A350Display/IA350DisplayEngine.cs | head -n 1)
+if [ -z "$contract" ]; then
+    echo "::error::A350EngineContract.Version not found in MSFSBlindAssist.A350Display/IA350DisplayEngine.cs."
+    exit 1
+fi
+
 rm -rf "$store"
 mv "$work/x/layouts" "$store"
+mkdir -p "$store/a350-display"
+mv "$work/x/a350-display" "$store/a350-display/$contract"
 find "$store" -type f | sort
