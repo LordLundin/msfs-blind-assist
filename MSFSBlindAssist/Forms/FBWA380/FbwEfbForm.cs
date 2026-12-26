@@ -1027,14 +1027,16 @@ public class FbwEfbForm : Form
     {
         return _shownPage + "" + string.Join("",
             _shown.Select(e => e.Index + "|" + (e.ControlType ?? "") + "|" + e.Clickable + "|" + e.Tag + "|" + e.Text + "|" + e.Secret + "|" + e.Key
-                // A box turning sensitive is built again with its value-free handler, and a list's note is part of its name here.
-                + "|" + e.Sensitive + "|" + e.ValueNote));
+                // A box turning sensitive or masked is built again with its value-free handler, and a list's note is part of its name here.
+                + "|" + e.Sensitive + "|" + e.Masked + "|" + e.ValueNote));
     }
 
     /// <summary>Whether what the window sends and says of a box stays value-free: a protected box (Secret) and an account box read
-    /// in plain (Sensitive: the A350 tablet's 3rd Party boxes while its Streamer Mode is off, [A350-12]). Its set carries the
-    /// secret flag and its confirmation says a length, never the text: every announcement is logged. Internal for the tests.</summary>
-    internal static bool ValueFree(EFBElement el) => el.Secret || el.Sensitive;
+    /// in plain (Sensitive: the A350 tablet's 3rd Party boxes while its Streamer Mode is off, [A350-12]), and a box the device shows
+    /// masked (Masked: the C680's SimBrief ID and ACARS keys). Its set carries the secret flag and its confirmation says a length,
+    /// never the text: every announcement is logged. Decided here alone, as <see cref="SetRefusal"/> asks it too: a masked box
+    /// called value-free only where it is typed into would have every set refused. Internal for the tests.</summary>
+    internal static bool ValueFree(EFBElement el) => el.Secret || el.Sensitive || el.Masked;
 
     /// <summary>What list mode says once Enter sets a field: its new value, except a secret's (the A350 OIS's IDs under
     /// STREAMER MODE, a password; and a box that is <see cref="ValueFree"/>), whose length alone is said (review 2026-10-29,
