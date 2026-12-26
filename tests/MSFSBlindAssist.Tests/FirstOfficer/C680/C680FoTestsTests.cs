@@ -25,6 +25,10 @@ public class C680FoTestsTests
         public IReadOnlyList<string>? Cas { get; set; } = Array.Empty<string>();
         public IReadOnlyList<C680ChecklistPage>? NormalChecklists { get; set; }
         public Task<bool> WriteAsync(string key, int value) { Writes.Add((key, value)); OnWrite?.Invoke(key, value); return Task.FromResult(true); }
+        public const string Trim = "trim";
+        public readonly List<double> TrimWrites = new();
+        public string? PitchTrimKey => Trim;
+        public Task<bool> SetPitchTrimAsync(double degrees) { TrimWrites.Add(degrees); Values[Trim] = degrees; return Task.FromResult(true); }
         public double Read(string field) => Values.TryGetValue(field, out var v) ? v : double.NaN;
         public void Refresh(IEnumerable<string> keys) { }
         public void Say(string text) => Said.Add(text);
@@ -92,6 +96,28 @@ public class C680FoTestsTests
         Assert.Equal(new[] { ("C680_AP_MASTER", 1), ("C680_AP_DISC", 1), ("C680_AP_FD_L", 0) }, host.Writes);
         Assert.Equal(new[] { "Autopilot test: passed." }, host.Said);
     }
+
+    // ESGG, 2026-12-26: the engaged autopilot trimmed 2.2 to just under the takeoff band's 2.0.
+    [Theory]
+    [InlineData(1.97, "Autopilot test: passed. Trim back to 2.2 nose up, takeoff band.")]
+    [InlineData(2.2, "Autopilot test: passed.")]
+    public async Task The_autopilot_test_puts_a_trim_the_autopilot_moved_back(double moved, string said)
+    {
+        var host = new FakeHost();
+        host.Values["C680_AP_FD_L"] = 1; host.Values["C680_AP_FD_R"] = 1; host.Values[FakeHost.Trim] = 2.2;
+        host.OnWrite = (k, v) =>
+        {
+            if (k == "C680_AP_MASTER") { host.Values["C680_AP_MASTER"] = 1; host.Values[FakeHost.Trim] = moved; }
+            if (k == "C680_AP_DISC") host.Values["C680_AP_MASTER"] = 0;
+        };
+        Assert.True(await C680FoTests.RunAsync(C680FoTests.Autopilot, host, CancellationToken.None));
+        Assert.Equal(moved == 2.2 ? Array.Empty<double>() : new[] { 2.2 }, host.TrimWrites);
+        Assert.Equal(new[] { said }, host.Said);
+    }
+
+    [Fact]
+    public void A_trim_that_did_not_go_back_is_said_where_it_is()
+        => Assert.Equal(" Trim not put back, now 1.9 nose up.", C680FoTests.TrimBackWords(2.2, 1.9));
 
     [Fact]
     public async Task The_pitot_check_is_skipped_while_the_cas_is_unread()
@@ -325,7 +351,7 @@ public class C680FoTestsTests
     public async Task A_stop_inside_the_autopilot_test_disconnects_it_and_puts_the_flight_directors_back()
     {
         var host = new FakeHost();
-        host.Values["C680_AP_FD_L"] = 0; host.Values["C680_AP_FD_R"] = 1;
+        host.Values["C680_AP_FD_L"] = 0; host.Values["C680_AP_FD_R"] = 1; host.Values[FakeHost.Trim] = 2.2;
         using var stop = new CancellationTokenSource();
         host.OnWrite = (k, v) =>
         {
@@ -333,6 +359,7 @@ public class C680FoTestsTests
         };
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => C680FoTests.RunAsync(C680FoTests.Autopilot, host, stop.Token));
         Assert.Equal(new[] { ("C680_AP_MASTER", 1), ("C680_AP_DISC", 1), ("C680_AP_FD_L", 0) }, host.Writes);
+        Assert.Equal(new[] { 2.2 }, host.TrimWrites);
         Assert.Empty(host.Said);
     }
 

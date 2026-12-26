@@ -105,7 +105,7 @@ Added 2026-12-16 (the owner: the tests the First Officer can run and read are it
 | Oxygen pressure check | Preparation | none | the bottles in psi, said with the vendor table's full pressure for the outside temperature; no pass or fail, since the table is a servicing table and the aircraft as loaded reads about half of it |
 | APU: on, fire test | APU Start | APU knob to On | the APU FIRE light on (about 2.7 s) then out (by 5.7 s) |
 | Touchscreen system tests | APU Start | the System Tests page's buttons (FOC-4) | each test's result on the page |
-| Autopilot test | After Start | AP on, the yoke disconnect, the flight directors put back as found | engaged, then off, and the CAS AP FAIL advisory: the autopilot engages even with AP FAIL posted, so AP FAIL decides |
+| Autopilot test | After Start | AP on, the yoke disconnect, the flight directors and the pitch trim put back as found (the trim since 2026-12-26: the engaged autopilot trims, 2.2 to about 2.0 degrees at ESGG, under the takeoff band, and NO TAKEOFF came on the roll) | engaged, then off, and the CAS AP FAIL advisory: the autopilot engages even with AP FAIL posted, so AP FAIL decides |
 | Pitot heat check | Before Takeoff | none | the CAS P/S COLD advisory gone (it clears about 0.25 s after both buttons go on) |
 
 The watches ask the simulator for fresh reads every 250 ms, so a lamp lit for a second is not missed between the window's 1 Hz polls. Not measured: the System Tests' run times (30 s is assumed to cover every timed test), MSFS 2024.

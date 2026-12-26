@@ -7,6 +7,10 @@ internal interface IC680TestHost
 {
     /// <summary>One control through the definition's own write (FOC-1), paced like every other write.</summary>
     Task<bool> WriteAsync(string key, int value);
+    /// <summary>The pitch trim's row, in degrees, for <see cref="Read"/>; null when not known.</summary>
+    string? PitchTrimKey { get; }
+    /// <summary>The pitch trim to an exact position, in degrees, through the panel's own typed write.</summary>
+    Task<bool> SetPitchTrimAsync(double degrees);
     /// <summary>A field as the evaluator reads it (NaN unread).</summary>
     double Read(string field);
     /// <summary>Asks the simulator for these rows now, so a short lamp is not missed between the window's 1 Hz polls.</summary>
@@ -53,6 +57,8 @@ internal static class C680FoTests
     /// <summary>How long the autopilot may take to engage, and to drop after the yoke disconnect.</summary>
     public const int AutopilotWatchMs = 5000;
     public const int WatchStepMs = 250;
+    /// <summary>How long the pitch trim is given to read where the autopilot left it, then where the test put it back.</summary>
+    public const int TrimWatchMs = 1500;
     /// <summary>How long the breakers may take to be read (they arrive about once a second), and how many pulled ones are named.</summary>
     public const int BreakersReadMs = 3000, BreakersNamed = 5;
 
@@ -205,6 +211,11 @@ internal static class C680FoTests
     {
         // The flight directors as found: engaging the autopilot turns them on, and they are put back after.
         double fdL = host.Read("C680_AP_FD_L"), fdR = host.Read("C680_AP_FD_R");
+        // The pitch trim as found: an engaged autopilot trims, and a test left the trim under the takeoff band (2.2 to
+        // about 2.0 degrees, then NO TAKEOFF on the roll: ESGG, 2026-12-26).
+        string[] trimKeys = host.PitchTrimKey is { } key ? new[] { key } : Array.Empty<string>();
+        double trim = trimKeys.Length > 0 ? host.Read(trimKeys[0]) : double.NaN;
+        string trimWords = "";
         if (!await host.WriteAsync("C680_AP_MASTER", 1)) return false;
         bool engaged = false, off = false, disconnected = false;
         try
@@ -215,19 +226,42 @@ internal static class C680FoTests
                 disconnected = true;
                 await host.WriteAsync("C680_AP_DISC", 1);
                 await Watch(host, new[] { "C680_AP_MASTER" }, AutopilotWatchMs, () => off = host.Read("C680_AP_MASTER") < 0.5, stop);
+                // Not while the autopilot holds the trim. The trim is read once more first: its row comes once a second.
+                if (off && !double.IsNaN(trim))
+                {
+                    await Watch(host, trimKeys, TrimWatchMs, () => false, stop);
+                    if (!SameTrim(host.Read(trimKeys[0]), trim))
+                    {
+                        await host.SetPitchTrimAsync(trim);
+                        await Watch(host, trimKeys, TrimWatchMs, () => SameTrim(host.Read(trimKeys[0]), trim), stop);
+                        trimWords = TrimBackWords(trim, host.Read(trimKeys[0]));
+                    }
+                }
             }
         }
         finally
         {
             // A Stop inside the test puts back what it changed: the autopilot it engaged is disconnected with the
-            // yoke button (unless that press was made or the autopilot was seen off), and the flight directors as found.
+            // yoke button (unless that press was made or the autopilot was seen off), and the trim and the flight
+            // directors as found.
             if (stop.IsCancellationRequested && !disconnected && !off) await host.WriteAsync("C680_AP_DISC", 1);
+            if (stop.IsCancellationRequested && !double.IsNaN(trim)) await host.SetPitchTrimAsync(trim);
             if (fdL < 0.5) await host.WriteAsync("C680_AP_FD_L", 0);
             if (fdR < 0.5) await host.WriteAsync("C680_AP_FD_R", 0);
         }
-        host.Say(AutopilotResult(engaged, off, C680FoStateEvaluator.CasAbsent(host.Cas, C680FoStateEvaluator.CasMessage.AutopilotFail)));
+        host.Say(AutopilotResult(engaged, off, C680FoStateEvaluator.CasAbsent(host.Cas, C680FoStateEvaluator.CasMessage.AutopilotFail)) + trimWords);
         return true;
     }
+
+    /// <summary>Within the write's own step: under a twentieth of a degree. Unread is not the same. Pure.</summary>
+    internal static bool SameTrim(double degrees, double wanted) => Math.Abs(degrees - wanted) < 0.05;
+
+    /// <summary>After the test moved the trim: " Trim back to 2.2 nose up, takeoff band." or, when it did not go back, where it
+    /// reads now. The trim's own row is kept quiet for the write, and had just said the moved value. Pure.</summary>
+    internal static string TrimBackWords(double wanted, double now)
+        => SameTrim(now, wanted) ? $" Trim back to {C680Trim.StabilizerWords(wanted, onGround: true)}."
+            : double.IsNaN(now) ? " Trim not put back."
+            : $" Trim not put back, now {C680Trim.StabilizerWords(now, onGround: true)}.";
 
     /// <summary>
     /// The autopilot test: its own self-test result is the CAS AP FAIL advisory (measured 2026-12-16: the autopilot
