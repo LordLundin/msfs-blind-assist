@@ -273,7 +273,13 @@ public sealed class C680FoActionExecutor : IFoActionExecutor, IC680TestHost
 
     // ---- IC680TestHost: what a test uses, called while its dispatch holds the gate ----
 
-    async Task<bool> IC680TestHost.WriteAsync(string key, int value)
+    Task<bool> IC680TestHost.WriteAsync(string key, int value) => TestWriteAsync(key, value);
+
+    string? IC680TestHost.PitchTrimKey => _state?.PitchTrimReadingKey;
+
+    Task<bool> IC680TestHost.SetPitchTrimAsync(double degrees) => TestWriteAsync(C680FoStateEvaluator.PitchTrimSetKey, degrees);
+
+    private async Task<bool> TestWriteAsync(string key, double value)
     {
         await PaceAsync();
         var sc = _sc;
