@@ -119,7 +119,7 @@ public static class RouteRunwayStart
             // starts on it [RTE-23], and rolling to the next exit would only bring the aircraft back
             // along the parallel. A cleared parallel across the grass strip is not: the pre-snap would
             // aim straight over the grass at it.
-            if (firstCleared != null && node.TaxiwayNames.Contains(firstCleared)
+            if (firstCleared != null && node.IsOn(firstCleared)
                 && Math.Abs(lateral) <= runway.HalfWidthMeters + ClearedEdgeMarginMeters
                 && TaxiGraph.FastDistanceMeters(lat, lon, node.Latitude, node.Longitude) <= TaxiLeadIn.TriggerMeters)
                 return Array.Empty<TaxiNode>();
@@ -135,7 +135,7 @@ public static class RouteRunwayStart
                 continue;
             }
             ahead.Add((node, forward));
-            if (firstCleared != null && forward < clearedAt && node.TaxiwayNames.Contains(firstCleared))
+            if (firstCleared != null && forward < clearedAt && node.IsOn(firstCleared))
             {
                 clearedAt = forward;
                 cleared = node;

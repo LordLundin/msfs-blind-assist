@@ -30,4 +30,13 @@ public static class RouteStartAnchorLaw
     /// <summary>Whether a node ahead at <paramref name="aheadMetres"/> replaces a nearest node behind at <paramref name="nearestMetres"/>.</summary>
     public static bool Prefer(double nearestMetres, double aheadMetres)
         => aheadMetres <= nearestMetres + AheadExtraMetres;
+
+    /// <summary>
+    /// Whether a route with no clearance starts at the nearest node although a node lies ahead: the one
+    /// ahead is a far start (<see cref="RouteStartGate.FAR_START_WARN_M"/>) and not nearly as close. The tone
+    /// can only point straight at a start node, so ESGG 2026-12-26 led from the stands at a node 224 m away
+    /// across the apron while a mapped stand lead-in lay 40 m behind the nose.
+    /// </summary>
+    public static bool NearestReplacesFarAhead(double nearestMetres, double aheadMetres)
+        => aheadMetres > RouteStartGate.FAR_START_WARN_M && !Prefer(nearestMetres, aheadMetres);
 }

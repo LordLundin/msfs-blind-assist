@@ -243,7 +243,7 @@ public static class RouteTaxiwaySequence
         string a, string b)
     {
         static bool Both(TaxiNode? n, string a, string b)
-            => n?.TaxiwayNames != null && n.TaxiwayNames.Contains(a) && n.TaxiwayNames.Contains(b);
+            => n?.TaxiwayNames != null && n.IsOn(a) && n.IsOn(b);
         for (int s = lastOfFirst; s < firstOfNext; s++)
             if (Both(segments[s].ToNode, a, b)) return true;
         return Both(segments[firstOfNext].FromNode, a, b);

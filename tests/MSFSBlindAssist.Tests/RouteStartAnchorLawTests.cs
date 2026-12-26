@@ -27,4 +27,11 @@ public class RouteStartAnchorLawTests
     [InlineData(20.0, 81.0, false)]   // further than that: the node behind stays
     public void A_node_ahead_wins_only_when_nearly_as_close(double nearest, double ahead, bool prefer)
         => Assert.Equal(prefer, RouteStartAnchorLaw.Prefer(nearest, ahead));
+
+    [Theory]
+    [InlineData(40.0, 224.0, true)]     // ESGG stands: the lead-in 40 m behind, not a node 224 m across the apron
+    [InlineData(40.0, 150.0, false)]    // not a far start yet
+    [InlineData(196.0, 237.0, false)]   // nearly as close: ahead stays
+    public void The_nearest_node_replaces_only_a_far_one_ahead(double nearest, double ahead, bool replaces)
+        => Assert.Equal(replaces, RouteStartAnchorLaw.NearestReplacesFarAhead(nearest, ahead));
 }

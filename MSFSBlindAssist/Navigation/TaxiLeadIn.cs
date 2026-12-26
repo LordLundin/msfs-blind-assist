@@ -72,8 +72,8 @@ public static class TaxiLeadIn
     // whole 2.2 km route was measured as lead-in, rejected, and the route started 550 m away).
     private static int SegmentsBeforeJunction(TaxiRoute route, string taxiway)
     {
-        if (route.Segments.Count == 0 || route.Segments[0].FromNode.TaxiwayNames.Contains(taxiway)) return 0;
-        int arrival = route.Segments.FindIndex(s => s.ToNode.TaxiwayNames.Contains(taxiway));
+        if (route.Segments.Count == 0 || route.Segments[0].FromNode.IsOn(taxiway)) return 0;
+        int arrival = route.Segments.FindIndex(s => s.ToNode.IsOn(taxiway));
         return arrival < 0 ? route.Segments.Count : arrival + 1;
     }
 
@@ -94,10 +94,10 @@ public static class TaxiLeadIn
     public static bool DoublesBackAtUndrivenStart(TaxiRoute route, string firstClearedTaxiway)
     {
         var segments = route.Segments;
-        if (segments.Count == 0 || segments[0].FromNode.TaxiwayNames.Contains(firstClearedTaxiway)) return false;
+        if (segments.Count == 0 || segments[0].FromNode.IsOn(firstClearedTaxiway)) return false;
         if (segments.Any(s => s.TaxiwayName.Equals(firstClearedTaxiway, StringComparison.OrdinalIgnoreCase))) return false;
 
-        int arrival = segments.FindIndex(s => s.ToNode.TaxiwayNames.Contains(firstClearedTaxiway));
+        int arrival = segments.FindIndex(s => s.ToNode.IsOn(firstClearedTaxiway));
         if (arrival < 0 || arrival + 1 >= segments.Count) return false;
 
         double turn = Math.Abs(segments[arrival + 1].BearingDegrees - segments[arrival].BearingDegrees) % 360.0;
@@ -113,7 +113,24 @@ public static class TaxiLeadIn
     public static bool IsAcceptable(double leadInDistanceMeters, double gapMeters, string? fallbackReason)
     {
         if (!string.IsNullOrEmpty(fallbackReason)) return false;
-        return leadInDistanceMeters <= gapMeters * MaxRatio + MaxPadMeters;
+        return WithinDetourBound(leadInDistanceMeters, gapMeters);
+    }
+
+    /// <summary>The dead-end / loop guard alone: a mapped way this long is still a sensible lead-in.</summary>
+    public static bool WithinDetourBound(double leadInDistanceMeters, double gapMeters)
+        => leadInDistanceMeters <= gapMeters * MaxRatio + MaxPadMeters;
+
+    /// <summary>
+    /// Whether a mapped lead-in can be put in front of a route that starts on the cleared taxiway: the
+    /// two meet, and the aircraft does not have to turn back on itself where they do.
+    /// </summary>
+    public static bool JoinsWithoutTurningBack(TaxiRoute leadInLeg, TaxiRoute onTaxiway)
+    {
+        if (leadInLeg.Segments.Count == 0 || onTaxiway.Segments.Count == 0) return false;
+        if (leadInLeg.Segments[^1].ToNode.NodeId != onTaxiway.Segments[0].FromNode.NodeId) return false;
+        double turn = Math.Abs(onTaxiway.Segments[0].BearingDegrees - leadInLeg.Segments[^1].BearingDegrees) % 360.0;
+        if (turn > 180.0) turn = 360.0 - turn;
+        return turn < DoubleBackTurnDegrees;
     }
 
     /// <summary>

@@ -14,6 +14,14 @@ public class TaxiEdge
     public double BearingDegrees { get; set; }
     public double WidthFeet { get; set; }
     public string PathType { get; set; } = "";
+
+    /// <summary>Taxiways this piece also is by its online name, while <see cref="TaxiwayName"/> keeps the scenery's (TaxiGraph.OnlineNames.cs).</summary>
+    public IReadOnlyList<string> OnlineNames { get; set; } = Array.Empty<string>();
+
+    /// <summary>Whether the piece is part of the taxiway, by the scenery's name or its online one: what a clearance asks.</summary>
+    public bool IsOn(string? taxiway)
+        => TaxiwayName.Equals(taxiway, StringComparison.OrdinalIgnoreCase)
+           || (OnlineNames.Count > 0 && OnlineNames.Contains(taxiway, StringComparer.OrdinalIgnoreCase));
 }
 
 /// <summary>
@@ -536,6 +544,11 @@ public partial class TaxiGraph
         var standNodes = new HashSet<int>();
         var holdShortNodes = new HashSet<int>();
 
+        // For ApplyOnlineNames below: the pieces with an online name beside their own, and every name the
+        // scenery itself uses.
+        var aliasedPieces = new List<(TaxiEdge Forward, TaxiEdge Reverse, List<string> Aliases)>();
+        var sceneryNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var path in paths)
         {
             // Defense-in-depth: trim here in case the path was constructed directly
@@ -591,6 +604,11 @@ public partial class TaxiGraph
             graph.AddEdge(fwdEdge);
             graph.AddEdge(revEdge);
 
+            if (path.Aliases is { Count: > 0 } && !path.NameFromOnlineSource && name.Length > 0)
+                aliasedPieces.Add((fwdEdge, revEdge, path.Aliases));
+            if (!path.NameFromOnlineSource && name.Length > 0)
+                sceneryNames.Add(MSFSBlindAssist.Services.TaxiAugment.TaxiDataMerger.NormalizeTaxiwayName(name));
+
             // Register taxiway name to nodes
             if (!string.IsNullOrEmpty(name))
             {
@@ -644,6 +662,8 @@ public partial class TaxiGraph
                 }
             }
         }
+
+        graph.ApplyOnlineNames(aliasedPieces, sceneryNames);
 
         // Before the parking pass below can overwrite Type (see _navdataHoldShortNodeIds).
         graph._navdataHoldShortNodeIds = holdShortNodes;
@@ -1420,7 +1440,7 @@ public partial class TaxiGraph
             if (!Adjacency.TryGetValue(nodeId, out var edges)) continue;
             foreach (var e in edges)
             {
-                if (!string.Equals(e.TaxiwayName, taxiwayName, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!e.IsOn(taxiwayName)) continue;
                 if (!Nodes.TryGetValue(e.FromNodeId, out var a) ||
                     !Nodes.TryGetValue(e.ToNodeId, out var b)) continue;
                 if (a.Type == TaxiNodeType.Parking || b.Type == TaxiNodeType.Parking) continue;
@@ -1561,6 +1581,7 @@ public partial class TaxiGraph
 
         if (!string.IsNullOrEmpty(fwd.TaxiwayName))
             RegisterTaxiwayNode(fwd.TaxiwayName, newId);
+        foreach (string online in fwd.OnlineNames) AddOnlineNode(online, newId);
 
         double distA = FastDistanceMeters(a.Latitude, a.Longitude, lat, lon);
         double distB = FastDistanceMeters(lat, lon, b.Latitude, b.Longitude);
@@ -1601,6 +1622,7 @@ public partial class TaxiGraph
             BearingDegrees = bearing,
             WidthFeet = src.WidthFeet,
             PathType = src.PathType,
+            OnlineNames = src.OnlineNames,
         };
     }
 
@@ -2057,7 +2079,9 @@ public partial class TaxiGraph
     {
         if (string.IsNullOrEmpty(name))
             return Array.Empty<int>();
-        return _taxiwayNodeIndex.TryGetValue(name, out var nodes) ? nodes : Array.Empty<int>();
+        IReadOnlyList<int> stored = _taxiwayNodeIndex.TryGetValue(name, out var nodes) ? nodes : Array.Empty<int>();
+        // Pieces that carry the name online only (TaxiGraph.OnlineNames.cs) follow the stored ones.
+        return _onlineNameNodes.TryGetValue(name, out var online) ? stored.Union(online).ToList() : stored;
     }
 
     /// <summary>
@@ -2473,7 +2497,7 @@ public partial class TaxiGraph
         foreach (var node in Nodes.Values)
         {
             if (requiredComponentId.HasValue && node.ComponentId != requiredComponentId.Value) continue;
-            if (!node.TaxiwayNames.Contains(taxiwayName)) continue;
+            if (!node.IsOn(taxiwayName)) continue;
             double d = FastDistanceMeters(lat, lon, node.Latitude, node.Longitude);
             if (d > maxDistanceM) continue;
             if (d >= 5.0 && Math.Abs(NormalizeAngle(MSFSBlindAssist.Navigation.NavigationCalculator.CalculateBearing(
@@ -2523,7 +2547,7 @@ public partial class TaxiGraph
                 continue;
             if (excludeBridgeOnlyStandStubs && IsBridgeOnlyStandStub(node.NodeId))
                 continue;
-            if (!node.TaxiwayNames.Contains(taxiwayName)) continue;
+            if (!node.IsOn(taxiwayName)) continue;
             if (accept != null && !accept(node)) continue;
             double d = FastDistanceMeters(lat, lon, node.Latitude, node.Longitude);
             if (d < bestDist)
@@ -4262,8 +4286,8 @@ public partial class TaxiGraph
         bool onFrom = false, onTo = false;
         foreach (var e in edges)
         {
-            if (e.TaxiwayName.Equals(fromTaxiway, StringComparison.OrdinalIgnoreCase)) onFrom = true;
-            else if (e.TaxiwayName.Equals(toTaxiway, StringComparison.OrdinalIgnoreCase)) onTo = true;
+            if (e.IsOn(fromTaxiway)) onFrom = true;
+            else if (e.IsOn(toTaxiway)) onTo = true;
         }
         return onFrom && onTo;
     }
@@ -4288,7 +4312,7 @@ public partial class TaxiGraph
         {
             if (edge.ToNodeId != toNodeId) continue;
             if (!string.IsNullOrEmpty(preferredTaxiway) &&
-                edge.TaxiwayName.Equals(preferredTaxiway, StringComparison.OrdinalIgnoreCase))
+                edge.IsOn(preferredTaxiway))
                 return edge;
             fallback ??= edge;
         }
