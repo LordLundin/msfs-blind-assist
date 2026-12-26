@@ -98,6 +98,7 @@ Added 2026-12-16 (the owner: the tests the First Officer can run and read are it
 
 | Row | Flow | Writes | Reads (measured 2026-12-16, MSFS 2020) |
 |---|---|---|---|
+| Circuit breakers check | Preparation | none | every breaker of `C680BreakerTable` (since 2026-12-26; MSFS 2024): all in, or the pulled ones by name. Pushing one in stays the Captain's. Left alone on MSFS 2020, whose model has no breakers |
 | Standby power test | Preparation | STBY PWR to Test | the green LED, lit 0.5 to 3.5 s into the hold; amber says failed |
 | Voice recorder test | Preparation | CVR TEST held 5.5 s | the test light, lit from about 4 s |
 | Hydraulic quantity check | Preparation | none | the reservoir in cubic inches against the vendor's range, read from its normal checklist (`C680VendorLimits`) |

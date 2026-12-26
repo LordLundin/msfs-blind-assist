@@ -32,11 +32,11 @@ internal static class C680FoTests
 {
     public const string StandbyPower = "FO_TEST_STBY_PWR", VoiceRecorder = "FO_TEST_CVR", ApuFire = "FO_TEST_APU_FIRE",
         PitotHeat = "FO_TEST_PITOT_HEAT", Hydraulics = "FO_TEST_HYD_QTY", Oxygen = "FO_TEST_OXYGEN",
-        Autopilot = "FO_TEST_AUTOPILOT", Touchscreen = "FO_TEST_TOUCHSCREEN";
+        Autopilot = "FO_TEST_AUTOPILOT", Touchscreen = "FO_TEST_TOUCHSCREEN", Breakers = "FO_TEST_BREAKERS";
 
     public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.Ordinal)
     {
-        StandbyPower, VoiceRecorder, ApuFire, PitotHeat, Hydraulics, Oxygen, Autopilot, Touchscreen,
+        StandbyPower, VoiceRecorder, ApuFire, PitotHeat, Hydraulics, Oxygen, Autopilot, Touchscreen, Breakers,
     };
 
     public static bool Handles(string key) => Keys.Contains(key);
@@ -53,6 +53,8 @@ internal static class C680FoTests
     /// <summary>How long the autopilot may take to engage, and to drop after the yoke disconnect.</summary>
     public const int AutopilotWatchMs = 5000;
     public const int WatchStepMs = 250;
+    /// <summary>How long the breakers may take to be read (they arrive about once a second), and how many pulled ones are named.</summary>
+    public const int BreakersReadMs = 3000, BreakersNamed = 5;
 
     public static async Task<bool> RunAsync(string key, IC680TestHost host, CancellationToken stop)
     {
@@ -67,8 +69,30 @@ internal static class C680FoTests
             case Oxygen: return await OxygenAsync(host, stop);
             case Autopilot: return await AutopilotAsync(host, stop);
             case Touchscreen: return await host.RunTouchscreenTestsAsync(stop);
+            case Breakers: return await BreakersAsync(host, stop);
             default: return false;
         }
+    }
+
+    // The breakers are streamed rows: the wait is only for a window opened before their first delivery, and asks for nothing.
+    private static async Task<bool> BreakersAsync(IC680TestHost host, CancellationToken stop)
+    {
+        var rows = C680BreakerTable.Rows;
+        bool AllRead() => rows.All(r => !double.IsNaN(host.Read(r.Key)));
+        if (!AllRead()) await Watch(host, Array.Empty<string>(), BreakersReadMs, AllRead, stop);
+        if (!AllRead()) return false;
+        host.Say(BreakersResult(rows.Where(r => host.Read(r.Key) > 0.5).Select(r => r.Label).ToList()));
+        return true;
+    }
+
+    /// <summary>"Circuit breakers: all in." or "Circuit breakers: failed: Left Pitot Heat Breaker pulled." Each pulled one
+    /// by its panel row's name, up to <see cref="BreakersNamed"/>, then how many more. Pure.</summary>
+    internal static string BreakersResult(IReadOnlyList<string> pulled)
+    {
+        if (pulled.Count == 0) return "Circuit breakers: all in.";
+        string names = string.Join(", ", pulled.Take(BreakersNamed));
+        int more = pulled.Count - BreakersNamed;
+        return $"Circuit breakers: failed: {names}{(more > 0 ? FormattableString.Invariant($" and {more} more") : "")} pulled.";
     }
 
     // Reads the keys every WatchStepMs for up to ms, asking for fresh reads each time; stops early when done says so.

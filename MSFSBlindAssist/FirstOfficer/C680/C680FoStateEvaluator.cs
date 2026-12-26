@@ -235,6 +235,9 @@ public sealed class C680FoStateEvaluator : LVarStateEvaluator
     /// <summary>Airborne: the stock ground state reads off.</summary>
     public const string AirborneField = "FO_AIRBORNE";
 
+    /// <summary>Whether the running simulator's model has the circuit breakers: the MSFS 2020 package has none.</summary>
+    public bool HasBreakers => _def?.RunningSim != C680Sim.Fs2020;
+
     /// <summary>The running simulator's key of a definition key.</summary>
     public string Key(string fs2024Key) => _def?.SimKey(fs2024Key) ?? fs2024Key;
 

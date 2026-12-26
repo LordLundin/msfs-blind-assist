@@ -132,12 +132,14 @@ internal static class C680FoProcedures
     private static C680FoPhase BuildPreparation()
     {
         const string P = Preparation;
-        return new C680FoPhase(P, "Preparation", "Standby power test, emergency lights, batteries, the gear check, the voice recorder test, hydraulic quantity and oxygen.")
+        return new C680FoPhase(P, "Preparation", "Circuit breakers, standby power test, emergency lights, batteries, the gear check, the voice recorder test, hydraulic quantity and oxygen.")
             .Captain("PR_EFB", "EFB: synced and on.", null)
             .Captain("PR_PREFLIGHT", "Preflight inspection: done. In the sim, remove the covers on the EFB Home page.", null)
-            .Captain("PR_CABIN", "Cabin: check. Circuit breakers: in. Seats and pedals: adjusted.", null)
             .Captain("PR_THROTTLES", "Throttles: cutoff.",
                 s => s.IsOn(E.ThrottlesIdleField) && s.IsOn(E.RunBothStopField))
+            // Reads every breaker and names the pulled ones (FOC-9); pushing one in stays the Captain's.
+            .Run("PR_BREAKERS", "Circuit breakers check", C680FoTests.Breakers, 1)
+            .LeaveAlone(s => !s.HasBreakers, "On MSFS 2020 this aircraft has no circuit breakers.")
             // The test row holds the switch at Test and reads the green light (FOC-9).
             .Run("PR_STBY_TEST", "Standby power test", C680FoTests.StandbyPower, 1, "C680_STBY_PWR", Is(StandbyOn))
             .Check("PR_STBY_TESTED", "Standby power test done", "C680_STBY_PWR", Is(StandbyOff), StandbyTestSeconds)
