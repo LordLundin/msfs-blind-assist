@@ -1000,7 +1000,8 @@ a generic type).
 
 An eleventh profile, `FirstOfficer/C680/`, registered in `FirstOfficerWindows` as "Citation Sovereign+ First
 Officer". Its rules are FOC-1, FOC-3 to FOC-6 and FOC-8 to FOC-10 (`.claude/rules/first-officer-c680.md`; FOC-2 and FOC-7 retired); the
-aircraft itself is [citation680.md](citation680.md). Not yet run in the sim.
+aircraft itself is [citation680.md](citation680.md). Every flow was run from cold and dark on MSFS 2024 on
+2026-12-23 (package 1.0.7).
 
 **The flows are the aircraft's own.** The package ships its checklists as data
 (`html_ui/Pages/VCockpit/Instruments/C680/EFB/checklists.json`). The 15 flows are the 15 checklists of its

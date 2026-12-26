@@ -4,7 +4,7 @@ title: "Skyward Citation Sovereign+"
 
 <div class="guide-part" markdown="1">
 
-Chapter 4 of 4 in [Part 8: Aircraft Guides](index.md#part-7-aircraft-guides) of the MSFS Blind Assist user guide.
+Chapter 3 of 3 in [Part 8: Aircraft Guides](index.md#part-7-aircraft-guides) of the MSFS Blind Assist user guide.
 
 </div>
 
