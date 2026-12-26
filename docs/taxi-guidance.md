@@ -4879,7 +4879,7 @@ Some airports have a mismatch between navdata taxiway names and OSM/apt.dat name
 **Safety invariants:**
 - Aliases only affect name lookup, never geometry or steering.
 - Airports with no online data behave exactly as before (empty alias lists → `TaxiwayAliasToCanonical` is empty → `ResolveTaxiwayName` is a no-op).
-- The navdata name is always the canonical form stored in the graph and spoken to the pilot.
+- The navdata name is always the canonical form stored in the graph, and the one spoken, except on a route whose clearance used the online name: that route is read back as cleared ([AUG-5](invariants/taxi-augmentation.md#aug-5)).
 
 ### Gate / Parking Aliases
 

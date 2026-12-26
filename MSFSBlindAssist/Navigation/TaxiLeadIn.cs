@@ -72,8 +72,8 @@ public static class TaxiLeadIn
     // whole 2.2 km route was measured as lead-in, rejected, and the route started 550 m away).
     private static int SegmentsBeforeJunction(TaxiRoute route, string taxiway)
     {
-        if (route.Segments.Count == 0 || route.Segments[0].FromNode.TaxiwayNames.Contains(taxiway)) return 0;
-        int arrival = route.Segments.FindIndex(s => s.ToNode.TaxiwayNames.Contains(taxiway));
+        if (route.Segments.Count == 0 || route.Segments[0].FromNode.IsOn(taxiway)) return 0;
+        int arrival = route.Segments.FindIndex(s => s.ToNode.IsOn(taxiway));
         return arrival < 0 ? route.Segments.Count : arrival + 1;
     }
 
@@ -94,10 +94,10 @@ public static class TaxiLeadIn
     public static bool DoublesBackAtUndrivenStart(TaxiRoute route, string firstClearedTaxiway)
     {
         var segments = route.Segments;
-        if (segments.Count == 0 || segments[0].FromNode.TaxiwayNames.Contains(firstClearedTaxiway)) return false;
+        if (segments.Count == 0 || segments[0].FromNode.IsOn(firstClearedTaxiway)) return false;
         if (segments.Any(s => s.TaxiwayName.Equals(firstClearedTaxiway, StringComparison.OrdinalIgnoreCase))) return false;
 
-        int arrival = segments.FindIndex(s => s.ToNode.TaxiwayNames.Contains(firstClearedTaxiway));
+        int arrival = segments.FindIndex(s => s.ToNode.IsOn(firstClearedTaxiway));
         if (arrival < 0 || arrival + 1 >= segments.Count) return false;
 
         double turn = Math.Abs(segments[arrival + 1].BearingDegrees - segments[arrival].BearingDegrees) % 360.0;

@@ -40,7 +40,7 @@ internal static class OffChartLeg
             var seenNext = new HashSet<int>();
             foreach (var edge in edges)
             {
-                if (!string.Equals(edge.TaxiwayName, taxiway, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!edge.IsOn(taxiway)) continue;
                 if (!seenNext.Add(edge.ToNodeId)) continue;
                 var refusal = Judge(graph, pavement, fromNodeId, incomingBearing, joinId, edge.ToNodeId, side);
                 if (refusal != Refusal.None)

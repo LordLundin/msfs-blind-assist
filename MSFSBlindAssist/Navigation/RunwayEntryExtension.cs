@@ -56,7 +56,7 @@ public static class RunwayEntryExtension
             foreach (var edge in edges)
             {
                 if (TaxiGraph.IsStandBridge(edge) || TaxiGraph.IsParkingLeadIn(edge)) continue;
-                if (onlyTaxiway != null && !edge.TaxiwayName.Equals(onlyTaxiway, StringComparison.OrdinalIgnoreCase)) continue;
+                if (onlyTaxiway != null && !edge.IsOn(onlyTaxiway)) continue;
                 if (walked.Contains(edge.ToNodeId) || !graph.Nodes.ContainsKey(edge.ToNodeId)) continue;
                 if (id == start && Math.Abs(TaxiGraph.NormalizeAngle(edge.BearingDegrees - arrivalBearing)) > MaxTurnDegrees) continue;
                 double next = soFar + edge.DistanceMeters;

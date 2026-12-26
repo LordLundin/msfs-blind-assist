@@ -557,7 +557,7 @@ This table lists common instructions and the step each becomes. The last rows ar
 
 The lists only contain taxiways that exist in your scenery's data. If ATC names a taxiway you cannot find:
 
-- Try the online names setting, if it is off. It fills in names your scenery leaves blank.
+- Try the online names setting, if it is off. It fills in names your scenery leaves blank. Where your scenery still uses an old name for a taxiway, BA also finds it by the current one, and reads the route back with the names in your clearance.
 - Check you have the right airport, and that your database was built after you installed this scenery.
 - Some default sceneries have fewer taxiways than the real airport. You may need to pick the nearest equivalent, or leave that taxiway out and let BA find the way from the step before it.
 

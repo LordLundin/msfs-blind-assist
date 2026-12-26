@@ -426,6 +426,9 @@ public partial class TaxiGuidanceManager
             if (string.IsNullOrEmpty(name)) continue;
             if (name.Equals(currentSeg.TaxiwayName, StringComparison.OrdinalIgnoreCase)) continue;
             if (name.Equals(nextSeg.TaxiwayName, StringComparison.OrdinalIgnoreCase)) continue;
+            // The route's own pavement under the scenery's name, where the clearance's is spoken [AUG-5].
+            if (name.Equals(currentSeg.SceneryTaxiwayName, StringComparison.OrdinalIgnoreCase)) continue;
+            if (name.Equals(nextSeg.SceneryTaxiwayName, StringComparison.OrdinalIgnoreCase)) continue;
             otherTaxiways.Add(name);
         }
 

@@ -4293,7 +4293,7 @@ public partial class TaxiGuidanceManager
             return false;
         foreach (var e in edges)
         {
-            if (e.TaxiwayName.Equals(taxiwayName, StringComparison.OrdinalIgnoreCase))
+            if (e.IsOn(taxiwayName))
                 return true;
         }
         return false;
