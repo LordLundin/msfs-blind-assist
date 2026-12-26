@@ -292,7 +292,8 @@ PANEL NOTES - what a control does that its name and positions do not say
     Speed Target            80 to 324 knots, or 0.20 to 0.80 Mach, in the speed units in use
                             (switches Speed Source to Manual);
                             says "Speed set to ...", as Ctrl+S does
-    Standby Baro            hectopascals, 948 to 1084 (the range the simulator holds)
+    Standby Baro            hectopascals (1013) or inches (29.92), 948 to 1084 hectopascals (the
+                            range the simulator holds)
     Both Thrust Levers, Left Thrust Lever, Right Thrust Lever   percent, 0 to 100
     Pitch Trim              degrees nose up, as the EIS TRIM gauge (which writes nose up as minus):
                             -1.2 (nose-down stop) to 6.9 (nose-up stop); takeoff band 2.0 to 5.1

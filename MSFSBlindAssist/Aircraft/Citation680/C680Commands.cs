@@ -138,7 +138,7 @@ public static class C680Commands
         "C680_CWS", "C680_XFR", "C680_AP_SPD_MANUAL", "C680_FIRE_L_COVER", "C680_FIRE_R_COVER", "C680_FIRE_APU_COVER",
         "C680_BAG_FIRE_COVER", "C680_BAG_BOTTLE_COVER", "C680_SAI_MENU",
         // Pedestal: thrust lock, speedbrake, trim, gear and brakes, flight controls, yoke, signs and cabin
-        "C680_AT_LOCK", "C680_SPEEDBRAKE", "C680_SEC_TRIM_COVER", "C680_SEC_TRIM", "C680_PARK_BRAKE",
+        "C680_AT_LOCK", "C680_SPEEDBRAKE", "C680_SEC_TRIM_COVER", "C680_PARK_BRAKE",
         "C680_GRAV_GEAR_MAIN", "C680_GRAV_GEAR_NOSE", "C680_GEAR_BLOWDOWN", "C680_CONTROL_LOCK", "C680_RUDDER_BIAS_COVER",
         "C680_CSF_DISC", "C680_MIC_L", "C680_MIC_R", "C680_TILLER", "C680_SEAT_BELTS", "C680_PAX_SAFETY", "C680_CABIN_OVERHEAD",
         "C680_CABIN_OVERHEAD_BRT", "C680_LIGHT_VANITY", "C680_LIGHT_BAG", "C680_MUSIC_VOL",
@@ -242,9 +242,9 @@ public static class C680Commands
             // Standby instrument (GH3900): the baro knob turns the baro, or moves the menu selection while the menu is open.
             // A typed baro takes the standby out of standard first, as Ctrl+B does: in STD the standby shows STD and the
             // setting reads standard whatever is set under it (the 2026-12-11 flight: two sets of 1011 after the transition
-            // altitude's STD, the standby still 1013.24).
+            // altitude's STD, the standby still 1013.24). Hectopascals or inches, as every altimeter entry takes.
             case "C680_SAI_BARO_SET":
-                return One($"{StandbyStdTo(false)} {StandbyAltimeter} {Math.Round(Math.Clamp(value, AltimeterMinHpa, AltimeterMaxHpa) * 16).ToString("0", CultureInfo.InvariantCulture)} (>K:2:KOHLSMAN_SET)");
+                return One($"{StandbyStdTo(false)} {StandbyAltimeter} {Num(Math.Round(ClampedHectopascals(value) * 16))} (>K:2:KOHLSMAN_SET)");
             case "C680_SAI_KNOB_INC": return One("(L:LW_SAI_MOD_MENU_OPEN, Bool) 0 == if{ 3 (>K:KOHLSMAN_INC) } els{ 1 (>L:LW_SAI_MOD_SELECTION) }");
             case "C680_SAI_KNOB_DEC": return One("(L:LW_SAI_MOD_MENU_OPEN, Bool) 0 == if{ 3 (>K:KOHLSMAN_DEC) } els{ -1 (>L:LW_SAI_MOD_SELECTION) }");
             case "C680_SAI_KNOB_PUSH":
@@ -257,6 +257,8 @@ public static class C680Commands
             case "C680_COM1_121": return One(Com121(1, "COM_RADIO_SET_HZ"));
             case "C680_COM2_121": return One(Com121(2, "COM2_RADIO_SET_HZ"));
             case "C680_RUDDER_BIAS": return One($"(L:HANDLING_Push_RudderBias_Cover) 1 == if{{ {OnOff(value)} (>L:HANDLING_Push_RudderBias) }}");
+            // The cover's L:var has no SW_SOV_ prefix, the switch's has (SOV_Logic.xml's own click code, package 1.0.7).
+            case "C680_SEC_TRIM": return One($"(L:HANDLING_Push_ElevatorTrim_Secondary_Cover) 1 == if{{ {OnOff(value)} (>L:SW_SOV_HANDLING_Push_ElevatorTrim_Secondary) }}");
             // Pitch trim: the plugin re-issues a NON-ZERO ELEVATOR_TRIM_SET clamped to the trim stops
             // (1.2 nose down to 6.9 nose up); a zero is dropped, so 0 is sent as 1. The pilot types degrees, nose up
             // positive, as the EIS gauge reads them ([C680-49]).
