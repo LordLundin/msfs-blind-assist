@@ -538,9 +538,9 @@ gauge shows only its needle (the number is the blind pilot's needle).
   variables ([C680-22]): "Airborne" / "On ground" (Ctrl+M "Ground State"; the Gear and Brakes
   panel's ground row is the same variable), the 1,000-foot and ground-speed call-outs, the landing
   rate and peak g read-outs, "Glideslope alive" / "lost" (NAV 1, which the G3000 tunes; Ctrl+M
-  "Glideslope"), hand fly and visual guidance (its profile: Vref 110, the flare datum 4.5 ft above the
-  wheels and the glideslope bias 50 ft, from the aircraft files and a parked reading, 2026-12-07; not yet
-  flown). The autopilot's own trimming is spoken like a
+  "Glideslope"), hand fly and visual guidance (its profile: Vref 110, the flare datum 4 ft above the
+  wheels, read from the aircraft's files (docs/visual-guidance.md, "Reading the wheel offset"), and the
+  glideslope bias 50 ft). The autopilot's own trimming is spoken like a
   pilot's, as on the other aircraft (DA40 excepted).
 - **Trims, as the EIS TRIM gauge** ([C680-49], `C680Trim`): the stabilizer in tenths of a degree
   with the gauge's NU / ND side, "Trim 3.4 nose up", "Trim 0.0" (the gauge writes nose up as minus,
