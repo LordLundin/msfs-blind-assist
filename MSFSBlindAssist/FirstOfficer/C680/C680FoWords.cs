@@ -1,4 +1,5 @@
 using MSFSBlindAssist.Aircraft;
+using MSFSBlindAssist.Aircraft.Citation680;
 using MSFSBlindAssist.Utils;
 
 namespace MSFSBlindAssist.FirstOfficer.C680;
