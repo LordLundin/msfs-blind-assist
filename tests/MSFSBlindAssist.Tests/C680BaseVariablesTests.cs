@@ -166,9 +166,9 @@ public sealed class C680BaseVariablesTests : IDisposable
     [Fact]
     public void The_visual_guidance_heights_are_the_bizjets_own()
     {
-        // The datum is 3 ft above the ground parked and ~4.5 ft above the wheels in the flare; the ILS crosses at 50 ft.
+        // The datum is 3 ft above the ground parked and 4.2 ft above the wheels at 3 degrees; the ILS crosses at 50 ft.
         var profile = new SkywardC680Definition().GetVisualGuidanceProfile();
-        Assert.Equal(4.5, profile.FlareAltitudeBiasFt);
+        Assert.Equal(4.0, profile.FlareAltitudeBiasFt);
         Assert.Equal(50.0, profile.GlideslopeAltitudeBiasFt);
     }
 
