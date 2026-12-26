@@ -12,7 +12,8 @@ set -euo pipefail
 
 DEV_DIR="${APPDATA:-$HOME/AppData/Roaming}/MSFSBlindAssist/dev"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-EXE="$REPO/MSFSBlindAssist/bin/x64/Debug/net10.0-windows/MSFSBlindAssist.exe"
+# MSFSBA_DEV_EXE starts another exe instead (a stand-in, to test launch itself).
+EXE="${MSFSBA_DEV_EXE:-$REPO/MSFSBlindAssist/bin/x64/Debug/net10.0-windows/MSFSBlindAssist.exe}"
 
 port() { cat "$DEV_DIR/devserver.port" 2>/dev/null || echo 8790; }
 token() {
@@ -29,13 +30,34 @@ case "$cmd" in
   launch)
     [[ -f "$EXE" ]] || { echo "build first: dotnet build MSFSBlindAssist.sln -c Debug" >&2; exit 1; }
     quiet=1; [[ "${1:-}" == "--loud" ]] && quiet=0
-    MSFSBA_DEV_QUIET=$quiet "$EXE" >/dev/null 2>&1 &
-    disown || true
+    # Started through WMI (Win32_Process.Create), so the app is a child of the WMI host and not
+    # of this shell: a shell child, even a disowned one, stays in the caller's Windows job and
+    # process tree, and an interrupted Claude Code turn killed the running app with them
+    # (2026-12-23, four times). PowerShell's Start-Process stays in the job too (measured).
+    # WMI gives a new process only the system's environment, so this shell's is passed whole.
+    win_exe="$(cygpath -w "$EXE" 2>/dev/null || printf '%s' "$EXE")"
+    pid="$(MSFSBA_DEV_QUIET=$quiet MSFSBA_LAUNCH_EXE="$win_exe" powershell.exe -NoProfile -NonInteractive -Command '
+      $exe = $env:MSFSBA_LAUNCH_EXE; Remove-Item env:MSFSBA_LAUNCH_EXE
+      $vars = [string[]](Get-ChildItem env: | ForEach-Object { $_.Name + "=" + $_.Value })
+      $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ EnvironmentVariables = $vars }
+      $made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+        CommandLine = [char]34 + $exe + [char]34; CurrentDirectory = (Split-Path $exe); ProcessStartupInformation = $startup }
+      if ($made.ReturnValue -ne 0) { [Console]::Error.WriteLine("Win32_Process.Create returned " + $made.ReturnValue); exit 1 }
+      $made.ProcessId' | tr -d '\r\n')" || true
+    [[ "$pid" =~ ^[0-9]+$ ]] || { echo "could not start the app detached (WMI); start $EXE yourself" >&2; exit 1; }
+    # Only the app just started counts: an instance already running answers /health too.
+    health=""
     for _ in $(seq 1 40); do
-      if curl -sf "$(base)/health" >/dev/null 2>&1; then curl -s "$(base)/health"; rm -f "$DEV_DIR/speech.cursor"; exit 0; fi
+      health="$(curl -sf "$(base)/health" 2>/dev/null || true)"
+      if [[ "$health" == *"pid=$pid "* ]]; then echo "$health"; rm -f "$DEV_DIR/speech.cursor"; exit 0; fi
       sleep 0.5
     done
-    echo "the server did not come up within 20 s (see %APPDATA%\\MSFSBlindAssist\\logs\\debug.log)" >&2; exit 1 ;;
+    if [[ -n "$health" ]]; then
+      echo "started pid $pid, but the server answering is another instance ($health): close that one first" >&2
+    else
+      echo "started pid $pid, but its server did not come up within 20 s (see %APPDATA%\\MSFSBlindAssist\\logs\\debug.log)" >&2
+    fi
+    exit 1 ;;
   get)
     r="$(route "${1:-}")"
     curl -sS -H "X-Dev-Token: $(token)" "$(base)$r" ;;

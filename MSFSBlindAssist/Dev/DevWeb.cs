@@ -36,8 +36,28 @@ internal static class DevWeb
     {
         var core = web.CoreWebView2 ?? throw new InvalidOperationException("the page has not loaded yet");
         string? objectId = await EvaluateObjectAsync(web, "document.activeElement");
-        string focused = objectId == null ? "nothing focused" : await DescribeNodeAsync(web, objectId);
+        string focused = objectId == null ? "nothing focused" : await DescribeNodeAsync(web, objectId) + MaskedNote(await MaskedLengthAsync(web, objectId));
         return "page: " + core.DocumentTitle + "\nfocus: " + focused;
+    }
+
+    /// <summary>
+    /// A password box's text is kept out of the accessibility tree: it reads value "" whatever it
+    /// holds, so typed text looks lost (2026-12-23, the C680 EFB's masked SimBrief User ID). This
+    /// says how much it holds, never what.
+    /// </summary>
+    internal static string MaskedNote(int? length) => length is not { } n ? ""
+        : ", masked: holds " + n.ToString(CultureInfo.InvariantCulture) + (n == 1 ? " character" : " characters");
+
+    /// <summary>The number of characters in a password box; null for anything else.</summary>
+    private static async Task<int?> MaskedLengthAsync(WebView2 web, string objectId)
+    {
+        using var doc = JsonDocument.Parse(await SendAsync(web, "Runtime.callFunctionOn", new Dictionary<string, object?>
+        {
+            ["objectId"] = objectId, ["returnByValue"] = true,
+            ["functionDeclaration"] = "function () { return this.tagName === 'INPUT' && this.type === 'password' ? this.value.length : -1; }",
+        }));
+        return doc.RootElement.TryGetProperty("result", out var res) && res.TryGetProperty("value", out var v)
+            && v.ValueKind == JsonValueKind.Number && v.GetInt32() >= 0 ? v.GetInt32() : null;
     }
 
     /// <summary>

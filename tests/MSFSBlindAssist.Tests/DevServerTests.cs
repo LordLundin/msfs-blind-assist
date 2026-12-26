@@ -7,6 +7,13 @@ namespace MSFSBlindAssist.Tests;
 
 public class DevSpeechLogTests
 {
+    [Theory]
+    [InlineData(0x00DD0000, 1000, 1250, "] (waited 250 ms)")]
+    [InlineData(0x00470004, 1000, 990, "Shift+G (waited 0 ms)")]
+    [InlineData(0x00590006, int.MaxValue - 9, int.MinValue + 10, "Ctrl+Shift+Y (waited 20 ms)")]   // the tick clock wraps
+    public void A_hotkey_is_recorded_by_name_with_how_long_it_waited(long lParam, int pressed, int now, string expected)
+        => Assert.Equal(expected, MSFSBlindAssist.Accessibility.DevSpeechTap.KeyText(lParam, pressed, now));
+
     private static readonly DateTime T = new(2026, 10, 6, 14, 3, 7, 250);
 
     [Fact]
@@ -39,6 +46,43 @@ public class DevSpeechLogTests
     }
 
     [Fact]
+    public void The_ring_keeps_the_newest_lines_in_order_across_many_wraps()
+    {
+        var log = new DevSpeechLog(capacity: 3);
+        for (int i = 0; i < 11; i++) log.Add(SpeechKind.Polite, "line " + i, T);
+
+        Assert.Equal("8 14:03:07.250 say: line 8\n9 14:03:07.250 say: line 9\n10 14:03:07.250 say: line 10\n", log.Render(8, out long next));
+        Assert.Equal(11, next);
+        Assert.StartsWith("# 8 older line(s) evicted\n8 ", log.Render(0, out _));
+    }
+
+    [Fact]
+    public void A_long_flight_fits_without_eviction()
+    {
+        // 2026-12-23: a 2-hour flight spoke about 2,400 lines and the 1,000-line buffer lost 1,440.
+        var log = new DevSpeechLog();
+        for (int i = 0; i < 20000; i++) log.Add(SpeechKind.Polite, "x", T);
+        Assert.StartsWith("0 ", log.Render(0, out long next));
+        Assert.Equal(20000, next);
+    }
+
+    [Fact]
+    public void Every_line_reaches_the_sink_evicted_or_not_and_a_failing_sink_loses_nothing()
+    {
+        var file = new List<string>();
+        var log = new DevSpeechLog(capacity: 2, sink: file.Add);
+        log.Add(SpeechKind.Interrupt, "Heading 270", T);
+        log.Add(SpeechKind.Suppressed, "a\r\nb", T);
+        log.Add(SpeechKind.Polite, "", T);
+        log.Add(SpeechKind.Queued, "Gear down", T);
+        Assert.Equal(new[] { "0 INTERRUPT: Heading 270", "1 suppressed: a  b", "2 queue: Gear down" }, file);
+
+        var broken = new DevSpeechLog(sink: _ => throw new IOException("disk full"));
+        broken.Add(SpeechKind.Polite, "still here", T);
+        Assert.Contains("still here", broken.Render(0, out _));
+    }
+
+    [Fact]
     public void Empty_text_is_not_recorded_and_newlines_are_flattened()
     {
         var log = new DevSpeechLog();
@@ -46,6 +90,21 @@ public class DevSpeechLogTests
         log.Add(SpeechKind.Polite, "a\r\nb", T);
         Assert.Equal("0 14:03:07.250 say: a  b\n", log.Render(0, out long next));
         Assert.Equal(1, next);
+    }
+}
+
+public class DevWebTests
+{
+    [Fact]
+    public void A_masked_box_says_how_much_it_holds_and_anything_else_says_nothing()
+    {
+        Assert.Equal("", DevWeb.MaskedNote(null));
+        Assert.Equal(", masked: holds 0 characters", DevWeb.MaskedNote(0));
+        Assert.Equal(", masked: holds 1 character", DevWeb.MaskedNote(1));
+        var saved = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+        try { Assert.Equal(", masked: holds 1234 characters", DevWeb.MaskedNote(1234)); }
+        finally { System.Globalization.CultureInfo.CurrentCulture = saved; }
     }
 }
 
