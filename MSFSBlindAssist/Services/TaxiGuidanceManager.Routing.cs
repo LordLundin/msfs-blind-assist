@@ -3411,12 +3411,19 @@ public partial class TaxiGuidanceManager
             ? new List<(double Lat, double Lon)>(carriedStub) : null;
         route.RunwayEntryStubAlsoOn = carriedEntryStub != null
             ? new List<string>(carriedEntryStub.RunwayEntryStubAlsoOn) : new List<string>();
-        if (truncateAt >= 0 && truncateAt < route.Segments.Count - 1)
+        // A route that already ends at the hold line has nothing to cut, but the way on from it is looked for too
+        // (not for a kept tail, whose stub was carried above).
+        if (truncateAt >= 0 && (truncateAt < route.Segments.Count - 1 || carriedEntryStub == null))
         {
             // Keep what is cut: the entry stub the lineup tone follows onto the runway.
-            var stub = new List<(double Lat, double Lon)>();
+            var stubNodes = new List<Database.Models.TaxiNode>();
             for (int i = truncateAt; i < route.Segments.Count; i++)
-                if (route.Segments[i].ToNode is { } sn) stub.Add((sn.Latitude, sn.Longitude));
+                if (route.Segments[i].ToNode is { } sn) stubNodes.Add(sn);
+            var stub = stubNodes.Select(n => (n.Latitude, n.Longitude)).ToList<(double Lat, double Lon)>();
+            RunwaysOnEntryStub(stub.Count >= 2 ? stub : null, destDesignator, out bool endsOnRunway);
+            // One that stops just beside the runway is carried on along the taxi lines to it [STR-19].
+            if (!endsOnRunway && ExtendedOntoRunway(route, stubNodes, destDesignator) is { } onward)
+                stub.AddRange(onward.Select(n => (n.Latitude, n.Longitude)));
             // Kept only when it really arrives on the destination runway's pavement: a route that
             // "reaches" the runway at a node far to its side (KVPS 12: 900 m off) has a tail that
             // leads AWAY from the runway, and following it would take the pilot away too.
@@ -3472,6 +3479,22 @@ public partial class TaxiGuidanceManager
                 // point A2 …" — the pilot hears the stop is the line they named.
                 ? $"{destinationName} at holding point {_holdingPointName}"
                 : destinationName;
+    }
+
+    /// <summary>The nodes that carry an entry stub on to the destination runway's pavement (<see cref="RunwayEntryExtension"/>), or null.</summary>
+    private List<Database.Models.TaxiNode>? ExtendedOntoRunway(
+        TaxiRoute route, List<Database.Models.TaxiNode> stubNodes, string? destDesignator)
+    {
+        if (_graph == null || destDesignator == null || stubNodes.Count == 0 || route.Segments.Count == 0) return null;
+        var line = RouteRunwayCrossings.FindCenterlineForDesignator(_graph.RunwayCenterlines, destDesignator);
+        if (line == null) return null;
+        var arrival = route.Segments[^1];
+        var onward = RunwayEntryExtension.Find(
+            _graph, stubNodes, RunwayShape.For(line), arrival.BearingDegrees, arrival.TaxiwayName);
+        if (onward != null)
+            _guidanceLog.Info($"Runway entry: the route ends beside runway {destDesignator} at node {stubNodes[^1].NodeId}; " +
+                              $"carried on to node {onward[^1].NodeId} on its pavement");
+        return onward;
     }
 
     /// <summary>
