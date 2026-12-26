@@ -1036,8 +1036,8 @@ answer the pilot's lines and freeze the state lines when the flow ends. No Climb
 themselves (FO-19, `C680TransitionStd`) or in the Climb flow. Every Shutdown read was measured answering with the
 batteries off (2026-12-16).
 
-**The First Officer's tests (FOC-9).** Each is one row of its flow that says passed or failed: the standby power test
-(the green light), the voice recorder test (its light), the hydraulic quantity (against the vendor's range, read from
+**The First Officer's tests (FOC-9).** Each is one row of its flow that says passed or failed: the circuit breakers (all
+in, or the pulled ones by name; MSFS 2024 only, the 2020 model has none), the standby power test (the green light), the voice recorder test (its light), the hydraulic quantity (against the vendor's range, read from
 its normal checklist) and the oxygen pressure (said with the vendor table's full pressure; no pass or fail) in
 Preparation; the APU fire test (the knob to On, the fire light on then out) and the touchscreen System Tests in APU
 Start; the autopilot test in After Start (engaged, the yoke disconnect, the flight directors put back, and the CAS

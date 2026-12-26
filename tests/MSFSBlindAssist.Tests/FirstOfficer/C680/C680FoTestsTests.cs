@@ -101,6 +101,44 @@ public class C680FoTestsTests
         Assert.Empty(host.Said);
     }
 
+    // ---- the circuit breakers ----
+
+    [Fact]
+    public async Task The_breaker_check_names_the_pulled_ones_and_writes_nothing()
+    {
+        var host = new FakeHost();
+        foreach (var r in C680BreakerTable.Rows) host.Values[r.Key] = 0;
+        Assert.True(await C680FoTests.RunAsync(C680FoTests.Breakers, host, CancellationToken.None));
+        host.Values["C680_CB_L_PITOT_HEAT"] = 1;
+        Assert.True(await C680FoTests.RunAsync(C680FoTests.Breakers, host, CancellationToken.None));
+        Assert.Equal(new[] { "Circuit breakers: all in.", "Circuit breakers: failed: Left Pitot Heat Breaker pulled." }, host.Said);
+        Assert.Empty(host.Writes);
+    }
+
+    [Fact]
+    public async Task The_breaker_check_is_skipped_while_one_is_unread()
+    {
+        var host = new FakeHost();
+        foreach (var r in C680BreakerTable.Rows.Skip(1)) host.Values[r.Key] = 0;
+        Assert.False(await C680FoTests.RunAsync(C680FoTests.Breakers, host, CancellationToken.None));
+        Assert.Empty(host.Said);
+    }
+
+    [Fact]
+    public void Many_pulled_breakers_are_counted_after_the_first_five()
+        => Assert.Equal("Circuit breakers: failed: A, B, C, D, E and 2 more pulled.",
+            C680FoTests.BreakersResult(new[] { "A", "B", "C", "D", "E", "F", "G" }));
+
+    [Fact]
+    public void The_breaker_check_comes_just_before_the_standby_power_test_and_the_cabin_line_is_gone()
+    {
+        var steps = C680FoTestData.Phases().Single(p => p.Id == C680FoProcedures.Preparation).Steps;
+        Assert.DoesNotContain(steps, s => s.Id == "PR_CABIN");
+        int at = steps.FindIndex(s => s.Id == "PR_BREAKERS");
+        Assert.Equal("PR_STBY_TEST", steps[at + 1].Id);
+        Assert.NotNull(steps[at].LeaveAloneWhen);   // no breakers on MSFS 2020
+    }
+
     // ---- the vendor's own limits, from its checklist file's shape ----
 
     private const string Normal = """
