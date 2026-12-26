@@ -181,7 +181,8 @@ public class C680FoReadbacksTests
             Assert.Equal("1013, 29.91", C680FoWords.Altimeters(1013, 1013.2, 1012.8, 1));
             Assert.Equal("pilot 1013, copilot 1009, standby 1013 hectopascals", C680FoWords.Altimeters(1013, 1009, 1013, 1));
             Assert.Equal("cabin altitude 1,200 feet, descending 300 feet per minute", C680FoWords.Cabin(1200, -300));
-            Assert.Equal("Alt, code 0420, traffic Auto", C680FoWords.Transponder("Alt", 420, "Auto"));
+            Assert.Equal("Alt, code 0420, traffic Auto", C680FoWords.Transponder("Alt", 0x0420, "Auto"));   // the row reads BCD
+            Assert.Equal("Standby, code 1200", C680FoWords.Transponder("Standby", 0x1200, null));
             Assert.Equal("1,250 feet", C680FoWords.LandingElevation("Manual", "1250", "FMS", -9999));
             Assert.Equal("left 953, right 956 psi; full is 1850 at 81 degrees Fahrenheit", C680FoWords.Oxygen(953.2, 956, true, 1849.6, 81));
             Assert.Equal("Hydraulic quantity: passed, 302 cubic inches.", C680FoTests.HydraulicsResult(302.4, (120, 700)));
