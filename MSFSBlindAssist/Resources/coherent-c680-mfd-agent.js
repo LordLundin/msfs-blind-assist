@@ -963,8 +963,24 @@
           return JSON.stringify(traffic ? { ok: true, rows: rows, traffic: traffic } : { ok: true, rows: rows });
         }
       Array.prototype.push.apply(rows, readingOrderLines(content, null));
+      chartRows(content, rows);
       return JSON.stringify({ ok: true, rows: rows });
     } catch (e) { return JSON.stringify({ ok: false, error: String(e), rows: [] }); }
+  }
+  // The Navigraph chart pane (NavigraphG3000MfdPlugin.js, package 1.0.7): the chart is a picture ([C680-15]), but the
+  // touchscreen's Range knob zooms it and its Rotate buttons turn it, and only #chart-container's transform shows either:
+  // "translate(…%) scale(<fit>) translate(…px) scale(<zoom>) rotate(<deg>)". The last scale is the pilot's zoom, 1 as
+  // fitted to the pane; the zoom is the pane's range, so a knob turn says it.
+  function chartRows(content, rows) {
+    var box = content.querySelector("#chart-container"), img = box && box.querySelector("#chart-img");
+    if (!box || !visible(box) || !img || !img.getAttribute("src")) return;
+    var css = (box.style && box.style.transform) || String(box.getAttribute("style") || "");
+    var scales = css.match(/scale\([^)]*\)/g), turn = /rotate\((-?[\d.]+)deg\)/.exec(css);
+    if (!scales || scales.length < 2) return;
+    var zoom = parseFloat(scales[scales.length - 1].slice(6)); if (!(zoom > 0)) return;
+    rows.push(paneRange = "Chart zoom: " + Math.round(zoom * 100) + "%");
+    var deg = turn ? ((Math.round(parseFloat(turn[1])) % 360) + 360) % 360 : 0;
+    if (deg) rows.push("Chart turned: " + (deg > 180 ? 360 - deg + " degrees left" : deg + " degrees" + (deg < 180 ? " right" : "")));
   }
   // ---- Reference V-speeds and the weight unit (Shift+1 to Shift+6) ---------------------------------
   // The V-speed bugs the PFD draws are G3000 user settings, synced across the displays (WT

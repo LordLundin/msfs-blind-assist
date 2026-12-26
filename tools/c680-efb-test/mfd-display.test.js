@@ -164,6 +164,24 @@ test('the GPS Status pane reads its tables as rows and the satellites as one lin
     'SATELLITE STATUS', 'EPU: 0.4 NM', 'HDOP: 0.6', 'Time: 19 : 51 UTC', 'GPS STATUS', 'PILOT: GPS1']);
 });
 
+// The Navigraph chart pane as NavigraphG3000MfdPlugin.js renders it (package 1.0.7): the last scale is the pilot's zoom.
+const CHART = (zoom, deg, src) => '<div class="display-pane display-pane-left"><div class="display-pane-title-text">MMMX–ILS 05R (11-1)</div><div class="display-pane-content">' +
+  '<div class="flex"><span class="hidden" data-size="0">No Available Charts</span><div id="chart-container" class="absolute" style="width: 1000px; transform: translate(0%, 0%) scale(0.63) translate(-12px, 4px) scale(' + zoom + ') rotate(' + deg + 'deg);">' +
+  '<img id="chart-img" src="' + src + '"/></div></div></div></div>';
+
+test('a chart pane reads its zoom as the range a knob turn changes, and which way it is turned', () => {
+  const read = (zoom, deg, src = 'blob:1') => JSON.parse(load(CHART(zoom, deg, src)).pane('left'));
+  assert.strictEqual(read(1, 0).range, 'Chart zoom: 100%');
+  assert.strictEqual(read(0.9, 0).range, 'Chart zoom: 90%');
+  assert.strictEqual(read(1.3225, 0).range, 'Chart zoom: 132%');
+  assert.ok(!read(1, 0).rows.some(r => r.startsWith('Chart turned')));
+  assert.ok(read(1, 90).rows.includes('Chart turned: 90 degrees right'));
+  assert.ok(read(1, -90).rows.includes('Chart turned: 90 degrees left'));
+  assert.ok(read(1, 540).rows.includes('Chart turned: 180 degrees'));
+  assert.ok(!read(1, 360).rows.some(r => r.startsWith('Chart turned')));
+  assert.strictEqual(read(1, 0, '').range, undefined, 'no chart loaded');
+});
+
 test('the destination reads no plan while the FMS plan has no legs (power-up, measured 2026-12-12)', () => {
   const A = load('');
   const el = global.document.createElement('wtg3000-mfd');

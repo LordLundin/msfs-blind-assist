@@ -189,6 +189,28 @@
     }
     return "";
   }
+  // Buttons that read the same and differ only in their picture are told apart by it: the chart page's two "Rotate"
+  // buttons are ICON_ROTATE_LEFT.png and ICON_ROTATE_RIGHT.png ("Rotate Left", "Rotate Right"). The picture's words
+  // that are not in the label already, and only where every one of the twins has some and no two have the same.
+  function nameTwins(list) {
+    var groups = {};
+    for (var i = 0; i < list.length; i++) if (!list[i].leg) (groups["=" + list[i].label] = groups["=" + list[i].label] || []).push(list[i]);
+    for (var key in groups) {
+      if (!groups.hasOwnProperty(key) || groups[key].length < 2) continue;
+      var twins = groups[key], said = [], seen = {}, told = true;
+      for (var j = 0; j < twins.length && told; j++) {
+        var imgs = twins[j].el.querySelectorAll("img"), words = [], lower = " " + twins[j].label.toLowerCase() + " ";
+        for (var k = 0; k < imgs.length && !words.length; k++) {
+          if (!visible(imgs[k])) continue;
+          words = pictureWords(imgs[k]).filter(function (w) { return lower.indexOf(" " + w + " ") < 0; });
+        }
+        var t = words.join(" ").replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+        if (!t || seen["=" + t]) told = false;
+        seen["=" + t] = true; said.push(t);
+      }
+      if (told) for (var n = 0; n < twins.length; n++) twins[n].label += " " + said[n];
+    }
+  }
   // A labelled button whose picture is a level (Map Detail's map_declutter_03.png: the only place the page shows the
   // detail level, measured 2026-12-14) says it: the picture's words not already in the label, its number as a number.
   // A picture without a number (a directory button's icon) repeats the label and is not read.
@@ -419,8 +441,17 @@
     return best ? best.t : "";
   }
   var TERSE = /^\S{1,3}$/;
+  // A panel inside another panel names its buttons: Load Frequency holds one .gtc-panel per radio, "COM1" and "COM2"
+  // in its .gtc-panel-title over an Active and a Standby button (WT GtcLoadFrequencyDialog). The outer panel's title is
+  // the page's.
+  function innerPanelTitle(e) {
+    var p = ancestorWith(e, "gtc-panel"); if (!p || !ancestorWith(p.parentNode, "gtc-panel")) return "";
+    for (var c = p.firstElementChild; c; c = c.nextElementSibling) if (hasClass(c, "gtc-panel-title") && visible(c)) return txt(c);
+    return "";
+  }
   function placeName(e, base) {
     if (keyboardPage() || ancestorWith(e, "list-item")) return "";
+    var panel = innerPanelTitle(e); if (panel) return panel;
     var parts = [], h = headingOver(e); if (h) parts.push(h);
     if (TERSE.test(base) || BARE_VALUE.test(base) || STATE_WORD.test(base)) { var col = columnOver(e); if (col && col !== h) parts.push(col); }
     return parts.join(", ");
@@ -628,6 +659,7 @@
     }
     // A leg with boxes says so (the window shows a context-menu token); altitude sorts first.
     sub.sort(function (x, y) { return x.kind === y.kind ? 0 : x.kind === "alt" ? -1 : 1; });
+    nameTwins(popup.concat(main));
     var legs = popup.concat(main);
     for (var j = 0; j < legs.length; j++) if (legs[j].leg) for (var q = 0; q < sub.length; q++) if (sub[q].leg === legs[j].leg) { legs[j].menu = true; break; }
     var out = popup.concat(main, top, bottom, sub);
@@ -1021,6 +1053,14 @@
     if (byText) { clickEl(byText.el); return "ok"; }
     return "none";
   }
+  // Ctrl+Home. The bar draws no Home on a home page (SovereignGtcPlugins.js slot2ButtonState: Home only while
+  // activeViewIsNotAHomePage), and a second press lands there while the first is still being said: "home", so the
+  // window says where the pilot is and not that Home is missing.
+  A.pressHome = function () {
+    var r = pressOnce("Home"); if (r !== "none") return r;
+    try { var svc = gtcService(); if (svc && subjectGet(svc.activeViewIsNotAHomePage, true) === false) return "home"; } catch (e) { }
+    return r;
+  };
   // The button bar's message slot: the Sovereign builds its MSG, CPDLC and ACARS buttons in one slot, each an
   // ImgTouchButton of class slot-3 shown only while slot3ButtonState names it (SovereignGtcPlugins.js, 1.0.7, read
   // 2026-12-13), so the slot holds whichever button shows. Found by the slot, never by a label list.
