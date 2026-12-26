@@ -11,6 +11,8 @@ public enum SpeechKind
     Queued,
     /// <summary>Dropped by <see cref="ScreenReaderAnnouncer.Suppressed"/> before it was spoken or queued.</summary>
     Suppressed,
+    /// <summary>Not a line: a hotkey the pilot pressed, as <see cref="DevSpeechTap.ReportKey"/> writes it.</summary>
+    Key,
 }
 
 /// <summary>
@@ -38,5 +40,31 @@ public static class DevSpeechTap
         var observer = Observer;
         if (observer == null) return;
         try { observer(kind, message); } catch { /* a diagnostic hook must never break speech */ }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern int GetMessageTime();
+
+    /// <summary>
+    /// Records a hotkey as its WM_HOTKEY arrives, before it is acted on, so the lines it causes follow it. How long it
+    /// waited for the window to take it tells a busy UI thread from a slow answer.
+    /// </summary>
+    internal static void ReportKey(IntPtr hotkeyLParam)
+    {
+        if (Observer == null) return;
+        Report(SpeechKind.Key, KeyText(hotkeyLParam.ToInt64(), GetMessageTime(), Environment.TickCount));
+    }
+
+    /// <summary>A WM_HOTKEY's lParam (modifiers in the low word: 1 Alt, 2 Ctrl, 4 Shift; the key in the high) and how long it
+    /// waited: both times are readings of the tick clock, which wraps.</summary>
+    internal static string KeyText(long lParam, int pressedTick, int nowTick)
+    {
+        long modifiers = lParam & 0xFFFF;
+        var code = (Keys)((lParam >> 16) & 0xFFFF);
+        // Keys has two names for each bracket key; say the key itself.
+        string key = code switch { Keys.OemOpenBrackets => "[", Keys.OemCloseBrackets => "]", _ => code.ToString() };
+        return ((modifiers & 2) != 0 ? "Ctrl+" : "") + ((modifiers & 1) != 0 ? "Alt+" : "")
+            + ((modifiers & 4) != 0 ? "Shift+" : "") + key
+            + $" (waited {Math.Max(0, unchecked(nowTick - pressedTick))} ms)";
     }
 }

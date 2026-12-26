@@ -7,6 +7,13 @@ namespace MSFSBlindAssist.Tests;
 
 public class DevSpeechLogTests
 {
+    [Theory]
+    [InlineData(0x00DD0000, 1000, 1250, "] (waited 250 ms)")]
+    [InlineData(0x00470004, 1000, 990, "Shift+G (waited 0 ms)")]
+    [InlineData(0x00590006, int.MaxValue - 9, int.MinValue + 10, "Ctrl+Shift+Y (waited 20 ms)")]   // the tick clock wraps
+    public void A_hotkey_is_recorded_by_name_with_how_long_it_waited(long lParam, int pressed, int now, string expected)
+        => Assert.Equal(expected, MSFSBlindAssist.Accessibility.DevSpeechTap.KeyText(lParam, pressed, now));
+
     private static readonly DateTime T = new(2026, 10, 6, 14, 3, 7, 250);
 
     [Fact]

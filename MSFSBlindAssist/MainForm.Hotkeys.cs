@@ -835,6 +835,7 @@ public partial class MainForm
 
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == 0x0312) Accessibility.DevSpeechTap.ReportKey(m.LParam);   // WM_HOTKEY, for the developer server
         // Process hotkey messages first
         if (hotkeyManager != null && hotkeyManager.ProcessWindowMessage(ref m))
         {
