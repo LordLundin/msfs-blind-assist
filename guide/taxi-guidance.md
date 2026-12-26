@@ -557,7 +557,7 @@ This table lists common instructions and the step each becomes. The last rows ar
 
 The lists only contain taxiways that exist in your scenery's data. If ATC names a taxiway you cannot find:
 
-- Try the online names setting, if it is off. It fills in names your scenery leaves blank. Where your scenery still uses an old name for a taxiway, BA also finds it by the current one, and reads the route back with the names in your clearance.
+- Try the online names setting, if it is off. It fills in names your scenery leaves blank.
 - Check you have the right airport, and that your database was built after you installed this scenery.
 - Some default sceneries have fewer taxiways than the real airport. You may need to pick the nearest equivalent, or leave that taxiway out and let BA find the way from the step before it.
 
@@ -901,8 +901,6 @@ When the route ends more than 400 metres to the side of the runway, usually beca
 **"Taxiway E7 is not on the way from here. The route goes out to it and turns back the way it came."** The same situation, but BA keeps the taxiway: it is a Left onto or Right onto step, or the taxiway step after it is (that turn was given for arriving from this taxiway), it is the only taxiway in the clearance, or the rest of the clearance cannot be followed without it. The route stays on the pavement, but it takes you out to that taxiway and straight back the way you came, which may not be possible for your aircraft. Check the clearance with the controller, or remove that step and calculate again.
 
 **"Could not compute a path onto taxiway A along the apron; route starts on A."** BA could not find its own way from your stand to the first taxiway, so the route begins on that taxiway. Taxi onto it carefully; the tone will guide you to it.
-
-**"Warning: no mapped way from here to the route. It begins 220 metres away, heading 220. The tone starts there."** The airport's data has no taxi line from where you are to the start of the route, so BA does not know what lies between. There is no steering tone on this stretch. Press Output Y to hear how far away the route begins now, and on which heading. When you are within about 50 metres you hear *"At the route. Follow the tone."*
 
 **"Your position isn't connected to the taxiway network. The first 40 metres to taxiway A aren't mapped."** Your stand, or the spot you are on, is not joined to the taxiways in the airport's data. BA will steer you straight across that unmapped stretch towards the start of the route, so check it is clear. A similar warning, *"Gate X isn't connected to the taxiway network you're on. The first N of the route aren't mapped."*, means the destination is the part that is cut off.
 

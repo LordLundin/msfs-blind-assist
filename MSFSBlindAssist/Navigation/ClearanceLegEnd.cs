@@ -210,7 +210,7 @@ public static class ClearanceLegEnd
     }
 
     private static bool OnTaxiway(TaxiEdge edge, string taxiway)
-        => edge.IsOn(taxiway);
+        => string.Equals(edge.TaxiwayName, taxiway, StringComparison.OrdinalIgnoreCase);
 
     private static bool ClearOfRunways(TaxiGraph graph, TaxiNode node)
         => RouteRunwayCrossings.RunwayWithinClearMargin(graph.RunwayCenterlines, node.Latitude, node.Longitude) == null;

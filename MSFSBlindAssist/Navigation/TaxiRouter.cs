@@ -95,7 +95,6 @@ public class TaxiRouter
         // to 3.9, but made KABQ's alternating "P, M, P, M" loop (2.7 → 4.0 km) — so both are built and
         // the honoured one taken unless it is more than 25 % + 100 m longer (a loop); a route that fell
         // back to shortest path loses to one that did not (VirtualPilot 2026-09-18, 100 airports).
-        _clearedNames = taxiwaySequence != null ? taxiwaySequence.ToArray() : Array.Empty<string>();
         bool hasRepeat = false;
         if (taxiwaySequence != null)
             for (int i = 0; i + 2 < taxiwaySequence.Count && !hasRepeat; i++)
@@ -984,7 +983,7 @@ public class TaxiRouter
         bool BesideTheEntry(TaxiNode n) => n.NodeId != entryNodeId
             && TaxiGraph.CalculateDistanceMeters(entry.Latitude, entry.Longitude, n.Latitude, n.Longitude) <= FILLET_END_MAX_M
             && _graph.Adjacency.TryGetValue(n.NodeId, out var edges)
-            && edges.Count(e => e.IsOn(taxiwayName)) == 1
+            && edges.Count(e => e.TaxiwayName.Equals(taxiwayName, StringComparison.OrdinalIgnoreCase)) == 1
             && n.TaxiwayNames.Any(t => !t.Equals(taxiwayName, StringComparison.OrdinalIgnoreCase) && entry.TaxiwayNames.Contains(t));
         int unskipped = FindNodeOnTaxiwayNearestPosition(taxiwayName, destNode.Latitude, destNode.Longitude, comp);
         int far = FindNodeOnTaxiwayNearestPosition(taxiwayName, destNode.Latitude, destNode.Longitude, comp, BesideTheEntry);
@@ -1130,9 +1129,9 @@ public class TaxiRouter
             // the link over the runway often carries the name of the taxiway on the far side.
             walked += PathMeters(new[] { wayOn[i], wayOn[i + 1] });
             if (walked >= ontoPavementAt) return true;
-            var edge = _graph.Adjacency.TryGetValue(wayOn[i], out var edges)
-                ? edges.FirstOrDefault(e => e.ToNodeId == wayOn[i + 1]) : null;
-            if (edge != null && edge.TaxiwayName.Length > 0 && !edge.IsOn(taxiwayName)) return false;
+            string name = _graph.Adjacency.TryGetValue(wayOn[i], out var edges)
+                ? edges.FirstOrDefault(e => e.ToNodeId == wayOn[i + 1])?.TaxiwayName ?? "" : "";
+            if (name.Length > 0 && !name.Equals(taxiwayName, StringComparison.OrdinalIgnoreCase)) return false;
         }
         return false;
     }
@@ -1638,13 +1637,13 @@ public class TaxiRouter
         // O(N×M) over the two taxiways' nodes — cheap at hub scale.
         foreach (var nA in _graph.Nodes.Values)
         {
-            if (!nA.IsOn(currentTaxiway)) continue;
+            if (!nA.TaxiwayNames.Contains(currentTaxiway)) continue;
             if (BlockedNodes.Count > 0 && BlockedNodes.Contains(nA.NodeId)) continue;
             if (!distFromEntry.TryGetValue(nA.NodeId, out double entryDist)) continue;
 
             foreach (var nB in _graph.Nodes.Values)
             {
-                if (!nB.IsOn(nextTaxiway)) continue;
+                if (!nB.TaxiwayNames.Contains(nextTaxiway)) continue;
                 if (BlockedNodes.Count > 0 && BlockedNodes.Contains(nB.NodeId)) continue;
                 if (!distFromFinalDest.TryGetValue(nB.NodeId, out double destDist)) continue;
 
@@ -1697,7 +1696,7 @@ public class TaxiRouter
         int scored = bridge[^1];
         for (int k = 1; k < bridge.Count - 1; k++)
         {
-            if (!_graph.Nodes.TryGetValue(bridge[k], out var node) || !node.IsOn(nextTaxiway)) continue;
+            if (!_graph.Nodes.TryGetValue(bridge[k], out var node) || !node.TaxiwayNames.Contains(nextTaxiway)) continue;
             if (AStarSearchStrict(bridge[k], scored, nextTaxiway) == null)
             {
                 Log($"{step} bridge passes '{nextTaxiway}' node {bridge[k]}, which does not lead along it to {scored}: not joined there");
@@ -1790,8 +1789,8 @@ public class TaxiRouter
         foreach (var node in _graph.Nodes.Values)
         {
             if (BlockedNodes.Count > 0 && BlockedNodes.Contains(node.NodeId)) continue;
-            bool hasTaxiway1 = onTaxiway1.Contains(node.NodeId) || node.IsOn(taxiway1);
-            bool hasTaxiway2 = onTaxiway2.Contains(node.NodeId) || node.IsOn(taxiway2);
+            bool hasTaxiway1 = onTaxiway1.Contains(node.NodeId) || node.TaxiwayNames.Contains(taxiway1);
+            bool hasTaxiway2 = onTaxiway2.Contains(node.NodeId) || node.TaxiwayNames.Contains(taxiway2);
             if (hasTaxiway1 && hasTaxiway2)
                 intersections.Add(node.NodeId);
         }
@@ -1981,7 +1980,7 @@ public class TaxiRouter
                 if (BlockedNodes.Count > 0 && BlockedNodes.Contains(edge.ToNodeId))
                     continue;
 
-                bool isOnTaxiway = edge.IsOn(requiredTaxiway);
+                bool isOnTaxiway = edge.TaxiwayName.Equals(requiredTaxiway, StringComparison.OrdinalIgnoreCase);
 
                 if (!isOnTaxiway)
                 {
@@ -2175,7 +2174,7 @@ public class TaxiRouter
             if (!_graph.Adjacency.TryGetValue(block.NodeId, out var edges)) continue;
             foreach (var edge in edges)
             {
-                if (!edge.IsOn(taxiwayName)) continue;
+                if (!edge.TaxiwayName.Equals(taxiwayName, StringComparison.OrdinalIgnoreCase)) continue;
                 int next = edge.ToNodeId;
                 if (BlockedNodes.Contains(next) || own.Contains(next) || behind.Contains(next)) continue;
                 behind.UnionWith(BfsReachable(next, taxiwayName));
@@ -2235,7 +2234,7 @@ public class TaxiRouter
 
             foreach (var edge in edges)
             {
-                if (!edge.IsOn(taxiwayName))
+                if (!edge.TaxiwayName.Equals(taxiwayName, StringComparison.OrdinalIgnoreCase))
                     continue;
                 if (BlockedNodes.Count > 0 && BlockedNodes.Contains(edge.ToNodeId))
                     continue;
@@ -2356,7 +2355,7 @@ public class TaxiRouter
 
                 double cost = edge.DistanceMeters;
                 if (!string.IsNullOrEmpty(preferredTaxiway) &&
-                    !edge.IsOn(preferredTaxiway))
+                    !edge.TaxiwayName.Equals(preferredTaxiway, StringComparison.OrdinalIgnoreCase))
                 {
                     cost *= 10.0;
                 }
@@ -2407,31 +2406,11 @@ public class TaxiRouter
             int toId = nodeIds[i + 1];
             var edge = _graph.GetEdge(fromId, toId);
             if (edge == null) continue;
-            var segment = EdgeSegment(_graph.Nodes[fromId], _graph.Nodes[toId], edge);
-            NameAsCleared(segment, edge, route.Segments.LastOrDefault()?.TaxiwayName);
-            AppendWithTurn(route, segment);
+            AppendWithTurn(route, EdgeSegment(_graph.Nodes[fromId], _graph.Nodes[toId], edge));
         }
 
         SetRouteDistances(route);
         return route;
-    }
-
-    // The taxiways of the clearance this router was last asked for: what its routes are read back in.
-    private IReadOnlyList<string> _clearedNames = Array.Empty<string>();
-
-    /// <summary>
-    /// Gives a segment the name the controller used, when the clearance names its pavement by the online name
-    /// ("Taxiway S", not the scenery's SC2). Two cleared names on one piece: the one the route is on goes on.
-    /// Nothing outside the clearance is renamed [AUG-5].
-    /// </summary>
-    private void NameAsCleared(TaxiRouteSegment segment, TaxiEdge edge, string? previousName)
-    {
-        if (edge.OnlineNames.Count == 0 || _clearedNames.Count == 0
-            || _clearedNames.Contains(edge.TaxiwayName, StringComparer.OrdinalIgnoreCase)) return;
-        var names = _clearedNames.Where(n => edge.OnlineNames.Contains(n, StringComparer.OrdinalIgnoreCase)).ToList();
-        if (names.Count == 0) return;
-        segment.SceneryTaxiwayName = edge.TaxiwayName;
-        segment.TaxiwayName = names.FirstOrDefault(n => n.Equals(previousName, StringComparison.OrdinalIgnoreCase)) ?? names[0];
     }
 
     /// <summary>A route segment along one graph edge (IsHoldShortPoint is set only by the hold-short passes).</summary>

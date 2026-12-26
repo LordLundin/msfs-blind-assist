@@ -71,8 +71,6 @@ public class TaxiRouteSegment
     public double CumulativeDistanceMeters { get; set; }
     public double RemainingDistanceMeters { get; set; }
     public string TaxiwayName { get; set; } = "";
-    /// <summary>The scenery's own name where <see cref="TaxiwayName"/> is the one the clearance used for this piece; else null.</summary>
-    public string? SceneryTaxiwayName { get; set; }
     public double BearingDegrees { get; set; }
     public double TurnAngleDegrees { get; set; }
     public string TurnDirection { get; set; } = "straight";

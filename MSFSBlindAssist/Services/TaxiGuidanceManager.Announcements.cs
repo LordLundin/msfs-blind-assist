@@ -433,9 +433,6 @@ public partial class TaxiGuidanceManager
             if (string.IsNullOrEmpty(name)) continue;
             if (name.Equals(currentSeg.TaxiwayName, StringComparison.OrdinalIgnoreCase)) continue;
             if (name.Equals(nextSeg.TaxiwayName, StringComparison.OrdinalIgnoreCase)) continue;
-            // The route's own pavement under the scenery's name, where the clearance's is spoken [AUG-5].
-            if (name.Equals(currentSeg.SceneryTaxiwayName, StringComparison.OrdinalIgnoreCase)) continue;
-            if (name.Equals(nextSeg.SceneryTaxiwayName, StringComparison.OrdinalIgnoreCase)) continue;
             otherTaxiways.Add(name);
         }
 
@@ -625,35 +622,6 @@ public partial class TaxiGuidanceManager
         }
     }
 
-    // A far route start with no mapped way to it from the aircraft, and the magnetic variation its heading is
-    // said with. While set, the tone is silent: it could only point straight at the start, across whatever
-    // lies between [RTE-46]. Cleared for good once the aircraft is there (HoldsToneForUnmappedStart).
-    private (double Lat, double Lon, double MagVar)? _unmappedStart;
-    private const double UNMAPPED_START_REACHED_M = 50.0;
-
-    /// <summary>
-    /// Whether the tone stays silent this frame because no mapped way leads from the aircraft to the route
-    /// (<see cref="_unmappedStart"/>). Says so once when the aircraft reaches the route and the tone starts.
-    /// </summary>
-    private bool HoldsToneForUnmappedStart(double lat, double lon)
-    {
-        if (_unmappedStart is not { } start) return false;
-        if (TaxiGraph.FastDistanceMeters(lat, lon, start.Lat, start.Lon) > UNMAPPED_START_REACHED_M
-            && _currentSegmentIndex == 0) return true;
-        _unmappedStart = null;
-        SpeakNow("At the route. Follow the tone.");
-        return false;
-    }
-
-    /// <summary>"It begins 220 metres away, heading 220." from the position given, in degrees magnetic.</summary>
-    private string WhereRouteBegins((double Lat, double Lon, double MagVar) start, double lat, double lon)
-    {
-        double bearing = NavigationCalculator.CalculateBearing(lat, lon, start.Lat, start.Lon) - start.MagVar;
-        int heading = (int)Math.Round((bearing % 360.0 + 360.0) % 360.0);
-        if (heading == 0) heading = 360;
-        return $"It begins {FormatDistance(TaxiGraph.FastDistanceMeters(lat, lon, start.Lat, start.Lon))} away, heading {heading}.";
-    }
-
     /// <summary>
     /// Gets a status string for on-demand announcement.
     /// Uses live aircraft position for accurate real-time distances.
@@ -841,9 +809,6 @@ public partial class TaxiGuidanceManager
 
         if (_currentSegmentIndex >= _route.Segments.Count)
             return $"Arrived at {_route.DestinationName}.";
-
-        if (_unmappedStart is { } unmapped && _positionInitialized)
-            return $"No mapped way to the route yet. {WhereRouteBegins(unmapped, _lastLat, _lastLon)}";
 
         var seg = _route.Segments[_currentSegmentIndex];
         string taxiway = !string.IsNullOrEmpty(seg.TaxiwayName) ? $"Taxiway {seg.TaxiwayName}"

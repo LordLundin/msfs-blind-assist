@@ -97,7 +97,7 @@ public static class HoldShortNodeResolver
         while (frontier.Count > 0)
         {
             var (id, depth) = frontier.Dequeue();
-            if (graph.Nodes.TryGetValue(id, out var n) && n.IsOn(taxiway))
+            if (graph.Nodes.TryGetValue(id, out var n) && n.TaxiwayNames.Contains(taxiway))
                 return true;
             if (depth >= maxHops) continue;
             if (!graph.Adjacency.TryGetValue(id, out var edges)) continue;
@@ -329,7 +329,7 @@ public static class HoldShortNodeResolver
         var window = new NearSideWindow(graph, runway, aircraftLat, aircraftLon, aircraftHeadingMag);
         double legacyMinLateralM = window.LegacyMinLateralM;
 
-        bool OnLastTaxiway(TaxiNode node) => lastTaxiway != null && node.IsOn(lastTaxiway);
+        bool OnLastTaxiway(TaxiNode node) => lastTaxiway != null && node.TaxiwayNames.Contains(lastTaxiway);
 
         // ---- Single scan: collect designated candidates + track plain bests ----
         var designated = new List<(TaxiNode node, double lateral, double along)>();

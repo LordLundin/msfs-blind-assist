@@ -4843,7 +4843,7 @@ public class TaxiAssistForm : Form
                 double minDist = double.MaxValue;
                 foreach (var node in _graph.Nodes.Values)
                 {
-                    if (node.IsOn(name))
+                    if (node.TaxiwayNames.Contains(name))
                     {
                         double d = TaxiGraph.CalculateDistanceMeters(
                             _aircraftLat, _aircraftLon, node.Latitude, node.Longitude);
@@ -6001,7 +6001,7 @@ public class TaxiAssistForm : Form
             if (aircraftComponentId.HasValue && node.ComponentId != aircraftComponentId.Value) continue;
 
             // Pin the crossing to an ATC-named taxiway when requested.
-            if (crossAtTaxiway != null && !node.IsOn(crossAtTaxiway)) continue;
+            if (crossAtTaxiway != null && !node.TaxiwayNames.Contains(crossAtTaxiway)) continue;
 
             double nodeSignedCT = frame.SignedCrossTrack(node.Latitude, node.Longitude);
 

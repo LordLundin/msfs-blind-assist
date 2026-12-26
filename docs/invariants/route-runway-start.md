@@ -62,27 +62,3 @@ A lead-in still starts at the nearest node whatever the heading, so some routes 
 Measure any change with `VirtualPilot missedexit`, on both navdata sets (`--sim fs2020` and `--sim fs2024`).
 
 Reworded 2026-11-30: the one-line form said "one a Turn pick (or an end-of-row stop, never set today) is keyed to" until the end-of-row stops were removed on 2026-11-29 (above); the rule is unchanged.
-
-## RTE-43
-
-A route's steering target is clamped to its first node until the aircraft gets there (`GuidanceGeometry.WalkTarget`), so a route that starts far away is a straight line across whatever lies between. A lead-in used to be refused whenever the router had fallen back from the clearance for any reason, and the route then started on the first cleared taxiway, however far: 748 m at WSSS (2026-12-26, "V7, V", V drawn in pieces), 664 m and 470 m at KMEM (2026-12-21), the tone fixed on one point all the way.
-
-`TaxiGuidanceManager.MappedWayWhenLeadInRejected` decides in this order:
-
-1. The clearance was honoured, but only over a dead-end detour: the detour is kept when the cleared taxiway is a far start (over `RouteStartGate.FAR_START_WARN_M`, 150 m); within 150 m the start on the taxiway stays, as before.
-2. The clearance can be followed from its first taxiway: the shortest mapped way there is put in front of it (`TaxiRouter.Concatenate`), unless that way is a detour or the aircraft would have to turn back where the two meet (`TaxiLeadIn.JoinsWithoutTurningBack`).
-3. It can be followed from neither place: the shortest route from beside the aircraft is kept. The summary says the clearance was not followed.
-
-"Could not compute a path onto taxiway X along the apron" is now said only when none of these applies.
-
-Related: a far start with no mapped way to it has no tone ([RTE-46](taxi-position.md#rte-46)).
-
-## RTE-44
-
-With no clearance the start is the nearest node within 90 degrees of the nose. At a stand the way out is often behind: at ESGG (2026-12-26) the aircraft stood 40 m from a mapped stand lead-in behind it, and the route started at a node 224 m ahead, across the apron and the other stands. The nearest node now replaces a node ahead only when that one is a far start (over 150 m) and more than 60 m further than the nearest. The route may then open with "Taxiway X is behind you". A recalculation picks its start the same way.
-
-## RTE-45
-
-Route starts are nodes, and a long straight taxiway has none along it. At WSSS (2026-12-26) the aircraft stood on W, one 372 m line with its ends 107 m behind and 266 m ahead, and the nearest nodes were on U2, 98 m to the side: VirtualPilot flew the start there 38 m off the pavement. `OwnTaxiLine.Start` moves a start more than 60 m away to the end of the aircraft's own line ahead of the nose, or to the end behind when the way from the end ahead comes straight back along the line. Runway pavement and stand lead-ins are not taxi lines. "Join taxiway X in N" counts the way to that end (`_ownLineStartGapMeters`), and the far-start warning is not said for it.
-
-A start whose straight line stays on mapped pavement (`PavementMap.HoldsLine`) is left alone. Without that, EDDF 07C vacated on L17 (VirtualPilot, 2026-12-26) moved from a node 60 m along L17 to the line's end, and the route went back across 07C.

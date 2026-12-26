@@ -14,13 +14,6 @@ public class TaxiNode
     /// <summary>Names of all taxiways that pass through this node</summary>
     public HashSet<string> TaxiwayNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Taxiways that pass through this node by their online name only (TaxiGraph.OnlineNames.cs). Never spoken as they stand.</summary>
-    public HashSet<string> OnlineTaxiwayNames { get; } = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>Whether the taxiway passes through this node, by the scenery's name or its online one: what a clearance asks.</summary>
-    public bool IsOn(string? taxiway)
-        => taxiway != null && (TaxiwayNames.Contains(taxiway) || OnlineTaxiwayNames.Contains(taxiway));
-
     /// <summary>If this is a parking connector node, the associated parking spot name</summary>
     public string? ParkingName { get; set; }
 
