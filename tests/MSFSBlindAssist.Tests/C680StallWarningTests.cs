@@ -51,6 +51,42 @@ public sealed class C680StallWarningTests
         Assert.Empty(speech.All);
     }
 
+    /// <summary>Records what the real announcer would say: nothing while its owner mutes it.</summary>
+    private sealed class HeardSpeech : MSFSBlindAssist.Accessibility.ScreenReaderAnnouncer
+    {
+        public HeardSpeech() : base(IntPtr.Zero) { }
+        public List<string> Heard { get; } = new();
+        public override void AnnounceImmediate(string message) { if (!OwnerMute) Heard.Add(message); }
+        public override void Announce(string message) { if (!OwnerMute) Heard.Add(message); }
+    }
+
+    // Review of PR 393, item 2: the silent re-baseline after a flight load or a reconnect swallowed the stall warning.
+    [Fact]
+    public void AStallWarningDuringTheReBaselineIsSaid()
+    {
+        var def = new SkywardC680Definition();
+        var speech = new HeardSpeech();
+        def.OnSimContextReset();
+        def.ProcessSimVarUpdate(SkywardC680Definition.GsActiveKey, 1, speech);   // re-baselined: silent
+        def.ProcessSimVarUpdate("C680_SHAKER_L", 1, speech);
+        def.ProcessSimVarUpdate("C680_SHAKER_L", 0, speech);
+        Assert.Equal(new[] { "Stall warning", "Stall warning off" }, speech.Heard);
+    }
+
+    // A drop in the middle of a warning: the first shaker comes back off while the other's old reading says on.
+    [Fact]
+    public void AWarningCutOffByAResetIsNotSaidAgain()
+    {
+        var def = new SkywardC680Definition();
+        def.ProcessSimVarUpdate("C680_SHAKER_L", 1, new HeardSpeech());
+        def.ProcessSimVarUpdate("C680_SHAKER_R", 1, new HeardSpeech());
+        def.OnSimContextReset();
+        var speech = new HeardSpeech();
+        def.ProcessSimVarUpdate("C680_SHAKER_L", 0, speech);
+        def.ProcessSimVarUpdate("C680_SHAKER_R", 0, speech);
+        Assert.Empty(speech.Heard);
+    }
+
     // Half a second of warning falls between two 1 Hz batches: each shaker has its own per-frame subscription.
     [Fact]
     public void TheShakersAreReadEveryFrameTheyChange()

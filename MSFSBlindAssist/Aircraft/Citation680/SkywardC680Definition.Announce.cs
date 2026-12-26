@@ -313,13 +313,21 @@ public partial class SkywardC680Definition
 
     /// <summary>
     /// After a flight load or a reconnect the definition's own announcers (the settled readings, the gear, the mode rows,
-    /// the stall warning, the CAS-voiced lights) record without speaking until the aircraft has published and gone quiet,
-    /// (<see cref="C680LoadSettle"/>): the baselines are KEPT and brought up to date, never
+    /// the CAS-voiced lights) record without speaking until the aircraft has published and those rows have gone quiet
+    /// (<see cref="C680LoadSettle"/>). The stall warning is not among them: it speaks at once. The baselines are KEPT and brought up to date, never
     /// wiped, as a value a flight load does not change is never delivered again and its next real change would be taken
     /// for a first reading. Wiping them in <see cref="ResetAnnouncementBaselines"/> instead would eat the next change:
     /// it runs after the reconnect's first batch (IAircraftDefinition).
     /// </summary>
     private readonly C680LoadSettle _rebaseline = new();
+
+    /// <summary>
+    /// Whether this delivery moves something the re-baselined announcers speak: a gear leg, a mode row, a CAS-voiced light,
+    /// or a settled reading whose words change (a value drifting below its last digit is no move). Asked before the reading is adopted.
+    /// </summary>
+    private bool SpokenRowMoves(string key, double value)
+        => IsGearLeg(key) || FmaModeRows.Contains(key) || CasVoicedLamps.ContainsKey(key)
+           || (SettledReadouts.ContainsKey(key) && _settle.Spoken(key) != SettledText(key, value));
 
     /// <summary>A flight load or a connection drop: what waits to be said goes, and the next readings re-baseline silently.</summary>
     public override void OnSimContextReset()
@@ -352,7 +360,10 @@ public partial class SkywardC680Definition
         try { _casLampTimer?.Stop(); _casLampTimer?.Dispose(); } catch { }
         _casLampTimer = null;
         _spokenByUs.Clear();
+        // The shakers' last readings go with the latch: a warning cut off by the drop would otherwise be said again
+        // when the first shaker comes back off while the other still reads on from before.
         _stallWarningSaid = false;
+        foreach (var key in StallWarningKeys) _live.Remove(key);
     }
 
     /// <summary>An aircraft switch: everything above, and the baselines too: the next reading of each value is a baseline again.</summary>

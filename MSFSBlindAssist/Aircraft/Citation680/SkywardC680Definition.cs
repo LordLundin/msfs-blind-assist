@@ -393,15 +393,15 @@ public partial class SkywardC680Definition : BaseAircraftDefinition
         if (IsCasPseudoVariable(varName)) return true;   // the Ctrl+M rows carry mutes only; the CAS monitor speaks
         if (IsFmaPseudoVariable(varName)) return true;   // likewise the FMA monitor
         if (IsAnnouncePseudoVariable(varName)) return true;   // likewise the gear line's mute row
+        if (AnnounceStallWarning(varName, announcer)) return true;   // the shakers: the aircraft's own stall warning, said during the re-baseline below too
         // After a flight load or a reconnect the definition's own announcers re-baseline silently (OnSimContextReset);
         // the generic path below is MainForm's and stays as it is.
         bool rebaselining = _rebaseline.Settling;
-        if (rebaselining) _rebaseline.NoteChange();
+        if (rebaselining) _rebaseline.NoteChange(SpokenRowMoves(varName, value));
         bool ownerMuteBefore = announcer.OwnerMute;
         if (rebaselining) announcer.OwnerMute = true;
         try
         {
-            if (AnnounceStallWarning(varName, announcer)) return true;   // the shakers: the aircraft's own stall warning
             if (StageAnnouncement(varName, value, announcer, adoptSilently: rebaselining)) return true;   // a settled reading or a gear leg ([C680-45], [C680-46])
             if (IsSilentCachedReadout(varName)) return true;
             if (SpokenByUs(varName, DateTime.UtcNow)) return true;   // BA's own line just said it (the Speed Source a typed speed switched)
