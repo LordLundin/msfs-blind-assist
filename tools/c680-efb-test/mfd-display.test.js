@@ -182,6 +182,22 @@ test('a chart pane reads its zoom as the range a knob turn changes, and which wa
   assert.strictEqual(read(1, 0, '').range, undefined, 'no chart loaded');
 });
 
+// The avionics' own chart pane, its sizes and scales as measured on MSFS 2024 (2026-12-26, ESGG, one knob click apart).
+const OWN_CHART = (a, b, src) => '<div class="display-pane display-pane-left"><div class="display-pane-title-text">ESGG-AIRPORT</div><div class="display-pane-content"><div class="chart-pane">' +
+  '<div class="terminal-chart-display" style="width: 495px; height: 748px; overflow: hidden;"><div class="terminal-chart-display-img-window" style="position: absolute; width: 1786px; height: 3000px; transform: translate3d(-645.5px, -1126px, 0px) matrix(' + [a, b, -b, a].join(', ') + ', 0, 0);">' +
+  '<img class="terminal-chart-display-img" src="' + src + '"/></div><div class="terminal-chart-display-scale-bar"><span>0</span><span>1</span><span> NM</span></div></div>' +
+  '<div class="chart-pane-banner chart-pane-source-banner">Navigraph</div><div class="chart-pane-banner chart-pane-failure-banner hide">No Available Charts</div></div></div></div>';
+
+test('the avionics\' own chart pane reads its source and its zoom, 100% the whole chart, never the scale bar', () => {
+  const read = (a, b = 0, src = 'blob:1') => JSON.parse(load(OWN_CHART(a, b, src)).pane('left'));
+  assert.deepStrictEqual(read(0.24933333333333332).rows, ['Pane: ESGG-AIRPORT', 'Source: Navigraph', 'Chart zoom: 100%']);
+  assert.strictEqual(read(0.27715565509518475).range, 'Chart zoom: 111%');
+  assert.strictEqual(read(0.3919572863240101).range, 'Chart zoom: 157%');
+  // Turned a quarter, the chart's height fits the pane's width: 495 / 3000.
+  assert.deepStrictEqual(read(0, 0.165).rows.slice(2), ['Chart zoom: 100%', 'Chart turned: 90 degrees right']);
+  assert.strictEqual(read(0.3, 0, '').range, undefined, 'no chart loaded');
+});
+
 test('the destination reads no plan while the FMS plan has no legs (power-up, measured 2026-12-12)', () => {
   const A = load('');
   const el = global.document.createElement('wtg3000-mfd');
