@@ -1,4 +1,5 @@
 using MSFSBlindAssist.Aircraft;
+using MSFSBlindAssist.Aircraft.Citation680;
 using MSFSBlindAssist.Utils;
 
 namespace MSFSBlindAssist.FirstOfficer.C680;
@@ -42,13 +43,13 @@ internal static class C680FoWords
         return $"pilot {H(pilot)}, copilot {H(copilot)}, standby {H(standby)} hectopascals";
     }
 
-    /// <summary>"Alt, code 2000, traffic Auto": the transponder mode in the definition's words, the squawk's four digits,
-    /// the traffic mode as the touchscreen names it.</summary>
+    /// <summary>"Alt, code 2000, traffic Auto": the transponder mode in the definition's words, the squawk's four digits
+    /// (<paramref name="code"/> is the row's raw BCD reading, 0x2000), the traffic mode as the touchscreen names it.</summary>
     public static string? Transponder(string? mode, double code, string? traffic)
     {
         if (mode == null) return null;
         string text = mode;
-        if (Read(code)) text += FormattableString.Invariant($", code {Math.Round(code):0000}");
+        if (Read(code)) text += ", code " + SkywardC680Definition.SquawkWords(code);
         if (traffic != null) text += ", traffic " + traffic;
         return text;
     }
