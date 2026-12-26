@@ -173,10 +173,14 @@
   // Recorder's arrows icon_playback_backward / _forward. They were dropped from the list (no text node). The file
   // name's size and kind words are not names; a plus or minus picture is that sign, whatever arrow it also draws.
   var PICTURE_NOISE = /^(icon|img|image|small|sm|large|lg|big|btn|button|buttonbar|png|svg)$/i;
+  // The file names' own abbreviations, said in full: the avionics' chart page has icon_cht_ccw_rotate.png and icon_cht_cw_rotate.png (2026-12-26).
+  var PICTURE_WORDS = { ccw: "counterclockwise", cw: "clockwise", cht: "chart" };
   function pictureWords(img) {
     var file = String(img.getAttribute("src") || "").split(/[\/\\]/).pop().replace(/\.[a-z0-9]+$/i, "");
     var words = file.split(/[_\-\s.]+/), out = [];
-    for (var i = 0; i < words.length; i++) if (words[i] && !PICTURE_NOISE.test(words[i])) out.push(words[i].toLowerCase());
+    for (var i = 0; i < words.length; i++) if (words[i] && !PICTURE_NOISE.test(words[i])) {
+      var w = words[i].toLowerCase(); out.push(PICTURE_WORDS.hasOwnProperty(w) ? PICTURE_WORDS[w] : w);
+    }
     return out;
   }
   function pictureName(e) {

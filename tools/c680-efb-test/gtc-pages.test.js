@@ -244,6 +244,11 @@ test('two buttons that differ only in their picture are told apart by it', () =>
   assert.strictEqual(pressed.length, 1);
 });
 
+test('a picture\'s abbreviations are said in full (the avionics\' own chart page, MSFS 2024)', () => {
+  const r = rows(loadHtml(VIEW(imgButton('Rotate', 'x/icon_cht_ccw_rotate.png', '0,0,100,80') + imgButton('Rotate', 'x/icon_cht_cw_rotate.png', '200,0,100,80'))).A);
+  assert.ok(r.includes('[Rotate Chart Clockwise]') && r.includes('[Rotate Chart Counterclockwise]'), r.join('\n'));
+});
+
 test('twins with the same picture, and a lone button with one, keep their label', () => {
   const same = 'x/icon_rotate_left.png';
   let r = rows(loadHtml(VIEW(imgButton('Rotate', same, '0,0,100,80') + imgButton('Rotate', same, '200,0,100,80'))).A);
