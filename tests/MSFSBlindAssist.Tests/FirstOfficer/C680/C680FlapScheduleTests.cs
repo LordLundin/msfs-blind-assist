@@ -29,7 +29,10 @@ public class C680FlapScheduleTests
         private DateTime _now = new(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);
         public C680FlapNumbers? Numbers = C680FlapScheduleTests.Numbers();
         public double Flaps, Msl, Field = 500;
+        public double? Destination = 100;
         public bool Gear, On = true;
+
+        private C680FlapNumbers? Read => Numbers == null ? null : Numbers with { DestinationNm = Destination };
 
         public C680FlapSchedule Schedule => _schedule;
 
@@ -40,13 +43,13 @@ public class C680FlapScheduleTests
             {
                 _now = _now.AddSeconds(1);
                 Msl = Field + agl;
-                var m = _schedule.Feed(new C680FlapSchedule.Sample(_now, false, Msl, agl, fpm, ias, Flaps, Gear, Numbers), On);
+                var m = _schedule.Feed(new C680FlapSchedule.Sample(_now, false, Msl, agl, fpm, ias, Flaps, Gear, Read), On);
                 if (m is { } p) { Flaps = p; moved ??= p; }
             }
             return moved;
         }
 
-        public void Ground() { _now = _now.AddSeconds(1); Assert.Null(_schedule.Feed(new(_now, true, Field, 0, 0, 0, Flaps, true, Numbers), On)); }
+        public void Ground() { _now = _now.AddSeconds(1); Assert.Null(_schedule.Feed(new(_now, true, Field, 0, 0, 0, Flaps, true, Read), On)); }
 
         /// <summary>Airborne with the flaps up, then 300 feet down into the approach.</summary>
         public static Flight OnApproach()
@@ -54,6 +57,7 @@ public class C680FlapScheduleTests
             var f = new Flight();
             f.Ground();
             Assert.Null(f.Fly(4000, 0, 230));
+            f.Destination = 15;
             Assert.Null(f.Fly(3600, -700, 230));
             return f;
         }
@@ -124,6 +128,44 @@ public class C680FlapScheduleTests
         Assert.Equal(0, f.Fly(500, 2000, 124));
         f.Flaps = 1;                                  // put back out by the pilot
         Assert.Null(f.Fly(900, 2000, 180, 10));
+    }
+
+    [Fact]
+    public void V2_dropped_by_the_avionics_after_the_ground_still_raises_them_but_never_on_the_next_flight()
+    {
+        // ESGG, 2026-12-26: V2 read 112 before the taxi and "not set" in the air.
+        var f = new Flight { Flaps = 1 };
+        f.Ground();
+        f.Numbers = Numbers(v2: -1);
+        f.Ground();
+        Assert.Null(f.Fly(450, 2000, 123));
+        Assert.Equal(0, f.Fly(500, 2000, 124));
+        f.Ground();
+        f.Flaps = 1;
+        Assert.Null(f.Fly(1500, 2000, 200, 20));
+    }
+
+    [Theory]
+    [InlineData(60d)]    // ESGG to ESGT, 2026-12-26
+    [InlineData(18d)]    // a short hop or a circuit, inside the 25 miles as it lifts off
+    [InlineData(null)]   // no destination read
+    public void A_sink_after_takeoff_is_not_an_approach(double? destination)
+    {
+        var f = new Flight { Destination = destination, Gear = true };
+        f.Ground();
+        Assert.Null(f.Fly(1900, 1500, 259, 10));
+        Assert.Null(f.Fly(1400, -1500, 226, 10));
+        Assert.Null(f.Fly(900, -1500, 150, 20));
+    }
+
+    [Fact]
+    public void A_short_flight_gets_its_flaps_in_the_second_half()
+    {
+        var f = new Flight { Destination = 18 };
+        f.Ground();
+        Assert.Null(f.Fly(2000, 1500, 200));
+        f.Destination = 9;
+        Assert.Equal(1, f.Fly(1600, -700, 185, 5));
     }
 
     [Fact]

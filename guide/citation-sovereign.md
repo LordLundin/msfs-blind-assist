@@ -345,7 +345,11 @@ A line the First Officer can read ticks itself when the aircraft is set that way
 
 It sets the switches each phase needs, one at a time: the standby power test, the batteries and emergency lights, the APU start with its generator and bleed, avionics and interior power, the signs, both engine starts, the generators, bleeds and crossfeed, the lights at each phase, pitot heat, the gear after takeoff and before landing, the speedbrakes in before takeoff and before and after landing, the flaps and trims after landing, the transponder and the radar. Each engine start is shown step by step: the starter, the wait for N2, RUN, and the wait for idle.
 
-Engine Start begins with *"Parking brake: as required."*: set it or leave it released as your departure needs, for example released for a pushback. The starts go ahead either way. In Parking it stops the engines after two minutes at idle. In Shutdown the batteries go off 30 seconds after everything else.
+Engine Start begins with *"Parking brake: as required."*: set it or leave it released as your departure needs, for example released for a pushback. The starts go ahead either way.
+
+Before ACARS it reminds you to set the speed, heading and initial altitude, and to choose the climb, cruise and descent schedules if you fly in FMS speed. You choose them on the MFD touchscreen's VNAV page, on its Climb, Cruise and Descent tabs. On MSFS 2024 none is chosen to begin with, and the FMS then holds only 80 knots. The aircraft remembers your choice.
+
+In Parking it stops the engines after two minutes at idle. In Shutdown the batteries go off 30 seconds after everything else.
 
 At line-up it presses NAV for you when the flight plan can be followed: the FMS is your PFD's nav source and has an active leg. You hear *"Flight director: NAV"*, and you can change the mode after. With another nav source, or no flight plan, the line stays yours: *"Flight director: HDG, NAV or LNAV."*
 
@@ -376,7 +380,7 @@ APU Start and Engine Start stop unless the batteries are on, After Takeoff unles
   - **After takeoff:** up at V2 plus 10 knots and above 400 feet. This needs V2 set, by accepting the Takeoff Data or on the Speed Bugs page; without it, raise them yourself.
   - **On the approach:** each setting comes out once you have slowed to its speed on the touchscreen's **Flap Speeds** page (MFD Home, PERF): 190 knots for flaps 1, 160 for flaps 2 and 120 for full, unless you change them there. Full flaps also wait for the gear to be down and locked.
   - **Below 1,500 feet, coming down steadily,** the next setting no longer waits for its speed, only for its limit and the gear. In FMS speed the autothrottle holds 190 knots with flaps 1 out, so set a manual speed if you want flaps 2 earlier.
-  - It starts once you have come down at least 300 feet and are below 5,000 feet above the ground. Takeoff flaps and a go-around are yours, and it does not undo a setting you change yourself.
+  - It starts once you have come down at least 300 feet, are below 5,000 feet above the ground, and have 25 miles or less to the destination in the flight plan (on a flight shorter than 50 miles, half the way or less). Without a flight plan the approach flaps are yours. Takeoff flaps and a go-around are yours, and it does not undo a setting you change yourself.
 - **Manage yaw damper** (Settings, First Officer, on by default) is this aircraft's own setting. The flows switch the yaw damper off for taxi and takeoff. On an approach it is switched off once you have disengaged the autopilot, and at touchdown if it is still on; you hear *"Yaw damper off."*. In the air it stays on while the autopilot is engaged. Turn the setting off to leave the yaw damper to yourself.
 
 ## MSFS 2020 and MSFS 2024 {#c680-sims}

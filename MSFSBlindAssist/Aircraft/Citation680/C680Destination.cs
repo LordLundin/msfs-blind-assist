@@ -93,6 +93,10 @@ public static class C680Destination
     /// </summary>
     public static bool? HasPlan(string? agentJson) => Parse(agentJson) is { ok: true } r ? r.plan : null;
 
+    /// <summary>The miles left to the destination, from the same dest() reply; null with no plan or an unread distance.</summary>
+    public static double? RemainingNm(string? agentJson)
+        => Parse(agentJson) is { ok: true, plan: true, remainingNm: { } nm } && double.IsFinite(nm) && nm >= 0 ? nm : null;
+
     private static Reply? Parse(string? agentJson)
     {
         if (string.IsNullOrWhiteSpace(agentJson)) return null;

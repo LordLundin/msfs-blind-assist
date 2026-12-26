@@ -185,7 +185,7 @@ public partial class SkywardC680Definition
     private int _flapNumbersReading;
 
     /// <summary>
-    /// The aircraft's own flap speeds, limits and V2 ([FOC-11]), read over the one MFD socket ([C680-4]) and refreshed as they
+    /// The aircraft's own flap speeds, limits, V2 and miles to the destination ([FOC-11]), read over the one MFD socket ([C680-4]) and refreshed as they
     /// are asked for, so a change on the touchscreen counts at once; null until read, or when the MFD stopped answering.
     /// </summary>
     internal C680FlapNumbers? FlapNumbersNow()
@@ -205,7 +205,10 @@ public partial class SkywardC680Definition
         {
             string raw = await MfdClient.InvokeAsync(SpeedsCall);
             if (C680FlapNumbers.From(C680SpeedsReading.Parse(raw), GetVariables()[FlapsKey].ValueDescriptions) is { } numbers)
-                _flapNumbers = new ReadFlapNumbers(numbers, Environment.TickCount64);
+            {
+                double? destination = C680Destination.RemainingNm(await ReadFmsReplyAsync());
+                _flapNumbers = new ReadFlapNumbers(numbers with { DestinationNm = destination }, Environment.TickCount64);
+            }
         }
         catch (Exception ex) { Utils.Logging.Log.Debug("C680", $"flap speeds read: {ex.Message}"); }
         finally { Interlocked.Exchange(ref _flapNumbersReading, 0); }

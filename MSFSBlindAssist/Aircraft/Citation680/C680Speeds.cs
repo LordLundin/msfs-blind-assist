@@ -148,6 +148,9 @@ public readonly record struct C680FlapStep(double SpeedKts, double LimitKts);
 /// <summary>The aircraft's numbers the flap schedule works from ([FOC-11]), by flap selector position; never BA's own.</summary>
 public sealed record C680FlapNumbers(IReadOnlyDictionary<int, C680FlapStep> Steps, int Last, double? V2Kts)
 {
+    /// <summary>The FMS's own miles left to the destination, read with the speeds; null with no plan or unread.</summary>
+    public double? DestinationNm { get; init; }
+
     public C680FlapStep? For(int position) => Steps.TryGetValue(position, out var s) ? s : null;
 
     /// <summary>

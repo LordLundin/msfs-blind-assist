@@ -12,9 +12,13 @@ using MSFSBlindAssist.Aircraft.Citation680;
 /// aircraft would never slow to the next one: below <see cref="LandingGateAglFt"/> on an established descent the next
 /// setting waits only for its limit (the A350's rule).
 ///
-/// After a takeoff this watched: up at V2 plus 10 above 400 feet, the aircraft's own checklist line; with no V2 set they
-/// stay the Captain's, as does everything after a go-around. The approach context, the climb and the one-way commands
-/// follow the FlyByWire jets' schedule: a setting the pilot moved is never fought.
+/// A descent is an approach only near the FMS's destination (<see cref="NearDestinationNm"/>): a sink in the climb-out put
+/// the flaps out at 226 knots (ESGG, 2026-12-26). With no destination read they stay the Captain's.
+///
+/// After a takeoff this watched: up at V2 plus 10 above 400 feet, the aircraft's own checklist line, on the V2 last read on
+/// the ground when the avionics have dropped it since (the same flight); with no V2 set they stay the Captain's, as does
+/// everything after a go-around. The rest of the approach context, the climb and the one-way commands follow the FlyByWire
+/// jets' schedule: a setting the pilot moved is never fought.
 /// </summary>
 public sealed class C680FlapSchedule
 {
@@ -22,6 +26,9 @@ public sealed class C680FlapSchedule
     public const double RetractAboveV2Kts = 10, RetractAboveAglFt = 400;
     /// <summary>The approach context: a real descent (this far below the leg's highest altitude) below this height.</summary>
     public const double ApproachArmDescentFt = 300, ApproachBelowAglFt = 5000;
+    /// <summary>An approach is within this many miles of the destination, and within <see cref="NearDestinationShare"/> of the
+    /// longest distance read since takeoff, so a circuit or a short hop is not "near" as it lifts off.</summary>
+    public const double NearDestinationNm = 25, NearDestinationShare = 0.5;
     /// <summary>Below this height on an established descent the next setting waits only for its limit.</summary>
     public const double LandingGateAglFt = 1500, LandingGateSinkFpm = 300, LandingGateSinkSeconds = 5;
     /// <summary>A held speed hunts around its target: this close above it counts as reached.</summary>
@@ -41,6 +48,7 @@ public sealed class C680FlapSchedule
     private bool _retractionArmed, _approach;
     private double _peakMsl = double.NaN, _lowestAgl = double.MaxValue;
     private int _lastExtended = -1;
+    private double? _groundV2, _longestNm;
     private DateTime? _sinkingSince;
     private DateTime _lastMove = DateTime.MinValue;
 
@@ -48,6 +56,7 @@ public sealed class C680FlapSchedule
     {
         _wasOnGround = null;
         _retractionArmed = false;
+        _groundV2 = _longestNm = null;
         LeaveApproach();
         _sinkingSince = null;
         _lastMove = DateTime.MinValue;
@@ -72,7 +81,10 @@ public sealed class C680FlapSchedule
     {
         if (s.OnGround)
         {
-            if (_wasOnGround != true) { LeaveApproach(); _sinkingSince = null; }
+            // A touchdown ends the flight: its V2 is not the next takeoff's.
+            if (_wasOnGround != true) { LeaveApproach(); _sinkingSince = null; _groundV2 = null; }
+            _groundV2 = s.Numbers?.V2Kts ?? _groundV2;
+            _longestNm = null;
             _wasOnGround = true;
             _retractionArmed = true;
             return null;
@@ -86,7 +98,8 @@ public sealed class C680FlapSchedule
         // The takeoff's retraction is over once the flaps read up, whoever moved them.
         if (flaps == 0) _retractionArmed = false;
 
-        if (!_approach && s.VerticalSpeedFpm < -100 && s.Agl < ApproachBelowAglFt && s.Msl <= _peakMsl - ApproachArmDescentFt)
+        if (s.Numbers?.DestinationNm is { } left && !(left <= _longestNm)) _longestNm = left;
+        if (!_approach && NearDestination(s) && s.VerticalSpeedFpm < -100 && s.Agl < ApproachBelowAglFt && s.Msl <= _peakMsl - ApproachArmDescentFt)
         {
             _approach = true;
             _retractionArmed = false;
@@ -105,6 +118,9 @@ public sealed class C680FlapSchedule
         return move;
     }
 
+    private bool NearDestination(Sample s)
+        => s.Numbers?.DestinationNm is { } left && _longestNm is { } longest && left <= Math.Min(NearDestinationNm, longest * NearDestinationShare);
+
     private int? Extend(Sample s, C680FlapNumbers n, int flaps)
     {
         int next = flaps + 1;
@@ -118,5 +134,5 @@ public sealed class C680FlapSchedule
 
     private int? Retract(Sample s, C680FlapNumbers n, int flaps)
         => _retractionArmed && flaps > 0 && flaps < n.Last && s.VerticalSpeedFpm >= -100 && s.Agl > RetractAboveAglFt
-           && n.V2Kts is { } v2 && s.Ias >= v2 + RetractAboveV2Kts ? 0 : null;
+           && (n.V2Kts ?? _groundV2) is { } v2 && s.Ias >= v2 + RetractAboveV2Kts ? 0 : null;
 }
