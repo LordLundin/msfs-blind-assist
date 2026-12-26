@@ -902,6 +902,8 @@ When the route ends more than 400 metres to the side of the runway, usually beca
 
 **"Could not compute a path onto taxiway A along the apron; route starts on A."** BA could not find its own way from your stand to the first taxiway, so the route begins on that taxiway. Taxi onto it carefully; the tone will guide you to it.
 
+**"Warning: no mapped way from here to the route. It begins 220 metres away, heading 220. The tone starts there."** The airport's data has no taxi line from where you are to the start of the route, so BA does not know what lies between. There is no steering tone on this stretch. Press Output Y to hear how far away the route begins now, and on which heading. When you are within about 50 metres you hear *"At the route. Follow the tone."*
+
 **"Your position isn't connected to the taxiway network. The first 40 metres to taxiway A aren't mapped."** Your stand, or the spot you are on, is not joined to the taxiways in the airport's data. BA will steer you straight across that unmapped stretch towards the start of the route, so check it is clear. A similar warning, *"Gate X isn't connected to the taxiway network you're on. The first N of the route aren't mapped."*, means the destination is the part that is cut off.
 
 **"Note: no left turn onto taxiway C was found here. The route keeps the charted turn."** You entered Left onto or Right onto, and BA found no way to make that turn, charted or off-chart. It kept the route it would have built with a Via step. Check the direction and the taxiway of that step, and with ATC if the turn really is possible. You hear the same note when the route includes an uncharted apron crossing.

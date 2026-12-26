@@ -66,4 +66,16 @@ public sealed class PavementMap
         }
         return false;
     }
+
+    /// <summary>Whether the straight line between two points stays on mapped pavement, sampled every 10 m.</summary>
+    public bool HoldsLine(double lat1, double lon1, double lat2, double lon2)
+    {
+        int steps = Math.Max(1, (int)Math.Ceiling(TaxiGraph.FastDistanceMeters(lat1, lon1, lat2, lon2) / 10.0));
+        for (int i = 0; i <= steps; i++)
+        {
+            double t = (double)i / steps;
+            if (!IsOnMappedPavement(lat1 + (lat2 - lat1) * t, lon1 + (lon2 - lon1) * t)) return false;
+        }
+        return true;
+    }
 }

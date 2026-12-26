@@ -113,7 +113,24 @@ public static class TaxiLeadIn
     public static bool IsAcceptable(double leadInDistanceMeters, double gapMeters, string? fallbackReason)
     {
         if (!string.IsNullOrEmpty(fallbackReason)) return false;
-        return leadInDistanceMeters <= gapMeters * MaxRatio + MaxPadMeters;
+        return WithinDetourBound(leadInDistanceMeters, gapMeters);
+    }
+
+    /// <summary>The dead-end / loop guard alone: a mapped way this long is still a sensible lead-in.</summary>
+    public static bool WithinDetourBound(double leadInDistanceMeters, double gapMeters)
+        => leadInDistanceMeters <= gapMeters * MaxRatio + MaxPadMeters;
+
+    /// <summary>
+    /// Whether a mapped lead-in can be put in front of a route that starts on the cleared taxiway: the
+    /// two meet, and the aircraft does not have to turn back on itself where they do.
+    /// </summary>
+    public static bool JoinsWithoutTurningBack(TaxiRoute leadInLeg, TaxiRoute onTaxiway)
+    {
+        if (leadInLeg.Segments.Count == 0 || onTaxiway.Segments.Count == 0) return false;
+        if (leadInLeg.Segments[^1].ToNode.NodeId != onTaxiway.Segments[0].FromNode.NodeId) return false;
+        double turn = Math.Abs(onTaxiway.Segments[0].BearingDegrees - leadInLeg.Segments[^1].BearingDegrees) % 360.0;
+        if (turn > 180.0) turn = 360.0 - turn;
+        return turn < DoubleBackTurnDegrees;
     }
 
     /// <summary>

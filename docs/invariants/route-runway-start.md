@@ -62,3 +62,17 @@ A lead-in still starts at the nearest node whatever the heading, so some routes 
 Measure any change with `VirtualPilot missedexit`, on both navdata sets (`--sim fs2020` and `--sim fs2024`).
 
 Reworded 2026-11-30: the one-line form said "one a Turn pick (or an end-of-row stop, never set today) is keyed to" until the end-of-row stops were removed on 2026-11-29 (above); the rule is unchanged.
+
+## RTE-43
+
+A route's steering target is clamped to its first node until the aircraft gets there (`GuidanceGeometry.WalkTarget`), so a route that starts far away is a straight line across whatever lies between. A lead-in used to be refused whenever the router had fallen back from the clearance for any reason, and the route then started on the first cleared taxiway, however far: 748 m at WSSS (2026-12-26, "V7, V", V drawn in pieces), 664 m and 470 m at KMEM (2026-12-21), the tone fixed on one point all the way.
+
+`TaxiGuidanceManager.MappedWayWhenLeadInRejected` decides in this order:
+
+1. The clearance was honoured, but only over a dead-end detour: the detour is kept when the cleared taxiway is a far start (over `RouteStartGate.FAR_START_WARN_M`, 150 m); within 150 m the start on the taxiway stays, as before.
+2. The clearance can be followed from its first taxiway: the shortest mapped way there is put in front of it (`TaxiRouter.Concatenate`), unless that way is a detour or the aircraft would have to turn back where the two meet (`TaxiLeadIn.JoinsWithoutTurningBack`).
+3. It can be followed from neither place: the shortest route from beside the aircraft is kept. The summary says the clearance was not followed.
+
+"Could not compute a path onto taxiway X along the apron" is now said only when none of these applies.
+
+Related: where a route starts beside the aircraft is [RTE-44 and RTE-45](taxi-position.md#rte-44); a far start with no mapped way to it has no tone ([RTE-46](taxi-position.md#rte-46)).
