@@ -2819,7 +2819,7 @@
 0.78:
   0 (>A:KOHLSMAN SETTING STD:3, Bool) 3 15168 (>K:2:KOHLSMAN_SET)
 29.92:
-  0 (>A:KOHLSMAN SETTING STD:3, Bool) 3 15168 (>K:2:KOHLSMAN_SET)
+  0 (>A:KOHLSMAN SETTING STD:3, Bool) 3 16211 (>K:2:KOHLSMAN_SET)
 118.275:
   0 (>A:KOHLSMAN SETTING STD:3, Bool) 3 15168 (>K:2:KOHLSMAN_SET)
 250:
@@ -2838,7 +2838,7 @@
 0.78:
   0 (>A:KOHLSMAN SETTING STD:3, Bool) 3 15168 (>K:2:KOHLSMAN_SET)
 29.92:
-  0 (>A:KOHLSMAN SETTING STD:3, Bool) 3 15168 (>K:2:KOHLSMAN_SET)
+  0 (>A:KOHLSMAN SETTING STD:3, Bool) 3 16211 (>K:2:KOHLSMAN_SET)
 118.275:
   0 (>A:KOHLSMAN SETTING STD:3, Bool) 3 15168 (>K:2:KOHLSMAN_SET)
 250:
@@ -2973,14 +2973,14 @@
   100 (>L:Cockpit_Seat_R_Base)
 ## C680_SEC_TRIM on Fs2020
 0:
-  0 (>L:SW_SOV_HANDLING_Push_ElevatorTrim_Secondary)
+  (L:HANDLING_Push_ElevatorTrim_Secondary_Cover) 1 == if{ 0 (>L:SW_SOV_HANDLING_Push_ElevatorTrim_Secondary) }
 1:
-  1 (>L:SW_SOV_HANDLING_Push_ElevatorTrim_Secondary)
+  (L:HANDLING_Push_ElevatorTrim_Secondary_Cover) 1 == if{ 1 (>L:SW_SOV_HANDLING_Push_ElevatorTrim_Secondary) }
 ## C680_SEC_TRIM on Fs2024
 0:
-  0 (>L:SW_SOV_HANDLING_Push_ElevatorTrim_Secondary)
+  (L:HANDLING_Push_ElevatorTrim_Secondary_Cover) 1 == if{ 0 (>L:SW_SOV_HANDLING_Push_ElevatorTrim_Secondary) }
 1:
-  1 (>L:SW_SOV_HANDLING_Push_ElevatorTrim_Secondary)
+  (L:HANDLING_Push_ElevatorTrim_Secondary_Cover) 1 == if{ 1 (>L:SW_SOV_HANDLING_Push_ElevatorTrim_Secondary) }
 ## C680_SEC_TRIM_COVER on Fs2020
 0:
   0 (>L:HANDLING_Push_ElevatorTrim_Secondary_Cover)

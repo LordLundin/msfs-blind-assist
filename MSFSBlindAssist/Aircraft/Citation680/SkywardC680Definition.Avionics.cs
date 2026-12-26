@@ -37,7 +37,7 @@ public partial class SkywardC680Definition
         AddTyped(v, "C680_NAV1_SET", "NAV 1 Active", "MHz", currentKey: "C680_NAV1_ACT");
         AddTyped(v, "C680_NAV2_SET", "NAV 2 Active", "MHz", currentKey: "C680_NAV2_ACT");
         AddTyped(v, "C680_XPDR_SET", "Squawk", "code", currentKey: "C680_XPDR_CODE");
-        AddTyped(v, "C680_BARO_SET", "Both Baros", "millibars or inHg", currentKey: "C680_BARO_1");
+        AddTyped(v, "C680_BARO_SET", "Both Baros", "millibars or inHg", currentKey: "C680_BARO_1", currentFormat: "0.##");   // the sim's 1/16 hPa steps, kept
         AddButton(v, "C680_BARO_STD", "Both Baros to Standard");
 
         // ---- The time to the destination, Output D's ([C680-12]: its distance is the avionics' own, read on the MFD view)

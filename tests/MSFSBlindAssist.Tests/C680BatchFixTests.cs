@@ -53,6 +53,38 @@ public class C680BatchFixTests
     public void TheSpokenTrimNeverSaysMinusZero()
         => Assert.Equal("0.0", TestCulture.Run("de-DE", () => Def.SettledText("C680_TRIM_AIL", -4.7e-9)));
 
+    // Review of PR 393, item 7: a typed field is pre-filled with its current value, and Enter sends the box back as it
+    // stands. It held a whole number: a 3.4 trim moved to 3, 118.305 to 118, and squawk 1200 read 4608.
+    [Theory]
+    [InlineData("C680_TRIM_PITCH_SET", 3.4, "3.4")]
+    [InlineData("C680_TRIM_PITCH_SET", -0.04, "0.0")]
+    [InlineData("C680_TRIM_AIL_SET", -2.5, "-2.5")]
+    [InlineData("C680_TRIM_RUD_SET", 1.5, "1.5")]
+    [InlineData("C680_COM1_STBY_SET", 118.305, "118.305")]
+    [InlineData("C680_NAV1_SET", 110.35, "110.35")]
+    [InlineData("C680_XPDR_SET", 0x1200, "1200")]
+    [InlineData("C680_XPDR_SET", 0x0420, "0420")]
+    [InlineData("C680_BARO_SET", 1013.25, "1013.25")]
+    [InlineData("C680_SAI_BARO_SET", 1013, "1013")]
+    [InlineData("C680_THR_SET", 47.6, "47.6")]
+    [InlineData("C680_AP_ALT_SET", 12000, "12000")]
+    public void ATypedFieldIsPreFilledWithItsValueAsItIs(string field, double current, string text)
+    {
+        var def = Vars[field];
+        foreach (var culture in new[] { "de-DE", "sv-SE" })
+            Assert.Equal(text, TestCulture.Run(culture, () => def.CurrentValueText(Vars[def.CurrentValueSourceKey], current)));
+    }
+
+    // The aircraft with whole-number fields (the PMDG 737's altitudes, the MD-11's minimums) keep them.
+    [Theory]
+    [InlineData(35000, "35000")]
+    [InlineData(199.7, "200")]
+    public void AFieldWhoseRowSetsNoFormatIsPreFilledWithAWholeNumber(double current, string text)
+    {
+        Assert.Equal(text, new SimVarDefinition().CurrentValueText(new SimVarDefinition(), current));
+        Assert.Equal(text, new SimVarDefinition().CurrentValueText(null, current));
+    }
+
     // ---- 2. A PFD course the source does not hold reads "not set"
 
     [Theory]
@@ -81,6 +113,7 @@ public class C680BatchFixTests
     [InlineData(900, "0 (>A:KOHLSMAN SETTING STD:3, Bool) 3 15168 (>K:2:KOHLSMAN_SET)")]    // 948 x 16: the sim's floor
     [InlineData(1100, "0 (>A:KOHLSMAN SETTING STD:3, Bool) 3 17344 (>K:2:KOHLSMAN_SET)")]   // 1084 x 16: the sim's ceiling
     [InlineData(1013, "0 (>A:KOHLSMAN SETTING STD:3, Bool) 3 16208 (>K:2:KOHLSMAN_SET)")]
+    [InlineData(29.92, "0 (>A:KOHLSMAN SETTING STD:3, Bool) 3 16211 (>K:2:KOHLSMAN_SET)")]  // inches, as every altimeter entry
     public void TheStandbyBaroFieldKeepsToTheSimsAltimeterRange(double typed, string code)
     {
         foreach (var sim in new[] { C680Sim.Fs2020, C680Sim.Fs2024 })

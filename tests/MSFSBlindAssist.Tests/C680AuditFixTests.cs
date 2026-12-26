@@ -272,6 +272,14 @@ public class C680AuditFixTests
     public void SecondaryPitchTrimReadsOneAsOn()   // the plugin's secTrimOn is the switch itself, not inverted
         => Assert.Equal("On", Vars["C680_SEC_TRIM"].ValueDescriptions![1]);
 
+    [Fact]
+    public void SecondaryPitchTrimNeedsItsCoverOpen()   // SOV_Logic.xml's LEFT_SINGLE_CODE ([C680-28])
+    {
+        foreach (var sim in new[] { C680Sim.Fs2020, C680Sim.Fs2024 })
+            Assert.Equal("(L:HANDLING_Push_ElevatorTrim_Secondary_Cover) 1 == if{ 1 (>L:SW_SOV_HANDLING_Push_ElevatorTrim_Secondary) }",
+                         C680Commands.For("C680_SEC_TRIM", 1, sim).Single().Code);
+    }
+
     [Theory]
     // A raw unit away first, then the target: the plugin's trim subject passes on only a change (C680-FINDINGS batch-typed-hotkeys 4).
     [InlineData(2.07, "4914 (>K:ELEVATOR_TRIM_SET) 4915 (>K:ELEVATOR_TRIM_SET)")]   // degrees nose up ([C680-49])

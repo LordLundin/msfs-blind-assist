@@ -144,7 +144,7 @@ public partial class SkywardC680Definition
         AddButton(v, "C680_SAI_KNOB_DEC", "Standby Knob, one step left", "Moves the standby baro with the menu closed. With the menu open it moves the menu cursor, which BA cannot read.");
         AddButton(v, "C680_SAI_KNOB_INC", "Standby Knob, one step right", "Moves the standby baro with the menu closed. With the menu open it moves the menu cursor, which BA cannot read.");
         AddButton(v, "C680_SAI_KNOB_PUSH", "Standby Knob Push", "Toggles standard pressure, or confirms the menu selection while the menu is open.");
-        AddTyped(v, "C680_SAI_BARO_SET", "Standby Baro", "hectopascals", currentKey: "C680_SAI_BARO");
+        AddTyped(v, "C680_SAI_BARO_SET", "Standby Baro", "millibars or inHg", currentKey: "C680_SAI_BARO", currentFormat: "0.##");
         AddSimReadout(v, "C680_SAI_BARO", "KOHLSMAN SETTING MB:3", "Standby Baro", "millibars", "F0");
         AddFlag(v, "C680_SAI_STD", "KOHLSMAN SETTING STD:3", "Standby Standard Pressure", "Off", "STD", simvar: true);
         // The unit the standby shows its baro in (C680_SAI.js updateBaroPressure: 0 whole hPa, 1 inHg to hundredths),

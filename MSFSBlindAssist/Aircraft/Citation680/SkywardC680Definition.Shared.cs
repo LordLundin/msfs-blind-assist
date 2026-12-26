@@ -294,16 +294,18 @@ public partial class SkywardC680Definition
     /// Typed value entry. The key MUST contain "_SET" (that renders the text box, applied by Enter). The field says
     /// the default "Type a value and press Enter to set", as on every aircraft; its units and accepted range are in
     /// the hotkey guide's PANEL NOTES (HelpText never reaches a typed field, [DA40S-6]).
+    /// <paramref name="currentFormat"/>: the pre-filled value's format where <paramref name="currentKey"/>'s row shows
+    /// less than the field takes (Enter sets the box as it stands).
     /// </summary>
     private static void AddTyped(Dictionary<string, SimVarDefinition> v, string key, string display, string units,
-        string? currentKey = null)
+        string? currentKey = null, string? currentFormat = null)
     {
         if (!key.Contains("_SET")) throw new ArgumentException("typed entry keys must contain _SET", nameof(key));
         v[key] = new SimVarDefinition
         {
             Name = key, DisplayName = "Set " + display, Type = SimVarType.LVar, Units = units,
             UpdateFrequency = UpdateFrequency.Never, IsAnnounced = false,
-            CurrentValueSourceKey = currentKey ?? string.Empty
+            CurrentValueSourceKey = currentKey ?? string.Empty, CurrentValueFormat = currentFormat
         };
     }
 

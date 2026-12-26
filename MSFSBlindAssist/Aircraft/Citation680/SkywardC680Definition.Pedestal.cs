@@ -28,9 +28,9 @@ public partial class SkywardC680Definition
         // GENERAL ENG THROTTLE LEVER POSITION is the aircraft's output, 0.52 at idle and 31.5 at a 30 set (parked 2026-12-18).
         AddReadout(v, "C680_THR_L", "SW_Virtual_Throttle_Lever_Pos_1", "Left Thrust Lever", "percent", "F0");
         AddReadout(v, "C680_THR_R", "SW_Virtual_Throttle_Lever_Pos_2", "Right Thrust Lever", "percent", "F0");
-        AddTyped(v, "C680_THR_SET", "Both Thrust Levers", "percent", currentKey: "C680_THR_L");
-        AddTyped(v, "C680_THR_L_SET", "Left Thrust Lever", "percent", currentKey: "C680_THR_L");
-        AddTyped(v, "C680_THR_R_SET", "Right Thrust Lever", "percent", currentKey: "C680_THR_R");
+        AddTyped(v, "C680_THR_SET", "Both Thrust Levers", "percent", currentKey: "C680_THR_L", currentFormat: "0.#");
+        AddTyped(v, "C680_THR_L_SET", "Left Thrust Lever", "percent", currentKey: "C680_THR_L", currentFormat: "0.#");
+        AddTyped(v, "C680_THR_R_SET", "Right Thrust Lever", "percent", currentKey: "C680_THR_R", currentFormat: "0.#");
         // The reverse levers are the thrust levers below idle (-10 % idle reverse, -30 % the stop).
         var reverse = new Dictionary<double, string> { [0] = "Stowed", [1] = "Idle reverse", [2] = "Maximum reverse" };
         AddSimState(v, "C680_REV_L", "GENERAL ENG THROTTLE LEVER POSITION:1", "Left Thrust Reverser Lever", new(reverse), "percent");
@@ -69,7 +69,8 @@ public partial class SkywardC680Definition
         AddButton(v, "C680_TRIM_AIL_R", "Aileron Trim Right");
         AddButton(v, "C680_TRIM_RUD_L", "Rudder Trim Left");
         AddButton(v, "C680_TRIM_RUD_R", "Rudder Trim Right");
-        AddTyped(v, "C680_TRIM_PITCH_SET", "Pitch Trim", "degrees", currentKey: ElevatorTrimKey);        AddTyped(v, "C680_TRIM_AIL_SET", "Aileron Trim", "percent", currentKey: "C680_TRIM_AIL");
+        AddTyped(v, "C680_TRIM_PITCH_SET", "Pitch Trim", "degrees", currentKey: ElevatorTrimKey, currentFormat: "F1");   // to a tenth, as the EIS gauge
+        AddTyped(v, "C680_TRIM_AIL_SET", "Aileron Trim", "percent", currentKey: "C680_TRIM_AIL");
         AddTyped(v, "C680_TRIM_RUD_SET", "Rudder Trim", "percent", currentKey: "C680_TRIM_RUD");
         AddSwitch(v, "C680_SEC_TRIM_COVER", "HANDLING_Push_ElevatorTrim_Secondary_Cover", "Secondary Trim Cover", "Closed", "Open");
         AddSwitch(v, "C680_SEC_TRIM", "SW_SOV_HANDLING_Push_ElevatorTrim_Secondary", "Secondary Pitch Trim");
