@@ -46,6 +46,7 @@ public partial class SkywardC680Definition
     /// Says the stall warning starting and ending, interrupting, as the warning it is: one line for either shaker
     /// starting, "off" once both have stopped. The immediate line passes MainForm's mute wrap, so it checks the
     /// "Stall Warning" row itself; a muted change still moves the state, so unmuting says only what follows.
+    /// Called before the re-baseline after a flight load or a reconnect silences the rest (<see cref="C680LoadSettle"/>).
     /// </summary>
     private bool AnnounceStallWarning(string key, ScreenReaderAnnouncer announcer)
     {

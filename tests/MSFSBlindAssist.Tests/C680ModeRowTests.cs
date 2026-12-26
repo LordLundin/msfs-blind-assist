@@ -90,6 +90,43 @@ public sealed class C680ModeRowTests
         Assert.Equal(new[] { "Glideslope or Glidepath: Armed", "Glideslope or Glidepath Capture: Not captured" }, speech.All);
     }
 
+    // Review of PR 393, item 2: with the engines running some value changes every second, and counting every variable kept
+    // the re-baseline silent for its whole 30 cycles. Only a row the announcers speak holds it open.
+    [Fact]
+    public void AValueNobodySpeaksDoesNotHoldTheReBaselineOpen()
+    {
+        var def = new SkywardC680Definition();
+        var speech = new SpeechCapture();
+        def.ProcessSimVarUpdate(SkywardC680Definition.GsArmedKey, 0, speech);
+        def.OnSimContextReset();
+        for (int cycle = 0; cycle < C680LoadSettle.QuietDeliveries; cycle++)
+        {
+            def.ProcessSimVarUpdate("C680_N1_TGT_L", 60 + cycle, speech);
+            def.OnContinuousBatchDelivered(1);
+        }
+        speech.All.Clear();
+        def.ProcessSimVarUpdate(SkywardC680Definition.GsArmedKey, 1, speech);
+        Assert.Equal(new[] { "Glideslope or Glidepath: Armed" }, speech.All);
+    }
+
+    // A row they do speak, still moving, does hold it: the new flight's values go on arriving.
+    [Fact]
+    public void ASpokenRowStillMovingHoldsTheReBaselineOpen()
+    {
+        var def = new SkywardC680Definition();
+        var speech = new SpeechCapture();
+        def.ProcessSimVarUpdate(SkywardC680Definition.GsArmedKey, 0, speech);
+        def.OnSimContextReset();
+        for (int cycle = 0; cycle < 2 * C680LoadSettle.QuietDeliveries; cycle++)
+        {
+            def.ProcessSimVarUpdate("C680_COM1_ACT", 118 + cycle, speech);
+            def.OnContinuousBatchDelivered(1);
+        }
+        speech.All.Clear();
+        def.ProcessSimVarUpdate(SkywardC680Definition.GsArmedKey, 1, speech);
+        Assert.Empty(speech.All);
+    }
+
     private static void UnderCulture(string name, Action action)
     {
         var saved = CultureInfo.CurrentCulture;

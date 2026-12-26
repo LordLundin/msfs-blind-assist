@@ -8,8 +8,8 @@ namespace MSFSBlindAssist.Aircraft.Citation680;
 /// would be taken as a first reading and swallowed.
 ///
 /// So the baselines are KEPT and quietly brought up to date: from a flight load until the aircraft has published
-/// something and then stayed quiet for <see cref="QuietDeliveries"/> batch cycles, or <see cref="MaxDeliveries"/>
-/// cycles regardless. The same shape and numbers as the airliner FCU callouts' settle (<c>FcuValueAnnouncer</c>).
+/// something and what they speak has then stayed quiet for <see cref="QuietDeliveries"/> batch cycles, or
+/// <see cref="MaxDeliveries"/> cycles regardless. The stall warning is never held by it. The same shape and numbers as the airliner FCU callouts' settle (<c>FcuValueAnnouncer</c>).
 /// The C680's own class, so the aircraft's code names no other aircraft's.
 /// </summary>
 internal sealed class C680LoadSettle
@@ -34,12 +34,16 @@ internal sealed class C680LoadSettle
         _total = 0;
     }
 
-    /// <summary>A value was delivered: the aircraft is publishing.</summary>
-    public void NoteChange()
+    /// <summary>
+    /// A value was delivered: the aircraft is publishing. Only a move of something the announcers speak
+    /// (<paramref name="spokenRowMoved"/>) holds the settle open: with the engines running some value changes
+    /// every second, and counting them all ran every settle to <see cref="MaxDeliveries"/>.
+    /// </summary>
+    public void NoteChange(bool spokenRowMoved)
     {
         if (!Settling) return;
         _published = true;
-        _movedThisCycle = true;
+        if (spokenRowMoved) _movedThisCycle = true;
     }
 
     /// <summary>One continuous-batch delivery; only batch 1 counts, once per cycle.</summary>
