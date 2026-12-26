@@ -124,14 +124,10 @@ public class HotkeyManager : IDisposable
         private const int HOTKEY_READ_DISPLAY_ND = 9072;
         private const int HOTKEY_READ_DISPLAY_ISIS = 9073;
 
-        // GENERAL-AVIATION ENGINE READOUTS. Deliberately NOT named for one aeroplane: a
-        // piston single answers them with manifold pressure and mixture, a FADEC diesel
-        // with load percent, a turboprop with torque and ITT. The action says WHAT is being
+        // ENGINE READOUTS. Deliberately NOT named for one aeroplane: the action says WHAT is being
         // asked, and each aircraft definition says what that means on its own engine - the
-        // same shape as the V-speed keys, which mean one thing on an Airbus and another on
-        // a DA40.
+        // same shape as the V-speed keys. 9261 is left for the engine power key of #242.
         private const int HOTKEY_READ_ENGINE_RPM = 9260;
-        private const int HOTKEY_READ_ENGINE_POWER = 9261;
         private const int HOTKEY_READ_ENGINE_TEMPS = 9262;
         private const int HOTKEY_DESCRIBE_SCENE = 9074;
         private const int HOTKEY_SHOW_OANS = 9099; // A380 ND OANS / BTV control panel
@@ -357,9 +353,6 @@ public class HotkeyManager : IDisposable
                             break;
                         case HOTKEY_READ_ENGINE_RPM:
                             TriggerHotkey(HotkeyAction.ReadEngineRpm);
-                            break;
-                        case HOTKEY_READ_ENGINE_POWER:
-                            TriggerHotkey(HotkeyAction.ReadEnginePower);
                             break;
                         case HOTKEY_READ_ENGINE_TEMPS:
                             TriggerHotkey(HotkeyAction.ReadEngineTemps);
@@ -860,12 +853,11 @@ public class HotkeyManager : IDisposable
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_PFD, MOD_ALT, 0x50);         // Alt+P (Read PFD)
             RegisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ISIS, MOD_ALT, 0x49);        // Alt+I (Read ISIS)
 
-            // Output mode: P, E and Shift+P. All three were free in output mode - checked
+            // Output mode: P and Shift+P. Both were free in output mode - checked
             // against the whole registration table rather than assumed, because a silently
             // lost registration is a key that does nothing with no error. The temperatures
             // were Shift+O until main gave Shift+O to the Volanta window (2026-10-18).
             RegisterHotKey(windowHandle, HOTKEY_READ_ENGINE_RPM, MOD_NONE, 0x50);         // P (RPM / propeller)
-            RegisterHotKey(windowHandle, HOTKEY_READ_ENGINE_POWER, MOD_NONE, 0x45);       // E (engine power)
             RegisterHotKey(windowHandle, HOTKEY_READ_ENGINE_TEMPS, MOD_SHIFT, 0x50);      // Shift+P (engine temperatures)
             RegisterHotKey(windowHandle, HOTKEY_DESCRIBE_SCENE, MOD_ALT, 0x44);           // Alt+D (Describe Scene)
             RegisterHotKey(windowHandle, HOTKEY_NEAREST_CITY, MOD_NONE, 0x43);             // C (Nearest City)
@@ -984,11 +976,10 @@ public class HotkeyManager : IDisposable
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_PFD);
             UnregisterHotKey(windowHandle, HOTKEY_READ_DISPLAY_ISIS);
             UnregisterHotKey(windowHandle, HOTKEY_DESCRIBE_SCENE);
-            // The engine readouts are bare P, bare E and Shift+P: unreleased, one use of output mode takes those
+            // The engine readouts are bare P and Shift+P: unreleased, one use of output mode takes those
             // keys from every program until BA closes, and hand fly's own P fails to register
             // (OutputHotkeyModeReleaseTests).
             UnregisterHotKey(windowHandle, HOTKEY_READ_ENGINE_RPM);
-            UnregisterHotKey(windowHandle, HOTKEY_READ_ENGINE_POWER);
             UnregisterHotKey(windowHandle, HOTKEY_READ_ENGINE_TEMPS);
             UnregisterHotKey(windowHandle, HOTKEY_NEAREST_CITY);
             UnregisterHotKey(windowHandle, HOTKEY_TCAS_ANNOUNCE);
@@ -1403,11 +1394,8 @@ public class HotkeyManager : IDisposable
         ReadGroundSpeed,
         ReadMachSpeed,
 
-        // General-aviation engine readouts. What they MEAN is the aircraft's business:
-        // load percent on a FADEC diesel, manifold pressure and mixture on a piston,
-        // torque and ITT on a turboprop.
+        // Engine readouts. What they MEAN is the aircraft's business.
         ReadEngineRpm,
-        ReadEnginePower,
         ReadEngineTemps,
         ReadLastLandingRate,
         ReadLastLandingPeakG,

@@ -96,15 +96,14 @@ public class OutputHotkeyModeReleaseTests
     }
 
     [Fact]
-    public void TheThreeEngineReadoutKeysAreReleased()
+    public void TheEngineReadoutKeysAreReleased()
     {
-        // The three that actually leaked, pinned by name. The sweep above would catch them
+        // The ones that actually leaked, pinned by name. The sweep above would catch them
         // again, but naming them keeps the regression legible to whoever reads a failure.
         string source = ReadHotkeyManager();
         var released = IdsIn(source, "UnregisterHotKey");
 
         Assert.Contains("HOTKEY_READ_ENGINE_RPM", released);
-        Assert.Contains("HOTKEY_READ_ENGINE_POWER", released);
         Assert.Contains("HOTKEY_READ_ENGINE_TEMPS", released);
     }
 }

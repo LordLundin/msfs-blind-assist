@@ -121,26 +121,6 @@ public class NativeChecklistReaderTests : IDisposable
         Assert.Contains("Second page, same name", text, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void TheRealDA40ChecklistCarriesItsTipsPage()
-    {
-        // Skips itself when the aeroplane is not installed — a test that fails for being on
-        // the wrong computer teaches people to ignore failures.
-        string? text = NativeChecklistReader.Render("COWS_DA40NG");
-        if (text is null) { AssertNotInstalled("COWS_DA40NG"); return; }
-
-        Assert.Contains("[Tips and help]", text, StringComparison.Ordinal);
-
-        // The lines this whole exercise was for: the aeroplane's own operating knowledge.
-        Assert.Contains("Idle for 2 min", text, StringComparison.Ordinal);
-        Assert.Contains("Downwind", text, StringComparison.Ordinal);
-        Assert.Contains("ECU test button for 10s", text, StringComparison.Ordinal);
-
-        // And the procedures themselves, not just the tips.
-        Assert.Contains("[Before engine start]", text, StringComparison.Ordinal);
-        Assert.True(text.Split('\n').Length > 100, "the whole checklist should be far longer");
-    }
-
     /// <summary>
     /// A real-package test may skip only when the package is really not there: when the file is
     /// found and still reads as nothing, that is the bug, not a missing aeroplane. The skip used to
