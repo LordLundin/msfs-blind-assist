@@ -398,6 +398,85 @@
         };
     };
 
+    // ------------------------------------------------- where the needles are
+    //
+    // ⚠️ THE NEEDLES ARE NOT TEXT. The course needle and the glideslope diamond are pictures
+    // moved by a transform, so a reader of text found only the scale's letter, "Vertical
+    // deviation: G", and nothing at all for the localizer (ILS 03 ESOK, 2026-10-30). Read as the
+    // display draws them, in the dots of its own scale (published source, msfs-avionics-mirror:
+    // CourseNeedleComponent, HSIMapCourseDeviation, VerticalDeviation), and worded as the
+    // Citation's PFD window words its pointers.
+
+    /// How far an element is moved along one axis (0 across, 1 down), in pixels; null when it never was.
+    A.movedBy = function (e, axis) {
+        var m = /translate3d\(\s*(-?[\d.]+(?:e-?\d+)?)px,\s*(-?[\d.]+(?:e-?\d+)?)px/.exec(e.getAttribute("style") || "");
+        return m ? parseFloat(m[axis + 1]) : null;
+    };
+
+    /// "0.4 dots right", "centred", or "at the right edge" where the display stops the pointer.
+    A.pointerAt = function (px, perDot, low, high, less, more, lowEdge, highEdge) {
+        if (px === null) return "not available";
+        if (px <= low) return "pointer at the " + lowEdge + " edge";
+        if (px >= high) return "pointer at the " + highEdge + " edge";
+        var dots = Math.round(Math.abs(px) / perDot * 10) / 10;
+        return "pointer " + (dots === 0 ? "centred" : dots.toFixed(1) + " dots " + (px > 0 ? more : less));
+    };
+
+    /// The course needle, on the rose or on the HSI map, whichever is drawn; "" with neither.
+    A.courseRow = function () {
+        var source = A.nav().source;
+        if (!source) return "";
+        var name = /^LOC/.test(source) ? "Localizer: " : "Course: ";
+        var none = /^GPS/.test(source) ? "no course" : "no signal";
+        var side = function (px, perDot, full) {
+            return A.pointerAt(px, perDot, -full, full, "left", "right", "left", "right");
+        };
+
+        var map = firstVisible(".hsi-map-container");
+        if (map) {
+            if (firstVisible(".hsi-map-coursedev-nosignal-text", map)) return name + none;
+            var moved = map.querySelector(".hsi-map-deviation");
+            if (!moved) return "";
+            // The map hides its pointer past the left end and holds it at the right end.
+            return name + (visible(moved) ? side(A.movedBy(moved, 0), 35.25, 90) : "pointer at the left edge");
+        }
+
+        // NAV 1's, NAV 2's and the GPS's needles are all in the page and one is drawn. Inside it are
+        // two groups of the same class: the to/from triangle, then the needle that moves.
+        var needles = document.querySelectorAll(".course-needles-rotating > .hsi-rose-needle-group");
+        for (var i = 0; i < needles.length; i++) {
+            if (!visible(needles[i])) continue;
+            var parts = needles[i].querySelectorAll(".hsi-rose-needle-group");
+            if (parts.length < 2) return "";
+            var needle = parts[parts.length - 1];
+            if (!visible(needle)) return name + none;
+            var from = /180deg/.test(parts[0].getAttribute("style") || "");
+            return name + side(A.movedBy(needle, 0), 32, 79.5) + (/^VOR/.test(source) ? (from ? ", from" : ", to") : "");
+        }
+        return "";
+    };
+
+    /// The glideslope, glidepath and VNAV pointers beside the altitude tape, one row each.
+    A.verticalRows = function () {
+        var box = firstVisible(".verticaldev-box");
+        if (!box) return [];
+        var words = A.fieldsOf(box);
+        // "G, NO, GS" is the scale's letter and the flag saying there is no signal behind it.
+        if (/NO,?\s*GS/i.test(words)) return ["Vertical deviation: no glideslope signal"];
+        if (/NO,?\s*GP/i.test(words)) return ["Vertical deviation: no glidepath signal"];
+
+        var rows = [];
+        function row(name, e) {
+            if (e && visible(e)) rows.push(name + ": " + A.pointerAt(A.movedBy(e, 1), 40, -99.5, 104.5, "above", "below", "top", "bottom"));
+        }
+        // Two diamonds in the page's order: the live one, then the grey preview of a glidepath to come.
+        var diamonds = box.querySelectorAll(".vertdev-diamond-deviation");
+        row(/^GPS/.test(A.nav().source) ? "Glidepath" : "Glideslope", diamonds[0]);
+        row("Glidepath preview", diamonds[1]);
+        row("Vertical path", box.querySelector(".vertdev-vnav-deviation"));
+        return rows;
+    };
+
     // ------------------------------------------------- the PFD's optional windows
     //
     // Five things the PFD draws that NOTHING ELSE ON THE AEROPLANE ANSWERS, and that the
@@ -631,17 +710,7 @@
             if (at) out.push("Waypoint alert: " + at);
         }
 
-        // Vertical deviation - the glideslope or glidepath needle, and whether there is
-        // one at all. Read field-wise: run together it says "GNOGS" for "G, NO GS".
-        var vdev = shown(".verticaldev-box");
-        if (vdev) {
-            var v = A.fieldsOf(vdev);
-            // "G, NO, GS" is the fields of "G" and "NO GS" - the scale letter and the
-            // flag saying there is no signal behind it. Said plainly it is one fact.
-            if (/NO,?\s*GS/i.test(v)) v = "no glideslope signal";
-            else if (/NO,?\s*GP/i.test(v)) v = "no glidepath signal";
-            if (v) out.push("Vertical deviation: " + v);
-        }
+        out = out.concat(A.verticalRows());
 
         // The transponder as the DISPLAY shows it - code, mode and whether it is
         // identing - which is the one place the mode and the ident are visible together.
@@ -4242,6 +4311,8 @@
         rows.push("Navigation source: " + (n.source || "not shown")
             + (n.sensitivity ? ", " + n.sensitivity : "")
             + (n.suspended ? ", SUSPENDED" : ""));
+        var course = A.courseRow();
+        if (course) rows.push(course);
         if (n.crossTrack) rows.push("Cross track: " + n.crossTrack);
         if (n.message) rows.push("GPS message: " + n.message);
     };
