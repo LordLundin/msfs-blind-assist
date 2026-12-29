@@ -37,6 +37,16 @@ sealed class TonePilot
     private readonly double _rollRateDegS, _pitchRateDegS, _bankRangeDeg, _pitchRangeDeg, _reactionDelayS;
     private readonly bool _bankBySpeech;
     private double _bank, _pitch;
+    // The ear pilot (2026-12-14): see EarPitch.
+    private readonly bool _ear;
+    private readonly double _hzSpan;
+    private readonly Queue<(double T, double Err, double RangeDeg, int Word)> _earHeard = new();
+    private int _earDir, _wordDir, _speechSeen;
+    private bool _earSteady;
+    private double _earRate, _holdUntil = double.NegativeInfinity, _wordUntil = double.NegativeInfinity;
+    /// <summary>The error at the one tone's highest or lowest frequency, and at its fastest beep, this frame (the runner sets the flare's).</summary>
+    public double TonePitchRangeDeg { get; set; }
+    public const double DirectionJndHz = 60.0, BeepJndHz = 1.0, HoldObeyS = 4.0, WordS = 2.0;
     private bool _pitchFrozen;
     private readonly double _startBank;
     // Each hearing carries the knock total at that moment; acting on it, the pilot has perceived that much.
@@ -45,8 +55,11 @@ sealed class TonePilot
     private double _knockTotal, _perceivedKnock;
     private readonly List<(double T, double Bank)> _bankHistory = new();
 
-    public TonePilot(ApproachAircraftKind kind, VisualGuidanceProfile profile, double reactionDelayS, double startBankStd, double startPitch, bool bankBySpeech = false)
+    public TonePilot(ApproachAircraftKind kind, VisualGuidanceProfile profile, double reactionDelayS, double startBankStd, double startPitch, bool bankBySpeech = false, bool ear = false)
     {
+        _ear = ear;
+        TonePitchRangeDeg = profile.TonePitchRangeDeg;
+        _hzSpan = (profile.ToneMaxFrequencyHz - profile.ToneMinFrequencyHz) / 2.0;
         var spec = ApproachAircraftSpecs.For(kind);
         _rollRateDegS = spec.RollRateDegS;
         _pitchRateDegS = spec.PitchRateDegS;
@@ -89,8 +102,9 @@ sealed class TonePilot
                 _bank = unheard == 0
                     ? Approach(_bank, target.Bank, BankDeadbandDeg, BankTimeConstantS, _rollRateDegS, dt)
                     : Approach(_bank - unheard, target.Bank, BankDeadbandDeg, BankTimeConstantS, _rollRateDegS, dt) + unheard;
-            if (!_pitchFrozen && scriptedPitch == null) _pitch = Approach(_pitch, target.Pitch, PitchDeadbandDeg, PitchTimeConstantS, _pitchRateDegS, dt);
+            if (!_pitchFrozen && scriptedPitch == null && !_ear) _pitch = Approach(_pitch, target.Pitch, PitchDeadbandDeg, PitchTimeConstantS, _pitchRateDegS, dt);
         }
+        if (_ear) EarPitch(t, dt, desiredPitch, speech, !_pitchFrozen && scriptedPitch == null);
         // A scripted descent (ApproachVerticalScript, a pilot obeying ATC's "descend and maintain"):
         // the pilot pitches to the script's pitch at its usual rate, with no reaction delay, whatever
         // the pitch tone says. It keeps hearing the tones, so when the script ends it acts on them.
@@ -102,6 +116,48 @@ sealed class TonePilot
         if (scriptedBankStd is double scripted)
             _bank = Approach(_bank, scripted, BankDeadbandDeg, BankTimeConstantS, _rollRateDegS, dt);
         return (_bank, _pitch);
+    }
+
+    /// <summary>
+    /// The ear pilot's pitch (2026-12-14, after the C680's KMIA 09 landing): it hears the one tone (VG-34), not the cue's
+    /// number. The tone is steady inside 0.5° (0.75° once steady): the pilot holds. Beeping, it knows which way only when
+    /// the tone sits at least <see cref="DirectionJndHz"/> from its centre (a lone tone has no second tone to compare
+    /// with); nearer, it keeps moving the way it was, or the way the last word said ("Flare", "Sinking", "Nose up": up;
+    /// "Nose down": down; for <see cref="WordS"/>). How far it is off it knows only by the beep rate, to
+    /// <see cref="BeepJndHz"/> beeps a second (2 at the edge to 8 at the tone's range), so it moves at that coarse error
+    /// over the pilot's 0.7 s. "Hold" it obeys: the attitude kept <see cref="HoldObeyS"/> (KMIA: 7° held 4 s after the
+    /// word, climbing 400 fpm). All after the reaction delay.
+    /// </summary>
+    private void EarPitch(double t, double dt, double desiredPitch, IReadOnlyList<(double T, string Text, bool Immediate)> speech, bool flies)
+    {
+        int word = 0;
+        for (; _speechSeen < speech.Count; _speechSeen++)
+            word = speech[_speechSeen].Text switch
+            {
+                "Hold" => 2, "Flare" or "Sinking" or "Nose up" => 1, "Nose down" => -1, _ => word,
+            };
+        _earHeard.Enqueue((t, desiredPitch - _pitch, TonePitchRangeDeg, word));
+        (double T, double Err, double RangeDeg, int Word)? now = null;
+        while (_earHeard.Count > 0 && _earHeard.Peek().T <= t - _reactionDelayS + 1e-9)
+        {
+            var h = _earHeard.Dequeue();
+            if (h.Word == 2) _holdUntil = t + HoldObeyS;
+            else if (h.Word != 0) { _wordDir = h.Word; _wordUntil = t + WordS; _holdUntil = double.NegativeInfinity; }
+            now = h;
+        }
+        if (now is not { } heard) { if (flies) _pitch += _earDir * _earRate * dt; return; }
+        double abs = Math.Abs(heard.Err), range = Math.Max(heard.RangeDeg, 0.1);
+        _earSteady = abs <= (_earSteady ? 0.75 : 0.5);
+        if (_earSteady || t < _holdUntil) { _earDir = 0; _earRate = 0; }
+        else
+        {
+            bool directionHeard = abs * _hzSpan / range >= DirectionJndHz;
+            _earDir = directionHeard ? Math.Sign(heard.Err) : t < _wordUntil ? _wordDir : _earDir;
+            double step = BeepJndHz * range / 6.0;                    // degrees of error one audible step of beep rate is
+            double coarse = Math.Max(0.75, Math.Round(abs / step) * step);
+            _earRate = Math.Min(coarse / PitchTimeConstantS, _pitchRateDegS);
+        }
+        if (flies) _pitch += _earDir * _earRate * dt;
     }
 
     private static double Approach(double value, double target, double deadband, double timeConstantS, double maxRate, double dt)

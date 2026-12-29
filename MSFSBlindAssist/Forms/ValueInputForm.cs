@@ -3,6 +3,20 @@ using MSFSBlindAssist.Accessibility;
 
 namespace MSFSBlindAssist.Forms;
 
+/// <summary>A button text as the screen reader should name it.</summary>
+public static class MnemonicLabel
+{
+    private static readonly System.Text.RegularExpressions.Regex BracketedLetter =
+        new(@"\s*\(&\w\)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The text without its mnemonic: a letter in brackets added only to carry it ("AT (&amp;U)", the Windows convention
+    /// for a letter not in the name) is dropped whole, since the screen reader says the shortcut itself ("Alt+U") and
+    /// the bracket said the letter twice; any other ampersand is removed.
+    /// </summary>
+    public static string Spoken(string text) => BracketedLetter.Replace(text, "").Replace("&", "");
+}
+
 /// <summary>
 /// Definition for a toggle button in a value input dialog.
 /// </summary>
@@ -36,6 +50,15 @@ public record ToggleButtonDef(
     /// NAV 1 box. Null, the default, keeps the button in the block above the main box.
     /// </summary>
     public int? Field { get; init; }
+
+    /// <summary>
+    /// False for a button whose press must never wait on the typed box, in a window with
+    /// <see cref="ValueInputForm.ApplyTypedValueBeforeButtons"/>: it is pressed as it is, the box neither set nor
+    /// validated. For a button that changes what the box accepts, so a refused value cannot block the very button
+    /// the refusal points to (the C680's Speed Units, 2026-12-10: "change Speed Units first" was repeated on Alt+U).
+    /// True, the default, sets the typed value first as before.
+    /// </summary>
+    public bool AppliesTypedValueFirst { get; init; } = true;
 }
 
 public partial class ValueInputForm : Form
@@ -65,6 +88,19 @@ public partial class ValueInputForm : Form
         /// </summary>
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public bool ShowValueField { get; set; } = true;
+
+        /// <summary>
+        /// Opt-in, for a one-field window in callback mode (onValueSet) with mode buttons: a button press first sets
+        /// a value typed into the box and not yet set, as Enter would, then presses the button. So "type 15000, Alt+L"
+        /// sets the altitude and then the level change, where the pilot would otherwise have to remember Enter first.
+        /// A typed value that does not validate is said and the press is refused; a value already set (Enter, or an
+        /// earlier button) is not set again. Default false: every other window is unchanged. The C680's target windows use it.
+        /// </summary>
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public bool ApplyTypedValueBeforeButtons { get; set; }
+
+        // The box text last set through onValueSet, so a button press does not set the same value twice.
+        private string? _lastAppliedText;
 
         private readonly ScreenReaderAnnouncer announcer;
         private readonly string parameterType;
@@ -238,7 +274,7 @@ public partial class ValueInputForm : Form
             {
                 string state = def.GetCurrentState();
                 string label = string.IsNullOrEmpty(state) ? def.Label : $"{def.Label}: {state}";
-                string accessLabel = label.Replace("&", "");
+                string accessLabel = MnemonicLabel.Spoken(label);
                 var btn = new Button
                 {
                     Text = label,
@@ -253,6 +289,7 @@ public partial class ValueInputForm : Form
                 var capturedBtn = btn;
                 btn.Click += (_, _) =>
                 {
+                    if (ApplyTypedValueBeforeButtons && capturedDef.AppliesTypedValueFirst && !ApplyPendingValue()) return;
                     capturedDef.OnPressed();
                     // Wait for sim to process, then update ALL toggle buttons
                     Task.Delay(1200).ContinueWith(_ =>
@@ -273,7 +310,7 @@ public partial class ValueInputForm : Form
                                     string s = d.GetCurrentState();
                                     string lbl = string.IsNullOrEmpty(s) ? d.Label : $"{d.Label}: {s}";
                                     b.Text = lbl;
-                                    b.AccessibleName = lbl.Replace("&", "");
+                                    b.AccessibleName = MnemonicLabel.Spoken(lbl);
                                 }
                                 UpdateInputEnabled();
                                 // Announce the pressed button's new state — unless the action
@@ -283,7 +320,7 @@ public partial class ValueInputForm : Form
                                 // reader already read the control when it was pressed.
                                 if (capturedDef.SuppressStateAnnounce?.Invoke() == true) return;
                                 string newState = capturedDef.GetCurrentState();
-                                string announceLabel = capturedDef.Label.Replace("&", "");
+                                string announceLabel = MnemonicLabel.Spoken(capturedDef.Label);
                                 if (string.IsNullOrEmpty(newState))
                                     announcer.AnnounceImmediate(announceLabel);
                                 else
@@ -480,7 +517,7 @@ public partial class ValueInputForm : Form
                 if (b.Text != lbl)
                 {
                     b.Text = lbl;
-                    b.AccessibleName = lbl.Replace("&", "");
+                    b.AccessibleName = MnemonicLabel.Spoken(lbl);
                 }
             }
             UpdateInputEnabled();
@@ -566,6 +603,31 @@ public partial class ValueInputForm : Form
                     SetForegroundWindow(previousWindow);
                 }
             }
+        }
+
+        /// <summary>
+        /// <see cref="ApplyTypedValueBeforeButtons"/>: sets the box's value when it holds one not yet set. False when
+        /// the typed value does not validate (said, the box focused): the button is then not pressed.
+        /// </summary>
+        private bool ApplyPendingValue()
+        {
+            if (!ShowValueField || onValueSet == null || _extraDefs.Count > 0) return true;
+            if (_inputEnabledCheck != null && !_inputEnabledCheck()) return true;
+            string input = valueTextBox.Text.Trim();
+            if (input.Length == 0 || input == _lastAppliedText) return true;
+            var result = validator(input);
+            if (!result.isValid)
+            {
+                announcer.AnnounceImmediate(result.message);
+                valueTextBox.Focus();
+                valueTextBox.SelectAll();
+                return false;
+            }
+            InputValue = input;
+            IsValidInput = true;
+            _lastAppliedText = input;
+            onValueSet(input);
+            return true;
         }
 
         private void OkButton_Click(object? sender, EventArgs e)
@@ -674,6 +736,7 @@ public partial class ValueInputForm : Form
                 if (onValueSet != null)
                 {
                     // Callback mode: send value immediately, stay open for more input
+                    _lastAppliedText = input;
                     onValueSet(input);
                     valueTextBox.SelectAll();
                     valueTextBox.Focus();

@@ -555,6 +555,7 @@ public class TakeoffAssistManager : IDisposable
         //
         // The speeds now come from the aircraft (ConfigureSpeedCallouts). The default is still
         // 80/100, so every airframe that has not been given a profile behaves as before.
+        // An aircraft that plays its own take-off speed calls (the BlueBird 757) skips the low call.
         // Use Announce() (queued, non-interrupting) so callouts don't cut each other off.
         if (!aircraftCallsOwnSpeeds && !hasAnnounced80Knots && lowCalloutKts.HasValue && currentIAS >= lowCalloutKts.Value)
         {

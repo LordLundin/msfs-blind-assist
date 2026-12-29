@@ -11,6 +11,13 @@ public partial class TaxiGuidanceManager
     /// <summary>Uncharted crossings shorter than this skip the spoken entering/exit
     /// narration — the hop is over before the sentence finishes.</summary>
     private const double UNCHARTED_ANNOUNCE_MIN_M = 40.0;
+
+    /// <summary>
+    /// Exit guidance holds the flare/rollout cue window (CUE-1) while it is in <see cref="TaxiGuidanceState.LandingRollout"/>
+    /// and the aircraft has not come to a stop on the runway (CUE-3, <c>_rolloutStandstill</c>): a rollout that stopped
+    /// ("Stopped on the runway") lets go until the aircraft rolls again. Read from any thread: two fields.
+    /// </summary>
+    public bool HoldsRolloutCueWindow => _state == TaxiGuidanceState.LandingRollout && !_rolloutStandstill;
     private void CheckUpcomingAnnouncements(double distToTargetM, TaxiRouteSegment currentSeg, double arrivalRadius)
     {
         if (_route == null) return;
@@ -530,16 +537,18 @@ public partial class TaxiGuidanceManager
     {
         if (string.IsNullOrEmpty(text)) return;
         if (_frameSpeech != null) _frameSpeech.Add(text);
-        else _announcer.AnnounceImmediate(text);
+        else _announcer.AnnounceCue(text, interrupt: true);
     }
 
+    // Taxi guidance's lines are guidance cues (AnnounceCue): in a landing rollout no other source's line plays
+    // over them or delays them (CUE-1).
     private void FlushFrameSpeech(List<string> parts, List<string> queued)
     {
         string? joined = ComposeFrameUtterance(parts);
-        if (joined != null) _announcer.AnnounceImmediate(joined);
+        if (joined != null) _announcer.AnnounceCue(joined, interrupt: true);
         // Queued lines go AFTER the frame's one interrupting utterance: queued earlier in the
         // frame, that utterance would have discarded them unheard.
-        foreach (var q in queued) _announcer.Announce(q);
+        foreach (var q in queued) _announcer.AnnounceCue(q, interrupt: false);
     }
 
     /// <summary>
@@ -550,7 +559,7 @@ public partial class TaxiGuidanceManager
     {
         if (string.IsNullOrEmpty(text)) return;
         if (_frameQueuedSpeech != null) _frameQueuedSpeech.Add(text);
-        else _announcer.Announce(text);
+        else _announcer.AnnounceCue(text, interrupt: false);
     }
 
     /// <summary>

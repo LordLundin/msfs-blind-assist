@@ -33,6 +33,12 @@
     <ProjectReference Include="..\..\tools\LayoutBundle\LayoutBundle.csproj" />
   </ItemGroup>
 
+  <!-- The VirtualPilot flare trainer's pure logic (no app or harness types), compiled in by link so
+       FlareTrainerLogicTests pins it: the harness itself is not in the solution. -->
+  <ItemGroup>
+    <Compile Include="..\..\tools\VirtualPilot\Approach\FlareTrainerLogic.cs" Link="VirtualPilot\FlareTrainerLogic.cs" />
+  </ItemGroup>
+
   <!-- Captured wire data the characterization tests read at run time. They resolve it
        relative to AppContext.BaseDirectory, so it has to be copied next to the test
        assembly; without this the fixtures are just loose files in the source tree and

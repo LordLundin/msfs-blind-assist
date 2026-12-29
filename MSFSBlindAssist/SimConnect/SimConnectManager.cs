@@ -548,9 +548,7 @@ public partial class SimConnectManager
         // Airspeed, flaps, gear and wind, every second while visual guidance runs, for its flight
         // recording only (RequestVisualGuidanceAircraftState).
         REQUEST_VISUAL_GUIDANCE_STATE = 356,
-        // The GPS waypoint and the bank/pitch/on-ground attitude, both periodic. 357/358: the first
-        // ids past visual guidance's 352-356.
-        REQUEST_GPS_WAYPOINT = 357,
+        REQUEST_GPS_WAYPOINT = 357,   // NOT 341-356: 341-348 are the camera read's rotating ids, 349 is COM 1, 350/351 the sim state, 352-356 visual guidance's recording
         REQUEST_FLIGHT_ATTITUDE = 358,
         // FO background data requests — NOT announced by HandleSpecialAnnouncements
         REQUEST_FO_ALTITUDE_AGL  = 380,
@@ -564,6 +562,11 @@ public partial class SimConnectManager
         REQUEST_FO_ENG3_N2       = 386,
         // The stock GEAR HANDLE POSITION for the universal auto-gear (RequestFOGearHandle).
         REQUEST_FO_GEAR_HANDLE   = 387,
+        // The developer server's one-shot read of any SimVar or L:var in a unit it names
+        // (ReadInUnitAsync, SimConnectManager.UnitReads.cs). The FIRST of UnitReadIdCount (4) ids,
+        // 395-398: each read goes out under its own id, so KEEP 396-398 FREE (pinned by
+        // UnitReadRequestIdTests). Matched BY RANGE in the dispatch, before the switch.
+        REQUEST_UNIT_READ = 395,
         REQUEST_AI_TRAFFIC = 500,
         // The ground-traffic monitor's own by-type sweeps (same DEF_AI_TRAFFIC definition, a small
         // radius), on their OWN ids so a completion can never be confused with a TCAS or other
@@ -656,7 +659,7 @@ public partial class SimConnectManager
         DEF_GLIDESLOPE_NEEDLE_4 = 355,
         // Airspeed, flaps, gear and wind for visual guidance's flight recording (see REQUEST_VISUAL_GUIDANCE_STATE).
         DEF_VISUAL_GUIDANCE_STATE = 356,
-        DEF_GPS_WAYPOINT = 357,      // see REQUEST_GPS_WAYPOINT
+        DEF_GPS_WAYPOINT = 357,   // NOT 341-356: 341-348 are the camera read's rotating ids, 349 is COM 1, 350/351 the sim state, 352-356 visual guidance's recording
         DEF_FLIGHT_ATTITUDE = 358,
         // FO background data definitions — paired with REQUEST_FO_* IDs, NOT announced
         DEF_FO_ALTITUDE_AGL = 380,
@@ -667,6 +670,9 @@ public partial class SimConnectManager
         DEF_FO_GEAR_POSITIONS = 385,
         DEF_FO_ENG3_N2 = 386,
         DEF_FO_GEAR_HANDLE = 387,
+        // The developer server's unit read: ONE definition, re-filled per read (ReadInUnitAsync).
+        // KEEP 396-398 FREE: the unit read's rotating request ids (REQUEST_UNIT_READ).
+        DEF_UNIT_READ = 395,
         DEF_AI_TRAFFIC = 500,
         // KEEP 600-607 FREE: the ground-traffic sweeps' rotating request ids (DATA_REQUESTS
         // .REQUEST_GROUND_TRAFFIC), and this enum is a request-id namespace too.
@@ -811,6 +817,14 @@ public partial class SimConnectManager
         // guidance's flight recording only: the vertical cue has not used it since the redesign
         // (VG-25); it works from the level attitude it measures.
         public double AlphaRadians;
+        // SIM ON GROUND (bool as double), fresh every frame, unlike the 1 Hz continuous-batch sample:
+        // visual guidance's "Touchdown" is the wheels on the runway, never a height (the C680's first
+        // flight said it 5 ft up, before a balloon).
+        public double OnGround;
+        // GENERAL ENG THROTTLE LEVER POSITION:1 and :2, percent, every frame: airborne after a touchdown at
+        // go-around power is a go-around or touch-and-go, not a bounce (VG-11).
+        public double ThrottleLever1Percent;
+        public double ThrottleLever2Percent;
     }
 
     /// <summary>How many NAV radios the glideslope needle is read from (NAV 1 to 4).</summary>
@@ -1590,6 +1604,7 @@ public partial class SimConnectManager
         _cacheOnlyPolls.Clear();
         _freshReads.FailAll();
         FailCameraViewRead();
+        FailUnitReads(connectionClosed: true);
         ecamStringData.Clear();
         ecamAnnouncementData.Clear();
         previousECAMMessages.Clear();

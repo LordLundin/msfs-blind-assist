@@ -76,7 +76,7 @@ The `main` branch is protected. Always create a new branch for changes and open 
 
 ### Screen reader announcements
 
-Screen readers already announce every UI control interaction, so the app never repeats one: it confirms a direct interaction once, and only with what the reader cannot say, and it always speaks numeric input confirmations, validation errors and background state changes the user did not trigger. Today's cases: the TFDi MD-11's once-after-settle press confirmation ([MD11-11]); the EFB shell's `announceChange` opt-in ([MD11-26]); the FBW A320, Headwind A330 and FBW A380 button read-back (`GetButtonStateMapping`, `HandleButtonStateAnnouncement`); the value-dialog toggle read-back (`ValueInputForm`, about 1.2 s after a press); the Fenix DCDU window's read-back (the status after an answer key, an info line after a press, the Bright and Dim level); "<name> pressed" for a momentary button or an Idle/Activate action combo with no readable state (`PulseMomentaryLVar`, the A380's `PulseEcpKey`, MainForm's unhandled-button fallback), and for the Fenix's press buttons with no light ([FNX-6]); the A380 FCU push/pull value read-out (`OnPanelButtonFired`); the FBW E/WD pop-out's and the panel status display's F5 refresh; the BlueBird 757 tablet window's press, tab, set and typed-field read-backs (`Bbs757EfbPressRunner`); the Taxi Guidance window's step-kind keys pressed with focus already in the name box (`ClearanceStepEntry.KindKeyReadback`), and the menu's hotkey suspend and resume confirmations.
+Screen readers already announce every UI control interaction, so the app never repeats one: it confirms a direct interaction once, and only with what the reader cannot say, and it always speaks numeric input confirmations, validation errors and background state changes the user did not trigger. Today's cases are under CORE-7 in docs/invariants/core.md: read-backs after a press (the MD-11, the FBW and Fenix windows, `ValueInputForm`, the C680, the BlueBird 757 tablet, the Taxi Guidance step keys), "<name> pressed" for a press with no readable state (`PulseMomentaryLVar`, [FNX-6], [C680-25]), and the F5 refresh and hotkey suspend confirmations.
 
 - [CORE-7] Never repeat what the screen reader just said (a panel control's press, label or new combo value). Confirm a direct interaction once, only with what the reader cannot say: a state read back after the press, or "<name> pressed" for an action with no readable state. Numeric confirmations, validation errors and background changes always speak. Full: docs/invariants/core.md#core-7
 - [CORE-8] Combo double-announce suppression is GLOBAL, never aircraft-gated: `_uiSetEcho`/`MarkUiSet` plus a wrap that sets `announcer.Suppressed` around `ProcessSimVarUpdate` for any var inside the echo window. Full: docs/invariants/core.md#core-8
@@ -89,6 +89,7 @@ Screen readers already announce every UI control interaction, so the app never r
 - [CORE-11] In `SimConnectManager`, set `IsConnected = true` BEFORE calling `SetupDataDefinitions()`: `StartContinuousMonitoring()` guards on it. Full: docs/invariants/core.md#core-11
 - [CORE-12] Never use `TreeView` directly in a form: use `NativeAccessibleTreeView` (the .NET UIA tree gives NVDA a wrong order); a tree with detail data populates its children lazily on `BeforeExpand`. Full: docs/invariants/core.md#core-12
 - [CORE-18] Never set `TreeView.CheckBoxes = true` on a tree mixing checkable items with plain headers (NVDA calls every selected or once-expanded header a "check box"); use `NativeAccessibleTreeView.CheckboxStateImages = true` + `ShowCheckBox(node)`, with a NodeMouseClick hit-test for mouse clicks. Full: docs/invariants/core.md#core-18
+- [CORE-20] A table (rows with columns) in a form is an `AccessibleTableView`, never a bare `ListView` or a `DataGridView`: WinForms gives NVDA cells with no value (only headers, or only the first column), or "data item" on every cell. Full: docs/invariants/core.md#core-20
 - [CORE-13] Never hardcode the FBWBA/MSFSBlindAssist database path: reads go through `DatabasePathResolver.ResolveExistingDatabasePath`, writes through `GetCanonicalDatabasePath`. Full: docs/invariants/core.md#core-13
 - [CORE-14] Every diagnostic log path resolves through `Utils/AppLogs.PathFor(...)` into `%APPDATA%\MSFSBlindAssist\logs`; never hand-build one (exempt, as in [CORE-15]: the vPilot plugin and the updater). Full: docs/invariants/core.md#core-14
 - [CORE-15] Never hand-build a log write (`File.AppendAllText`, a raw path): use `Log.Debug/Info/Warn/Error(category, msg)` for debug.log, or `Log.Channel(name)` for a named log. Exempt, as they cannot reference the app: the vPilot plugin's log ([VAT-6]) and the updater's own `%TEMP%` args log (`MSFSBlindAssistUpdater/Program.cs`). Full: docs/invariants/core.md#core-15
@@ -129,6 +130,7 @@ Each area's rules load automatically when Claude reads its code; their full text
 | [variable-system.md](docs/variable-system.md) | The three variable patterns (panel, monitoring, hotkey) | — |
 | [hotkey-system.md](docs/hotkey-system.md) | Adding or changing hotkeys | — |
 | [development.md](docs/development.md) | Dependencies, key files, build output paths and traps, and the Claude Code hooks | claude-tooling |
+| [dev-server.md](docs/dev-server.md) | Checking the running app yourself: speech, windows, what the screen reader shows, variables, hotkeys, C# eval (`tools/devserver.sh`, Debug builds only) | dev-server |
 | [tooling.md](docs/tooling.md) | Live debugging over the Coherent debugger (`:19999`), the probes in `tools/`, crash diagnosis | coherent-clients, coherent-tooling |
 | [troubleshooting-playbook.md](docs/troubleshooting-playbook.md) | A control "doesn't work": read this FIRST, before calling it broken or unsettable | troubleshooting |
 | [taxi-guidance.md](docs/taxi-guidance.md) | Taxi guidance, runway holds, landing exits and rollout, ground traffic, surroundings, takeoff assist | taxi-routing, taxi-bridge, route-runway-start, taxi-turn-picks, taxiway-holds, cleared-crossings, taxi-graph, taxi-position, runway-holds, runway-end-crossings, hold-abeam, taxi-steering, landing-exits, exit-geometry, landing-rollout, rollout-exit-turn, landing-touchdown, rollout-geometry, runway-vacate, runway-backtrack, runway-entry, ground-traffic, ground-traffic-models, surroundings, scenery-index, taxi-augmentation, takeoff-and-callouts |
@@ -137,14 +139,14 @@ Each area's rules load automatically when Claude reads its code; their full text
 | [weather.md](docs/weather.md) | ActiveSky, the weather radar, METAR readouts, weather announcements | weather |
 | [sayintentions.md](docs/sayintentions.md) | SayIntentions: clearance parsing, the taxi-route import, readouts | sayintentions-clearance, sayintentions-import, sayintentions-gates, sayintentions-readouts, sayintentions-taxi-route |
 | [vatsim.md](docs/vatsim.md) | VATSIM: the vPilot plugin, pipe server, announcement settings | vatsim |
-| [volanta.md](docs/volanta.md) | Extras, Volanta: Volanta's public web map read in a hidden WebView2, the traffic, friends and ATC tabs, logging in | volanta |
+| [volanta.md](docs/volanta.md) | Extras, Volanta: its public web map read in a hidden WebView2; traffic, friends, ATC tabs; logging in | volanta |
 | [updates.md](docs/updates.md) | Release and preview channels, the updater, release workflows, the startup data check | updates |
-| [visual-guidance.md](docs/visual-guidance.md) | Visual guidance, hand fly, liftoff handoff | visual-guidance, visual-guidance-runway |
+| [visual-guidance.md](docs/visual-guidance.md) | Visual guidance, hand fly, liftoff handoff | visual-guidance, visual-guidance-runway, guidance-cues |
 | [audio.md](docs/audio.md) | Which Windows audio endpoint guidance tones play on | audio-output |
 | [fenix-increment-decrement.md](docs/fenix-increment-decrement.md) | Fenix knob and push/pull counters (FCU, EFIS and ISIS baro) | — |
 | [a32nx.md](docs/a32nx.md) | FlyByWire A32NX, Fenix A320, Headwind A330: panels, MCDU, DCDU, cockpit controls | a32nx-fenix, fenix-data, fenix-channel, fenix-channel-displays, fenix-windows, fcu-callouts, tcas-ra, a32nx-mcdu, fbw-arinc |
 | [a380x.md](docs/a380x.md) | FlyByWire A380X: FCU/EFIS, MFD/MCDU, OANS/BTV, RMP, ECAM, checklists | a380-fcu, fcu-callouts, a380-coherent, a380-systems, a380-panels, tcas-ra, fbw-arinc |
-| [flypad.md](docs/flypad.md) | The shared FlyByWire flyPad EFB (A320 and A380) | flypad |
+| [flypad.md](docs/flypad.md) | The shared FlyByWire flyPad EFB (A320 and A380) | flypad, flypad-choices |
 | [pmdg-777.md](docs/pmdg-777.md) | PMDG 777: CDA switches, CDU indexing, System Display | pmdg-777 |
 | [pmdg-737.md](docs/pmdg-737.md) | PMDG 737-800 NG3: two CDUs, NG3 struct, EFB parity with the 777 (Shift+T) | pmdg-737 |
 | [wasm-memory.md](docs/wasm-memory.md) | Reading an aircraft's WASM module memory: the PMDG 737 readers, layout files, the layout store | wasm-memory |
@@ -153,13 +155,14 @@ Each area's rules load automatically when Claude reads its code; their full text
 | [hs787.md](docs/hs787.md) | HorizonSim 787-9: CDU, IRS, EICAS over the Coherent debugger | hs787 |
 | [md11.md](docs/md11.md) | TFDi MD-11: CEVENT transport, control state, layout, the control-map generator | md11, md11-controls |
 | [b757.md](docs/b757.md) | BlueBird 757-200: generated control map, calculator writes, CDU over the Comm Bus, the tablet and displays read from WASM memory | b757, b757-controls, b757-radios, b757-readouts, b757-cdu, b757-first-officer, b757-ehsi, b757-adi |
-| [da40.md](docs/da40.md) | COWS DA40 NG and XLS | da40, da40-airframe, da40-ng-engine, da40-xls-engine, da40-g1000, da40-avionics, da40-shared-code |
 | [inibuilds-a350.md](docs/inibuilds-a350.md) | iniBuilds A350: the display component and units, MFD and ND clicks, the ECAM, the OIS, the tablet | inibuilds-a350, inibuilds-a350-presentation, inibuilds-a350-mailbox, inibuilds-a350-lamps, inibuilds-a350-panels, inibuilds-a350-btv |
-| [first-officer.md](docs/first-officer.md) | The screen-reader First Officer: flows, checklists, auto managers, per-aircraft profiles; package checklists: [checklists.md](docs/checklists.md) | first-officer, first-officer-automation, first-officer-boeing, first-officer-airbus, first-officer-da40, checklists |
+| [da40.md](docs/da40.md) | COWS DA40 NG and XLS | da40, da40-airframe, da40-ng-engine, da40-xls-engine, da40-g1000, da40-avionics, da40-shared-code |
+| [first-officer.md](docs/first-officer.md) | The screen-reader First Officer: flows, checklists, auto managers, per-aircraft profiles; package checklists: [checklists.md](docs/checklists.md) | first-officer, first-officer-automation, first-officer-boeing, first-officer-airbus, first-officer-da40, first-officer-c680, checklists |
+| [citation680.md](docs/citation680.md) | Skyward Citation Sovereign+ (C680): vendor L:vars, the four G5000 touchscreens as windows, CAS, synoptics, the vendor EFB; measured variables in [citation680-variables.md](docs/citation680-variables.md) | citation680, citation680-agents, citation680-announce, citation680-cas |
 | [gemini.md](docs/gemini.md) | AI providers (Gemini or Claude): display reads, scene and route description, route briefing | ai-display, route-briefing |
 | [location-data.md](docs/location-data.md) | Output C and Location Info (Shift+L): the offline GeoNames + Natural Earth download, its database and lookups | location-data |
-| [user-guide.md](docs/user-guide.md) | The pilot's user guide in `guide/`: writing it, how the website and the Help menu publish it, the one-page build, the PR line (CORE-19) | user-guide |
-| [sim-tablet.md](docs/sim-tablet.md) | MSFS 2024's own tablet (Extras, In-Sim Tablet, for every aircraft): its reader, input, and the SimBrief import into its Flight Planner | sim-tablet |
+| [user-guide.md](docs/user-guide.md) | The pilot's user guide in `guide/`: writing it, publishing (website, Help menu), the one-page build, the PR line (CORE-19) | user-guide |
+| [sim-tablet.md](docs/sim-tablet.md) | MSFS 2024's own tablet (Extras, In-Sim Tablet): reader, input, SimBrief import | sim-tablet |
 | [sim-toolbar.md](docs/sim-toolbar.md) | MSFS 2024's own toolbar panels (Extras, In-Sim Toolbar): the reader | sim-toolbar |
 
 ## Adding or changing a rule

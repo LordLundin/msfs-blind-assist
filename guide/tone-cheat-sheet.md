@@ -30,8 +30,9 @@ All guidance tones play on the device chosen on the **Audio** tab of Settings (*
 | Flare tone, vertical (manual landing assist, 50 feet to touchdown) | Not used for this tone. | High tone: you are sinking too fast, raise the nose. Low tone: you are floating, ease the back pressure. | Your sink rate is on the flare profile. | None. Stops at touchdown. |
 | Flare tone, lateral (manual landing assist, 50 feet to touchdown) | Steer towards the tone to the centreline. It already allows for drift, so a correctly crabbed approach is silent. | Fixed, and a different waveform from the vertical tone so you can tell them apart. | On the centreline and holding it. | None. Carries on into the rollout tone. |
 | Hand Fly tone | Shows your bank: a tone in the right ear means right wing down, fully right at about 10 degrees of bank. This is your attitude, not a command. | Shows your pitch: higher tone is nose up, lower is nose down. Level pitch sits in the middle. | Hand Fly's tone does not go silent while it is on; it is muted while Visual Guidance runs. | None. |
-| Visual Guidance, desired tone | Where the guidance wants your bank to be. | Where the guidance wants your pitch to be. | Both tones always play while Visual Guidance is on. | None. |
-| Visual Guidance, current-attitude tone | Your actual bank. | Your actual pitch. | Not applicable. | When the two tones are at different pitches you hear them beat (a wobble). Match the pitch until the beating stops, and match the pans until both tones sit in the same place. |
+| Visual Guidance, one tone (the default) | Roll toward the tone; centred when your bank is what the guidance wants. | Above the middle note: raise the nose. Below it: lower the nose. | Steady in the middle means on target, within half a degree of pitch and 2 degrees of bank. | Off target it beeps, faster the further off. |
+| Visual Guidance, desired tone (two tones) | Where the guidance wants your bank to be. | Where the guidance wants your pitch to be. | Both tones always play while Visual Guidance is on. | None. |
+| Visual Guidance, current-attitude tone (two tones) | Your actual bank. | Your actual pitch. | Not applicable. | When the two tones are at different pitches you hear them beat (a wobble). Match the pitch until the beating stops, and match the pans until both tones sit in the same place. |
 
 </div>
 
@@ -40,12 +41,12 @@ Where to change each tone:
 - **Taxi Guidance tab:** **Steering tone type**, **Volume**, **Invert steering tone direction (steer AWAY from the tone)** and **Hard-pan steering tone (full left or full right; speaker-friendly)**. These apply to taxiing, runway lineup and the docking steering tone. The docking beep has its own **Docking beep sound** and **Docking beep volume**.
 - **Hand Fly tab, Takeoff Assist:** **Takeoff Assist Tone**, **Takeoff Assist Volume**, **Steer toward the tone to stay on the centerline** (untick it to steer away from the tone), **Hard-pan centerline tone (full left or full right; speaker-friendly)** and **Play steering tone**. These also apply to the rollout centreline tone and the flare's lateral tone.
 - **Hand Fly tab, Hand Fly:** **Hand flying feedback type** (tones, announcements or both), **Hand fly tone type** and **Volume**.
-- **Hand Fly tab, Visual Guidance:** **Visual Guidance Tone**, **Visual Guidance Volume**, **Current-attitude tone**, **Current-attitude Volume** and **Hard-pan visual-guidance tones (speaker-friendly)**.
+- **Hand Fly tab, Visual Guidance:** **Visual Guidance Tones** (one tone or two), **Visual Guidance Tone**, **Visual Guidance Volume**, **Current-attitude tone**, **Current-attitude Volume** and **Hard-pan visual-guidance tones (speaker-friendly)**.
 - **Audio tab:** the output device, with a **Test Tone** button that plays a tone on the chosen device.
 
 <div class="callout tip" role="note" markdown="1">
 
-**Tip:** Keep the two Visual Guidance tones on different waveforms. If both use the same one, they can blend into a single tone exactly when they match, which is when you most need to hear them as two.
+**Tip:** With two tones, keep the Visual Guidance tones on different waveforms. If both use the same one, they can blend into a single tone exactly when they match, which is when you most need to hear them as two.
 
 </div>
 

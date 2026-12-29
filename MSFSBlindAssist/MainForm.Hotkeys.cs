@@ -21,6 +21,10 @@ public partial class MainForm
 {
     private void OnHotkeyTriggered(object? sender, HotkeyEventArgs e)
     {
+        // Whatever this press says (the aircraft's HandleHotkeyAction readouts included) is the pilot's own answer:
+        // the flare/rollout cue hold never holds it (CUE-3).
+        using var pilotAsked = announcer.PilotAsked();
+
         // Actions that don't require SimConnect connection (can be used offline)
         var offlineActions = new HashSet<HotkeyAction>
         {
@@ -523,8 +527,10 @@ public partial class MainForm
         }
     }
 
+    // The bracket keys' echoes answer the pilot's own press: never held by the cue hold (CUE-3).
     private void OnOutputHotkeyModeChanged(object? sender, HotkeyModeEventArgs e)
     {
+        using var pilotAsked = announcer.PilotAsked();
         if (e.Status == HotkeyModeStatus.Activated)
             announcer.AnnounceImmediate("output");
         else if (e.Status == HotkeyModeStatus.Cancelled)
@@ -533,6 +539,7 @@ public partial class MainForm
 
     private void OnInputHotkeyModeChanged(object? sender, HotkeyModeEventArgs e)
     {
+        using var pilotAsked = announcer.PilotAsked();
         if (e.Status == HotkeyModeStatus.Activated)
             announcer.AnnounceImmediate("input");
         else if (e.Status == HotkeyModeStatus.Cancelled)
@@ -751,10 +758,11 @@ public partial class MainForm
                 settings.VisualGuidanceCurrentToneVolume,
                 settings.VisualGuidanceHardPanTone,
                 currentAircraft.GetVisualGuidanceProfile(),
+                settings.VisualGuidanceToneStyle,
                 currentAircraft.AircraftName,
                 simConnectManager.DetectedSimulatorVersion);
-            // The air/ground state as of now, before the first update (the SIM_ON_GROUND handler
-            // keeps it current): pressed on the ground, there is nothing to flare.
+            // The air/ground state as of now, before the first update (the per-frame feed keeps it
+            // current): pressed on the ground, there is nothing to flare.
             visualGuidanceManager.UpdateOnGround(_lastOnGround);
 
             // Start monitoring position variables at 1 Hz
@@ -890,6 +898,7 @@ public partial class MainForm
 
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == 0x0312) Accessibility.DevSpeechTap.ReportKey(m.LParam);   // WM_HOTKEY, for the developer server
         // Process hotkey messages first
         if (hotkeyManager != null && hotkeyManager.ProcessWindowMessage(ref m))
         {

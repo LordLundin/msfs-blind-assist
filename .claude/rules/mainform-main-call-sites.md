@@ -19,3 +19,6 @@ it builds the manager, starts the probe, wires route context, runway probe and s
 
 Mirrored from da40-shared-code.md (it governs `MainForm_Load`; change it there and here together):
 - [DA40S-7] A background monitor starts in BOTH `MainForm_Load` and `SwitchAircraft`, or it never runs for the aircraft the app opens with. Full: docs/invariants/da40-shared-code.md#da40s-7
+
+Mirrored from citation680.md (it governs the display-list cache `GetPanelDisplayVarsCached` keys on the simulator; change it there and here together):
+- [C680-39] MainForm's display-list cache (`GetPanelDisplayVarsCached`) keys on the simulator as well as the aircraft: a C680 panel can be built before the simulator is known. Full: docs/invariants/citation680.md#c680-39

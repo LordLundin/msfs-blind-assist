@@ -275,13 +275,16 @@ public partial class MainForm
                 try
                 {
                     var report = await Task.Run(() => offlineLocationService.GetLocationInfo(position.Latitude, position.Longitude, query));
-                    if (report?.Details is null)
+                    if (report is null)
                     {
                         announcer.AnnounceImmediate(LocationDataUnavailableText());
                         return;
                     }
-                    var locationForm = new Forms.LocationInfoForm(report, query.Kilometres);
-                    locationForm.Show();
+                    // One window at a time: a second Shift+L opens it afresh from where the aircraft is now.
+                    if (locationInfoForm is { IsDisposed: false }) locationInfoForm.Close();
+                    locationInfoForm = new Forms.LocationInfoForm(offlineLocationService, simConnectManager, announcer,
+                        waypointTracker, report, position.Latitude, position.Longitude);
+                    locationInfoForm.Show();
                 }
                 catch (Exception ex)
                 {
@@ -508,6 +511,18 @@ public partial class MainForm
                 currentAircraft.GetVariables());
         }
         fbwA320MonitorManagerForm.ShowForm();
+    }
+
+    public void ShowC680MonitorManagerDialog()
+    {
+        hotkeyManager.ExitOutputHotkeyMode();
+        if (c680MonitorManagerForm == null || c680MonitorManagerForm.IsDisposed)
+        {
+            // The running simulator's rows only: a few C680 controls have one variable per simulator ([C680-37]).
+            c680MonitorManagerForm = new Forms.Citation680.C680MonitorManagerForm(
+                (currentAircraft as Aircraft.Citation680.SkywardC680Definition)?.MonitorVariables() ?? currentAircraft.GetVariables());
+        }
+        c680MonitorManagerForm.ShowForm();
     }
 
     public void ShowHS787MonitorManagerDialog()

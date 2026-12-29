@@ -20,6 +20,8 @@ public static class FoDepartureGroups
         "AFTER_TAKEOFF", "AFTER_TAKEOFF_CL", "AFTER_TKOF_CL",
         // The COWS DA40: its XLS's flooded and reprime starts.
         "ENGINE_START_HOT", "ENGINE_START_REPRIME",
+        // The Citation Sovereign+: its flows under its short card's titles, and its Line Up read-back.
+        "PREPARATION", "APU_START", "BEFORE_ENGINE_START", "LINE_UP", "LINE_UP_CL",
     };
 
     public static readonly IReadOnlySet<string> Arrival = new HashSet<string>(StringComparer.Ordinal)
@@ -29,6 +31,8 @@ public static class FoDepartureGroups
         "SHUTDOWN", "SHUTDOWN_CL", "SECURE", "SECURE_CL", "SECURING_CL", "ELEC_POWER_DOWN",
         // The COWS DA40's cruise: past After Takeoff, so never marked by an in-flight start.
         "CRUISE", "CRUISE_CL",
+        // The Citation Sovereign+'s climb flow: past After Takeoff too.
+        "CLIMB",
     };
 
     /// <summary>Reference pages, not checklists (the COWS DA40's weights and speeds and its tips):

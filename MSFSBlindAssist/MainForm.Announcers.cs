@@ -382,6 +382,13 @@ public partial class MainForm
                     return; // Skip announcement for disabled variable
                 }
 
+                // Check if disabled in the Sovereign+ Monitor Manager (switches and selectors on the generic path).
+                if (currentAircraft.AircraftCode == "SKYWARD_C680" &&
+                    Settings.SettingsManager.Current.C680DisabledMonitorVariablesSet.Contains(e.VarName))
+                {
+                    return; // Skip announcement for disabled variable
+                }
+
                 // Check if disabled in the HS787 Monitor Manager.
                 if (currentAircraft.AircraftCode == "HS_787" &&
                     Settings.SettingsManager.Current.HS787DisabledMonitorVariablesSet.Contains(e.VarName))
@@ -794,10 +801,8 @@ public partial class MainForm
             // etc.) that have a SimConnectManager reference can read the latest
             // air/ground state without a separate MainForm dependency.
             simConnectManager.LastKnownOnGround = onGround;
-            // Visual guidance takes "on the ground" from this flag alone, never from a height.
-            // Passed on here, whether or not it is active, so it never disagrees with the
-            // touchdown edge that switches it off below (VG-11).
-            visualGuidanceManager.UpdateOnGround(onGround);
+            // Visual guidance takes SIM ON GROUND from its own per-frame feed (UpdateOnGround below), never this
+            // 1 Hz edge (VG-11).
 
             // Turnaround re-baseline for the route-advisory proximity announcements:
             // a liftoff after landing + ≥5 min on the ground is a NEW flight — reset so
@@ -812,17 +817,9 @@ public partial class MainForm
                 Log.Debug("MainForm", "route-advisory proximity reset (turnaround liftoff)");
             }
 
-            // Auto-deactivate visual guidance on touchdown: from this moment on,
-            // the landing-exit planner / taxi guidance take over the rollout and
-            // taxi guidance respectively, so the dual-tone guidance no longer
-            // has a useful job. Keeping it running would compete with the taxi
-            // steering tone audibly. Only fires on the airborne→on-ground edge,
-            // so a user who manually engages visual guidance on the ramp for any
-            // reason (preflight test, etc.) is not surprised by auto-deactivation.
-            if (justTouchedDown && visualGuidanceManager.IsActive)
-            {
-                visualGuidanceManager.Toggle();
-            }
+            // Visual guidance hands the runway over at touchdown, stands by for a bounce and ends by itself
+            // (VG-11, VisualGuidanceTouchdown, on its own every-frame SIM ON GROUND): never switched off here on
+            // this 1 Hz edge, which ended guidance at the first touch of a bounce (C680, ENGM 01L, 2026-12-09).
 
             // Open the peak-g capture window at the touchdown edge, seeded with the g at contact,
             // so the ReadLastLandingPeakG hotkey reports the impact spike. The landing RATE itself
@@ -983,6 +980,25 @@ public partial class MainForm
             return true;
         }
 
+        // Ground contact every frame (SIM ON GROUND in visual guidance's own frame): its touchdown.
+        if (e.VarName == "VISUAL_GUIDANCE_ON_GROUND" && visualGuidanceManager.IsActive)
+        {
+            visualGuidanceManager.UpdateOnGround(e.Value >= 0.5);
+            return true;
+        }
+
+        // The thrust levers every frame (visual guidance's own frame): a go-around after a touchdown (VG-11).
+        if (e.VarName == "VISUAL_GUIDANCE_THROTTLE_1" && visualGuidanceManager.IsActive)
+        {
+            visualGuidanceManager.UpdateThrottleLever(1, e.Value);
+            return true;
+        }
+        if (e.VarName == "VISUAL_GUIDANCE_THROTTLE_2" && visualGuidanceManager.IsActive)
+        {
+            visualGuidanceManager.UpdateThrottleLever(2, e.Value);
+            return true;
+        }
+
         // Handle visual guidance AGL updates (requested separately)
         if (e.VarName == "VISUAL_GUIDANCE_AGL" && visualGuidanceManager.IsActive)
         {
@@ -1051,9 +1067,12 @@ public partial class MainForm
         // A380MetricAltitude; the A350's METRIC ALT): an aircraft with the mode names the unit of the
         // current-altitude read-outs (A = MSL, Q = AGL), metres while it is on, feet otherwise. An aircraft
         // without it (null) falls through to the bare number below, unchanged.
+        // These answers (to the next ILS_GUIDANCE) come back from a request only a hotkey makes (MainForm.Hotkeys.cs):
+        // the pilot's own readout, never held by the flare/rollout cue hold (CUE-3).
         if ((e.VarName == "ALTITUDE_MSL" || e.VarName == "ALTITUDE_AGL")
             && currentAircraft?.MetricAltitude is bool metricAltitude)
         {
+            using var pilotAsked = announcer.PilotAsked();
             announcer.AnnounceImmediate(AltitudeReadout.Text(e.Value, metricAltitude));
             return true;
         }
@@ -1068,6 +1087,7 @@ public partial class MainForm
             e.VarName == "OUTSIDE_TEMP" || e.VarName == "SQUAWK_CODE" ||
             e.VarName == "LOCAL_TIME_SECONDS" || e.VarName == "ZULU_TIME_SECONDS")
         {
+            using var pilotAsked = announcer.PilotAsked();
             announcer.AnnounceImmediate(e.Description);
             return true;
         }
@@ -1075,6 +1095,7 @@ public partial class MainForm
         // Handle destination runway distance announcements
         if (e.VarName == "DISTANCE_TO_RUNWAY")
         {
+            using var pilotAsked = announcer.PilotAsked();
             announcer.AnnounceImmediate(e.Description);
             return true;
         }
@@ -1082,6 +1103,7 @@ public partial class MainForm
         // Handle ILS guidance announcements
         if (e.VarName == "ILS_GUIDANCE")
         {
+            using var pilotAsked = announcer.PilotAsked();
             announcer.AnnounceImmediate(e.Description);
             return true;
         }
@@ -1535,80 +1557,7 @@ public partial class MainForm
                     if (displayValues.ContainsKey(varKey))
                     {
                         double value = displayValues[varKey];
-                        string displayValue;
-
-                        // Aircraft-specific decode for non-presentable raw values
-                        // (e.g. ARINC429 baro/minimums words on the A380, which would
-                        // otherwise render as a ~14-billion raw double).
-                        if (currentAircraft.TryGetDisplayOverride(varKey, value, out string overrideText))
-                        {
-                            displayValue = overrideText;
-                        }
-                        // Generic ARINC429 auto-decode (after the ad-hoc override so baro/minimums/
-                        // rudder etc. keep their custom logic; covers any IsArinc429 var with just
-                        // value+unit, so a raw ~14-billion word never reaches a panel field).
-                        else if (currentAircraft is BaseAircraftDefinition arincDef &&
-                                 arincDef.TryDecodeArinc429(varKey, value, out string arincText))
-                        {
-                            displayValue = arincText;
-                        }
-                        // ARINC429 ENUM decode (mirrors the FBW ProcessSimVarUpdate announce
-                        // guard): some announced FBW discretes (e.g. APU low fuel pressure)
-                        // arrive as a huge SSM-encoded word (12884901888 = 0x3_00000000) that
-                        // matches no 0/1 ValueDescription, so they'd render as a raw ~13-billion
-                        // number. Decode to the 0/1 payload and map via ValueDescriptions.
-                        else if (varDef.ValueDescriptions is { Count: > 0 } && value >= 4294967296.0
-                                 && varDef.ValueDescriptions.TryGetValue(
-                                        System.Math.Round(new SimConnect.Arinc429Word(value).ValueOr(0f)), out string? arincEnumDesc))
-                        {
-                            displayValue = arincEnumDesc;
-                        }
-                        // Check if we have value descriptions (like Off/Aligning/Aligned)
-                        else if (varDef.ValueDescriptions != null && varDef.ValueDescriptions.ContainsKey(value))
-                        {
-                            displayValue = varDef.ValueDescriptions[value];
-                        }
-                        // A cleared sentinel (SimVarDefinition.NotSetBelow — the FBW V-speeds' -1/0)
-                        // reads "not set" here as it is spoken; the numeric branch showed "V1: -1".
-                        else if (varDef.IsNotSet(value))
-                        {
-                            displayValue = "not set";
-                        }
-                        else
-                        {
-                            // Use numeric formatting for values without descriptions
-                            string unit = "";
-                            string formattedValue = "";
-
-                            switch (varDef.Units)
-                            {
-                                case "volts":
-                                    formattedValue = FormattableString.Invariant($"{value:F1}");
-                                    unit = "V";
-                                    break;
-                                case "millibars":
-                                    formattedValue = FormattableString.Invariant($"{value:F2}");
-                                    unit = " hPa";
-                                    break;
-                                case "inHg":
-                                    formattedValue = FormattableString.Invariant($"{value:F2}");
-                                    unit = " inHg";
-                                    break;
-                                case "kHz":
-                                    // Convert kHz to MHz for display (better precision)
-                                    double freqMHz = value / 1000.0;
-                                    formattedValue = FormattableString.Invariant($"{freqMHz:F3}");
-                                    unit = " MHz";
-                                    break;
-                                default:
-                                    formattedValue = $"{value:F0}";
-                                    break;
-                            }
-
-                            displayValue = $"{formattedValue}{unit}";
-                        }
-
-                        values.Add($"{varDef.LabelInPanel}: {displayValue}");
+                        values.Add($"{varDef.LabelInPanel}: {FormatPanelDisplayValue(varKey, varDef, value)}");
                     }
                     else
                     {
@@ -1629,6 +1578,79 @@ public partial class MainForm
             // "nothing selected" (DisplayList.SelectFirstIfNothingSelected).
             Forms.DisplayList.UpdateInPlace(displayBox, lines, selectFirstOnPopulate: true);
         }
+    }
+
+    /// <summary>
+    /// The text a panel's status row shows for <paramref name="value"/> after "DisplayName: ":
+    /// the definition's display override first, then the generic ARINC429 decode ([ARINC-3]), the
+    /// ARINC enum decode, value descriptions, "not set", and the numeric format by unit. The one
+    /// formatter for the status list (<see cref="UpdateDisplayText"/>) and the developer server's
+    /// <c>/var</c>, so the two cannot disagree.
+    /// </summary>
+    internal string FormatPanelDisplayValue(string varKey, SimVarDefinition varDef, double value)
+    {
+        // Aircraft-specific decode for non-presentable raw values
+        // (e.g. ARINC429 baro/minimums words on the A380, which would
+        // otherwise render as a ~14-billion raw double).
+        if (currentAircraft.TryGetDisplayOverride(varKey, value, out string overrideText))
+            return overrideText;
+
+        // Generic ARINC429 auto-decode (after the ad-hoc override so baro/minimums/
+        // rudder etc. keep their custom logic; covers any IsArinc429 var with just
+        // value+unit, so a raw ~14-billion word never reaches a panel field).
+        if (currentAircraft is BaseAircraftDefinition arincDef &&
+            arincDef.TryDecodeArinc429(varKey, value, out string arincText))
+            return arincText;
+
+        // ARINC429 ENUM decode (mirrors the FBW ProcessSimVarUpdate announce
+        // guard): some announced FBW discretes (e.g. APU low fuel pressure)
+        // arrive as a huge SSM-encoded word (12884901888 = 0x3_00000000) that
+        // matches no 0/1 ValueDescription, so they'd render as a raw ~13-billion
+        // number. Decode to the 0/1 payload and map via ValueDescriptions.
+        if (varDef.ValueDescriptions is { Count: > 0 } && value >= 4294967296.0
+            && varDef.ValueDescriptions.TryGetValue(
+                   System.Math.Round(new SimConnect.Arinc429Word(value).ValueOr(0f)), out string? arincEnumDesc))
+            return arincEnumDesc;
+
+        // Check if we have value descriptions (like Off/Aligning/Aligned)
+        if (varDef.ValueDescriptions != null && varDef.ValueDescriptions.ContainsKey(value))
+            return varDef.ValueDescriptions[value];
+
+        // A cleared sentinel (SimVarDefinition.NotSetBelow — the FBW V-speeds' -1/0)
+        // reads "not set" here as it is spoken; the numeric branch showed "V1: -1".
+        if (varDef.IsNotSet(value))
+            return "not set";
+
+        // Use numeric formatting for values without descriptions
+        string unit = "";
+        string formattedValue = "";
+
+        switch (varDef.Units)
+        {
+            case "volts":
+                formattedValue = FormattableString.Invariant($"{value:F1}");
+                unit = "V";
+                break;
+            case "millibars":
+                formattedValue = FormattableString.Invariant($"{value:F2}");
+                unit = " hPa";
+                break;
+            case "inHg":
+                formattedValue = FormattableString.Invariant($"{value:F2}");
+                unit = " inHg";
+                break;
+            case "kHz":
+                // Convert kHz to MHz for display (better precision)
+                double freqMHz = value / 1000.0;
+                formattedValue = FormattableString.Invariant($"{freqMHz:F3}");
+                unit = " MHz";
+                break;
+            default:
+                formattedValue = $"{value:F0}";
+                break;
+        }
+
+        return $"{formattedValue}{unit}";
     }
 
     /// <summary>
@@ -1683,7 +1705,8 @@ public partial class MainForm
 
         if (shouldAnnounce && !string.IsNullOrEmpty(e.Description))
         {
-            announcer.Announce(e.Description);
+            // Held in the flare or rollout, only the variable's newest value is said (CUE-2).
+            announcer.Announce(e.Description, HeldLine.ForVariable(e.VarName));
         }
     }
 
@@ -2140,6 +2163,7 @@ public partial class MainForm
             if (currentAircraft?.OwnComTuningRefusal(sim) is { } ownRefusal) { announcer.AnnounceImmediate(ownRefusal); return; }
             int ticket = ++_com1TuneSeq;
             double? read = null;
+            currentAircraft?.NoteCom1TunedByApp();   // the read-back below is the one line (CORE-7)
             if (currentAircraft?.TuneCom1Own(sim, frequencyHz, active) is { } own)
                 read = await own;
             else
@@ -2166,6 +2190,7 @@ public partial class MainForm
             if (ticket != _com1TuneSeq || IsDisposed) return;
             string line = MSFSBlindAssist.Services.Com1Tuning.Describe(active, frequencyHz, read);
             Log.Info("Surroundings", $"COM 1 {(active ? "active" : "standby")} tune {frequencyHz} Hz, read {read?.ToString("F0") ?? "none"}: {line}");
+            currentAircraft?.NoteCom1TunedByApp();
             announcer.AnnounceImmediate(line);
         }
         catch (Exception ex)
@@ -2977,6 +3002,10 @@ public partial class MainForm
             }
 
             var query = LocationQuerySettings.From(MSFSBlindAssist.Settings.SettingsManager.Current);
+            // A C press names the kinds of place picked with the Location Info window's "Use for Output C";
+            // the periodic announcement keeps to the nearest town.
+            if (userInitiated)
+                query = query with { PlaceTypes = MSFSBlindAssist.Settings.SettingsManager.Current.OutputCPlaceTypes.ToList() };
             // The callback runs on the UI thread (SimConnect's message pump), so the await below
             // resumes there and the announcer is safe to call.
             simConnectManager.RequestAircraftPositionAsync(async position =>
@@ -2989,7 +3018,8 @@ public partial class MainForm
                         if (userInitiated) announcer.Announce(LocationDataUnavailableText());
                         return;
                     }
-                    string sentence = LocationPhrases.NearestCitySentence(report.Where, report.Nearest, query.Kilometres, query.NearbyRange);
+                    string sentence = LocationPhrases.NearestCitySentence(report.Where, report.Nearest, query.Kilometres,
+                        query.OutputCRange, kindsPicked: query.PlaceTypes.Count > 0);
                     announcer.Announce(sentence);
                     Log.Debug("MainForm", $"Nearest city announced: {sentence}");
                 }

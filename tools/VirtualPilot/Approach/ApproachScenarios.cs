@@ -17,14 +17,27 @@ namespace VirtualPilot.Approach;
 /// "descend and maintain" (<see cref="ApproachVerticalScript"/>), and the run starts on its descent.
 /// <paramref name="Slowing"/> slows the aircraft from <paramref name="TasKt"/> through the approach
 /// (<see cref="ApproachSlowing"/>); without it the speed is held to touchdown.
+/// <paramref name="GroundBelowFt"/> puts the sim's ground that far under the threshold's navdata elevation
+/// (<see cref="ApproachAircraft.GroundBelowThresholdFt"/>). With <paramref name="BounceGroundS"/> the first wheel
+/// contact is a bounce: the wheels stay on the runway that long, then the aircraft leaves it climbing at
+/// <see cref="ApproachRunner.BounceClimbDeg"/> and the pilot follows the tones down again; the second contact
+/// stays down, and the run ends when visual guidance switches itself off (<c>vgOff</c>).
+/// <paramref name="ProfileOverride"/> flies an aircraft definition's own profile in place of the default.
+/// With <paramref name="FlarePullDeg"/> the pilot, at the flare's start, pulls to that pitch and holds it
+/// <paramref name="FlarePullS"/> seconds whatever the tones say, then follows them again: a balloon (the C680 at KJFK 13L,
+/// 2026-12-13, pulled to 7°). With <paramref name="EarPilot"/> the pilot flies the pitch by what the one tone conveys
+/// (<see cref="TonePilot"/>, the ear pilot), not by the cue's number. With <paramref name="DescentEndsAtFlare"/> a scripted
+/// descent that never levels (a fast final) ends when the flare starts.
 /// </summary>
 sealed record ApproachScenario(string Name, ApproachRunway Runway, ApproachAircraftKind Kind, double AlongNm, double CrossNm,
     double HeadingRelDeg, double HeightOffsetFt, double WindFromRelDeg, double WindKt, int Fps, double ReactionDelayS,
     double? PitchStepAtS, double? TasKt, bool SensorNoise = false, double GustBankDeg = 0, bool BankBySpeech = false,
     double StartBankDeg = 0, IReadOnlyList<(double AtS, double ToRelHeadingDeg)>? Turns = null, bool StartLevel = false,
-    ApproachVerticalScript? Descent = null, ApproachSlowing? Slowing = null);
+    ApproachVerticalScript? Descent = null, ApproachSlowing? Slowing = null, double GroundBelowFt = 0,
+    double? BounceGroundS = null, VisualGuidanceProfile? ProfileOverride = null, double? FlarePullDeg = null, double FlarePullS = 0,
+    bool EarPilot = false, bool DescentEndsAtFlare = false);
 
-/// <summary>The scenario matrix: 287 approaches (docs/virtual-pilot.md, "Approaches").</summary>
+/// <summary>The scenario matrix: 291 approaches (docs/virtual-pilot.md, "Approaches").</summary>
 static class ApproachScenarios
 {
     private static readonly double[] Delays = { 0.5, 1.0 };
@@ -134,7 +147,68 @@ static class ApproachScenarios
         AddJoiningFamilies(list, kinds);
         AddVerticalFamilies(list);
         AddDatumFamily(list, kinds);
+        AddTouchdownFamilies(list);
         return list;
+    }
+
+    /// <summary>
+    /// The C680's flight of 2026-12-09 at ENGM 01L (added with VG-32 and the new VG-11, so not in the baselines):
+    /// Ctrl+V on final 0.31 nm out, 11 ft above the path, at 102.7 kt with the C680's own profile, the runway's
+    /// ground where the navdata puts it (g0) and 14.4 ft under it, as MSFS 2020 has it (g14). And a bounce on
+    /// runway A: the jet's wheels on the runway 1.7 s (the C680's 1.66) or 2.5 s, then airborne again; guidance
+    /// must stay on through it and switch off only once the second touchdown has stayed down.
+    /// </summary>
+    // How long the KMIA runs hold the 7° pull (VP_KMIA_PULL_S sweeps it): the model climbs faster at 7° than the
+    // aircraft did, so the length is the one that gives the flight's balloon, about 40 ft.
+    private static readonly double KmiaPullS =
+        double.TryParse(Environment.GetEnvironmentVariable("VP_KMIA_PULL_S"), NumberStyles.Float, CultureInfo.InvariantCulture, out double p) ? p : 4.5;
+
+    private static void AddTouchdownFamilies(List<ApproachScenario> list)
+    {
+        var a = ApproachRunways.A;
+        var c680 = new MSFSBlindAssist.Aircraft.Citation680.SkywardC680Definition().GetVisualGuidanceProfile();
+        var c680K = ApproachAircraftKind.C680;
+        // Flown as the C680 model since 2026-12-13 (slowing at idle in the flare); the jet before.
+        foreach (double g in new[] { 0.0, 14.4 })
+            foreach (double d in Delays)
+                list.Add(new($"ENGM-C680-g{Inv(g, "0")}-{DelayName(d)}", a, c680K, 0.312, 0, 0, 10.9, 0, 0, 30, d, null, 102.7,
+                    GroundBelowFt: g, ProfileOverride: c680));
+        // The C680's landing of 2026-12-13 at KJFK 13L: Ctrl+V 0.014 nm past the threshold, 11 ft above the path, 57 ft
+        // of datum, 106 kt; once following the cue, once pulling to 7° at the flare's start for 2.5 s as the pilot did
+        // (a balloon to 42 ft, +305 fpm). And the ENGM start with the same pull.
+        foreach (double d in Delays)
+        {
+            list.Add(new($"KJFK-C680-{DelayName(d)}", a, c680K, -0.0139, 0.0018, 0, 11.2, 0, 0, 30, d, null, 106.0, ProfileOverride: c680));
+            list.Add(new($"KJFK-C680-pull7-{DelayName(d)}", a, c680K, -0.0139, 0.0018, 0, 11.2, 0, 0, 30, d, null, 106.0,
+                ProfileOverride: c680, FlarePullDeg: 7.0, FlarePullS: 2.5));
+        }
+        list.Add(new("ENGM-C680-pull7-d0.5", a, c680K, 0.312, 0, 0, 10.9, 0, 0, 30, 0.5, null, 102.7,
+            ProfileOverride: c680, FlarePullDeg: 7.0, FlarePullS: 2.5));
+        // The C680's landing of 2026-12-14 at KMIA 09 (one tone): a fast final, 1,000 fpm down to the flare against about
+        // 630 wanted, 120 kt into 8 kt of headwind (112 kt over the ground), started 0.38 nm out 80 ft above the path.
+        // `fast`: the pilot then follows the cue. `fast-pull7`: the pilot pulls to 7° and holds it 10 s from the flare's
+        // start, as flown (a balloon from 42 to 81 ft), then follows. `-ear`: the pilot hears only what the one tone
+        // conveys. And the ear pilot on the earlier C680 landings and on a C680, a jet and a light final.
+        var fast = new ApproachVerticalScript(-1000, -10000);
+        foreach (bool ear in new[] { false, true })
+            foreach (double d in Delays)
+            {
+                string tail = (ear ? "-ear" : "") + "-" + DelayName(d);
+                list.Add(new($"KMIA-C680-fast{tail}", a, c680K, 0.38, 0, 0, 80, 0, 8, 30, d, null, 120.0,
+                    ProfileOverride: c680, Descent: fast, DescentEndsAtFlare: true, EarPilot: ear));
+                list.Add(new($"KMIA-C680-fast-pull7{tail}", a, c680K, 0.38, 0, 0, 80, 0, 8, 30, d, null, 120.0,
+                    ProfileOverride: c680, Descent: fast, DescentEndsAtFlare: true, EarPilot: ear, FlarePullDeg: 7.0, FlarePullS: KmiaPullS));
+            }
+        foreach (double d in Delays)
+        {
+            list.Add(new($"KJFK-C680-ear-{DelayName(d)}", a, c680K, -0.0139, 0.0018, 0, 11.2, 0, 0, 30, d, null, 106.0, ProfileOverride: c680, EarPilot: true));
+            list.Add(new($"ENGM-C680-ear-{DelayName(d)}", a, c680K, 0.312, 0, 0, 10.9, 0, 0, 30, d, null, 102.7, ProfileOverride: c680, EarPilot: true));
+            list.Add(new($"EAR-A-C680-{DelayName(d)}", a, c680K, 2.0, 0, 0, 0, 0, 0, 30, d, null, 106.0, ProfileOverride: c680, EarPilot: true));
+            list.Add(Final($"EAR-A-JET-{DelayName(d)}", a, ApproachAircraftKind.Jet, 0, 0, d) with { AlongNm = 3.0, EarPilot = true });
+            list.Add(Final($"EAR-A-LIGHT-{DelayName(d)}", a, ApproachAircraftKind.Light, 0, 0, d) with { AlongNm = 2.0, EarPilot = true });
+        }
+        foreach (double s in new[] { 1.7, 2.5 })
+            list.Add(Final($"BOUNCE-A-JET-s{Inv(s, "0.0")}", a, ApproachAircraftKind.Jet, 0, 0, 0.5) with { BounceGroundS = s });
     }
 
     // Where the path starts and how steep it is (2026-11-06): runway C's displaced threshold (3,471 ft,
@@ -298,6 +372,13 @@ static class ApproachScenarios
                 // Heading change: on the 30° intercept, the pilot turns parallel at 20 s and to a 45° cut at 60 s.
                 list.Add(At($"NOCROSS-A-{KindName(k)}-{side}-{DelayName(d)}", a, k, intAlong, s * intSide, -s * 30, 0)
                     with { Turns = new[] { (20.0, 0.0), (60.0, -s * 45) } });
+
+                // Beside final (the C680's first flight, 2026-12-07): a 20° cut that crosses final outside the
+                // minimum final (jet 8 nm out and 0.6 nm to the side, light 4 nm and 0.3 nm), then the pilot
+                // lines up parallel just before the turn cue would come, about 0.21 nm (jet) and 0.14 nm
+                // (light) beside final, and follows the tones from there.
+                list.Add(At($"BESIDE-A-{KindName(k)}-{side}-{DelayName(d)}", a, k, jet ? 8.0 : 4.0, s * (jet ? 0.6 : 0.3), -s * 20, 0)
+                    with { Turns = new[] { (jet ? 26.0 : 24.0, 0.0) } });
             }
 
         // Shallow: a 15° cut from far out, crossing final at about 8.8 nm (jet) and 4.4 nm (light).

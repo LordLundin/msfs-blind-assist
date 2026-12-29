@@ -100,6 +100,22 @@ layout, or a file does not load in that build, so no ZIP ships without its layou
 no `layouts` branch, and fails saying `layouts` was not found: that error means the secret is
 missing.
 
+A fork has no `LAYOUTS_DEPLOY_KEY`, so with the secret empty both workflows skip that checkout and
+run `tools/fork-layouts.sh` instead: it takes the `layouts` folder from the parent repository's
+newest published ZIP (the rolling preview while one stands, else the latest release) into the same
+`layout-store` folder, with the same ZIP's `a350-display` folder filed under
+`a350-display/<contract version>/` (the version read from `A350EngineContract.Version`'s source),
+and the bundle steps check them as they check the store. A repository with
+neither the key nor a parent fails the run.
+
+Both workflows build with `-p:UpdateRepository=${{ github.repository }}`, which the csproj writes
+into the `UpdateRepository` assembly metadata; `UpdateService.Repository` reads it, so a build checks
+for updates in the repository that published it and a fork's build never offers the parent's
+releases. A local build passes none: the csproj's `UpdateRepositoryFromOrigin` target takes the
+repository of the clone's `origin` remote (owner/name from a GitHub URL), so a fork's own build
+checks the fork too. Only a build with no git, or an origin not on GitHub, checks
+`UpdateService.DefaultRepository`.
+
 A third step, "Bundle the A350 display component", takes the iniBuilds A350's closed display
 component ([inibuilds-a350.md](inibuilds-a350.md#the-display-component)) from the same store,
 folder `a350-display/<contract version>/`, loads it as the app does and copies it into the

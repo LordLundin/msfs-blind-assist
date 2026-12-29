@@ -33,6 +33,8 @@ Moved 2026-10-10 from core-simconnect.md (split for the rule budget).
 
 Added 2026-10-09: 341–348 (camera reads: `REQUEST_CAMERA_VIEW` + `CameraReadIdCount`, each display read on its own id, AI-8), below `INDIVIDUAL_VARIABLE_BASE` and pinned by `CameraReadWaitersTests.TheManagersCameraRange_IsBelowTheIndividualBase_AndClearOfEveryOtherRequestId`. The range was stated only in AI-3's full text, whose rule file loads on no `SimConnectManager` partial but the camera one.
 
+Added 2026-12-12: 395–398 (the developer server's unit reads: `REQUEST_UNIT_READ` + `UnitReadIdCount`, `SimConnectManager.UnitReads.cs`, over the one re-filled `DEF_UNIT_READ` = 395), each read on its own id through `RequestIdRangeWaiters<T>` (the camera reads' mechanism, generalised), below `INDIVIDUAL_VARIABLE_BASE`, pinned by `UnitReadRequestIdTests`.
+
 Moved 2026-10-10 from core-simconnect.md (split for the rule budget).
 
 ## SIM-7

@@ -24,6 +24,18 @@ public class CoherentConnectionHealthTests
         Assert.False(CoherentConnectionHealth.IsShutdown(new OperationCanceledException(), cancellationRequested: false));
     }
 
+    /// <summary>COH-1 for CoherentDisplayClient (fixed 2026-12-05): its poll loop stops only on IsShutdown, so a
+    /// dropped socket's OperationCanceledException reconnects instead of ending the loop for the session.</summary>
+    [Fact]
+    public void The_display_client_loop_stops_only_on_its_own_shutdown()
+    {
+        string source = File.ReadAllText(Path.Combine(Bbs757SeamsTests.RepoRoot(), "MSFSBlindAssist", "SimConnect", "CoherentDisplayClient.cs"));
+        string loop = source.Substring(source.IndexOf("private async Task RunLoop", StringComparison.Ordinal));
+        loop = loop.Substring(0, loop.IndexOf("private async Task<List<string>?> ScrapeOnce", StringComparison.Ordinal));
+        Assert.DoesNotContain("catch (OperationCanceledException) { break; }", loop);
+        Assert.Contains("CoherentConnectionHealth.IsShutdown(ex, ct.IsCancellationRequested)) { break; }", loop);
+    }
+
     [Fact]
     public void Another_failure_is_never_shutdown()
     {

@@ -80,6 +80,15 @@ public static class RolloutExitGate
     public const double NoExitStoppedGroundSpeedKts = 3.0;
 
     /// <summary>
+    /// Whether the aircraft stands still on the runway in a landing rollout, from what it was and the ground speed now:
+    /// still below <see cref="NoExitStoppedGroundSpeedKts"/> (where "Stopped on the runway" is said), rolling again
+    /// at or above <paramref name="rollingAgainKts"/> (where that call is armed again), unchanged between. While still,
+    /// the rollout holds no guidance cue window (CUE-3): nothing is being said to a pilot who has stopped.
+    /// </summary>
+    public static bool IsStandstill(bool wasStandstill, double groundSpeedKts, double rollingAgainKts) =>
+        groundSpeedKts < NoExitStoppedGroundSpeedKts || (wasStandstill && groundSpeedKts < rollingAgainKts);
+
+    /// <summary>
     /// How close to the far end of the runway counts as "at the end" for
     /// <see cref="RunwayEndCountdownGate"/> — the distance at which a stop means the pavement has
     /// run out and the pilot must turn around, rather than that they have simply stopped.

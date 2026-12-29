@@ -336,6 +336,14 @@ public partial class SimConnectManager
         // used it since the redesign (VG-25); it works from the level attitude it measures.
         sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "INCIDENCE ALPHA", "radians",
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)11);
+        // Ground contact every frame: visual guidance's touchdown (the 1 Hz batch sample is up to a second late).
+        sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "SIM ON GROUND", "Bool",
+            SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)12);
+        // The thrust levers every frame: airborne after a touchdown at go-around power is a go-around, not a bounce (VG-11).
+        sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "GENERAL ENG THROTTLE LEVER POSITION:1", "percent",
+            SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)13);
+        sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "GENERAL ENG THROTTLE LEVER POSITION:2", "percent",
+            SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)14);
         sc.RegisterDataDefineStruct<VisualGuidanceData>(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA);
 
         // The sim's own glideslope needle, for visual guidance's flight recording only: one small
@@ -967,6 +975,7 @@ public partial class SimConnectManager
         _cacheOnlyPolls.Clear();
         _freshReads.FailAll();
         FailCameraViewRead();
+        FailUnitReads(connectionClosed: false);
 
         // Reset ID counter to avoid accumulating stale ID ranges over multiple switches
         nextDataDefinitionId = 1000;

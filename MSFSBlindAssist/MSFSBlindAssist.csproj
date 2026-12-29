@@ -83,6 +83,29 @@
     <DefineConstants>TRACE</DefineConstants>
   </PropertyGroup>
 
+  <!-- The GitHub repository (owner/name) whose releases the update check reads. release.yml and
+       preview.yml pass -p:UpdateRepository=${{ github.repository }}, so a build checks the repository
+       that published it, and a fork's build never offers the parent's releases. A local build passes
+       none: it takes the repository its source was cloned from (the `origin` remote on GitHub), so a
+       fork's own build checks the fork too. Only a build with neither (no git, or an origin that is
+       not on GitHub) falls back to UpdateService's default. -->
+  <ItemGroup Condition="'$(UpdateRepository)' != ''">
+    <AssemblyMetadata Include="UpdateRepository" Value="$(UpdateRepository)" />
+  </ItemGroup>
+
+  <Target Name="UpdateRepositoryFromOrigin" BeforeTargets="GetAssemblyAttributes" Condition="'$(UpdateRepository)' == ''">
+    <Exec Command="git remote get-url origin" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_OriginUrl" />
+      <Output TaskParameter="ExitCode" PropertyName="_OriginExit" />
+    </Exec>
+    <PropertyGroup Condition="'$(_OriginExit)' == '0'">
+      <_OriginRepository>$([System.Text.RegularExpressions.Regex]::Match($(_OriginUrl.Trim()), 'github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?/?$').Groups[1].Value)</_OriginRepository>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_OriginRepository)' != ''">
+      <AssemblyMetadata Include="UpdateRepository" Value="$(_OriginRepository)" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <!-- External SDK Reference -->
     <Reference Include="Microsoft.FlightSimulator.SimConnect">
@@ -131,6 +154,12 @@
     <PackageReference Include="TimeZoneConverter" Version="7.2.0" />
   </ItemGroup>
 
+  <!-- The developer server's /eval (Dev/DevEval.cs). Debug only: a Release build carries no
+       compiler and no developer server (docs/dev-server.md). -->
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="4.8.0" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- Content Files -->
     <None Update="SimConnect.cfg">
@@ -162,6 +191,9 @@
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
     <None Update="HotkeyGuides\HS787_Hotkeys.txt">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+    <None Update="HotkeyGuides\Skyward_C680_Hotkeys.txt">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
     <None Update="HotkeyGuides\iFly_737MAX8_Hotkeys.txt">
@@ -212,6 +244,21 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="Resources\coherent-gsx-dialog-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-gtc-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-c680-cas-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-c680-mfd-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-c680-pfd-agent.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Resources\coherent-c680-efb-agent.js">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="Resources\coherent-pmdg-efb-agent.js">

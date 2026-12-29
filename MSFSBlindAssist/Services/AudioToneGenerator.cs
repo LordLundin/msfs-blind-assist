@@ -49,6 +49,8 @@ public class AudioToneGenerator : IDisposable
     private double lastVolume = 0.5;
     private double lastFrequency = -1.0;
     private volatile float lastPan;
+    private double lastPulseHz;                     // beeps per second, 0 = steady (SetPulseRate); read via Volatile
+    private volatile bool sawtoothFilterOn = true;   // the 1200 Hz low-pass on a sawtooth (SetSawtoothFilter)
 
     // The OWNER's device choice, in OpenFor's three-state encoding (null = the saved setting,
     // "" = explicitly the Windows default, anything else = that endpoint). Written by Start()
@@ -71,6 +73,7 @@ public class AudioToneGenerator : IDisposable
 
     private PhaseContinuousOscillator? oscillator;
     private PanningSampleProvider? panningSampleProvider;
+    private PulseGateProvider? pulseGate;
     private volatile bool isPlaying;
     private readonly object startStopLock = new(); // Only for Start/Stop, not audio updates
 
@@ -450,7 +453,7 @@ public class AudioToneGenerator : IDisposable
             oscillator = new PhaseContinuousOscillator(opened.MixSampleRate, builtWave, (float)lastFrequency, Volatile.Read(ref lastVolume));
 
             ISampleProvider audioSource = oscillator;
-            bool wantsFilter = builtWave == HandFlyWaveType.Sawtooth;
+            bool wantsFilter = builtWave == HandFlyWaveType.Sawtooth && sawtoothFilterOn;
             if (wantsFilter)
             {
                 // Sawtooth needs cutoff at 1200 Hz due to rich harmonic content.
@@ -459,6 +462,10 @@ public class AudioToneGenerator : IDisposable
             }
 
             filterInChain = wantsFilter;
+
+            // The beep gate (visual guidance's one tone); a rate of 0 plays the tone steady.
+            pulseGate = new PulseGateProvider(audioSource, Volatile.Read(ref lastPulseHz));
+            audioSource = pulseGate;
 
             panningSampleProvider = new PanningSampleProvider(audioSource)
             {
@@ -510,6 +517,10 @@ public class AudioToneGenerator : IDisposable
             float appliedPan;
             do { appliedPan = lastPan; panningSampleProvider.Pan = appliedPan; }
             while (appliedPan != lastPan);
+
+            double appliedPulse;
+            do { appliedPulse = Volatile.Read(ref lastPulseHz); pulseGate.SetRate(appliedPulse); }
+            while (appliedPulse != Volatile.Read(ref lastPulseHz));
 
             // Wave type too — the old catch-up replayed only gain and pan, so a wave change
             // landing mid-open was recorded but never applied, and the NEXT device change then
@@ -743,7 +754,7 @@ public class AudioToneGenerator : IDisposable
     /// <param name="waveType">New wave type.</param>
     public void UpdateWaveType(HandFlyWaveType waveType)
     {
-        bool wantsFilter = waveType == HandFlyWaveType.Sawtooth;
+        bool wantsFilter = waveType == HandFlyWaveType.Sawtooth && sawtoothFilterOn;
         if (wantsFilter != filterInChain && isPlaying)
         {
             // The filter chain is decided in StartLocked and cannot be edited in place, so a
@@ -764,6 +775,30 @@ public class AudioToneGenerator : IDisposable
             return;
 
         osc.SetWaveType(waveType);
+    }
+
+    /// <summary>
+    /// Beeps the tone at <paramref name="hz"/> beeps per second; 0 or less plays it steady.
+    /// Lock-free, recorded first so a rebind replays it (see UpdateVolume).
+    /// </summary>
+    public void SetPulseRate(double hz)
+    {
+        double rate = double.IsFinite(hz) && hz > 0 ? hz : 0.0;
+        Volatile.Write(ref lastPulseHz, rate);
+        pulseGate?.SetRate(rate);
+    }
+
+    /// <summary>
+    /// Whether a sawtooth plays through the 1200 Hz low-pass (on by default). Off, it keeps its
+    /// full buzz, which tells it apart from a sine. Set before Start; a change while a sawtooth
+    /// plays rebuilds the chain, as a change of sawtooth-ness does in UpdateWaveType.
+    /// </summary>
+    public void SetSawtoothFilter(bool on)
+    {
+        sawtoothFilterOn = on;
+        bool wantsFilter = lastWaveType == HandFlyWaveType.Sawtooth && on;
+        if (wantsFilter != filterInChain && isPlaying)
+            RebindTo(CurrentDeviceId);
     }
 
     /// <summary>
@@ -896,6 +931,7 @@ public class AudioToneGenerator : IDisposable
             session = null;
             oscillator = null;
             panningSampleProvider = null;
+            pulseGate = null;
             currentDeviceId = string.Empty;
 
             // Nothing is bound any more. needsDevice is deliberately NOT touched here: every

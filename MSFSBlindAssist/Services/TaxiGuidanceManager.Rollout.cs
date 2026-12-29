@@ -25,6 +25,7 @@ public partial class TaxiGuidanceManager
         _rolloutTurnToneTargetDeg = 0.0;
         _rolloutTurnTonePause = false;
         _rolloutStoppedShortAnnounced = false;
+        _rolloutStandstill = false;
         _rolloutTooFastNoExit = false;
         _rolloutCountdownStatusOwed = false;
         // Not Silent: until this rollout's first tone frame the landing assist's centerline cue keeps the tone

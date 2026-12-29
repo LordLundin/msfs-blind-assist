@@ -12,11 +12,11 @@ public enum McduWindow
     Hs787Fmc,
     IFlyCdu,
     Md11Mcdu,
+    /// <summary>The BlueBird 757's two CDUs, as text from its Comm Bus over Coherent.</summary>
+    Bbs757Cdu,
     /// <summary>The FBW A32NX MCDU, also serving the Headwind A330 (same instrument).</summary>
     FbwA320Mcdu,
     FenixMcdu,
-    /// <summary>The BlueBird 757's two CDUs, as text from the aircraft's Comm Bus over Coherent.</summary>
-    Bbs757Cdu,
 }
 
 /// <summary>
