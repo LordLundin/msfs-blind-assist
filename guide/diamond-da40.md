@@ -135,8 +135,9 @@ Input **Ctrl+B** opens both altimeter settings, the G1000's and the standby's, e
 
 ## The GFC 700 autopilot {#da40-autopilot}
 
-- The **GFC 700** panel has the Autopilot and Flight Director buttons, every mode button, the selected values, the course and heading bug, the go-around button and the pre-flight test's state. The **Flight Director** panel reads the pitch and bank the flight director is commanding.
-- Input **Ctrl+P** opens the autopilot buttons window: Autopilot, Flight Director and every mode, each showing its state.
+- The **GFC 700** panel has the Autopilot and Flight Director buttons, every mode button, the selected values, the course and heading bug and the pre-flight test's state. The **Flight Director** panel reads the pitch and bank the flight director is commanding.
+- Input **Ctrl+P** opens the autopilot buttons window: Autopilot, Flight Director, every mode and Go around, each showing its state.
+- The **go-around button** is on the power lever, so it is on the **Power and Levers** panel, and in the Ctrl+P window. It commands the flight director to wings level and 10 degrees nose up. You hear the flight mode annunciator's answer, for example *"Flight director GA, GA"*.
 - Input **Ctrl+A**, **Ctrl+S**, **Ctrl+H** and **Ctrl+V** open a value window for the selected altitude, airspeed, heading bug and vertical speed, with the modes that use that value beside it. A typed altitude is rounded to the nearest 100 feet.
 - Output **Shift+A**, **Shift+S**, **Shift+H** and **Shift+V** read the selected values; plain A, S, H and V read where the aircraft is.
 
@@ -173,14 +174,14 @@ Shift+F does not match the MFD's fuel totalizer, and is not meant to: the totali
 
 ## The DA40-NG {#da40-ng}
 
-- **Power and Levers**: the single power lever, as a percentage of travel. Output E and P say the load and the RPM the FADEC commands.
+- **Power and Levers**: the single power lever, as a percentage of travel, and the go-around button on it. Output E and P say the load and the RPM the FADEC commands.
 - **Engine Start**: the electric master, the engine master and its guard, the start key (hold it and release it, as in the real aeroplane), and the glow state: on a cold engine wait for the glow indication to go out before you crank.
 - **ECU**: the ECU voter (ECU A, AUTO, ECU B) and the ECU test, which BA holds for you until the test completes, about 30 seconds, saying first any condition that is not met. With the engine master off, the same button resets latched failures and charges the batteries.
 - **Fuel System**: the fuel pumps, the transfer pump and the fuel valve with its safety wire. The fuel gauge stops at 14 gallons, and BA says so rather than reading it as a quantity.
 
 ## The DA40-XLS {#da40-xls}
 
-- **Power and Levers**: throttle, propeller and mixture.
+- **Power and Levers**: throttle with its go-around button, propeller and mixture.
 - **Mixture and Propeller**: **Set Best Mixture**, which runs the aircraft's lean assist and says where the mixture settled, and **Cycle Propeller** for the run-up. You can also lean by ear: type a mixture value and listen to Output Shift+P and E.
 - **Magnetos**: the ignition key (OFF, R, L, BOTH, START). During a magneto check BA says the RPM drop on each side.
 - **Priming**: how far the engine is primed and whether it is flooded, with Clear Flooding.

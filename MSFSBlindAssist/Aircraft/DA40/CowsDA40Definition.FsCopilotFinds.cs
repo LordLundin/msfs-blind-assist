@@ -287,15 +287,15 @@ public partial class CowsDA40Definition
         AddFind(v, "DA40_AP_FORCE_ELEVATOR", "AFCS_FORCE_ELE", SimVarType.LVar,
             "Elevator Servo Force");
 
-        // ---------- TO/GA, WHICH THE BUTTON SAID COULD NOT BE READ BACK ----------
+        // ---------- TO/GA's READ-BACK ----------
         //
-        // WARNING: CORRECTION TO THIS DEFINITION'S OWN COMMENT. The TO/GA button was
-        // documented as carrying "no resting state and no variable to read back", so the
-        // aeroplane was said to answer only through the flight director's pitch command.
-        // WT_TOGA_ACTIVE is exactly that read-back, and it was in the package all along.
+        // The state behind the go-around button when the FMA cannot be read, and what tells the
+        // press check the press was taken. Delivered but never spoken: the FMA says "GA"
+        // (ApModeIsSpokenByFma), so it has no Monitor Manager row either.
         AddFind(v, "DA40_AP_TOGA_ACTIVE", "WT_TOGA_ACTIVE", SimVarType.LVar,
             "Go Around Mode", "number", "F0",
             new Dictionary<double, string> { [0] = "Off", [1] = "Active" }, true);
+        v["DA40_AP_TOGA_ACTIVE"].ExcludeFromMonitorManager = true;
 
         // ---------- THE START, WHILE IT IS HAPPENING ----------
         AddFind(v, "DA40_START_AUTOSTART_STEP", "AUTOSTART_STEP", SimVarType.LVar,
