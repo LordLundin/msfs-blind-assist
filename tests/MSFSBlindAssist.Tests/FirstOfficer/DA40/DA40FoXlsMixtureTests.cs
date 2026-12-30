@@ -59,6 +59,16 @@ public class DA40FoXlsMixtureTests
         });
     }
 
+    /// <summary>An engine that died running has its mixture in: cut off before the pump goes on, prime or no prime.</summary>
+    [Theory]
+    [InlineData("ENGINE_START", "ES_MIXTURE", "ES_PUMP_ON")]
+    [InlineData("ENGINE_START_REPRIME", "ER_MIXTURE", "ER_PUMP_ON")]
+    public void The_mixture_is_cut_off_before_the_pump(string flow, string mixture, string pump)
+    {
+        var ids = DA40FoFlowDefinitions.Build(DA40Variant.XLS).Single(f => f.Id == flow).Steps.Select(s => s.Id).ToList();
+        Assert.InRange(ids.IndexOf(mixture), 0, ids.IndexOf(pump) - 1);
+    }
+
     /// <summary>Best power (60 at KSAF) set by the pilot stands; a ground lean too lean for full power does not.</summary>
     [Theory]
     [InlineData(73, 1)]

@@ -317,6 +317,7 @@ internal static class DA40FoProcedures
         DoorsAndStrobe(p, R.EscDoors, R.EscStrobe);
         p.Set("ES_THROTTLE_PRIME", "Throttle: priming position", "DA40_XLS_THROTTLE_SET", XlsThrottlePrimingPercent,
             "DA40_XLS_THROTTLE_SET", v => Math.Abs(v - XlsThrottlePrimingPercent) <= 3, R.EscColdThrottlePrime);
+        XlsMixtureCutOff(p, "ES_MIXTURE");
         p.Set("ES_PUMP_ON", "Fuel pump: on", "DA40_XLS_FUEL_PUMP", 1, "DA40_XLS_FUEL_PUMP", On, R.EscColdPumpOn);
         p.Run("ES_PRIME", $"Mixture: full rich for {ColdPrimeSeconds} seconds, then cut-off", X.PrimeKey, ColdPrimeSeconds,
             cl: new[] { R.EscColdPrimeRich, R.EscColdPrimeCutOff })
@@ -330,6 +331,12 @@ internal static class DA40FoProcedures
         return p;
     }
 
+    // Before the pump: an engine that died running has its mixture still in, and the prime that would end at cut-off may
+    // not be needed.
+    private static void XlsMixtureCutOff(DA40FoPhase p, string id, params string[] cl) =>
+        p.Set(id, "Mixture: cut-off", "DA40_XLS_MIXTURE_SET", 0, "DA40_XLS_MIXTURE_SET", v => v <= E.LeverStopPercent, cl)
+         .LeaveAlone(NotStopped, "Mixture stays where it is: the engine is not read as stopped.");
+
     private static DA40FoPhase XlsHotStart()
     {
         var p = new DA40FoPhase("ENGINE_START_HOT", "Flooded or Hot Engine Start",
@@ -340,9 +347,7 @@ internal static class DA40FoProcedures
         EngineStoppedGuard(p, "EH_ENGINE_STOPPED");
         DoorsAndStrobe(p, R.EscDoors, R.EscStrobe);
         p.Set("EH_START_PUMP_OFF", "Fuel pump: off", "DA40_XLS_FUEL_PUMP", 0, "DA40_XLS_FUEL_PUMP", Off, R.EscHotPumpOff);
-        p.Set("EH_MIXTURE", "Mixture: cut-off", "DA40_XLS_MIXTURE_SET", 0, "DA40_XLS_MIXTURE_SET",
-            v => v <= E.LeverStopPercent, R.EscHotMixture)
-         .LeaveAlone(NotStopped, "Mixture stays where it is: the engine is not read as stopped.");
+        XlsMixtureCutOff(p, "EH_MIXTURE", R.EscHotMixture);
         XlsCrank(p, XlsThrottleHalfPercent, "Throttle: half",
             R.EscHotThrottle, R.EscHotPropClear, R.EscHotIgnition, R.EscHotFires, idPrefix: "EH");
         XlsStartTail(p, idPrefix: "EH");
@@ -358,6 +363,7 @@ internal static class DA40FoProcedures
         };
         EngineStoppedGuard(p, "ER_ENGINE_STOPPED");
         DoorsAndStrobe(p, R.EscDoors, R.EscStrobe);
+        XlsMixtureCutOff(p, "ER_MIXTURE");
         p.Set("ER_PUMP_ON", "Fuel pump: on", "DA40_XLS_FUEL_PUMP", 1, "DA40_XLS_FUEL_PUMP", On, R.EscReprimePumpOn);
         p.Set("ER_THROTTLE", "Throttle: starting position", "DA40_XLS_THROTTLE_SET", XlsThrottleStartingPercent,
             "DA40_XLS_THROTTLE_SET", v => Math.Abs(v - XlsThrottleStartingPercent) <= 3, R.EscReprimeThrottle);
