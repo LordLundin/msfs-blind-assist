@@ -317,6 +317,7 @@ public partial class CowsDA40Definition
                     return true;
                 }
                 simConnect.ExecuteCalculatorCodeUnique("1 (>L:MIXTURE_SET_BEST)");
+                _bestMixtureSim = simConnect;
                 StartBestMixtureWatch(simConnect, announcer);
                 return true;
 
@@ -382,9 +383,64 @@ public partial class CowsDA40Definition
             if (settled == null) return;
             StopBestMixtureWatch();
             _levers[MixtureLeverKey].Adopt(settled.Value);
-            announcer.AnnounceImmediate(BestMixtureText(settled.Value));
+            // Cut-off is never a best mixture: somebody pulled the lever during the walk, and it is
+            // said as the lever's own call would say it.
+            if (LeverPercent(settled.Value) > 0) announcer.AnnounceImmediate(BestMixtureText(settled.Value));
+            else if (!Muted(MixtureLeverKey)) announcer.Announce(MixtureWords(settled.Value));
         };
         _bestMixtureTimer.Start();
+    }
+
+    /// <summary>Ends the aircraft's walk. ⚠️ Nothing else does short of 12.5 to 1: see <see cref="EndBestMixtureWalk"/>.</summary>
+    private const string ClearBestMixture = "0 (>L:MIXTURE_SET_BEST)";
+
+    /// <summary>
+    /// A mixture MSFSBA sets, with any walk ended first in the same write: left running, the walk pulls
+    /// the lever away again from where the pilot was just told it is. For the suite.
+    /// </summary>
+    internal static string MixtureWrite(int percent)
+        => FormattableString.Invariant($"{ClearBestMixture} {percent} (>L:INPUT_MIXTURE)");
+
+    /// <summary>The connection Set Best Mixture was pressed over; null once its flag is known to be clear.</summary>
+    private SimConnectManager? _bestMixtureSim;
+
+    /// <summary>Whether Set Best Mixture's read-back is still to come, and whether its flag may still be set. For the suite.</summary>
+    internal (bool Watching, bool FlagMayBeSet) BestMixtureState => (_bestMixture != null, _bestMixtureSim != null);
+
+    private bool _bestMixtureTachUp;
+    private bool _bestMixtureFiring;
+
+    /// <summary>
+    /// The engine stopped, which ends a walk silently (DA40X-10). On either edge, the tachometer falling
+    /// below running or combustion ending, because in flight the propeller keeps a dead engine turning.
+    ///
+    /// ⚠️ THE FLAG OUTLIVES THE ENGINE. The model clears <c>MIXTURE_SET_BEST</c> only when the average
+    /// reaches 12.5 to 1, or at once with automixture on (Inputs.xml PRESET_MIXTURE); stopping does
+    /// not. Left set, it holds the mixture at cut-off against the next start, and once the engine runs
+    /// it walks the lever down from full rich by itself (seen live: 100 to 62 percent, 2026-12-30).
+    /// </summary>
+    private void NoteBestMixtureEngine(string varKey, double value)
+    {
+        bool stopped = false;
+        if (varKey == "DA40_XLS_RPM") stopped = Fell(ref _bestMixtureTachUp, value >= DA40MagnetoCheck.RunningRpm);
+        else if (varKey == "DA40_XLS_COMBUSTION") stopped = Fell(ref _bestMixtureFiring, value > 0.5);
+        if (!stopped || _bestMixtureSim == null) return;
+        _bestMixtureSim.ExecuteCalculatorCodeUnique(ClearBestMixture);
+        EndBestMixtureWalk();
+
+        static bool Fell(ref bool was, bool now)
+        {
+            bool fell = was && !now;
+            was = now;
+            return fell;
+        }
+    }
+
+    /// <summary>The walk is over and says nothing: the engine stopped, or MSFSBA set the mixture itself.</summary>
+    private void EndBestMixtureWalk()
+    {
+        StopBestMixtureWatch();
+        _bestMixtureSim = null;
     }
 
     private void StopBestMixtureWatch()
@@ -480,6 +536,7 @@ public partial class CowsDA40Definition
     private bool NoteXlsMixtureChange(string varKey, double value, ScreenReaderAnnouncer announcer)
     {
         if (varKey == "DA40_OPT_DAMAGE") { _damageEnabled = value > 0.5; return false; }
+        NoteBestMixtureEngine(varKey, value);
         if (!varKey.StartsWith("DA40_XLS_", StringComparison.Ordinal)) return false;
 
         int n;
@@ -682,7 +739,8 @@ public partial class CowsDA40Definition
     private void ResetXlsMixtureState()
     {
         StopPropCycle();
-        StopBestMixtureWatch();
+        EndBestMixtureWalk();
+        _bestMixtureTachUp = _bestMixtureFiring = false;
         _leanAssistOn = false;
         Array.Clear(_leanPeak); Array.Clear(_leanDelta); Array.Clear(_leanPeakSpoken);
         Array.Clear(_egt); Array.Clear(_cht); _chtHotCyl = 0;

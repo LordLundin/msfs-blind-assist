@@ -338,7 +338,8 @@ public partial class CowsDA40Definition
                 return true;
 
             case "DA40_XLS_MIXTURE_SET":
-                simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{LeverPercent(pct)} (>L:INPUT_MIXTURE)"));
+                EndBestMixtureWalk();
+                simConnect.ExecuteCalculatorCodeUnique(MixtureWrite(LeverPercent(pct)));
                 NoteLeverSetByUs(varKey, LeverPercent(pct), DateTime.UtcNow);
                 announcer.AnnounceImmediate(MixtureWords(pct));
                 return true;
