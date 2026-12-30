@@ -40,7 +40,7 @@ After a flight loads, BA waits a few seconds before it speaks the aircraft's swi
 Press Ctrl+1 for the Sections list and Ctrl+2 for the Panels list. The controls are named exactly as the placards in the cockpit name them.
 
 - **Instrument Panel**: Electrical, Engine Start, ECU (NG) or Magnetos (XLS), Fuel Pumps, Lighting Switches, Ice and Pitot, Standby Instruments, Annunciators, Radios, Audio, Flaps, ELT.
-- **Center Console**: Power and Levers, Mixture and Propeller (XLS), Fuel System, Priming (XLS), Elevator Trim, Brakes, Cabin Heat and Vent.
+- **Center Console**: Power and Levers, Mixture and Propeller (XLS), Fuel System, Priming (XLS), Elevator Trim, Brakes, Cabin Heat and Vent, Headset (the jacks on the back of the console: Plugged in or Unplugged).
 - **Flight Controls**: Stick (the electric trim switch and AP DISC) and Control Surfaces (where the elevator, ailerons and rudder are).
 - **Circuit Breakers**: all 34 breakers, in six groups (Engine and Fuel, Flight Instruments, Avionics, Bus and Power, Lighting, Airframe Systems). Each one can be pulled and pushed back in.
 - **Autopilot**: GFC 700 and Flight Director.
