@@ -26,7 +26,35 @@ static class ApproachReplay
     private static readonly System.Reflection.MethodInfo? OnGroundHook = typeof(VisualGuidanceManager).GetMethod("UpdateOnGround");
 
     private sealed record Approach(Dictionary<string, string> Start, List<Dictionary<string, string>> Frames,
-        List<(double T, string Text)> Said, string StartStamp);
+        List<(double T, string Text)> Said, string StartStamp)
+    {
+        /// <summary>The indicated airspeed, about once a second (the state lines).</summary>
+        public List<(double T, double IasKt)> Airspeeds { get; } = new();
+
+        /// <summary>The airspeed at <paramref name="t"/>, between the two readings round it; NaN with none.</summary>
+        public double IasAt(double t)
+        {
+            if (Airspeeds.Count == 0) return double.NaN;
+            int i = Airspeeds.FindIndex(a => a.T >= t);
+            if (i < 0) return Airspeeds[^1].IasKt;
+            if (i == 0) return Airspeeds[0].IasKt;
+            var (t0, v0) = Airspeeds[i - 1];
+            var (t1, v1) = Airspeeds[i];
+            return t1 > t0 ? v0 + (v1 - v0) * (t - t0) / (t1 - t0) : v1;
+        }
+
+        /// <summary>
+        /// The aircraft's own vertical speed at frame <paramref name="i"/>, fpm: the altitude's change over the last 0.3 s.
+        /// A recording's vs is what guidance read, which before 2026-12-30 was the DA40's slow indicator (VG-38).
+        /// </summary>
+        public double VerticalVelocityFpm(int i)
+        {
+            int j = i;
+            while (j > 0 && D(Frames[i], "t") - D(Frames[j], "t") < 0.3) j--;
+            double dt = D(Frames[i], "t") - D(Frames[j], "t");
+            return dt > 0.1 ? (D(Frames[i], "alt") - D(Frames[j], "alt")) / dt * 60.0 : double.NaN;
+        }
+    }
 
     public static int Run(Options opt)
     {
@@ -62,9 +90,12 @@ static class ApproachReplay
             double nextTrace = 0;
             int spoken = 0;
             Console.WriteLine("    t   logged phase / replay phase      dBank log/new     dPitch log/new   pitch  bank   xte     dist  agl(datum)");
-            foreach (var f in ap.Frames)
+            for (int i = 0; i < ap.Frames.Count; i++)
             {
+                var f = ap.Frames[i];
                 t = D(f, "t");
+                VgFeed.VerticalVelocityHook?.Invoke(vg, new object[] { ap.VerticalVelocityFpm(i) });
+                VgFeed.AirspeedHook?.Invoke(vg, new object[] { ap.IasAt(t) });
                 vg.UpdateLatitude(D(f, "lat"));
                 vg.UpdateLongitude(D(f, "lon"));
                 vg.UpdateAltitudeMSL(D(f, "alt"));
@@ -116,6 +147,11 @@ static class ApproachReplay
             .FirstOrDefault(t => typeof(IAircraftDefinition).IsAssignableFrom(t) && !t.IsAbstract
                                  && (t.Name == aircraft || t.FullName == aircraft));
         if (type == null) { Console.WriteLine($"--aircraft {aircraft}: no aircraft definition of that name"); return null; }
+        // The two DA40s are one definition: the recording says which airframe flew it.
+        if (type == typeof(MSFSBlindAssist.Aircraft.DA40.CowsDA40Definition))
+            return new MSFSBlindAssist.Aircraft.DA40.CowsDA40Definition(
+                start.GetValueOrDefault("ac")?.EndsWith("XLS", StringComparison.Ordinal) == true
+                    ? MSFSBlindAssist.Aircraft.DA40.DA40Variant.XLS : MSFSBlindAssist.Aircraft.DA40.DA40Variant.NG).GetVisualGuidanceProfile();
         var def = (IAircraftDefinition)Activator.CreateInstance(type)!;
         return def.GetVisualGuidanceProfile();
     }
@@ -159,6 +195,7 @@ static class ApproachReplay
             }
             else if (cur == null) continue;
             else if (kind == "f") cur.Frames.Add(Fields(rest));
+            else if (kind == "state") { var s = Fields(rest); cur.Airspeeds.Add((D(s, "t"), D(s, "ias"))); }
             else if (kind == "say")
             {
                 int textAt = rest.IndexOf("text=", StringComparison.Ordinal);

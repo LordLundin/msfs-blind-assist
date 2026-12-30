@@ -52,6 +52,7 @@ static class ApproachSelfTest
             ("light-flare-height", LightFlareHeightCheck),
             ("datum-runways", DatumRunwaysCheck),
             ("bounce-hands-over", BounceHandsOverCheck),
+            ("da40-model", Da40ModelCheck),
         };
 
         int failures = 0;
@@ -368,8 +369,33 @@ static class ApproachSelfTest
         // eight FARFAST starts (the first sim flight, 2026-11-06), then the thirty-two SLOW starts, then the
         // four BESIDE starts (the C680's first flight, 2026-12-07), then the four ENGM-C680 and two BOUNCE starts
         // (the C680's ENGM flight, 2026-12-09), then the four KJFK-C680 starts and ENGM-C680-pull7 (the C680's KJFK
-        // landing, 2026-12-13).
-        return all.Count == 320 && unique == 320 ? null : $"{all.Count} scenarios, {unique} unique names; expected 320";
+        // landing, 2026-12-13), the eighteen KMIA and ear runs (2026-12-14), and the DA40's 49 for each variant (2026-12-30).
+        return all.Count == 418 && unique == 418 ? null : $"{all.Count} scenarios, {unique} unique names; expected 418";
+    }
+
+    // The DA40 (Da40Model): held at the attitude its lift law gives, it flies level at its Vref with the power on; its
+    // VERTICAL SPEED still reads over a third of the old descent 8.3 s after levelling off, its vertical velocity none;
+    // at idle, level, it slows about 0.137 g, 2.6 kt a second.
+    private static string? Da40ModelCheck()
+    {
+        var problems = new List<string>();
+        foreach (var kind in new[] { ApproachAircraftKind.Da40Xls, ApproachAircraftKind.Da40Ng })
+        {
+            var rwy = ApproachRunways.A;
+            var (lat, lon) = ApproachRunways.PointOnApproach(rwy, 5.0, 0);
+            var ac = new ApproachAircraft(kind, rwy, lat, lon, rwy.Runway.ThresholdElevation + 1500, rwy.Runway.Heading, 0, 0, gammaDeg: -3.0);
+            ac.TrimAtStart();
+            double descent = ac.VsFpm, level = Da40Model.For(kind)!.LevelAlphaDeg(ac.IasKt, 1.0);
+            for (int i = 0; i < 250; i++) ac.Step(1 / 30.0, 0, level);
+            var frame = ac.ToSimFrame();
+            if (Math.Abs(frame.VerticalVelocityFpm) > 15) problems.Add($"{kind} level: {F(frame.VerticalVelocityFpm)} fpm");
+            if (Math.Abs(frame.VsFpm / descent - 0.38) > 0.05) problems.Add($"{kind} indicated {F(frame.VsFpm)} of {F(descent)} fpm after 8.3 s");
+            double before = ac.IasKt;
+            ac.Idle();
+            for (int i = 0; i < 90; i++) ac.Step(1 / 30.0, 0, Da40Model.For(kind)!.LevelAlphaDeg(ac.IasKt, 1.0));
+            if (Math.Abs(before - ac.IasKt - 5.3) > 0.7) problems.Add($"{kind} lost {F(before - ac.IasKt)} kt in 3 s at idle");
+        }
+        return problems.Count == 0 ? null : string.Join("; ", problems);
     }
 
     // A gust rolls the aircraft; the pilot, holding wings level against a level command, only learns

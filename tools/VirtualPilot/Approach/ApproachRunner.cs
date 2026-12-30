@@ -196,6 +196,14 @@ static class ApproachRunner
             // VP_FLARE_ABOVE=<degrees> sweeps the profile's flare attitude above the level attitude (VG-27, 2026-12-13).
             if (double.TryParse(Environment.GetEnvironmentVariable("VP_FLARE_ABOVE"), NumberStyles.Float, Inv, out double above))
                 typeof(VisualGuidanceProfile).GetProperty("FlareAboveLevelDeg")?.SetValue(sc.ProfileOverride, above);
+            // VP_PROFILE=<field>=<value>,… sweeps any of the profile's numbers and flags ("FlareHoldsOff=false,ZeroLiftAttitudeDeg=null").
+            foreach (string pair in (Environment.GetEnvironmentVariable("VP_PROFILE") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] kv = pair.Split('=');
+                var field = typeof(VisualGuidanceProfile).GetProperty(kv[0]) ?? throw new ArgumentException($"VP_PROFILE: no field {kv[0]}");
+                field.SetValue(sc.ProfileOverride, kv[1] == "null" ? null
+                    : field.PropertyType == typeof(bool) ? bool.Parse(kv[1]) : double.Parse(kv[1], NumberStyles.Float, Inv));
+            }
             return sc.ProfileOverride;
         }
         var profile = sc.Kind == ApproachAircraftKind.Light
@@ -250,9 +258,14 @@ static class ApproachRunner
         double startGamma = StartGammaDeg(sc);
         // Headings are relative to the centreline's direction where the aircraft starts; the
         // wind is relative to the threshold's course.
-        return new ApproachAircraft(sc.Kind, rwy, lat, lon, alt, ApproachRunways.LocalCourse(rwy, lat, lon) + sc.HeadingRelDeg,
+        var ac = new ApproachAircraft(sc.Kind, rwy, lat, lon, alt, ApproachRunways.LocalCourse(rwy, lat, lon) + sc.HeadingRelDeg,
             course + sc.WindFromRelDeg, sc.WindKt, sc.TasKt, startGamma, sc.StartBankDeg)
-            { GroundBelowThresholdFt = sc.GroundBelowFt };
+            {
+                GroundBelowThresholdFt = sc.GroundBelowFt, WeightFactor = sc.WeightFactor, TasPerIas = sc.TasPerIas,
+                GustIasKt = sc.GustIasKt, DatumToWheelsFt = profile.FlareAltitudeBiasFt,
+            };
+        ac.TrimAtStart();
+        return ac;
     }
 
     /// <summary>
@@ -319,9 +332,11 @@ static class ApproachRunner
                 if (flareAt == null && vg.PhaseForHarness == "Flare")
                 {
                     flareAt = t;
-                    ac.Idle();
+                    if (sc.IdleLateS <= 0) ac.Idle();
                     if (sc.FlarePullDeg is double pullDeg) trace?.Invoke($"      pilot pulls to {pullDeg.ToString("0.0", Inv)}° for {sc.FlarePullS.ToString("0.0", Inv)} s");
                 }
+                if (sc.IdleLateS > 0 && t >= flareAt + sc.IdleLateS) ac.Idle();
+                if (sc.IdleAtWheelFt is double idleFt && ac.AglFt - profile.FlareAltitudeBiasFt <= idleFt) ac.Idle();
                 if (sc.DescentEndsAtFlare && flareAt != null) scriptedPitch = null;
                 if (sc.FlarePullDeg is double pull && flareAt is double fa && t < fa + sc.FlarePullS) scriptedPitch = pull;
                 // The one tone's pitch scale this frame: the flare's own where the app has one (the ear pilot hears through it).
