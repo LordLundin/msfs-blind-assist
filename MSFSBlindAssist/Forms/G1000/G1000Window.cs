@@ -122,10 +122,11 @@ public sealed partial class G1000Window : Form
         {
             list.KeyPress += (_, e) =>
             {
-                if (e.KeyChar is not ('+' or '-')) return;
+                // '=' is the plus key without Shift, as minus is pressed.
+                if (e.KeyChar is not ('+' or '=' or '-')) return;
                 e.Handled = true;
                 _acting = list;
-                if (SelectedLine(list) is { } line) _ = RunAsync(G1000Keys.Step(line, e.KeyChar == '+'), line);
+                if (SelectedLine(list) is { } line) _ = RunAsync(G1000Keys.Step(line, e.KeyChar != '-'), line);
                 else Say(NothingThere);
             };
             list.Enter += (_, _) => _acting = list;

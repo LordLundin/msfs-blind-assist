@@ -68,6 +68,14 @@ public class G1000WindowActionTests
         Assert.Equal(new[] { "no change" }, rig.Speech.All);
     }
 
+    [Fact]
+    public void TheEqualsKeyStepsUpAsPlusDoes()
+    {
+        using var rig = Rig(Setup, "Trim");
+        foreach (char key in "=+-") rig.Type(key);
+        Assert.Equal(new[] { "3 inc", "3 inc", "3 dec" }, rig.Acts);
+    }
+
     /// <summary>The press itself puts the G1000's cursor on the line; only what comes after it is the answer.</summary>
     [Fact]
     public void TheCursorArrivingOnTheLineIsNotYetTheAnswer()
