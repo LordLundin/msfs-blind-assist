@@ -4365,6 +4365,66 @@
         return found.length ? found : [{ t: "Traffic: none", moving: true }];
     };
 
+    var POINT_KINDS = [["A", "Airport"], ["V", "VOR"], ["N", "NDB"], ["W", "Fix"], ["U", "User waypoint"]];
+
+    /// The airports, navaids and fixes the map draws, a kind at a time, nearest first: "Airport KLAM, 6.2 NM, 27° right". The
+    /// renderer's own entries are read: one with an icon is drawn, whatever setting, range or detail level decided it.
+    /// One drawn as part of the route is in the route's lines already.
+    A.Map.points = function (ctx, own) {
+        var ROUTE_ROLES = 2 | 4, kinds = {}, out = [];       // MapWaypointRenderRole.FlightPlanActive, FlightPlanInactive
+        if (!own) return out;
+        ctx.waypointRenderer.registered.forEach(function (entry) {
+            var w = entry.waypoint;
+            if (!entry.icon || entry.lastRenderedRole & ROUTE_ROLES || !w || !w.facility) return;
+            var icao = String((A.M.get(w.facility) || {}).icao || ""), ident = icao.trim().split(/\s+/).pop(), p = A.M.get(w.location);
+            if (!p || !ident || !A.Map.inView(ctx, p.lat, p.lon)) return;
+            var way = A.Map.way(own, p.lat, p.lon);
+            (kinds[icao.charAt(0)] = kinds[icao.charAt(0)] || []).push({ ident: ident, on: w, way: way });
+        });
+        POINT_KINDS.forEach(function (kind) {
+            (kinds[kind[0]] || []).sort(function (a, b) { return a.way.nm - b.way.nm; }).forEach(function (f) {
+                out.push({ t: kind[1] + " " + f.ident + ", " + A.Map.where(own, f.way), on: f.on, moving: true });
+            });
+        });
+        return out;
+    };
+
+    // BoundaryType in the source, by number.
+    var AIRSPACES = ["airspace", "center", "class A", "class B", "class C", "class D", "class E", "class F", "class G", "tower", "clearance", "ground",
+        "departure", "approach", "MOA", "restricted", "prohibited", "warning", "alert", "danger", "national park", "mode C", "radar", "training"];
+
+    /// The airspaces the map draws: "ABQ, class C, to 9400 feet", "SAF, class D, 6500 to 9000 feet". By name, with no distance: an
+    /// airspace is an area, and the nearest point of its outline is not on the map to read. A facility's altitudes are metres.
+    /// Its box decides whether it is on the map, as the map's own search does, so one just outside a corner can be listed.
+    A.Map.airspaces = function (ctx) {
+        var v = A.Map.bounds(ctx), said = {}, out = [];
+        function feet(metres) { return Math.round(metres / 0.3048 / 100) * 100; }
+        ctx.airspaceRenderManager.getRegisteredAirspaces().forEach(function (a) {
+            var f = a.facility, c = [[f.topLeft.lat, f.topLeft.long], [f.topLeft.lat, f.bottomRight.long], [f.bottomRight.lat, f.topLeft.long],
+                                     [f.bottomRight.lat, f.bottomRight.long]].map(function (p) {
+                var at = ctx.projection.project({ lat: p[0], lon: p[1] }, new Float64Array(2));
+                return [at[0], at[1]];
+            });
+            function side(n, best) { return best.apply(null, c.map(function (p) { return p[n]; })); }
+            if (side(0, Math.min) > v[2] || side(0, Math.max) < v[0] || side(1, Math.min) > v[3] || side(1, Math.max) < v[1]) return;
+            var AGL = 2, UNLIMITED = 3, floor = feet(f.minAlt), top = feet(f.maxAlt);        // BoundaryAltitudeType
+            var words = f.maxAltType === UNLIMITED ? (floor > 0 ? "from " + floor + " feet, no top" : "no top")
+                : (floor > 0 ? floor + " " : "") + "to " + top + " feet" + (f.maxAltType === AGL ? " above ground" : "");
+            var t = [String(f.name || "").trim(), AIRSPACES[f.type] || "airspace", words].filter(function (x) { return x; }).join(", ");
+            if (said[t]) return;                             // one airspace is often several areas with the same limits
+            said[t] = true;
+            out.push({ t: t, on: f, moving: true });
+        });
+        return out.sort(function (a, b) { return a.t < b.t ? -1 : a.t > b.t ? 1 : 0; });
+    };
+
+    /// The two pictures that cannot be put into words: only whether each is drawn.
+    A.Map.pictures = function (ctx) {
+        function state(name, on) { return { t: name + ": " + (on ? "on, not read" : "off") }; }
+        var terrain = A.Map.module(ctx, "terrain"), nexrad = A.Map.module(ctx, "nexrad");
+        return (terrain ? [state("Terrain", A.M.get(terrain.terrainMode) !== 0)] : []).concat(nexrad ? [state("NEXRAD", A.M.get(nexrad.showNexrad))] : []);
+    };
+
     /// The range, the way up and the detail, in the words the map itself shows.
     A.Map.head = function () {
         var rows = [], range = "", up = "", detail = "";
@@ -4384,7 +4444,7 @@
         var ctx = page && page.compiledMap && page.compiledMap.context;
         if (!ctx || !ctx.model || !ctx.projection) return null;
         var now = Date.now(), head = A.Map.head(), key = head.map(function (l) { return l.t; }).join("|"), kept = A.Map.kept;
-        if (!kept || kept.ctx !== ctx || kept.key !== key) kept = A.Map.kept = { ctx: ctx, key: key, quickAt: 0, quick: [] };
+        if (!kept || kept.ctx !== ctx || kept.key !== key) kept = A.Map.kept = { ctx: ctx, key: key, quickAt: 0, quick: [], slowAt: 0, slow: [], held: "" };
 
         // One part that cannot be read says so and takes nothing else with it.
         function part(name, read) {
@@ -4394,8 +4454,18 @@
             var own = A.Map.own(ctx);
             kept.quick = part("Route", function () { return A.Map.route(ctx, own); }).concat(part("Traffic", function () { return A.Map.traffic(ctx, own); }));
             kept.quickAt = now;
+
+            // The G1000 looks up a new range's waypoints a moment after the key: a list that has grown is not left for the slow beat.
+            var held = "";
+            try { held = ctx.waypointRenderer.registered.size + "/" + ctx.airspaceRenderManager.getRegisteredAirspaces().length; } catch (e) { held = ""; }
+            if (Math.abs(now - kept.slowAt) >= A.Map.SLOW_MS || held !== kept.held) {
+                kept.slow = part("Airports and navaids", function () { return A.Map.points(ctx, own); })
+                    .concat(part("Airspaces", function () { return A.Map.airspaces(ctx); }));
+                kept.slowAt = now;
+                kept.held = held;
+            }
         }
-        return head.concat(kept.quick);
+        return head.concat(kept.quick, kept.slow, part("Terrain and NEXRAD", function () { return A.Map.pictures(ctx); }));
     };
 
     /// The map's lines for the window. ⚠️ A line about an object carries that object's number as a NEGATIVE id (DA40M-3): it keeps the
