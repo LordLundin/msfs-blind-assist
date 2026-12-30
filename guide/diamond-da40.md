@@ -114,6 +114,10 @@ You never work the G1000's own cursor. Arrow to a line and press Enter, and BA p
 
 **To load a procedure**, press **Alt+P** and choose Select Approach, Select Arrival or Select Departure. Pick from the lists that open, check the page, and press Enter on *Load?* near its end.
 
+**To read the aircraft's own checklists**, choose Checklist, EIS in the Go to page box. Enter on *Checklist group* or *Checklist* opens a list to choose from, and Enter on an item ticks it. **For the emergency checklists**, press **Alt+K** on that page and Enter on EMER, which opens the emergency landing list. For the others, press Enter on *Checklist group*: the emergency groups are at the top.
+
+A line that starts with *"condition"* says when the lines under it apply. *"One of 2"* means there are two such conditions to choose between, and *"level 2"* or *"level 3"* is a condition within the one above.
+
 ### What you will hear {#da40-g1000-hear}
 
 After you press something you hear once what changed, or *"no change"*. A small window says so when it opens and closes, for example *"Nearest Airports page open"* and *"Nearest Airports page closed"*, and a question is read out as it opens. To hear a question again, press Up Arrow from its first button.

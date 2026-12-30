@@ -251,6 +251,56 @@ test('checklist items are check lines, notes are text', () => {
   assert.ok(texts(r).includes('Checklist: BEFORE START'));
 });
 
+/** A checklist page of these rows: [class, words]. The rows as both plugins draw them. */
+function checklist(rows) {
+  const g = F.start('MFD');
+  const page = new F.View('Da40NgChecklistPage', F.el('div.mfd-page.open'));
+  const list = new F.HwList(rows.map(([cls, t]) => {
+    const e = F.el('div.Da40-checklist-item-display', F.el('div.' + cls, t)), c = new F.HwItem(e);
+    c.itemRef = F.ref(e); delete c.el; return c;
+  }), 'Da40-checklist-display-list');
+  page.hwRoot = list; page.listRef2 = F.ref(list);
+  page.element.appendChild(F.el('div.Da40-checklist-page-container', [F.el('div.checklist-category', 'EMERGENCY LANDING  and Other EMERGENCIES'),
+    F.el('div.checklist-title', 'LEGEND'), list.element]));
+  g.service.setPage(page);
+  return g;
+}
+
+test('a checklist line is a condition only with its symbol, a heading in bold without one, and no note says it is a warning', () => {
+  const sub = 'Da40-checklist-subtitle';
+  const cases = [
+    [sub, '> If ECU A caution persists:', 'condition: If ECU A caution persists:', ''],
+    [sub, '>> If in green range:', 'condition, one of 2: If in green range:', ''],
+    [sub + '.indent1', '? If VOLTS LOW caution light still ON:', 'condition level 2: If VOLTS LOW caution light still ON:', ''],
+    [sub + '.indent2', '?? During climb:', 'condition level 2, one of 2: During climb:', ''],
+    [sub + '.indent3', '# If no success:', 'condition level 3: If no success:', ''],
+    [sub, 'RESTART', 'RESTART', 'heading'],
+    [sub, 'Clearing procedure:', 'Clearing procedure:', 'heading'],
+    [sub, 'I accept the terms and conditions.', 'note: I accept the terms and conditions.', ''],
+    ['Da40-checklist-section-title', 'APPROACH', 'APPROACH', 'heading'],
+    ['Da40-checklist-warning', 'WARNING: Be prepared for engine fail', 'WARNING: Be prepared for engine fail', ''],
+    ['Da40-checklist-note', 'NOTE: Expect failure of the pitot-static-system', 'NOTE: Expect failure of the pitot-static-system', ''],
+    ['Da40-checklist-text', 'On final:', 'note: On final:', '']
+  ];
+  const r = checklist(cases.map(c => c.slice(0, 2))).read();
+  // Each once: the page's own text says none of them a second time.
+  assert.deepStrictEqual(r.lines.filter(l => !/^Checklist/.test(l.text)).map(l => [l.text, l.kind, l.state, l.id]), cases.map(c => [c[2], 'text', c[3], 0]));
+});
+
+test('the checklist lists say what to choose, and which group\'s checklists they are', () => {
+  const g = checklist([['Da40-checklist-text', 'On final:']]);
+  assert.equal(g.read().opening, '');
+  for (const [view, opening, title] of [['Da40NgChecklistCategorySelectionPopup', 'Choose a checklist group', 'Checklist groups'],
+    ['Da40ChecklistSelectionPopup', 'Choose a checklist, EMERGENCY LANDING and Other EMERGENCIES', 'Checklists'], ['WptInfo', '', undefined]]) {
+    const v = new F.View(view, F.el('div.popout-dialog'));
+    g.service.open(v);
+    const r = g.read();
+    assert.equal(r.opening, opening);
+    if (title) assert.equal(r.title, title);
+    v.close();
+  }
+});
+
 test('the same control keeps its id across reads and a new control gets a new one', () => {
   const g = plan();
   const first = find(g.read(), 'MTL').id;

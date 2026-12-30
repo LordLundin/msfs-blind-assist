@@ -1877,6 +1877,24 @@
         return !!(box && classList(box).indexOf("completed") >= 0);
     };
 
+    /// A checklist line that is no action, as { text, heading }. The aircraft's own LEGEND checklist gives the symbols:
+    /// ">" is a first level decision, "?" a second level one and "#" a third, and as many of the symbol as there are
+    /// possible conditions, so ">> If in green range:" is one of two at the first level.
+    ///
+    /// Only a line with a symbol is a condition. The same bold type without one is a heading ("RESTART", "During flight:"),
+    /// unless it is a whole sentence; and a WARNING, CAUTION or NOTE already says what it is.
+    A.checklistNote = function (item, words) {
+        var m = /^(>+|\?+|#+)\s*(.+)$/.exec(words);
+        if (m) {
+            var level = ">?#".indexOf(m[1].charAt(0)) + 1;
+            return { text: "condition" + (level > 1 ? " level " + level : "") + (m[1].length > 1 ? ", one of " + m[1].length : "") + ": " + m[2],
+                     heading: false };
+        }
+        if (/^(WARNING|CAUTION|NOTE)\b/i.test(words)) return { text: words, heading: false };
+        if (item.querySelector(".Da40-checklist-subtitle, .Da40-checklist-section-title") && !/\.$/.test(words)) return { text: words, heading: true };
+        return { text: "note: " + words, heading: false };
+    };
+
     A.checklistPage = function (p) {
         // A selection popup sits ON TOP of the page, so it must be answered first or the
         // pilot is read the checklist behind the list they are actually navigating.
@@ -1907,15 +1925,7 @@
                 // to the pause it is drawn to be.
                 var line = raw.replace(/\.{2,}/g, " ... ").replace(/\s+/g, " ").trim();
 
-                // A note is not an action, and saying so stops a condition being read as
-                // something to do. A CONDITION ("> If ECU A caution persists:", "# If
-                // additional engine problems are observed:") is its own kind of line: the
-                // marker is the checklist's typography for it, and is said as the word.
-                if (!box) {
-                    line = item.querySelector(".Da40-checklist-subtitle")
-                        ? "condition: " + line.replace(/^[>#]\s*/, "")
-                        : "note: " + line;
-                }
+                if (!box) line = A.checklistNote(item, line).text;
 
                 var cls = classList(item);
                 if (cls.indexOf("checklist-focus") >= 0) line += " (current)";
@@ -3564,9 +3574,21 @@
 
             // ⚠️ A PFD window is a SUBVIEW and an MFD page is not (DA40G-7): opened the other
             // way it is registered but never shown.
-            vs.open(key, A.side() === "PFD");
+            var opened = vs.open(key, A.side() === "PFD");
+            if (/ChecklistPage$/.test(key)) A.M.pushChecklistKeys(opened || A.M.view());
             return "ok";
         } catch (e) { return "error " + e; }
+    };
+
+    /// ⚠️ The checklist page does not put up its own softkeys (DA40G-42). Every other page does as it opens; the aircraft's
+    /// Checklist softkey opens this one and then pushes its menu (Group, Checklist, Check, Exit, EMER), and without that
+    /// the page before leaves its keys here. The NG's plugin and the XLS's are alike. Pushed once: a page opened again over
+    /// itself has the menu already.
+    A.M.pushChecklistKeys = function (page) {
+        try {
+            var menus = page.props.menuSystem, menu = menus.getMenu("da40-checklist"), stack = menus.menuStack || [];
+            if (menu && stack[stack.length - 1] !== menu) menus.pushMenu("da40-checklist");
+        } catch (e) { }                                  // the page is open all the same
     };
 
     /// The hold dialog's heading, "Hold South of MTL": which side of the fix the hold is on.
@@ -4447,8 +4469,8 @@
             var words = text(box || check).replace(/\s*\.{2,}\s*/g, " ... ").replace(/\s+/g, " ").trim();
             if (!words) return null;
             if (box) { o.state = A.checklistItemDone(check) ? "checked" : "not checked"; return A.W.line(id, "check", words, o); }
-            return A.W.line(0, "text", check.querySelector(".Da40-checklist-subtitle")
-                ? "condition: " + words.replace(/^[>#]\s*/, "") : "note: " + words, {});
+            var note = A.checklistNote(check, words);
+            return A.W.line(0, "text", note.text, { state: note.heading ? "heading" : "" });
         }
         if (A.W.closest(el, ".checklist-category")) return A.W.line(id, "combo", "Checklist group: " + text(el), o);
         if (A.W.closest(el, ".checklist-title")) return A.W.line(id, "combo", "Checklist: " + text(el), o);
@@ -4748,14 +4770,24 @@
         return (root && text(root.querySelector("h1"))) || "Window";
     };
 
+    /// What is said when a window opens in place of "<title> page open", "" for the usual words. The checklist lists open one
+    /// after the other, and a group's checklists say which group: the page behind them names it already.
+    A.W.opening = function () {
+        var key = A.W.viewKey();
+        if (/ChecklistCategorySelectionPopup$/.test(key)) return "Choose a checklist group";
+        if (!/ChecklistSelectionPopup$/.test(key)) return "";
+        var group = text(document.querySelector(".checklist-category"));
+        return "Choose a checklist" + (group ? ", " + A.tidy(group) : "");
+    };
+
     /// The display as typed lines, a JSON string:
-    /// { ok, dark, startup, cursor, side, view, page, title, over, question, lines, softkeys, extra },
+    /// { ok, dark, startup, cursor, side, view, page, title, opening, over, question, lines, softkeys, extra },
     /// a line being { id, kind, text, dim, cur, state }. `lines` is the page, or the window open
     /// over it alone; `extra` the radios, the gauges and, under a PFD window, its instruments.
     A.winRead = function () {
         try {
             var r = { ok: true, dark: !A.powered(), startup: false, cursor: false, side: A.side(), view: "", page: "", title: "",
-                      over: false, question: "", lines: [], softkeys: [], extra: [] };
+                      opening: "", over: false, question: "", lines: [], softkeys: [], extra: [] };
             if (r.dark) return JSON.stringify(r);
 
             var starting = r.side === "MFD" ? A.startup() : null;
@@ -4773,6 +4805,7 @@
             r.over = !!r.view && r.view !== r.page;
             r.cursor = A.M.cursor() === true;
             r.title = A.W.title(view, r.over);
+            if (r.over) r.opening = A.W.opening();
 
             if (view && (r.over || r.side === "MFD")) {
                 r.lines = A.W.contentLines(view, r.over);
