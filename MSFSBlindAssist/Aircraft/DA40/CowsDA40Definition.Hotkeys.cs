@@ -749,8 +749,11 @@ public partial class CowsDA40Definition
             // ⚠️ Pitch is nose-up positive, bank LEFT-positive, like PLANE BANK DEGREES.
             double pitch = StandbyHorizonDegrees("DA40_STBY_GYRO_PITCH", pitchIndicator);
             double bank = StandbyHorizonDegrees("DA40_STBY_GYRO_BANK", bankIndicator);
-            bits.Add($"attitude {Math.Abs(pitch):0} degrees nose {(pitch >= 0 ? "up" : "down")}, " +
-                     $"{Math.Abs(bank):0} degrees bank {(Math.Abs(bank) < 1 ? "level" : bank > 0 ? "left" : "right")}");
+            // Under a degree is level, and level has no number beside it ("1 degrees bank level" was
+            // said at 0.6, 2026-12-30).
+            static string Degrees(double d) => Math.Round(Math.Abs(d)) == 1 ? "1 degree" : $"{Math.Abs(d):0} degrees";
+            bits.Add("attitude " + (Math.Abs(pitch) < 1 ? "nose level" : $"{Degrees(pitch)} nose {(pitch > 0 ? "up" : "down")}")
+                     + ", " + (Math.Abs(bank) < 1 ? "wings level" : $"{Degrees(bank)} bank {(bank > 0 ? "left" : "right")}"));
         }
 
         // Caged or toppled, the horizon is not showing the aeroplane's attitude.
