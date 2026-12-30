@@ -4217,6 +4217,197 @@
             .replace(/blank\s*(?:°|(?:NM|KT|FT|FPM|GPH|IN|HPA|feet|knots|degrees)\b)/g, "blank");
     };
 
+    // ====================================================== THE NAVIGATION MAP AS TEXT
+    //
+    // The map is drawn on canvases, so it is read from the objects it draws from: the page's own `compiledMap.context`
+    // (published source: NextGenNavMapBuilder; the plugins' Navigation Map page is built by the same call). Only what it
+    // draws at its present range and settings is listed, one line each.
+    //
+    // A line is { t: words, on: the object it is about, moving: true when it changes with the aeroplane }.
+    A.Map = {};
+
+    /// ⚠️ The map is read on a budget (DA40M-2): the window polls the display all the time, and a dense area holds hundreds of
+    /// waypoints. What moves is read at most every 2 s and the rest every 5, unless the range, the orientation, the detail
+    /// or what is drawn has changed.
+    A.Map.QUICK_MS = 2000;
+    A.Map.SLOW_MS = 5000;
+
+    A.Map.module = function (ctx, key) { try { return ctx.model.getModule(key) || null; } catch (e) { return null; } };
+
+    /// The aeroplane on this map, { lat, lon, hdg } with the true heading; null while the map has no position.
+    A.Map.own = function (ctx) {
+        var m = A.Map.module(ctx, "ownAirplaneProps"), p = m && A.M.get(m.position), h = m ? A.M.get(m.hdgTrue) : NaN;
+        return p && isFinite(p.lat) && isFinite(p.lon) && isFinite(h) ? { lat: p.lat, lon: p.lon, hdg: h } : null;
+    };
+
+    var RAD = Math.PI / 180, NM_PER_RAD = 3440.065;
+
+    /// How far, in miles, and in which true direction one place is from another.
+    A.Map.way = function (a, lat, lon) {
+        var p1 = a.lat * RAD, p2 = lat * RAD, dl = (lon - a.lon) * RAD;
+        var s = Math.sin((p2 - p1) / 2), t = Math.sin(dl / 2), h = s * s + Math.cos(p1) * Math.cos(p2) * t * t;
+        return { nm: 2 * Math.asin(Math.min(1, Math.sqrt(h))) * NM_PER_RAD,
+                 brg: Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) / RAD };
+    };
+
+    /// An angle as -180 to 180, right positive.
+    A.Map.turn = function (deg) { return ((deg % 360) + 540) % 360 - 180; };
+
+    /// "38.0 NM, 10° right", "12.0 NM ahead", as the Fenix's and the 757's navigation displays say a place.
+    A.Map.where = function (own, way) {
+        var rel = Math.round(A.Map.turn(way.brg - own.hdg)), nm = way.nm.toFixed(1) + " NM";
+        if (rel === 0) return nm + " ahead";
+        if (Math.abs(rel) === 180) return nm + " behind";
+        return nm + ", " + Math.abs(rel) + "° " + (rel > 0 ? "right" : "left");
+    };
+
+    /// Whether a place is on the map's visible part. The strip along its top lies under the data bar (the map's dead zone).
+    A.Map.inView = function (ctx, lat, lon) {
+        var p = ctx.projection.project({ lat: lat, lon: lon }, new Float64Array(2)), v = A.Map.bounds(ctx);
+        return p[0] >= v[0] && p[0] <= v[2] && p[1] >= v[1] && p[1] <= v[3];
+    };
+    A.Map.bounds = function (ctx) {
+        var size = ctx.projection.getProjectedSize(), dead = A.M.get(ctx.deadZone) || [0, 0, 0, 0];
+        return [dead[0], dead[1], size[0] - dead[2], size[1] - dead[3]];
+    };
+
+    /// The way a leg's path runs at one end, in degrees true: the tangent of its circle there (GeoCircle.bearingAt in the source).
+    A.Map.courseAt = function (leg, end) {
+        var path = leg && leg.calculated && leg.calculated.flightPath;
+        var v = path && path.length ? path[end ? path.length - 1 : 0] : null;
+        if (!v) return NaN;
+        var la = (end ? v.endLat : v.startLat) * RAD, lo = (end ? v.endLon : v.startLon) * RAD;
+        var p = [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)], c = [v.centerX, v.centerY, v.centerZ];
+        var t = [c[1] * p[2] - c[2] * p[1], c[2] * p[0] - c[0] * p[2], c[0] * p[1] - c[1] * p[0]];
+        var east = -Math.sin(lo) * t[0] + Math.cos(lo) * t[1];
+        var north = -Math.sin(la) * Math.cos(lo) * t[0] - Math.sin(la) * Math.sin(lo) * t[1] + Math.cos(la) * t[2];
+        return Math.abs(east) + Math.abs(north) < 1e-9 ? NaN : Math.atan2(east, north) / RAD;
+    };
+
+    A.Map.legName = function (leg) {
+        if (!leg) return "";
+        var fix = leg.leg && String(leg.leg.fixIcao || "").trim().split(/\s+/).pop() || "";
+        return leg.name || (fix.length > 1 ? fix : "");
+    };
+
+    A.Map.simVar = function (name, unit) {
+        try { return typeof SimVar === "undefined" ? NaN : Number(SimVar.GetSimVarValue(name, unit)); } catch (e) { return NaN; }
+    };
+
+    /// The active leg, how far off it the aeroplane is, the next turn, and the rest of the route.
+    A.Map.route = function (ctx, own) {
+        var fp = A.M.activePlan(), at = fp ? fp.activeLateralLeg : -1, out = [];
+        if (!fp || !(at >= 0) || at >= fp.length) return [{ t: "Active leg: none" }];
+        var from = at > 0 ? A.Map.legName(fp.getLeg(at - 1)) : "", to = A.Map.legName(fp.getLeg(at)) || "a point with no name";
+        var nm = A.Map.simVar("GPS WP DISTANCE", "nautical miles");
+        out.push({ t: "Active leg: " + (from ? from + " to " + to : "to " + to) + (nm > 0 ? ", " + nm.toFixed(1) + " NM" : ""), moving: true });
+
+        // The G1000 writes this one with the left positive (GpsSynchronizer.onXtkChanged).
+        var off = A.Map.simVar("GPS WP CROSS TRK", "nautical miles");
+        if (Math.abs(off) >= 0.05) out.push({ t: "Off route: " + Math.abs(off).toFixed(1) + " NM " + (off > 0 ? "left" : "right"), moving: true });
+
+        // The missed approach is no part of the route until it is flown.
+        var MISSED = 2, missed = !!(fp.getLeg(at).flags & MISSED), legs = [], i;
+        for (i = at; i < fp.length; i++) {
+            var leg = fp.getLeg(i);
+            if (!missed && leg.flags & MISSED) break;
+            legs.push(leg);
+        }
+        for (i = 0; i + 1 < legs.length; i++) {
+            var next = A.Map.courseAt(legs[i + 1], false), turn = Math.round(A.Map.turn(next - A.Map.courseAt(legs[i], true)));
+            if (isNaN(turn)) break;                         // a leg with no path: what comes after it is not known
+            if (Math.abs(turn) < 3) continue;               // straight on, to the eye and to the pilot
+            var mag = legs[i + 1].calculated.initialDtk;    // magnetic, as the plan shows it
+            if (!isFinite(mag)) mag = next - (A.M.get((A.Map.module(ctx, "ownAirplaneProps") || {}).magVar) || 0);
+            var course = String((Math.round(mag) % 360 + 360) % 360 || 360);
+            while (course.length < 3) course = "0" + course;
+            out.push({ t: "Next turn: at " + (A.Map.legName(legs[i]) || "a point with no name") + ", " + (turn > 0 ? "right " : "left ") +
+                Math.abs(turn) + "° to " + course, moving: true });
+            break;
+        }
+
+        for (i = 1; own && i < legs.length; i++) {
+            var c = legs[i].calculated, name = A.Map.legName(legs[i]);
+            if (!c || !name || !isFinite(c.endLat) || !isFinite(c.endLon) || !A.Map.inView(ctx, c.endLat, c.endLon)) continue;
+            out.push({ t: name + ", " + A.Map.where(own, A.Map.way(own, c.endLat, c.endLon)), on: legs[i], moving: true });
+        }
+        return out;
+    };
+
+    /// The other aircraft the map draws, advisories first, then nearest: "1 o'clock, 3.0 NM, 500 feet above, climbing". By the rules of
+    /// the layer and its icons (MapSystemTrafficLayer.redrawIntruders, MapTrafficIntruderIcon.drawIcon), as on the Citation.
+    A.Map.traffic = function (ctx, own) {
+        var layer = ctx.getLayer("traffic"), tm = A.Map.module(ctx, "traffic"), gm = A.Map.module(ctx, "garminTraffic");
+        if (!layer || !tm || !layer.isVisible()) return [{ t: "Traffic: off" }];
+        if (!own) return [];
+        var flags = A.M.get(tm.alertLevelVisibility), labels = !gm || A.M.get(gm.showIntruderLabel), found = [];
+        var above = A.M.get(tm.altitudeRestrictionAbove).number, below = A.M.get(tm.altitudeRestrictionBelow).number;      // feet
+        [0, 1, 2, 3].forEach(function (level) {              // none, proximity, traffic, resolution (TcasAlertLevel)
+            if (!(flags & 1 << level)) return;
+            layer.intruderIcons[level].forEach(function (icon) {
+                var it = icon.intruder, feet = it.relativePositionVec[2] / 0.3048;
+                if (it.isPredictionValid === false || icon.isOffScale) return;
+                if (level < 2 && (feet > above || feet < -below)) return;
+                if (!A.Map.inView(ctx, it.position.lat, it.position.lon)) return;
+                var way = A.Map.way(own, it.position.lat, it.position.lon);
+                var clock = Math.round(((way.brg - own.hdg) % 360 + 360) % 360 / 30) % 12 || 12;
+                var words = clock + " o'clock, " + way.nm.toFixed(1) + " NM", hundreds = Math.round(feet / 100) * 100;
+                if (labels && isFinite(feet)) {
+                    words += hundreds ? ", " + Math.abs(hundreds) + " feet " + (hundreds > 0 ? "above" : "below") : ", same altitude";
+                    var fpm = it.velocityVec[2] * 196.85;
+                    if (Math.abs(fpm) >= 500) words += fpm > 0 ? ", climbing" : ", descending";
+                }
+                found.push({ t: words + (level === 3 ? ", resolution advisory" : level === 2 ? ", traffic advisory" : ""), on: it, moving: true,
+                             rank: level < 2 ? 0 : level, nm: way.nm });
+            });
+        });
+        found.sort(function (a, b) { return b.rank - a.rank || a.nm - b.nm; });
+        return found.length ? found : [{ t: "Traffic: none", moving: true }];
+    };
+
+    /// The range, the way up and the detail, in the words the map itself shows.
+    A.Map.head = function () {
+        var rows = [], range = "", up = "", detail = "";
+        A.pushMap(rows);
+        rows.forEach(function (r) {
+            if (/^Map range: /.test(r)) range = r.replace("Map range: ", "range ");
+            else if (/^Map detail: /.test(r)) detail = r;
+        });
+        var orient = text(firstVisible(".map-orientation")).toUpperCase();
+        up = /^HDG/.test(orient) ? "heading up" : /^(TRK|TRACK)/.test(orient) ? "track up" : /^NORTH/.test(orient) ? "north up"
+           : /^DTK/.test(orient) ? "desired track up" : orient.toLowerCase();
+        return [{ t: "Map: " + [range, up].filter(function (x) { return x; }).join(", ") }].concat(detail ? [{ t: detail }] : []);
+    };
+
+    /// The Navigation Map's lines, or null when this page's map cannot be reached (its words are then read as before).
+    A.Map.lines = function (page) {
+        var ctx = page && page.compiledMap && page.compiledMap.context;
+        if (!ctx || !ctx.model || !ctx.projection) return null;
+        var now = Date.now(), head = A.Map.head(), key = head.map(function (l) { return l.t; }).join("|"), kept = A.Map.kept;
+        if (!kept || kept.ctx !== ctx || kept.key !== key) kept = A.Map.kept = { ctx: ctx, key: key, quickAt: 0, quick: [] };
+
+        // One part that cannot be read says so and takes nothing else with it.
+        function part(name, read) {
+            try { return read(); } catch (e) { return [{ t: name + ": not available" }]; }
+        }
+        if (Math.abs(now - kept.quickAt) >= A.Map.QUICK_MS) {
+            var own = A.Map.own(ctx);
+            kept.quick = part("Route", function () { return A.Map.route(ctx, own); }).concat(part("Traffic", function () { return A.Map.traffic(ctx, own); }));
+            kept.quickAt = now;
+        }
+        return head.concat(kept.quick);
+    };
+
+    /// The map's lines for the window. ⚠️ A line about an object carries that object's number as a NEGATIVE id (DA40M-3): it keeps the
+    /// pilot on "ABQ" or on one aircraft while the list is sorted anew round them, and it is no control, so nothing is pressed.
+    A.Map.asLines = function (found) {
+        return found.map(function (f) {
+            var line = A.W.line(0, "text", f.t, { state: f.moving ? "moving" : "" });
+            if (f.on) line.id = -(A.W.idOf(f.on, "__msfsbaMapId") || 0) || 0;
+            return line;
+        });
+    };
+
     // ====================================================== THE WINDOW'S LINES (Forms/G1000)
     //
     // A.winRead() gives the display as typed lines, each standing for one of the G1000's own
@@ -4890,7 +5081,8 @@
                 if (!r.over && !r.lines.some(function (l) { return l.id > 0; })) {
                     var isMap = function (x) { return /^Map /.test(x); }, map = rows.filter(isMap);
                     var words = map.join(" ").toUpperCase().match(/[A-Z0-9.]+/g) || [];
-                    r.lines = A.W.asLines(map).concat(r.lines.filter(function (l) {
+                    var drawn = r.page === "NavMapPage" ? A.Map.lines(view) : null;
+                    r.lines = (drawn ? A.Map.asLines(drawn) : A.W.asLines(map)).concat(r.lines.filter(function (l) {
                         return (l.text.toUpperCase().match(/[A-Z0-9.]+/g) || []).some(function (w) { return words.indexOf(w) < 0; });
                     }));
                     rows = rows.filter(function (x) { return !isMap(x); });

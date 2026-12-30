@@ -50,6 +50,7 @@ public sealed partial class G1000Window : Form
     private readonly System.Windows.Forms.Timer _connectWatchdog = new() { Interval = 6000 };
     private readonly System.Windows.Forms.Timer _holdTimer = new() { Interval = 400 };
     private readonly System.Windows.Forms.Timer _goToTimer = new() { Interval = 100 };
+    private readonly System.Windows.Forms.Timer _mapTimer = new() { Interval = 3000 };
     private readonly A350SettledChoice _goToChoice = new(TimeSpan.FromMilliseconds(350));
 
     /// <summary>What the lists show; null before the first read.</summary>
@@ -169,6 +170,7 @@ public sealed partial class G1000Window : Form
             });
         };
         _holdTimer.Tick += (_, _) => HoldTick();
+        _mapTimer.Tick += (_, _) => { if (ContainsFocus) MapTick(); };
 
         Load += (_, _) =>
         {
@@ -177,6 +179,7 @@ public sealed partial class G1000Window : Form
             if (_side == "PFD") _owner?.SuspendCasMonitor(true, _client.InvokeAsync);
             _client.Start();
             _connectWatchdog.Start();
+            if (_side == "MFD") _mapTimer.Start();
         };
         FormClosed += (_, _) =>
         {
@@ -294,6 +297,13 @@ public sealed partial class G1000Window : Form
         if (Busy) return;
         bool wait = (Now() - _lastArrowAt).TotalMilliseconds < QuietMs && (Now() - _heldSince).TotalMilliseconds < HoldCapMs;
         if (!wait) Show(held);
+    }
+
+    /// <summary>The Navigation Map changes without the polled rows changing: traffic with the aircraft parked, and the waypoints the
+    /// G1000 looks up for a new range a moment after the key. So while it is the page the window is read on its own beat too.</summary>
+    internal void MapTick()
+    {
+        if (!_disposed && _screen is { Page: "NavMapPage", Over: false, Dark: false }) _ = RefreshAsync(false);
     }
 
     /// <summary>Whether a read is another screen from the one shown: another page, window or question, other controls, or other
@@ -488,7 +498,7 @@ public sealed partial class G1000Window : Form
 
     private void StopTimers()
     {
-        foreach (var timer in new[] { _connectWatchdog, _holdTimer, _goToTimer })
+        foreach (var timer in new[] { _connectWatchdog, _holdTimer, _goToTimer, _mapTimer })
         {
             timer.Stop();
             timer.Dispose();

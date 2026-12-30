@@ -498,6 +498,43 @@ public class G1000WindowActionTests
         Assert.Equal(new[] { "1 (>H:AS1000_MFD_ENT_Push)" }, rig.Calculated);
     }
 
+    // ---- the Navigation Map as text
+
+    private static G1000Screen Map(int range, params (int Id, string Text)[] on) => Page("NavMapPage", "Navigation Map",
+        new[] { L(0, G1000Kind.Text, FormattableString.Invariant($"Map: range {range} NM, heading up")), L(0, G1000Kind.Text, "Active leg: KLAM to SAF, 12.4 NM", "moving") }
+            .Concat(on.Select(o => L(o.Id, G1000Kind.Text, o.Text, "moving"))).ToArray());
+
+    /// <summary>The list is sorted anew all the time: the pilot stays on the aircraft or airport they are on, and nothing is said.</summary>
+    [Fact]
+    public void ThePilotStaysOnTheirLineOfTheMapAndNothingSpeaksByItself()
+    {
+        using var rig = Rig(Map(25, (-5, "1 o'clock, 3.0 NM, 500 feet above"), (-6, "1 o'clock, 4.0 NM, 500 feet above")), "1 o'clock, 4.0");
+        rig.Screen = Map(25, (-6, "2 o'clock, 2.0 NM, 400 feet above"), (-7, "1 o'clock, 2.5 NM"), (-5, "1 o'clock, 3.1 NM, 500 feet above"));
+        rig.Window.MapTick();
+        Assert.Equal("2 o'clock, 2.0 NM, 400 feet above", rig.Row);
+        rig.Screen = Map(25, (-7, "1 o'clock, 2.4 NM"));
+        rig.Window.MapTick();
+        Assert.Empty(rig.Speech.All);
+        rig.Enter();
+        Assert.Empty(rig.Acts);
+        Assert.Equal(new[] { "Nothing to press on this line" }, rig.Speech.All);
+    }
+
+    /// <summary>The range key answers with the range, and the waypoints the G1000 finds a moment later come with the map's own beat.</summary>
+    [Fact]
+    public void TheRangeKeyAnswersWithTheRangeAndTheListFollows()
+    {
+        using var rig = Rig(Map(25, (-8, "ABQ, 38.0 NM, 10° right")), "Map");
+        rig.OnAct = (_, _, _) => { rig.Screen = Map(50); return ""; };
+        rig.Press(Keys.Control | Keys.PageUp);
+        Assert.Equal(new[] { "0 key RANGE_INC" }, rig.Acts);
+        Assert.Equal(new[] { "Map: range 50 NM, heading up" }, rig.Speech.All);
+        rig.Screen = Map(50, (-8, "ABQ, 38.0 NM, 10° right"), (-9, "FTI, 70.0 NM, 5° left"));
+        rig.Window.MapTick();
+        Assert.Equal(4, rig.List.Items.Count);
+        Assert.Single(rig.Speech.All);
+    }
+
     // ---- Space: the G1000's cursor on a waypoint, and its weather
 
     private const string Metar = "MTL 301453Z 27010KT 10SM CLR 05/M03 A3012";
