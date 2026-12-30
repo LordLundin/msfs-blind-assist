@@ -19,7 +19,7 @@ The text is verbatim from the CLAUDE.md invariants PR #242 added; where two bull
 
 ## DA40A-4
 
-- The DA40 heading bug and course knob live on the **GFC 700 panel, not Radios** — they are PFD bezel knobs (which is why they started beside the radio knobs) but functionally they are what the autopilot flies. MOVED, never copied: two panels showing one knob lets a pilot set it in one place and read a stale value in the other (`TheAutopilotOwnsTheHeadingBugAndCourse` pins both halves). `AutopilotDisplay` is EMPTY for the same reason — every selected value is already a control, and a control shows its own value. → [da40.md](../da40.md)
+- The DA40 heading bug and course knob live on the **GFC 700 panel, not Radios** — they are PFD bezel knobs (which is why they started beside the radio knobs) but functionally they are what the autopilot flies. MOVED, never copied: two panels showing one knob lets a pilot set it in one place and read a stale value in the other (`TheAutopilotOwnsTheHeadingBugAndCourse` pins both halves). The panel's status display (`AutopilotDisplayRows`) leaves the selected values out for the same reason — every selected value is already a control, and a control shows its own value. → [da40.md](../da40.md)
 - The **FD key** moved to the GFC 700 panel too (2026-10-27): it is one of the GFC 700's keys, beside AP, and sat alone on the Flight Director panel. That panel keeps the command bars' pitch and bank and an empty controls entry, since a display-only panel without one renders nothing (HS-5). `TheMasterAndFlightDirectorAreButtonsOnTheGfc700Panel` pins the move.
 
 ## DA40A-5
@@ -28,7 +28,7 @@ The text is verbatim from the CLAUDE.md invariants PR #242 added; where two bull
 
 ## DA40A-6
 
-- **⚠️ RETRACTED: "COM IGNORES `COM_STBY_RADIO_SET_HZ` AND IS 25 kHz ONLY" IS WRONG, AND THE BCD16 IT JUSTIFIED WAS THE "COM TUNING IS UNRELIABLE" BUG.** Re-measured live on the DA40: `121705000 (>K:COM_STBY_RADIO_SET_HZ)` reads back **121.705** and `118185000 (>K:COM2_STBY_RADIO_SET_HZ)` reads back **118.185** — full 8.33 kHz resolution on both radios. BCD16 carries four digits, so it could not express `.705` at all and silently ROUNDED every 8.33 channel to the nearest 25 kHz. BOTH radio families now take RAW HERTZ (`NAV{n}_STBY_SET_HZ`, `COM_STBY_RADIO_SET_HZ`/`COM2_STBY_RADIO_SET_HZ`) and differ only in the event name. `ComBcd16` is retained with its test because the encoding is correct for what it is; nothing in the tuning path calls it. → [da40.md](../da40.md)
+- **⚠️ RETRACTED: "COM IGNORES `COM_STBY_RADIO_SET_HZ` AND IS 25 kHz ONLY" IS WRONG, AND THE BCD16 IT JUSTIFIED WAS THE "COM TUNING IS UNRELIABLE" BUG.** Re-measured live on the DA40: `121705000 (>K:COM_STBY_RADIO_SET_HZ)` reads back **121.705** and `118185000 (>K:COM2_STBY_RADIO_SET_HZ)` reads back **118.185** — full 8.33 kHz resolution on both radios. BCD16 carries four digits, so it could not express `.705` at all and silently ROUNDED every 8.33 channel to the nearest 25 kHz. BOTH radio families now take RAW HERTZ (`NAV{n}_STBY_SET_HZ`, `COM_STBY_RADIO_SET_HZ`/`COM2_STBY_RADIO_SET_HZ`) and differ only in the event name. → [da40.md](../da40.md)
 
 ## DA40A-7
 
@@ -49,7 +49,7 @@ The text is verbatim from the CLAUDE.md invariants PR #242 added; where two bull
 
 ## DA40A-11
 
-- **Both DA40 altimeters announce an EXTERNAL change, debounced 700 ms** - a subscale steps 0.01 inHg and a knob sweeps dozens of steps a second, so a change arms a settle timer and only the resting value is spoken; MSFSBA own writes are skipped for 3 s (longer than the settle, because one set writes both subscales). That timer checks `DA40DisabledMonitorVariablesSet` ITSELF - it speaks from a callback outside the wrap that mutes `ProcessSimVarUpdate`, the same rule the A32NX armed-altitude flush follows - and `DA40_G1000_BARO` is consequently NOT `ExcludeFromMonitorManager` any more. -> [da40.md](../da40.md)
+- **Both DA40 altimeters announce an EXTERNAL change, debounced 250 ms** (`BaroSettleMs`; 700 ms was reported twice as a late readout, and both subscales are sampled per frame, so 250 ms still outlasts the gap between steps) - a subscale steps 0.01 inHg and a knob sweeps dozens of steps a second, so a change arms a settle timer and only the resting value is spoken. A value back where the pilot last heard it takes the queued one with it (`StageBaroValue`), or a click up and back within the settle would announce a setting the altimeter no longer has. MSFSBA own writes are skipped for 3 s (longer than the settle, because one set writes both subscales). That timer checks `DA40DisabledMonitorVariablesSet` ITSELF - it speaks from a callback outside the wrap that mutes `ProcessSimVarUpdate`, the same rule the A32NX armed-altitude flush follows - and `DA40_G1000_BARO` is consequently NOT `ExcludeFromMonitorManager` any more. -> [da40.md](../da40.md)
 
 ## DA40A-12
 
@@ -81,7 +81,7 @@ The text is verbatim from the CLAUDE.md invariants PR #242 added; where two bull
 
 ## DA40A-17
 
-- **⚠️ A HOTKEY CAN ONLY READ WHAT IS IN THE BATCH CACHE, and promoting a variable into it is NOT always safe.** The continuous batch SORTS BY SimVar NAME, so two batched keys on one SimVar shift every later variable's struct slot and corrupt the whole read. On the DA40 four engine readouts have OnRequest twins on the same SimVar (`DISP_LD`, `PROP_RPM_SENS:1`, `DISP_GT`, `DISP_FF`) which must STAY OnRequest, and standby airspeed/altitude share theirs with `DA40_AIRSPEED`/`INDICATED_ALTITUDE` which were already batched - so the hotkey reads the batched twin instead. `CowsDA40HotkeyCacheTests` now SCANS the hotkey source for every `ReadNow`/`Add` call and checks each, because the previous test listed the keys by hand and passed straight through Alt+S and Shift+F being shipped against thirteen OnRequest variables. → [da40.md](../da40.md)
+- **⚠️ A HOTKEY CAN ONLY READ WHAT IS IN THE BATCH CACHE, and promoting a variable into it is NOT always safe.** The continuous batch SORTS BY SimVar NAME, so two batched keys on one SimVar shift every later variable's struct slot and corrupt the whole read. On the DA40 four engine readouts have OnRequest twins on the same SimVar (`DISP_LD`, `PROP_RPM_SENS:1`, `DISP_GT`, `DISP_FF`) which must STAY OnRequest, and the standby airspeed shares its with `DA40_AIRSPEED`, which was already batched - so the hotkey reads the batched twin instead. The standby ALTITUDE is its own variable (`L:PRESSURE_ALT_INDI`) and is batched itself; read from `INDICATED_ALTITUDE` it was the main altimeter's figure under the standby's name. `CowsDA40HotkeyCacheTests` now SCANS the hotkey source for every `ReadNow`/`Add` call and checks each, because the previous test listed the keys by hand and passed straight through Alt+S and Shift+F being shipped against thirteen OnRequest variables. → [da40.md](../da40.md)
 
 ## DA40A-18
 
@@ -89,7 +89,7 @@ The text is verbatim from the CLAUDE.md invariants PR #242 added; where two bull
 
 ## DA40A-19
 
-- **An Airbus-named hotkey should do the equivalent JOB on a non-Airbus, not nothing.** The DA40 has no lower ECAM and no ISIS but has what those keys are for: Alt+S is the engine at a glance (load, RPM, oil, coolant, gearbox, flow, volts, amps, each with its arc) and Alt+I the standby instruments (including CAGED/TOPPLED gyro). Both render through `TryGetDisplayOverride`, never their own formatting, so a hotkey can never disagree with the panel beside it. → [da40.md](../da40.md)
+- **An Airbus-named hotkey should do the equivalent JOB on a non-Airbus, not nothing.** The DA40 has no lower ECAM and no ISIS but has what those keys are for: Alt+S is the engine at a glance (load, RPM, oil, coolant, gearbox, flow, volts, amps, each with its arc) and Alt+I the standby instruments (including CAGED/TOPPLED gyro). Both render through `TryGetDisplayOverride`, never their own formatting, so a hotkey can never disagree with the panel beside it. ⚠️ The standby horizon's bank is LEFT-positive, like `PLANE BANK DEGREES` (the model sets `ATT_GYRO_BANK_DIFF` to an offset plus that SimVar), and its pitch nose-up positive: `StandbyInstrumentsReadout` names the side, and `CowsDA40StandbyReadoutTests` pins it. → [da40.md](../da40.md)
 
 ## DA40A-20
 

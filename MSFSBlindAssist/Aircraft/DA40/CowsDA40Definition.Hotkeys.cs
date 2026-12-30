@@ -11,7 +11,6 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///
 /// These have to be here because BaseAircraftDefinition implements NONE of them — it does
 /// a variable-map lookup and nothing else, so every aircraft answers its own readout keys.
-/// Until this file existed, B and L simply did nothing on the DA40.
 ///
 /// Everything below answers in the aeroplane's own terms rather than an airliner's:
 ///   - Flaps read UP / T/O / LDG, the three positions this aeroplane has.
@@ -29,8 +28,6 @@ public partial class CowsDA40Definition
 {
     private static readonly string[] FlapDetents = { "UP", "T/O", "LDG" };
 
-    /// <summary>US gallons to litres, for the dual-unit fuel readouts.</summary>
-
     /// <summary>
     /// Which altimeters a Ctrl+B dialog result sets, in inches: <paramref name="setFieldIndex"/>
     /// is -1 for Set all, 0 for the main, 1 for the standby. Each field is read only when it is
@@ -40,15 +37,14 @@ public partial class CowsDA40Definition
     internal static (double? MainInHg, double? StbyInHg)? PlanBaroSet(int setFieldIndex, string? main, string? standby)
     {
         static double? Parse(string? text) =>
-            double.TryParse(text, System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out double v)
+            Utils.NumberParsing.TryParseTyped(text, out double v)
                 ? Math.Clamp(v > 100 ? v / 33.8639 : v, 28.00, 31.50)
                 : null;
 
         double? m = setFieldIndex is -1 or 0 ? Parse(main) : null;
         double? s = setFieldIndex is -1 or 1 ? Parse(standby) : null;
 
-        // Set all with an unreadable standby keeps the old behaviour: both take the main.
+        // Set all with an unreadable standby: both take the main.
         if (setFieldIndex == -1 && m.HasValue && !s.HasValue) s = m;
         if (setFieldIndex is -1 or 0 && !m.HasValue) return null;
         if (setFieldIndex == 1 && !s.HasValue) return null;
@@ -56,11 +52,8 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// Input mode + B: SET both altimeters.
-    ///
-    /// This aeroplane has two and the AFM descent check is "Altimeters (2) ... SET", so
-    /// one prompt sets both — asking twice for the same number would be a chore invented
-    /// by the software, not by the aircraft.
+    /// Input mode + B: SET the altimeters. This aeroplane has two and the AFM descent check is
+    /// "Altimeters (2) ... SET", so one window has both: each can be set alone, or both together.
     ///
     /// The G1000 subscale is NOT an L:var: it is the stock SimVar, and the aeroplane's own
     /// Logic.xml drives it with `(L:STATE_BARO1) 16 * (>K:KOHLSMAN_SET, Millibars)` — the
@@ -82,13 +75,8 @@ public partial class CowsDA40Definition
             return true;
         }
 
-        // ⚠️ TWO FIELDS, ONE PER ALTIMETER, SEEDED FROM THE LIVE VALUES.
-        //
-        // This used to be a SINGLE field that wrote both. That is the common case and it is
-        // still one keystroke away - type the same number twice - but it could not express
-        // the state the standby exists to reveal: the two disagreeing. A pilot could not set
-        // them apart deliberately (a QFE standby against a QNH main), and could not correct
-        // one without silently overwriting the other's setting with it.
+        // Two fields, one per altimeter, so a pilot can set them apart deliberately (a QFE
+        // standby against a QNH main) and correct one without overwriting the other.
         //
         // Both are pre-filled with what the instrument currently reads, in INCHES to two
         // decimals, so opening the dialog is also how you READ them side by side - and the
@@ -118,15 +106,9 @@ public partial class CowsDA40Definition
 
         if (dialog.ShowDialog(parentForm) != DialogResult.OK || !dialog.IsValidInput) return true;
 
-        // ⚠️ WRITE ONLY WHAT THE PILOT ASKED FOR. The dialog has a Set button per altimeter
-        // and a "Set all"; SetFieldIndex says which was pressed (-1 all, 0 main, 1 standby).
-        // Before this it had ONE button, named "Set Main altimeter setting" and writing
-        // BOTH - reported from the cockpit as "there is only a set main button, there's no
-        // set standby button, and you can't set them individually unless you go to the
-        // panel itself".
-        //
-        // ⚠️ Each field is parsed only when it is being written: parsing the main field first
-        // and returning on failure made the standby's own Set button write nothing at all.
+        // Write only what the pilot asked for: SetFieldIndex says which Set was pressed (-1 all,
+        // 0 main, 1 standby), and each field is parsed only when it is being written, so an
+        // empty main box never stops the standby's own Set.
         var plan = PlanBaroSet(dialog.SetFieldIndex, dialog.InputValue,
             dialog.ExtraValues.Count > 0 ? dialog.ExtraValues[0] : null);
         if (plan is null) return true;
@@ -135,9 +117,7 @@ public partial class CowsDA40Definition
         double mainInHg = plan.Value.MainInHg ?? plan.Value.StbyInHg!.Value;
         double stbyInHg = plan.Value.StbyInHg ?? mainInHg;
 
-        // ⚠️ THE TWO ALTIMETERS TAKE DIFFERENT TRANSPORTS - see this method's own summary.
-        // The G1000 subscale is the stock unindexed K:KOHLSMAN_SET in millibars times
-        // sixteen; the standby is a real L:var written through the calculator.
+        // Two different transports: see this method's summary.
         if (doMain) WriteMainBaro(simConnect, mainInHg);
         if (doStby) SetStandbyBaro(simConnect, stbyInHg);
         MarkBaroSetByUs();
@@ -169,20 +149,16 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// What Ctrl+B says once both altimeters are set. Pure so the suite can pin it.
-    ///
-    /// ⚠️ A DISAGREEMENT IS NAMED, NEVER AVERAGED OR SUMMARISED. Two altimeters set apart is
-    /// either deliberate or a mistake, and both readings have to be spoken for the pilot to
-    /// tell which - "Both altimeters set" over two different numbers would hide exactly the
-    /// state the standby exists to reveal.
-    /// </summary>
-    /// <summary>
     /// One setting in both units, the app-wide spelling. Shared so a single-altimeter set
     /// and a both-altimeter set can never drift into two renderings of one number.
     /// </summary>
     internal static string BaroBothUnits(double inHg) =>
         FormattableString.Invariant($"{inHg * 33.8639:0} hectopascals, {inHg:0.00} inches");
 
+    /// <summary>
+    /// What Ctrl+B says once both altimeters are set. Pure so the suite can pin it. Two altimeters
+    /// set apart is either deliberate or a mistake, so both readings are spoken, never "both set".
+    /// </summary>
     internal static string BaroSetPhrase(double mainInHg, double stbyInHg)
     {
         static string P(double inHg) => BaroBothUnits(inHg);
@@ -195,10 +171,9 @@ public partial class CowsDA40Definition
         return $"Main altimeter {P(mainInHg)}. Standby altimeter {P(stbyInHg)}.";
     }
 
-    private static (bool isValid, string message) ValidateBaroEntry(string text)
+    internal static (bool isValid, string message) ValidateBaroEntry(string text)
     {
-        if (!double.TryParse(text, System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out double value))
+        if (!Utils.NumberParsing.TryParseTyped(text, out double value))
         {
             return (false, "Enter a number.");
         }
@@ -241,8 +216,7 @@ public partial class CowsDA40Definition
     /// this is the same convenience Ctrl+B is for the altimeters, not a replacement for
     /// the bezel. Both radios are in ONE window, the Ctrl+B shape: a box per radio, seeded
     /// with its current standby, Enter or that box's Set writes that radio alone, and
-    /// Set all writes both. It was two windows in a row, NAV 1 then NAV 2, while the guide
-    /// already said one; the PMDG 737 and iFly set both NAV radios in one window too.
+    /// Set all writes both, in one window as on the PMDG 737 and iFly.
     ///
     /// The window stays open after a Set and carries Swap NAV 1 and Swap NAV 2, the Radios
     /// panel's own swaps, so a standby can be set and made active without leaving it: tune,
@@ -348,8 +322,10 @@ public partial class CowsDA40Definition
     /// green" would be a second, worse answer to the same question.
     /// </summary>
     private void Add(List<string> bits, SimConnectManager simConnect, string varKey, string label)
+        => AddValue(bits, varKey, ReadNow(simConnect, varKey), label);
+
+    private void AddValue(List<string> bits, string varKey, double? value, string label)
     {
-        double? value = ReadNow(simConnect, varKey);
         if (value is null) return;
 
         string text = TryGetDisplayOverride(varKey, value.Value, out string rendered)
@@ -432,13 +408,11 @@ public partial class CowsDA40Definition
                 announcer.AnnounceImmediate("Fixed gear");
                 return true;
 
-            // ---------- F: fuel ----------
             // ---------- F: how much fuel is in the tanks ----------
             //
-            // ⚠️ F AND SHIFT+F USED TO BE THE SAME CASE, so both keys said the same
-            // sentence and one of the two was wasted. On an airliner they are pounds and
-            // kilograms; this aeroplane is fuelled in volume, so the second key answers a
-            // different QUESTION instead - see ReadFuelInfo below.
+            // On an airliner F and Shift+F are pounds and kilograms; this aeroplane is fuelled
+            // in volume, so the second key answers a different question (DA40A-18): see
+            // ReadFuelInfo below.
             case HotkeyAction.ReadFuelQuantity:
             {
                 double? leftOpt = ReadNow(simConnect, "DA40_FUEL_MAIN_ACTUAL");
@@ -615,8 +589,7 @@ public partial class CowsDA40Definition
 
             // ---------- Shift+P: the engine's temperatures ----------
             //
-            // Beside P (RPM) and E (power); Shift+O until main gave it to the Volanta window.
-            // O still reads the OUTSIDE air temperature. The Austro is
+            // Beside P (RPM) and E (power). O reads the OUTSIDE air temperature. The Austro is
             // liquid-cooled and geared, so it has coolant and gearbox temperatures that no
             // air-cooled Lycoming has - and on a diesel the coolant temperature is the one
             // that limits climb power on a hot day.
@@ -668,12 +641,9 @@ public partial class CowsDA40Definition
                 Add(bits, simConnect, "DA40_ELEC_BUS_MAIN_VOLT", "Bus");
                 Add(bits, simConnect, "DA40_ELEC_DISP_AMPS", "Amps");
 
-                // ⚠️ A WINDOW, NOT ONE UTTERANCE. Fourteen readings spoken end to end is a
-                // sighted pilot's single look turned into a paragraph no part of which can
-                // be re-heard. The pilot's ruling: "output alt plus s should open up a
-                // little refreshing window, all that in one go might be hard for some
-                // users." The ROWS are unchanged - same keys, same display overrides, so a
-                // value here can never disagree with the panel showing it.
+                // A window, not one utterance: no part of fourteen readings spoken end to end can
+                // be re-heard. The rows use the same keys and display overrides, so a value here
+                // can never disagree with the panel showing it.
                 //
                 // The reading is rebuilt on each tick from the live cache, so the window
                 // keeps up with the engine rather than freezing what it said on opening.
@@ -693,10 +663,8 @@ public partial class CowsDA40Definition
 
             // ---------- Alt+E: the CAS messages ----------
             //
-            // The E/WD key, and the G1000's CAS window is what this aeroplane has instead. The
-            // hotkey guide has listed it since the display window was built, and nothing
-            // answered it: the CAS watcher spoke each message as it came and went, but there
-            // was no way to ask what stands now. Read from the watcher's last scrape.
+            // The E/WD key, and the G1000's CAS window is what this aeroplane has instead: what
+            // stands now, read from the CAS watcher's last scrape.
             case HotkeyAction.ReadDisplayUpperECAM:
                 announcer.AnnounceImmediate(Cas.DescribeCurrentMessages());
                 return true;
@@ -709,44 +677,8 @@ public partial class CowsDA40Definition
             // reversion to standbys is the one moment a pilot needs all four at once and
             // has no G1000 to read them from.
             case HotkeyAction.ReadDisplayISIS:
-            {
-                var bits = new List<string>();
-
-                // ⚠️ NOT DA40_STBY_AIRSPEED / DA40_STBY_ALTITUDE. Those read the very same
-                // SimVars as DA40_AIRSPEED and INDICATED_ALTITUDE - the standby ASI and
-                // altimeter share the pitot-static system with the G1000 on this aeroplane
-                // - and those two are ALREADY in the continuous batch. Promoting the
-                // standby copies as well would put two keys with one SimVar name into a
-                // batch that sorts by name, which shifts every later variable's slot.
-                // Spelled out here because neither key carries a unit or a display
-                // override: through Add() they read "Standby airspeed 0, altitude 29.1".
-                if (ReadNow(simConnect, "DA40_AIRSPEED") is double ias)
-                    bits.Add(FormattableString.Invariant($"Standby airspeed {ias:0} knots"));
-                if (ReadNow(simConnect, "INDICATED_ALTITUDE") is double alt)
-                    bits.Add(FormattableString.Invariant($"altitude {alt:0} feet"));
-                Add(bits, simConnect, "DA40_STBY_COMPASS", "compass");
-
-                double? pitch = ReadNow(simConnect, "DA40_STBY_GYRO_PITCH");
-                double? bank = ReadNow(simConnect, "DA40_STBY_GYRO_BANK");
-                if (pitch is not null && bank is not null)
-                {
-                    // Sign, not a bare number: "minus three" is not an attitude.
-                    bits.Add($"attitude {Math.Abs(pitch.Value):0} degrees nose " +
-                             (pitch.Value >= 0 ? "up" : "down") +
-                             $", {Math.Abs(bank.Value):0} degrees bank " +
-                             (Math.Abs(bank.Value) < 1 ? "level" : bank.Value > 0 ? "right" : "left"));
-                }
-
-                // A CAGED or TOPPLED gyro is the whole point of reading it - the
-                // instrument is showing something that is not the aeroplane's attitude.
-                if (ReadNow(simConnect, "DA40_STBY_GYRO_CAGED") is > 0.5) bits.Add("gyro CAGED");
-                if (ReadNow(simConnect, "DA40_STBY_GYRO_TOPPLE") is > 0.5) bits.Add("gyro TOPPLED");
-
-                announcer.AnnounceImmediate(bits.Count == 0
-                    ? "Standby instruments not available yet"
-                    : string.Join(", ", bits) + ".");
+                announcer.AnnounceImmediate(StandbyInstrumentsReadout(key => ReadNow(simConnect, key)));
                 return true;
-            }
 
             // ---------- X: squawk ----------
             case HotkeyAction.ReadSquawkCode:
@@ -772,13 +704,10 @@ public partial class CowsDA40Definition
                 return true;
             }
 
-            // ---------- W: weight ----------
-            // Ctrl+W. Answered from the standing once-a-second GPS frame, so it is instant and
-            // costs no round trip - and the SAME data drives the automatic passing call, so the
-            // key and the call can never disagree about which waypoint is active.
-            // D and Shift+D. Both were DEAD on this aeroplane - handled by the Airbuses, the
-            // Boeings and the HS787 and by nothing on a Diamond - which is the same class of
-            // gap Ctrl+W turned out to be.
+            // ---------- D, Shift+D and Ctrl+W: destination, top of descent, waypoint ----------
+            // Answered from the standing once-a-second GPS frame, so they are instant and cost no
+            // round trip - and the SAME data drives the automatic passing call, so the key and
+            // the call can never disagree about which waypoint is active.
             case HotkeyAction.ReadDistanceToDest:
                 announcer.AnnounceImmediate(ComposeDestinationReadout());
                 return true;
@@ -851,9 +780,36 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// A barometric setting in BOTH units. ATIS gives one or the other depending where you
-    /// are, and converting in your head while flying is not the pilot's job.
+    /// What Alt+I says: the four standby instruments, from <paramref name="read"/> (the cache, by
+    /// variable key).
     /// </summary>
+    internal string StandbyInstrumentsReadout(Func<string, double?> read)
+    {
+        var bits = new List<string>();
+
+        // The airspeed is one SimVar for both indicators, batched as DA40_AIRSPEED: DA40_STBY_AIRSPEED
+        // must stay out of the batch (VAR-7). The altitude is the standby altimeter's own needle,
+        // which follows the standby subscale; INDICATED_ALTITUDE follows the G1000's.
+        if (read("DA40_AIRSPEED") is double ias)
+            bits.Add(FormattableString.Invariant($"Standby airspeed {ias:0} knots"));
+        AddValue(bits, "DA40_STBY_ALTITUDE", read("DA40_STBY_ALTITUDE"), "altitude");
+        AddValue(bits, "DA40_STBY_COMPASS", read("DA40_STBY_COMPASS"), "compass");
+
+        if (read("DA40_STBY_GYRO_PITCH") is double pitch && read("DA40_STBY_GYRO_BANK") is double bank)
+        {
+            // ⚠️ The gyro's pitch is nose-up positive, its bank LEFT-positive, like PLANE BANK DEGREES
+            // (see BuildStandbyVariables).
+            bits.Add($"attitude {Math.Abs(pitch):0} degrees nose {(pitch >= 0 ? "up" : "down")}, " +
+                     $"{Math.Abs(bank):0} degrees bank {(Math.Abs(bank) < 1 ? "level" : bank > 0 ? "left" : "right")}");
+        }
+
+        // Caged or toppled, the horizon is not showing the aeroplane's attitude.
+        if (read("DA40_STBY_GYRO_CAGED") is > 0.5) bits.Add("gyro CAGED");
+        if (read("DA40_STBY_GYRO_TOPPLE") is > 0.5) bits.Add("gyro TOPPLED");
+
+        return bits.Count == 0 ? "Standby instruments not available yet" : string.Join(", ", bits) + ".";
+    }
+
     /// <summary>
     /// An altimeter setting, LEADING with the unit the pilot set on the G1000.
     ///
@@ -876,16 +832,11 @@ public partial class CowsDA40Definition
     /// <summary>
     /// Reads a variable straight from the cache. Readout hotkeys must answer immediately -
     /// a hotkey that silently queues a request and says nothing looks exactly like a
-    /// broken key, which is what flaps and baro did before this file existed.
+    /// broken key.
     ///
-    /// The argument is an MSFSBA VARIABLE KEY, never a SimVar name. The cache is written
-    /// as lastVariableValues[varKey], so looking up "FUEL TANK LEFT MAIN QUANTITY" or
-    /// "KOHLSMAN SETTING HG:1" misses however correct the name is. Every readout here once
-    /// did exactly that, and the old "?? 0" then turned the miss into a reading: a full
-    /// aeroplane reported "0 hectopascals" and "0.0 gallons".
-    ///
-    /// It returns null rather than 0 for the same reason. A missing reading and a genuine
-    /// zero are different facts, and only the caller knows how to say which it has.
+    /// The argument is an MSFSBA VARIABLE KEY, never a SimVar name (DA40S-1). It returns null
+    /// rather than 0 for a miss: a missing reading and a genuine zero are different facts, and
+    /// only the caller knows how to say which it has.
     /// </summary>
     private static double? ReadNow(SimConnectManager simConnect, string key)
         => simConnect.GetCachedVariableValue(key);
@@ -932,7 +883,7 @@ public partial class CowsDA40Definition
             _engineGlance.FormClosed += (_, _) => _engineGlance = null;
         }
 
-        // Not owned by BA's main window: owned, it came up over BA rather than over the sim.
+        // Not owned by BA's main window: owned, it comes up over BA rather than over the sim.
         _engineGlance.ShowForm();
     }
 
@@ -954,9 +905,8 @@ public partial class CowsDA40Definition
     /// published arc still reports its arc, because the arc IS the reading a sighted pilot
     /// takes.
     ///
-    /// ⚠️ BOTH VARIANTS' KEYS ARE LISTED AND THE MISSING ONES SIMPLY DO NOT ADD A ROW. That
-    /// is how the spoken form worked and it is why one list serves the Austro and the
-    /// Lycoming without a variant test here.
+    /// Both variants' keys are listed and the missing ones simply do not add a row, so one list
+    /// serves the Austro and the Lycoming.
     /// </summary>
     internal List<string> EngineGlanceRows(SimConnectManager simConnect)
     {

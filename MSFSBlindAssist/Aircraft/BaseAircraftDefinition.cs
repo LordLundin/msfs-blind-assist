@@ -1129,6 +1129,9 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     /// <inheritdoc />
     public virtual bool PlaysOwnTakeoffSpeedCallouts => false;
 
+    /// <summary>Default: the airliner pair, 80 and 100 knots.</summary>
+    public virtual Services.TakeoffRollCallouts.Profile TakeoffRollSpeedCalls => Services.TakeoffRollCallouts.Default;
+
     public virtual string? StockComTuningRefusal => null;
 
     /// <inheritdoc />
