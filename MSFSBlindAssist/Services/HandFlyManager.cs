@@ -31,6 +31,12 @@ public class HandFlyManager : IDisposable
     // Announcements (if feedback mode includes them) still fire — only the tone is muted.
     private bool audioSuppressedByVG = false;
 
+    // The slip sound: its own switch, independent of the feedback mode, and NOT muted with the
+    // tone by SuppressAudio, since a hiss cannot be mistaken for a guidance tone.
+    private SlipSound? slipSound;
+    private bool slipSoundEnabled;
+    private double slipSoundVolume;
+
     // Heading and VS monitoring settings
     private bool monitorHeading;
     private bool monitorVerticalSpeed;
@@ -57,6 +63,7 @@ public class HandFlyManager : IDisposable
     public bool IsActive => isActive;
     public bool MonitorHeading => monitorHeading;
     public bool MonitorVerticalSpeed => monitorVerticalSpeed;
+    public bool MonitorSlip => slipSoundEnabled;
 
     /// <summary>
     /// True while this manager is actually SPEAKING attitude callouts. Note this is
@@ -87,6 +94,8 @@ public class HandFlyManager : IDisposable
         monitorHeading = settings.HandFlyMonitorHeading;
         monitorVerticalSpeed = settings.HandFlyMonitorVerticalSpeed;
         announcementIntervalMs = settings.HandFlyAnnouncementIntervalMs;
+        slipSoundEnabled = settings.HandFlySlipSoundEnabled;
+        slipSoundVolume = settings.HandFlySlipSoundVolume;
     }
 
     /// <summary>
@@ -139,6 +148,8 @@ public class HandFlyManager : IDisposable
                 }
             }
 
+            UpdateSlipSound();
+
             announcer.AnnounceImmediate("Hand fly mode active");
             Log.Debug("Services", "Activated");
         }
@@ -146,6 +157,7 @@ public class HandFlyManager : IDisposable
         {
             // Deactivating - stop audio
             StopAudio();
+            UpdateSlipSound();
 
             announcer.AnnounceImmediate("Hand fly mode off");
             Log.Debug("Services", "Deactivated");
@@ -243,6 +255,32 @@ public class HandFlyManager : IDisposable
 
                 Log.Debug("Services", $"Bank: {currentBank:F1}° → {announcement}");
             }
+        }
+    }
+
+    /// <summary>
+    /// Moves the slip sound to the side the ball is on.
+    /// </summary>
+    /// <param name="ball">Ball position, -1 (full left) to +1 (full right); 0 on the ground</param>
+    public void ProcessSlipUpdate(double ball)
+    {
+        if (isActive) slipSound?.SetSlip(ball);
+    }
+
+    /// <summary>Starts, stops or re-levels the slip sound to match the mode and the settings.</summary>
+    private void UpdateSlipSound()
+    {
+        if (isActive && slipSoundEnabled)
+        {
+            bool starting = slipSound == null;
+            slipSound ??= new SlipSound();
+            slipSound.SetVolume(slipSoundVolume);
+            if (starting) slipSound.Start();
+        }
+        else
+        {
+            slipSound?.Dispose();
+            slipSound = null;
         }
     }
 
@@ -423,6 +461,7 @@ public class HandFlyManager : IDisposable
         {
             isActive = false;
             StopAudio();
+            UpdateSlipSound();
             HandFlyModeActiveChanged?.Invoke(this, false);
             Log.Debug("Services", "Reset");
         }
@@ -432,8 +471,12 @@ public class HandFlyManager : IDisposable
     /// Updates hand fly settings while active (can be called from settings form)
     /// </summary>
     public void UpdateSettings(HandFlyFeedbackMode newFeedbackMode, HandFlyWaveType newWaveType, double newVolume,
-        bool newMonitorHeading, bool newMonitorVerticalSpeed)
+        bool newMonitorHeading, bool newMonitorVerticalSpeed, bool newSlipSoundEnabled, double newSlipSoundVolume)
     {
+        slipSoundEnabled = newSlipSoundEnabled;
+        slipSoundVolume = newSlipSoundVolume;
+        UpdateSlipSound();
+
         feedbackMode = newFeedbackMode;
         waveType = newWaveType;
         volume = newVolume;
@@ -545,6 +588,8 @@ public class HandFlyManager : IDisposable
     public void Dispose()
     {
         StopAudio();
+        slipSound?.Dispose();
+        slipSound = null;
         GC.SuppressFinalize(this);
     }
 }

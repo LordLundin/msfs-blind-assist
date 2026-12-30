@@ -29,6 +29,13 @@ public class HandFlyPanel : UserControl, ISettingsPanel
     private CheckBox monitorHeadingCheckBox = null!;
     private CheckBox monitorVSCheckBox = null!;
 
+    private CheckBox slipSoundCheckBox = null!;
+    private Label slipVolumeLabel = null!;
+    private TrackBar slipVolumeTrackBar = null!;
+    private Label slipVolumeValueLabel = null!;
+    private Button testSlipButton = null!;
+    private TestTonePlayer testSlipPlayer = null!;
+
     private Label guidanceStyleLabel = null!;
     private ComboBox guidanceStyleCombo = null!;   // one tone or two (VisualGuidanceToneStyle, VG-34)
 
@@ -552,6 +559,57 @@ public class HandFlyPanel : UserControl, ISettingsPanel
             AccessibleDescription = "When enabled, the takeoff assist tone steers you along the runway centerline from touchdown until exit guidance takes over for the exit, after an autoland too, whenever a destination runway or a landing exit is set. It uses the takeoff assist tone, volume and steering settings above. The manual landing assist checkbox in the destination runway dialog is separate and adds the flare tones."
         };
 
+        // Slip sound. Placed last on the page but tabbed after the hand fly checkboxes.
+        slipSoundCheckBox = new CheckBox
+        {
+            Text = "Slip sound (a hiss on the side that needs rudder)",
+            Location = new Point(20, 950),
+            Size = new Size(550, 25),
+            AccessibleName = "Slip sound",
+            AccessibleDescription = "While hand fly mode is on and the aircraft is airborne, plays a hiss from behind you, on the side the slip ball is on. Press the rudder on that side until it goes silent. Best on headphones."
+        };
+
+        slipVolumeLabel = new Label
+        {
+            Text = "Slip sound volume:",
+            Location = new Point(20, 985),
+            Size = new Size(100, 20),
+            AccessibleName = "Slip sound volume Label"
+        };
+
+        slipVolumeTrackBar = new TrackBar
+        {
+            Location = new Point(120, 980),
+            Size = new Size(300, 45),
+            Minimum = 0,
+            Maximum = 100,
+            TickFrequency = 10,
+            AccessibleName = "Slip sound volume level",
+            AccessibleDescription = "Adjust the slip sound volume from 0 to 100 percent"
+        };
+        slipVolumeTrackBar.ValueChanged += (_, _) => slipVolumeValueLabel.Text = $"{slipVolumeTrackBar.Value}%";
+
+        slipVolumeValueLabel = new Label
+        {
+            Text = $"{slipVolumeTrackBar.Value}%",
+            Location = new Point(430, 985),
+            Size = new Size(40, 20),
+            AccessibleName = "Slip sound volume value",
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+
+        testSlipButton = new Button
+        {
+            Location = new Point(20, 1030),
+            Size = new Size(160, 35),
+            AccessibleDescription = "Play the slip sound on the right, then on the left"
+        };
+        testSlipPlayer = new TestTonePlayer(testSlipButton, ShowAudioError, "Slip Sound");
+        testSlipButton.Click += (_, _) => testSlipPlayer.Toggle(
+            StartTestSlip,
+            (sound, i) => ((SlipSound)sound).SetSlip(PanSweep[i]),
+            TestToneTicks);
+
         // Add controls to panel
         Controls.AddRange(new Control[]
         {
@@ -569,7 +627,8 @@ public class HandFlyPanel : UserControl, ISettingsPanel
             muteCenterlineCheckBox, steerTowardToneCheckBox, hardPanCheckBox,
             headingToneThresholdLabel, headingToneThresholdCombo,
             legacyTakeoffCheckBox, enableCalloutsCheckBox, autoActivateOnLineupCheckBox,
-            handFlyAutoActivateOnTakeoffCheckBox, rolloutCenterlineToneCheckBox
+            handFlyAutoActivateOnTakeoffCheckBox, rolloutCenterlineToneCheckBox,
+            slipSoundCheckBox, slipVolumeLabel, slipVolumeTrackBar, slipVolumeValueLabel, testSlipButton
         });
 
         // Make room for the tones row: everything from its row down moves down one row.
@@ -598,6 +657,11 @@ public class HandFlyPanel : UserControl, ISettingsPanel
         testToneButton.TabIndex = 9;
         monitorHeadingCheckBox.TabIndex = 10;
         monitorVSCheckBox.TabIndex = 11;
+        // The same index as the checkbox above: equal indexes tab in the order the controls were added.
+        slipSoundCheckBox.TabIndex = 11;
+        slipVolumeLabel.TabIndex = 11;
+        slipVolumeTrackBar.TabIndex = 11;
+        testSlipButton.TabIndex = 11;
         guidanceToneLabel.TabIndex = 12;
         guidanceToneCombo.TabIndex = 13;
         guidanceVolumeLabel.TabIndex = 14;
@@ -735,6 +799,14 @@ public class HandFlyPanel : UserControl, ISettingsPanel
         return tone;
     }
 
+    private AudioToneGenerator? StartTestSlip()
+    {
+        var sound = new SlipSound();
+        sound.SetVolume(slipVolumeTrackBar.Value / 100.0);
+        sound.Start();
+        return sound;
+    }
+
     /// <summary>One rate-limited step of the pitch demo: pitch sweeps to +10°, which under the
     /// tone's default mapping is 650 Hz — NOT the top of the range. The mapping runs to +20°
     /// (800 Hz) because hand fly is auto-activated at liftoff, where an airliner is already
@@ -783,6 +855,9 @@ public class HandFlyPanel : UserControl, ISettingsPanel
 
         monitorHeadingCheckBox.Checked = settings.HandFlyMonitorHeading;
         monitorVSCheckBox.Checked = settings.HandFlyMonitorVerticalSpeed;
+        slipSoundCheckBox.Checked = settings.HandFlySlipSoundEnabled;
+        slipVolumeTrackBar.Value = Math.Clamp((int)Math.Round(settings.HandFlySlipSoundVolume * 100), 0, 100);
+        slipVolumeValueLabel.Text = $"{slipVolumeTrackBar.Value}%";
 
         guidanceStyleCombo.SelectedIndex = Array.IndexOf(Enum.GetValues<VisualGuidanceToneStyle>(), settings.VisualGuidanceToneStyle) is int si and >= 0 ? si : 0;
         guidanceToneCombo.SelectedIndex = (int)settings.VisualGuidanceToneWaveform;
@@ -827,6 +902,8 @@ public class HandFlyPanel : UserControl, ISettingsPanel
         settings.HandFlyToneVolume = volumeTrackBar.Value / 100.0;
         settings.HandFlyMonitorHeading = monitorHeadingCheckBox.Checked;
         settings.HandFlyMonitorVerticalSpeed = monitorVSCheckBox.Checked;
+        settings.HandFlySlipSoundEnabled = slipSoundCheckBox.Checked;
+        settings.HandFlySlipSoundVolume = slipVolumeTrackBar.Value / 100.0;
 
         if (guidanceStyleCombo.SelectedIndex >= 0)
             settings.VisualGuidanceToneStyle = Enum.GetValues<VisualGuidanceToneStyle>()[guidanceStyleCombo.SelectedIndex];
@@ -856,6 +933,7 @@ public class HandFlyPanel : UserControl, ISettingsPanel
     public void OnLeaving()
     {
         testTonePlayer?.Stop();
+        testSlipPlayer?.Stop();
     }
 
     protected override void Dispose(bool disposing)
@@ -863,6 +941,7 @@ public class HandFlyPanel : UserControl, ISettingsPanel
         if (disposing)
         {
             testTonePlayer?.Dispose();
+            testSlipPlayer?.Dispose();
         }
         base.Dispose(disposing);
     }

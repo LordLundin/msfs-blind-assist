@@ -295,6 +295,12 @@ So a centred tone at the middle note is level flight with wings level. A tone si
 
 If you also turn on [Visual Guidance](approach-and-landing.md#visual-guidance) (Output Ctrl+V), the Hand Fly tone goes quiet so that you only hear Visual Guidance's tones. Hand Fly's spoken calls carry on. When Visual Guidance ends, the Hand Fly tone comes back.
 
+### The slip sound {#hand-fly-slip}
+
+The slip sound tells you when the aircraft needs rudder. It is a soft hiss from behind you, where the tail is, on the side the slip ball is on. The further out the ball is, the louder the hiss and the further round to that side it sits. Press the rudder on the side of the hiss until it goes silent. Silence means the ball is centred.
+
+It plays while Hand Fly mode is on and you are in the air, also while Visual Guidance is running. It is off by default: tick **Slip sound** on the **Hand Fly** tab of Settings. Use headphones to hear the direction best.
+
 ### What you will hear {#hand-fly-callouts}
 
 Depending on the feedback type you choose, Hand Fly speaks:
@@ -349,6 +355,8 @@ On the **Hand Fly** tab of the Settings window:
 - **Volume**: 0 to 100 percent, default 5 percent. The **Test Tone** button plays a sample with your settings so you can hear the note move; press it again to stop. The sample sweeps only part of the nose-up range, so it does not play the very highest note.
 - **Monitor Heading (announce heading changes at 1-second intervals)**: on by default.
 - **Monitor Vertical Speed (announce VS changes at 1-second intervals)**: off by default.
+- **Slip sound (a hiss on the side that needs rudder)**: off by default. See [The slip sound](#hand-fly-slip).
+- **Slip sound volume**: 0 to 100 percent, default 50 percent. **Test Slip Sound** plays it on the right and then on the left.
 - **Auto-activate Hand Fly on takeoff (deactivates Takeoff Assist)**: on by default.
 
 The same tab holds the Visual Guidance and Takeoff Assist tone settings; those are covered in their own sections.

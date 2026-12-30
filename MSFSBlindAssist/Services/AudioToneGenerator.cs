@@ -41,6 +41,11 @@ public class AudioToneGenerator : IDisposable
 
     private AudioOutputSession? session;
 
+    // A subclass's own stereo sound, built at the endpoint's mix rate on every (re)start; null
+    // for the ordinary tones. With one, the oscillator, pulse gate and panner are not built, so
+    // the tone commands (pitch, pan, volume, wave) do nothing: the source keeps its own state.
+    private readonly Func<int, ISampleProvider>? customSource;
+
     // Last commanded tone state, replayed by RebindTo onto a newly chosen device. Written
     // lock-free by the command methods and RE-READ lock-free by StartOnSessionLocked's
     // build/catch-up, so the single-writable ones are volatile; lastVolume is a double (C#
@@ -130,8 +135,17 @@ public class AudioToneGenerator : IDisposable
     /// call in this class a no-op — silent, never fatal. A Register that throws leaves
     /// `registered` false, which EnsureRegisteredLocked simply retries at the first Start.
     /// </summary>
-    public AudioToneGenerator(AudioOutputRouter? router = null)
+    public AudioToneGenerator(AudioOutputRouter? router = null) : this(router, null)
     {
+    }
+
+    /// <summary>For a subclass that plays its own stereo source through the same device
+    /// routing and recovery. The factory gets the endpoint's mix rate.</summary>
+    protected AudioToneGenerator(AudioOutputRouter? router, Func<int, ISampleProvider>? customSource)
+    {
+        // Before Register: from there on a sweep can reach this generator.
+        this.customSource = customSource;
+
         AudioOutputRouter? resolved = null;
         try
         {
@@ -437,6 +451,16 @@ public class AudioToneGenerator : IDisposable
             // handled by this method's own catch instead — Initialize failing raises nothing).
             // Cleanup detaches it again before the session is disposed.
             opened.Player.PlaybackStopped += OnPlaybackStopped;
+
+            if (customSource != null)
+            {
+                filterInChain = false;
+                opened.Player.Init(customSource(opened.MixSampleRate));
+                needsDevice = false; // after Init, before Play: see the tone path below
+                opened.Player.Play();
+                isPlaying = true;
+                return true;
+            }
 
             // The chain is built from a FRESH read of the commanded wave type, not from
             // StartLocked's parameter: OpenFor (a WASAPI enumerate plus an IAudioClient

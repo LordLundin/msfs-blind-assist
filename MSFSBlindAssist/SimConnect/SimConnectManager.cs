@@ -1206,6 +1206,13 @@ public partial class SimConnectManager
     /// </summary>
     private static int batchSetupCounter = 0;  // Track how many times this is called
 
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public struct HandFlySlipData
+    {
+        public double Ball;
+        public double OnGround;
+    }
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi, Pack = 1)]
     public struct SingleValue
     {

@@ -76,6 +76,7 @@ public sealed class TestTonePlayer : IDisposable
 
     private readonly Button _button;
     private readonly Action<string>? _onFailure;
+    private readonly string _subject;
 
     // Written and read ONLY on the UI thread (Toggle, Stop, and the marshalled AutoStop
     // delegate), so it needs no lock. The demo loop never touches it — it drives the local
@@ -88,10 +89,12 @@ public sealed class TestTonePlayer : IDisposable
     /// A settings panel with a status readout should write it there rather than open a dialog:
     /// the read-only status TextBox is in the tab order, so a screen-reader user can reach it
     /// again afterwards.</param>
-    public TestTonePlayer(Button button, Action<string>? onFailure = null)
+    /// <param name="subject">What the button tests, for a panel with more than one.</param>
+    public TestTonePlayer(Button button, Action<string>? onFailure = null, string subject = "Tone")
     {
         _button = button ?? throw new ArgumentNullException(nameof(button));
         _onFailure = onFailure;
+        _subject = subject;
         SetButtonState(playing: false);
 
         // The button is the only control that can stop a sounding audition, so losing it must
@@ -312,8 +315,8 @@ public sealed class TestTonePlayer : IDisposable
             return;
         }
 
-        _button.Text = playing ? "Stop Test" : "Test Tone";
-        _button.AccessibleName = playing ? "Stop test tone" : "Test tone";
+        _button.Text = playing ? "Stop Test" : $"Test {_subject}";
+        _button.AccessibleName = playing ? $"Stop test {_subject.ToLowerInvariant()}" : $"Test {_subject.ToLowerInvariant()}";
     }
 
     private void Report(string message)

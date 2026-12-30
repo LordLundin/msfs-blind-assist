@@ -214,7 +214,7 @@ public partial class SimConnectManager
     // ineffective anyway when activation runs inside SimConnect dispatch, where
     // SimConnectDispatchInProgress blocks WM_USER processing during the wait.
     public void StartHandFlyMonitoring(bool monitorHeading, bool monitorVerticalSpeed,
-        bool drainCancelledStreams = false)
+        bool monitorSlip, bool drainCancelledStreams = false)
     {
         if (!IsConnected || simConnect == null) return;
 
@@ -250,6 +250,21 @@ public partial class SimConnectManager
                 simConnect.RegisterDataDefineStruct<SingleValue>(vsDefId);
             }
 
+            if (monitorSlip)
+            {
+                var slipDefId = (DATA_DEFINITIONS)373;
+                SafelyClearDataDefinition(slipDefId,
+                    requestId: drainCancelledStreams ? (DATA_REQUESTS?)373 : null,
+                    delayMs: 50);
+                simConnect.AddToDataDefinition(slipDefId,
+                    "TURN COORDINATOR BALL", "position",
+                    SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+                simConnect.AddToDataDefinition(slipDefId,
+                    "SIM ON GROUND", "bool",
+                    SIMCONNECT_DATATYPE.FLOAT64, 0.0f, SIMCONNECT_UNUSED);
+                simConnect.RegisterDataDefineStruct<HandFlySlipData>(slipDefId);
+            }
+
             // Request continuous updates for pitch and bank at SIM_FRAME rate
             simConnect.RequestDataOnSimObject((DATA_REQUESTS)327,
                 (DATA_DEFINITIONS)GetVariableDataDefinition("PLANE_PITCH_DEGREES"),
@@ -283,7 +298,17 @@ public partial class SimConnectManager
                     SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0);
             }
 
-            Log.Debug("SimConnect", $"Hand fly mode monitoring started (Heading: {monitorHeading}, VS: {monitorVerticalSpeed})");
+            // Request slip ball monitoring if enabled
+            if (monitorSlip)
+            {
+                simConnect.RequestDataOnSimObject((DATA_REQUESTS)373,
+                    (DATA_DEFINITIONS)373,
+                    SIMCONNECT_OBJECT_ID_USER,
+                    SIMCONNECT_PERIOD.SIM_FRAME,
+                    SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0);
+            }
+
+            Log.Debug("SimConnect", $"Hand fly mode monitoring started (Heading: {monitorHeading}, VS: {monitorVerticalSpeed}, Slip: {monitorSlip})");
         }
         catch (Exception ex)
         {
@@ -320,6 +345,13 @@ public partial class SimConnectManager
             // Stop vertical speed monitoring (372)
             simConnect.RequestDataOnSimObject((DATA_REQUESTS)372,
                 (DATA_DEFINITIONS)372,
+                SIMCONNECT_OBJECT_ID_USER,
+                SIMCONNECT_PERIOD.NEVER,
+                SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0);
+
+            // Stop slip ball monitoring (373)
+            simConnect.RequestDataOnSimObject((DATA_REQUESTS)373,
+                (DATA_DEFINITIONS)373,
                 SIMCONNECT_OBJECT_ID_USER,
                 SIMCONNECT_PERIOD.NEVER,
                 SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0);

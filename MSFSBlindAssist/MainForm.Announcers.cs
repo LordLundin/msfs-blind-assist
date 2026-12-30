@@ -960,6 +960,13 @@ public partial class MainForm
             return true;
         }
 
+        // Handle hand fly mode slip ball updates
+        if (e.VarName == "HAND_FLY_SLIP" && handFlyManager.IsActive)
+        {
+            handFlyManager.ProcessSlipUpdate(e.Value);
+            return true;
+        }
+
         // Handle visual guidance position updates
         // Handle visual guidance position updates (AIRCRAFT_POSITION struct)
         if (e.VarName == "VISUAL_GUIDANCE_POSITION" && visualGuidanceManager.IsActive && e.PositionData != null)

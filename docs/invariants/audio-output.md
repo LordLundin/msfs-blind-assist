@@ -58,3 +58,11 @@ The text is verbatim from CLAUDE.md as of `1f37801a`; a trailing "→ doc" point
 ## AUD-14
 
 - The Test Tone audition sweep must reach BOTH channels at every duration used (20/40/60 ticks, via the shared `TestTonePan.FullCycle`) — the old per-panel `sin(i*0.15)` never went negative over 20 ticks, so a dead left driver passed the one control built to catch it; the defect was duration-dependent, so pin every length, not one. → [audio.md](../audio.md)
+
+## AUD-15
+
+- `SlipSound` (hand fly's slip indicator) plays a hiss from behind, on the side the slip ball is on, which is the rudder to press. `TURN COORDINATOR BALL` in the unit "position" runs from -1 (ball full left) to +1 (full right). It is silent when the ball is centred, on the ground (every taxi turn moves the ball) and when the sim stops sending.
+- It is noise and not a tone, for two reasons: broadband sound is easier to place by ear, and it cannot be mistaken for the attitude or guidance tones. That is why `HandFlyManager.SuppressAudio`, which exists because hand fly's tone sounds like visual guidance's ([VG-4]), leaves it playing.
+- It is not muted on the autopilot: hand fly's pitch and bank are not either, and hiding one of the three misleads (the owner, 2026-12-25).
+- Its switch (`HandFlySlipSoundEnabled`) is independent of the hand fly feedback mode: a pilot on spoken pitch and bank may still want it.
+- It is binaural (`BinauralLoopProvider`): the far ear hears it later, quieter and duller. "Behind" is a colour filter only, since the ear differences are the same in front and behind. It is an `AudioToneGenerator` with a source of its own, so the device routing rules above cover it.

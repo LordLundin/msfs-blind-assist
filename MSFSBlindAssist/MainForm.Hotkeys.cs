@@ -663,7 +663,8 @@ public partial class MainForm
         if (isActive)
         {
             // Start monitoring pitch, bank, and optionally heading/VS
-            simConnectManager.StartHandFlyMonitoring(handFlyManager.MonitorHeading, handFlyManager.MonitorVerticalSpeed);
+            simConnectManager.StartHandFlyMonitoring(handFlyManager.MonitorHeading, handFlyManager.MonitorVerticalSpeed,
+                handFlyManager.MonitorSlip);
 
             // Register global H, V, Q hotkeys for quick access during hand fly mode
             bool hotkeysRegistered = hotkeyManager.RegisterHandFlyHotkeys();

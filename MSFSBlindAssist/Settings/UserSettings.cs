@@ -104,6 +104,10 @@ public class UserSettings
         // per-second VS numbers on top are too verbose. Heading stays default-on.
         public bool HandFlyMonitorVerticalSpeed { get; set; } = false;
         public int HandFlyAnnouncementIntervalMs { get; set; } = 1000; // Configurable interval for heading/VS announcements
+        // Hiss from the side the slip ball is on. Independent of HandFlyFeedbackMode.
+        public bool HandFlySlipSoundEnabled { get; set; } = false;
+        // Higher than the tones' 5%: the recording's average level is far below a sine's.
+        public double HandFlySlipSoundVolume { get; set; } = 0.5;
 
         // Visual Guidance Settings
         // One tone by default (the owner, 2026-12-13); two tones stay a choice in the Hand Fly settings.

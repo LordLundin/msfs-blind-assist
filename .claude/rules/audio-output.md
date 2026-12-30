@@ -2,6 +2,8 @@
 paths:
   - "MSFSBlindAssist/Services/Audio*.cs"
   - "MSFSBlindAssist/Services/ProximityBeeper.cs"
+  - "MSFSBlindAssist/Services/SlipSound.cs"
+  - "tests/MSFSBlindAssist.Tests/**/*SlipSound*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*Audio*.cs"
   - "MSFSBlindAssist/Services/VisualGuidanceManager.cs"
   - "MSFSBlindAssist/Forms/Settings/TestTone*.cs"
@@ -32,3 +34,4 @@ Loaded when Claude reads matching code. Background: docs/audio.md. Full text of 
 - [AUD-12] `RegisterEndpointNotificationCallback` is not `PreserveSig`: a refusal throws a `COMException`. Never narrow the constructor's catch around it, or `Shared`'s `Lazy` caches the failure and silences every guidance tone for the session. Full: docs/invariants/audio-output.md#aud-12
 - [AUD-13] `VisualGuidanceManager` re-arms its tone pair on `NeedsDevice` (watching BOTH tones), never on `!IsPlaying`, once per outage (`toneReArmSpent`); `StartTonesIfNeeded` must keep a tone whose Start failed, never dispose or null it, since it is the router's retry set. Full: docs/invariants/audio-output.md#aud-13
 - [AUD-14] The Test Tone audition sweep must reach both channels at every duration used (20/40/60 ticks, via the shared `TestTonePan.FullCycle`), or a dead left driver passes; pin every length, not one. Full: docs/invariants/audio-output.md#aud-14
+- [AUD-15] `SlipSound` plays on the side the ball is on (the rudder to press), silent when centred or on the ground, but not on autopilot (hand fly's pitch and bank go on there too); it is noise, never a tone, so visual guidance's mute of the hand fly tone leaves it playing, and it has its own switch, not the feedback mode's. Full: docs/invariants/audio-output.md#aud-15

@@ -775,6 +775,18 @@ public partial class SimConnectManager
                 });
                 break;
 
+            case (DATA_REQUESTS)373: // Hand Fly Mode - Slip ball
+                HandFlySlipData handFlySlipData = (HandFlySlipData)data.dwData[0];
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "HAND_FLY_SLIP",
+                    // -1 full left to +1 full right. Centred on the ground: every taxi turn moves the
+                    // ball. Not on the autopilot: hand fly's pitch and bank go on there too.
+                    Value = handFlySlipData.OnGround != 0 ? 0.0 : handFlySlipData.Ball,
+                    Description = ""
+                });
+                break;
+
             case (DATA_REQUESTS)505: // Visual Guidance - Consolidated Data
                 VisualGuidanceData vgData = (VisualGuidanceData)data.dwData[0];
 

@@ -223,7 +223,8 @@ public partial class MainForm
         // and re-register live SIM_FRAME streams for nothing.
         bool handFlyMonitorFlagsChanged = handFlyManager != null &&
             (handFlyManager.MonitorHeading != settings.HandFlyMonitorHeading ||
-             handFlyManager.MonitorVerticalSpeed != settings.HandFlyMonitorVerticalSpeed);
+             handFlyManager.MonitorVerticalSpeed != settings.HandFlyMonitorVerticalSpeed ||
+             handFlyManager.MonitorSlip != settings.HandFlySlipSoundEnabled);
 
         // Update HandFlyManager if it's active
         handFlyManager?.UpdateSettings(
@@ -231,7 +232,9 @@ public partial class MainForm
             settings.HandFlyWaveType,
             settings.HandFlyToneVolume,
             settings.HandFlyMonitorHeading,
-            settings.HandFlyMonitorVerticalSpeed);
+            settings.HandFlyMonitorVerticalSpeed,
+            settings.HandFlySlipSoundEnabled,
+            settings.HandFlySlipSoundVolume);
 
         // Re-register the SimConnect streams to match the new heading/VS choices.
         // StartHandFlyMonitoring only registers the heading/VS requests whose flag
@@ -250,7 +253,7 @@ public partial class MainForm
             // SimConnect dispatch, so the pump can actually process WM_USER.
             simConnectManager.StartHandFlyMonitoring(
                 settings.HandFlyMonitorHeading, settings.HandFlyMonitorVerticalSpeed,
-                drainCancelledStreams: true);
+                settings.HandFlySlipSoundEnabled, drainCancelledStreams: true);
         }
 
         // Taxi Guidance / Docking — moved verbatim from the retired TaxiGuidanceOptionsMenuItem_Click.

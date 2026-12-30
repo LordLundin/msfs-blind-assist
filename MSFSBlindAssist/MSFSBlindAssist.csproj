@@ -136,6 +136,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Hand fly's slip sound (Services/SlipSound.cs). -->
+    <EmbeddedResource Include="Resources\rudder-slip-loop.wav" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- NuGet Packages -->
     <PackageReference Include="GeoTimeZone" Version="6.1.0" />
     <PackageReference Include="Markdig" Version="1.3.2" />
