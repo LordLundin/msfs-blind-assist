@@ -174,6 +174,18 @@ internal static class VisualGuidanceFlare
     }
 
     /// <summary>
+    /// How far above the level attitude a flare that holds off ends (VG-37), degrees: from the touchdown sink's attitude
+    /// (<paramref name="touchdownDescentDeg"/> under level) at the approach's airspeed to the profile's
+    /// <paramref name="aboveLevelDeg"/> once <paramref name="fullLoss"/> of that speed has gone. An aircraft whose speed
+    /// does not go (the power left on) so keeps settling at the touchdown sink; asked level flight, it never lands.
+    /// </summary>
+    public static double HoldOffAboveLevelDeg(double aboveLevelDeg, double touchdownDescentDeg, double approachKt, double nowKt, double fullLoss)
+    {
+        double lost = approachKt > 0 && fullLoss > 0 && double.IsFinite(nowKt) ? Math.Clamp((1.0 - nowKt / approachKt) / fullLoss, 0.0, 1.0) : 0.0;
+        return -touchdownDescentDeg + (aboveLevelDeg + touchdownDescentDeg) * lost;
+    }
+
+    /// <summary>
     /// The least sink the flare wants at this wheel height, fpm + down (VG-27, 2026-12-14): the touchdown sink on the
     /// ground, rising with the height over <paramref name="tauS"/> to at most <paramref name="capFpm"/>. An aircraft
     /// floating or ballooning above the runway is asked back down at it: 450 fpm from 80 ft, 270 at 20 ft, 210 at 10 ft.

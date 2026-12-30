@@ -865,6 +865,20 @@ public partial class SimConnectManager
                     Description = ""
                 });
 
+                // The aircraft's own vertical speed and its airspeed, before AGL as the rest (VG-37, VG-38).
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_VERTICAL_VELOCITY",
+                    Value = vgData.VerticalVelocityFpm,
+                    Description = ""
+                });
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_AIRSPEED",
+                    Value = vgData.IndicatedAirspeedKnots,
+                    Description = ""
+                });
+
                 // AGL last — its handler triggers ProcessUpdate() with all the above already
                 // applied to this frame's caches.
                 SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
