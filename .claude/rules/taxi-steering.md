@@ -4,6 +4,8 @@ paths:
   - "MSFSBlindAssist/Navigation/GuidanceGeometry.cs"
   - "MSFSBlindAssist/Navigation/RunwayLineupTarget.cs"
   - "MSFSBlindAssist/Navigation/RouteStartTurnCue.cs"
+  - "MSFSBlindAssist/Navigation/RunwayEntryExtension.cs"
+  - "tests/MSFSBlindAssist.Tests/**/*RunwayEntryExtension*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*GuidanceGeometry*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*Lineup*.cs"
   - "MSFSBlindAssist/Services/TaxiGuidanceManager.Rollout.cs"

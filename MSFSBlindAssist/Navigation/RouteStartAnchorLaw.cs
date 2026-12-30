@@ -30,4 +30,16 @@ public static class RouteStartAnchorLaw
     /// <summary>Whether a node ahead at <paramref name="aheadMetres"/> replaces a nearest node behind at <paramref name="nearestMetres"/>.</summary>
     public static bool Prefer(double nearestMetres, double aheadMetres)
         => aheadMetres <= nearestMetres + AheadExtraMetres;
+
+    /// <summary>
+    /// Whether a route with no clearance starts at the nearest node although a node lies ahead: the one
+    /// ahead is a far start (<see cref="RouteStartGate.FAR_START_WARN_M"/>) and not nearly as close. The tone
+    /// can only point straight at a start node, so ESGG 2026-12-26 led from the stands at a node 224 m away
+    /// across the apron while a mapped stand lead-in lay 40 m behind the nose. Never for a nearest node that is
+    /// a far start itself: that only swaps one straight line for another. ENAT Parking 21 to 29 was refused,
+    /// the way to the node ahead crossing runway 11, and swapped it became a route across 97 m of grass.
+    /// </summary>
+    public static bool NearestReplacesFarAhead(double nearestMetres, double aheadMetres)
+        => nearestMetres <= RouteStartGate.FAR_START_WARN_M
+           && aheadMetres > RouteStartGate.FAR_START_WARN_M && !Prefer(nearestMetres, aheadMetres);
 }

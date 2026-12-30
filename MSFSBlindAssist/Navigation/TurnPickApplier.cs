@@ -365,7 +365,7 @@ internal static class TurnPickApplier
             foreach (var edge in edges)
             {
                 int v = edge.ToNodeId;
-                if (!Named(edge.TaxiwayName, name) || v == a || blocked.Contains(v)) continue;
+                if (!Named(edge, name) || v == a || blocked.Contains(v)) continue;
 
                 List<int> connection;
                 if (u == a) connection = new List<int> { a };
@@ -407,7 +407,7 @@ internal static class TurnPickApplier
         var last = first;
         while (past < TurnShape.WalkPastJoinMeters && graph.Adjacency.TryGetValue(last.ToNodeId, out var next))
         {
-            var pick = next.Where(e => Named(e.TaxiwayName, name) && !visited.Contains(e.ToNodeId))
+            var pick = next.Where(e => Named(e,name) && !visited.Contains(e.ToNodeId))
                 .OrderBy(e => Math.Abs(Normalize(e.BearingDegrees - last.BearingDegrees)))
                 .FirstOrDefault();
             if (pick == null) break;
@@ -529,14 +529,14 @@ internal static class TurnPickApplier
             {
                 if (!graph.Adjacency.TryGetValue(queue.Dequeue(), out var edges)) continue;
                 foreach (var e in edges)
-                    if (Named(e.TaxiwayName, name) && e.ToNodeId != u && seen.Add(e.ToNodeId))
+                    if (Named(e,name) && e.ToNodeId != u && seen.Add(e.ToNodeId))
                         queue.Enqueue(e.ToNodeId);
             }
             return seen;
         }
 
         var arm = Reach(graph.Adjacency.TryGetValue(u, out var fromU)
-            ? fromU.Where(e => Named(e.TaxiwayName, name) && e.ToNodeId != v).Select(e => e.ToNodeId)
+            ? fromU.Where(e => Named(e,name) && e.ToNodeId != v).Select(e => e.ToNodeId)
             : Enumerable.Empty<int>());
         arm.ExceptWith(Reach(new[] { v }));
         return arm;
@@ -620,7 +620,7 @@ internal static class TurnPickApplier
         ProgressiveTerminator terminator, IReadOnlyList<string>? crossedTaxiways = null)
     {
         bool TouchesCrossed(int n) => crossedTaxiways is { Count: > 0 } && graph.Adjacency.TryGetValue(n, out var es)
-            && es.Any(e => crossedTaxiways.Any(c => Named(e.TaxiwayName, c)));
+            && es.Any(e => crossedTaxiways.Any(c => Named(e,c)));
 
         var dist = new Dictionary<int, double> { [v] = 0 };
         // Whether the walk to a node passed a crossed taxiway before reaching it, along the walk's own path.
@@ -637,7 +637,7 @@ internal static class TurnPickApplier
             if (!graph.Adjacency.TryGetValue(n, out var edges)) continue;
             foreach (var e in edges)
             {
-                if (!Named(e.TaxiwayName, name) || blocked.Contains(e.ToNodeId) || done.Contains(e.ToNodeId)) continue;
+                if (!Named(e,name) || blocked.Contains(e.ToNodeId) || done.Contains(e.ToNodeId)) continue;
                 double d = dist[n] + e.DistanceMeters;
                 if (d < dist.GetValueOrDefault(e.ToNodeId, double.MaxValue))
                 {
@@ -658,7 +658,7 @@ internal static class TurnPickApplier
         foreach (int n in order)   // settled nearest first
         {
             if (!ClearOfRunways(n) || !graph.Adjacency.TryGetValue(n, out var edges)
-                || !edges.Any(e => Named(e.TaxiwayName, terminator.Target)))
+                || !edges.Any(e => Named(e,terminator.Target)))
                 continue;
             if (crossedTaxiways is not { Count: > 0 } || crossedBefore[n]) return n;
             if (nearest == 0) nearest = n;
@@ -687,6 +687,8 @@ internal static class TurnPickApplier
         foreach (var s in route.Segments) ids.Add(s.ToNode.NodeId);
         return ids;
     }
+
+    private static bool Named(TaxiEdge edge, string name) => !string.IsNullOrEmpty(name) && edge.IsOn(name);
 
     private static bool Named(string? edgeName, string name)
         => !string.IsNullOrEmpty(name) && string.Equals(edgeName, name, StringComparison.OrdinalIgnoreCase);

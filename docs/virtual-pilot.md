@@ -47,6 +47,7 @@ tools/VirtualPilot/bin/x64/Release/net10.0-windows/VirtualPilot.exe <mode> [opti
 | `taxi` | per airport, K plans: gate → runway (lineup) and landing-exit vacate point → gate; each flown on the **shortest path** and again on an **ATC-style clearance** (the shortest route's taxiway names in order) |
 | `wrongturn` | follows a gate → runway route, then deliberately turns into a branch that leads to a runway hold line not on the route; the app must say "off route" first |
 | `missturn` | follows a route to the junction before a hold on the way, where the taxiway it came in on carries straight on off the route, and rolls straight on (once at 10 kt, once at 20 kt): the turn onto the hold's connector missed. Only where the hold node lies 25 to 150 m to the side of that taxiway. The app must answer with the off-route recalculation, not with a hold-short stop on the taxiway. `runall.sh` flies it with 40 plans per airport when named in its modes argument (it is not in the default set) |
+| `gatemiss` | per landing-exit → gate plan, three flights that follow the tone to within 150 m of the stand, then for ten seconds roll straight on, turn left or turn right, and follow the tone again for up to four minutes: `GATEMISS_ARRIVED`, `_NO_WAY` (told there is no mapped way back), `_CIRCLED`, `_NOT_ARRIVED`. `VP_LEGACY_GATEREJOIN=1` restores the silence before [RTE-47](invariants/taxi-position.md#rte-47) for an A/B. `VP_TURN_RADIUS=45` (any mode) flies an aircraft that cannot turn tighter than that many metres; unset, the pilot turns within about 20 m |
 | `rwystop` | a route loaded while stopped on a runway, midway across the widest gap between two exits, to a random gate, with and without a clearance. `VP_LEGACY_RWYSTART=1` and `VP_LEGACY_TURNSIDE=1` restore the older route start and opening turn for an A/B |
 | `missedexit` | per runway, two flights where the pilot rolled past the planned exit and vacated at the next one, then loaded the gate route with the clearance given for the planned exit. The flight that prompted it (VTBS 02R, 2026-11-18) vacated one exit EARLY, which this mode does not fly; that one is replayed with `--trace ICAO:from:…`. Where the two exits are 300 m or more apart, the same clearance is also loaded while still on the runway, 150 m past the planned exit (`MISSEDEXIT_RWY`) |
 | `all` | landings + taxi |
@@ -70,6 +71,10 @@ frame (speech, state changes, routes, the harness's view of the runway frame).
 
 `--trace ICAO:from:<lat>,<lon>,<heading>:<text in the gate's name>[:A,B,C]` loads a route where a real
 flight loaded it, with the clearance it had, taken from the taxi and router logs.
+
+`--trace ICAO:replay:<text in the gate's name>[:A,B,C]` with `VP_REPLAY=<file>` puts the positions, headings and
+speeds of a pilot's own `taxi_guidance.log` (from the last route loaded in that file) through today's guidance and
+prints what it would have said and played there. The aircraft flies as it did, not as the new words would have led it.
 
 **Which navdata.** `--sim fs2020|fs2024` (or `VP_SIM`) picks the simulator whose database is flown,
 found where the app finds it (`DatabasePathResolver`); `--db file` (or `VP_DB`) names a database by

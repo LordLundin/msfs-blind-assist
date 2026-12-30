@@ -557,7 +557,7 @@ This table lists common instructions and the step each becomes. The last rows ar
 
 The lists only contain taxiways that exist in your scenery's data. If ATC names a taxiway you cannot find:
 
-- Try the online names setting, if it is off. It fills in names your scenery leaves blank.
+- Try the online names setting, if it is off. It fills in names your scenery leaves blank. Where your scenery still uses an old name for a taxiway, BA also finds it by the current one, and reads the route back with the names in your clearance.
 - Check you have the right airport, and that your database was built after you installed this scenery.
 - Some default sceneries have fewer taxiways than the real airport. You may need to pick the nearest equivalent, or leave that taxiway out and let BA find the way from the step before it.
 
@@ -902,6 +902,8 @@ When the route ends more than 400 metres to the side of the runway, usually beca
 
 **"Could not compute a path onto taxiway A along the apron; route starts on A."** BA could not find its own way from your stand to the first taxiway, so the route begins on that taxiway. Taxi onto it carefully; the tone will guide you to it.
 
+**"Warning: no mapped way from here to the route. It begins 220 metres away, heading 220. The tone starts there."** The airport's data has no taxi line from where you are to the start of the route, so BA does not know what lies between. There is no steering tone on this stretch. Press Output Y to hear how far away the route begins now, and on which heading. When you are within about 50 metres you hear *"At the route. Follow the tone."*
+
 **"Your position isn't connected to the taxiway network. The first 40 metres to taxiway A aren't mapped."** Your stand, or the spot you are on, is not joined to the taxiways in the airport's data. BA will steer you straight across that unmapped stretch towards the start of the route, so check it is clear. A similar warning, *"Gate X isn't connected to the taxiway network you're on. The first N of the route aren't mapped."*, means the destination is the part that is cut off.
 
 **"Note: no left turn onto taxiway C was found here. The route keeps the charted turn."** You entered Left onto or Right onto, and BA found no way to make that turn, charted or off-chart. It kept the route it would have built with a Via step. Check the direction and the taxiway of that step, and with ATC if the turn really is possible. You hear the same note when the route includes an uncharted apron crossing.
@@ -1243,6 +1245,16 @@ A runway crossing you are cleared for stays cleared on the new route only where 
 
 Calculating a new route in the planner clears all of this.
 
+### Off route close to your stand {#off-route-near-stand}
+
+Within 200 metres of your stand, BA leads you back along the taxi lines around you:
+
+- *"Off route. Route changed. Now via 6. 650 metres to Gate 50."* There is a taxi line ahead of you that leads to the stand. Follow the tone: it may take you round the apron rather than straight back.
+- *"Off route. Turn right, back to taxiway 6."* Turn to the side it names, the same side as the tone, to come back to the line you left. You also hear it when you swing wide on the last turn into the stand.
+- *"Off route. No mapped way back to Gate 50 from here. The nearest taxi line is 40 metres away, heading 280. Tone off."* The airport data has no way from where you are pointing, so the tone stops instead of leading you over ground BA knows nothing about. BA keeps looking while you move, and says *"Follow the tone."* with the new route when it finds one. Output Y tells you where the nearest taxi line is now.
+
+While you are already coming back towards the route, BA says nothing. It does not know whether another aircraft is parked in the way: listen for the [ground traffic](ground-traffic.md) warnings.
+
 ### When BA cannot recalculate {#when-ba-cannot-recalculate}
 
 - *"Off route. Unable to recalculate."* BA could not find a route from where you are. Stop, check your position with Output Alt+Y, and plan a new route in the planner.
@@ -1486,6 +1498,8 @@ This is a reference list of every taxi guidance callout, grouped by when you hea
 | *"Route changed. Now via C, D, crossing runway 26R. 900 metres to Runway 27L."* | A new route from where you are. | Follow it; check it agrees with ATC. |
 | *"The left turn onto taxiway C was missed."* or *"... could not be kept."* | Added to "Route changed" when a picked turn is gone. | Check the new route against ATC. |
 | *"Runway 04L is a stop again."* | Added to "Route changed": the new route crosses a runway you were cleared across somewhere else, and stops you there. | Stop at that hold line; check with ATC. |
+| *"Off route. Turn right, back to taxiway 6."* | You left the route close to your stand. | Turn that way and follow the tone. |
+| *"Off route. No mapped way back to Gate 50 from here. The nearest taxi line is 40 metres away, heading 280. Tone off."* | No taxi line leads to the stand from where you are pointing. | Turn towards the line; Output Y repeats where it is. |
 | *"Off route. Unable to recalculate."* | No new route could be found. | Stop and plan a route. |
 | *"Off route. Could not follow clearance. Recalculated route too long. Continuing on original route."* | The new route would be a big detour, so it kept the old one. | Return to your route or plan a new one. |
 | *"Off route. Unable to recalculate. The way to Gate C 9 crosses runway 13."* | The only way crosses an unmapped runway. | Stop and ask ATC. |

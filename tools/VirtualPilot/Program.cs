@@ -62,6 +62,9 @@ if (Environment.GetEnvironmentVariable("VP_LEGACY_REVENTRY") == "1") TaxiGuidanc
 if (Environment.GetEnvironmentVariable("VP_LEGACY_RWYSTART") == "1") TaxiGuidanceManager.LegacyRunwayStartForHarness = true;
 if (Environment.GetEnvironmentVariable("VP_LEGACY_TURNSIDE") == "1") TaxiGuidanceManager.LegacyTurnSideForHarness = true;
 if (Environment.GetEnvironmentVariable("VP_LEGACY_LINEUPLEAD") == "1") TaxiGuidanceManager.LegacyLineupNoLeadForHarness = true;
+#if !OLDAPP
+if (Environment.GetEnvironmentVariable("VP_LEGACY_GATEREJOIN") == "1") TaxiGuidanceManager.LegacyGateRejoinForHarness = true;
+#endif
 #endif
 var logSink = new List<string>();
 bool captureLog = false;
@@ -186,6 +189,7 @@ foreach (var icao in airports)
         if (opt.Mode is "legends") RunLegEnds(w);
         if (opt.Mode is "crossthenhold") RunCrossThenHold(w);
         if (opt.Mode is "missturn") RunMissedHoldTurns(w);
+        if (opt.Mode is "gatemiss") RunGateMisses(w);
 #endif
     }
     catch (Exception ex) { Add(new Finding(icao, "HARNESS_EXCEPTION", "", ex.ToString().Split('\n')[0])); }
@@ -522,6 +526,133 @@ List<Finding> FlyWrongTurn(World w, TaxiPlan plan)
 // recalculation (MISSED_TURN_REROUTED: "Route changed", or "Off route." with why the route was
 // kept). A hold-short stop while the aircraft is still farther from the hold's runway than the
 // hold node is a stop on the wrong taxiway (MISSED_TURN_STOPPED_BEHIND_LINE).
+// ── Leaving the route close to the stand ─────────────────────────────────────
+// Per exit-to-gate plan: the pilot follows the tone to within 150 m of the stand, then for ten seconds
+// rolls straight on, or turns left, or turns right, and follows the tone again for up to four minutes. A
+// pilot told there is no way back stops there. What came of it:
+//   GATEMISS_ARRIVED      reached the stand
+//   GATEMISS_NO_WAY       told "No mapped way back", no tone
+//   GATEMISS_CIRCLED      not there after four minutes and turned round twice or more, following the tone
+//   GATEMISS_NOT_ARRIVED  not there either, without circling
+void RunGateMisses(World w)
+{
+    foreach (var (plan, kind) in PlanTaxis(w))
+    {
+        if (kind != "in") continue;
+        foreach (int side in new[] { 0, -1, 1 })
+        {
+            string what = plan.Describe + (side == 0 ? " [rolls straight on]" : side < 0 ? " [turns left]" : " [turns right]");
+            var fs = FlyGateMiss(w, plan, side, what);
+            if (fs == null) continue;
+            Codes("GATEMISS", w.Icao, what, fs);
+            taxis++;
+        }
+    }
+}
+
+List<Finding>? FlyGateMiss(World w, TaxiPlan plan, int side, string what)
+{
+    bool trace = depTraceFilter != null && what.Contains(depTraceFilter, StringComparison.OrdinalIgnoreCase);
+    if (depTraceFilter != null && !trace) return null;
+    var cap = new Cap(() => simNow);
+    var mgr = new TaxiGuidanceManager(cap);
+    try
+    {
+        if (plan.Load(mgr, provider, w, null) != null || mgr.RouteForHarness is not { Segments.Count: > 2 } route) return null;
+        var stand = route.Segments[^1].ToNode;
+        mgr.StartGuidance(settings); mgr.ConsumeStartHoldCue();
+        double lat = plan.StartLat, lon = plan.StartLon, hdg = plan.StartHeading, gs = 0, t = 0, holdWait = 0;
+        double missT = -1, turned = 0, off = 0, end = route.TotalDistanceMeters / 3 + 300;
+        var pilot = new PilotModel(hdg, 0);
+        bool noWay = false; string said = "";
+        while (t < end)
+        {
+            simNow = simNow.AddMilliseconds(100); t += 0.1;
+            if (mgr.State != TaxiGuidanceState.HoldShort) mgr.UpdatePosition(lat, lon, hdg, 0.0, gs);
+            var st = mgr.State;
+            float pan = mgr.SteeringToneForHarness.ObservedPan;
+            foreach (var a in cap.TakeNew())
+            {
+                if (trace && (missT >= 0 || a.Contains("oute"))) Console.WriteLine($"  {t,6:F1}s SPEAK {a}   [ac {lat:F6},{lon:F6} hdg {hdg:F0} gs {gs:F0} pan {pan:F2} stand {TaxiGraph.CalculateDistanceMeters(lat, lon, stand.Latitude, stand.Longitude):F0}m]");
+                if (missT >= 0 && a.Contains("No mapped way back")) noWay = true;
+                if (missT >= 0 && a.Contains("Off route")) said = "; said \"" + a + "\"";
+            }
+            if (st == TaxiGuidanceState.HoldShort && gs < 0.3) { holdWait += 0.1; if (holdWait > 2) { mgr.ContinuePastHoldShort(); holdWait = 0; } }
+            bool there = st is TaxiGuidanceState.Arrived or TaxiGuidanceState.LiningUp;
+            if (missT < 0)
+            {
+                if (there) return null;   // at the stand before it ever came within reach of the miss
+                if (st == TaxiGuidanceState.Taxiing && gs > 4
+                    && TaxiGraph.CalculateDistanceMeters(lat, lon, stand.Latitude, stand.Longitude) < 150) { missT = t; end = t + 240; }
+            }
+            else
+            {
+                off = Math.Max(off, w.OffPavementMetres(lat, lon));
+                string tail = $"{off:F0} m off the pavement at most, turned {turned:F0} degrees in all{said}";
+                if (there) return new() { new Finding(w.Icao, "GATEMISS_ARRIVED", what, $"after {t - missT:F0} s, {tail}") };
+                if (noWay && gs < 0.3) return new() { new Finding(w.Icao, "GATEMISS_NO_WAY", what, tail) };
+            }
+            double before = hdg;
+            if (missT >= 0 && t < missT + 10)
+            {
+                gs += Math.Clamp(9 - gs, -0.4, 0.15);
+                hdg = (hdg + side * 8 * 0.1 + 360) % 360;
+            }
+            else
+            {
+                double target = st == TaxiGuidanceState.HoldShort || noWay ? 0 : pilot.TaxiTarget(pan, cap);
+                pilot.Step(ref hdg, ref gs, pan, target, 0.1, holdHeading: null);
+                if (missT >= 0) turned += Geo.Norm(hdg - before);
+            }
+            (lat, lon) = Geo.Move(lat, lon, hdg, gs * 0.5144 * 0.1);
+        }
+        if (missT < 0) return null;
+        return new() { new Finding(w.Icao, Math.Abs(turned) >= 720 ? "GATEMISS_CIRCLED" : "GATEMISS_NOT_ARRIVED", what,
+            $"{TaxiGraph.CalculateDistanceMeters(lat, lon, stand.Latitude, stand.Longitude):F0} m from the stand after four minutes, {off:F0} m off the pavement at most, turned {turned:F0} degrees in all{said}") };
+    }
+    catch (Exception ex) { return new() { new Finding(w.Icao, "GATEMISS_EXCEPTION", what, ex.Message) }; }
+    finally { try { mgr.StopGuidance(); mgr.Dispose(); } catch { } }
+}
+
+// --trace ICAO:replay:<text in the gate's name>[:A,B,C] with VP_REPLAY=<part of a pilot's taxi_guidance.log>:
+// the recorded positions, headings and speeds through today's guidance: what it would have said and played there.
+void ReplayLog(World w, string gateText, List<string>? clearance)
+{
+    var line = new System.Text.RegularExpressions.Regex(@"^\S+ (\S+) .*lat=([\d.-]+),lon=([\d.-]+),hdg=([\d.]+),gs=([\d.]+),seg=");
+    var frames = new List<(TimeSpan T, double Lat, double Lon, double Hdg, double Gs)>();
+    foreach (var l in File.ReadLines(Environment.GetEnvironmentVariable("VP_REPLAY")!))
+    {
+        if (l.Contains("=== Guidance")) { frames.Clear(); continue; }   // the last route loaded
+        var m = line.Match(l);
+        if (!m.Success) continue;
+        double V(int i) => double.Parse(m.Groups[i].Value, CultureInfo.InvariantCulture);
+        frames.Add((TimeSpan.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), V(2), V(3), V(4), V(5)));
+    }
+    var gate = w.Parking.FirstOrDefault(p => p.ToString().Contains(gateText, StringComparison.OrdinalIgnoreCase)
+                                             && w.NodeNear(p.Latitude, p.Longitude, 100) != null);
+    if (gate == null || frames.Count == 0) { Console.WriteLine($"no gate matching \"{gateText}\", or no frames"); return; }
+    var cap = new Cap(() => simNow);
+    var mgr = new TaxiGuidanceManager(cap);
+    string? err = TaxiPlan.FromPosition(w, frames[0].Lat, frames[0].Lon, frames[0].Hdg, gate, clearance).Load(mgr, provider, w, null);
+    if (err != null) { Console.WriteLine("not loaded: " + err); return; }
+    mgr.StartGuidance(settings); mgr.ConsumeStartHoldCue();
+    var start = simNow; double lastShown = -10;
+    foreach (var f in frames)
+    {
+        simNow = start + (f.T - frames[0].T);
+        mgr.UpdatePosition(f.Lat, f.Lon, f.Hdg, 0.0, f.Gs);
+        foreach (var a in cap.TakeNew()) Console.WriteLine($"{f.T:hh\\:mm\\:ss\\.f} hdg {f.Hdg:F0} gs {f.Gs:F0} SPEAK {a}");
+        if ((f.T - frames[0].T).TotalSeconds - lastShown < 2 || f.Gs < 0.5) continue;
+        lastShown = (f.T - frames[0].T).TotalSeconds;
+        Console.WriteLine($"{f.T:hh\\:mm\\:ss\\.f} hdg {f.Hdg:F0} gs {f.Gs:F0} seg {mgr.SegmentIndexForHarness} pan {mgr.SteeringToneForHarness.ObservedPan:F2}   {f.Lat:F6},{f.Lon:F6}");
+    }
+    Console.WriteLine("STATUS " + mgr.GetStatusAnnouncement());
+    if (mgr.RouteForHarness is { } r)
+        foreach (var s in r.Segments.Skip(Math.Max(0, mgr.SegmentIndexForHarness - 1)))
+            Console.WriteLine($"  {s.TaxiwayName,-6} {s.DistanceMeters:F0} m brg {s.BearingDegrees:F0} -> {s.ToNode.Latitude:F6},{s.ToNode.Longitude:F6}");
+    mgr.StopGuidance(); mgr.Dispose();
+}
+
 void RunMissedHoldTurns(World w)
 {
     foreach (var (plan, _) in PlanTaxis(w))
@@ -2257,6 +2388,20 @@ void RunTrace(string spec)
         // --trace ICAO:missturn:<text in the scenario description>  (e.g. "before the hold n2753")
         depTraceFilter = string.Join(":", parts.Skip(2));
         RunMissedHoldTurns(w);
+        if (Environment.GetEnvironmentVariable("VP_ALLLOG") == "1") foreach (var l in logSink) Console.WriteLine("LOG " + l);
+        return;
+    }
+    if (parts.Length >= 3 && parts[1].Equals("gatemiss", StringComparison.OrdinalIgnoreCase))
+    {
+        // --trace ICAO:gatemiss:<text in the scenario description>  (e.g. "[turns left]")
+        depTraceFilter = string.Join(":", parts.Skip(2));
+        RunGateMisses(w);
+        if (Environment.GetEnvironmentVariable("VP_ALLLOG") == "1") foreach (var l in logSink) Console.WriteLine("LOG " + l);
+        return;
+    }
+    if (parts.Length >= 3 && parts[1].Equals("replay", StringComparison.OrdinalIgnoreCase))
+    {
+        ReplayLog(w, parts[2], parts.Length > 3 ? parts[3].Split(',').ToList() : null);
         if (Environment.GetEnvironmentVariable("VP_ALLLOG") == "1") foreach (var l in logSink) Console.WriteLine("LOG " + l);
         return;
     }
@@ -4063,6 +4208,10 @@ sealed class PilotModel
     public static readonly double? LineupReactionSec =
         double.TryParse(Environment.GetEnvironmentVariable("VP_LINEUP_REACTION"), NumberStyles.Float,
                         CultureInfo.InvariantCulture, out double reaction) && reaction > 0 ? reaction : null;
+    /// <summary>VP_TURN_RADIUS=metres: an aircraft that cannot turn tighter than this. Unset, the standing pilot turns within about 20 m at 9 kt, tighter than an airliner.</summary>
+    public static readonly double? TurnRadiusM =
+        double.TryParse(Environment.GetEnvironmentVariable("VP_TURN_RADIUS"), NumberStyles.Float,
+                        CultureInfo.InvariantCulture, out double metres) && metres > 0 ? metres : null;
     /// <summary>The speed of a whole runway lineup flown under VP_LINEUP_REACTION (the logged lineups ran at 7 to 17 kt); the standing pilot's is 6.</summary>
     public const double DelayedLineupKt = 10.0;
     /// <summary>Set by the flight while the runway lineup's opening turn has not yet stopped (<c>LineupSwingMeter.OpeningTurnStopped</c>), when <see cref="LineupReactionSec"/> is set.</summary>
@@ -4086,6 +4235,7 @@ sealed class PilotModel
         double maxRate = Delayed
             ? Math.Min(21.0, Math.Min(v / 10.0, 0.20 * 9.81 / v) * 57.2958)
             : Math.Min(15.0, 0.15 * 9.81 / v * 57.2958);
+        if (TurnRadiusM is double radius) maxRate = Math.Min(maxRate, v / radius * 57.2958);
         double want;
         if (heard != 0f && Precision && Delayed && Math.Abs(heard) >= 0.99f) want = Math.Sign(heard) * maxRate;   // a hard pan: turn hard
         else if (heard != 0f && Precision)

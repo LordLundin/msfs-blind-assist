@@ -576,6 +576,14 @@ public partial class TaxiGuidanceManager : IDisposable
     private const double RUNWAY_CLEAR_MARGIN_M = Navigation.RolloutExitGate.RunwayClearMarginM;
 
     private const double RECALCULATION_COOLDOWN_SEC = 15.0;
+    private const double NO_WAY_BACK_RETRY_SEC = 2.0;   // while silent near the stand [RTE-47]
+    // Off the route close to the stand but this much nearer to it, or turned this much closer to where the tone
+    // points, than when that began (OFF_ROUTE_PERSISTENCE_SEC ago): the aircraft is coming round, as in a wide
+    // turn onto the lead-in, and is left to it. Circling a point changes neither.
+    private const double CLOSING_ON_ROUTE_M = 3.0;
+    private const double COMING_ROUND_DEG = 5.0;
+    private double _offRouteMetresAtFirst;
+    private double _offRouteErrorAtFirst;
     // Steering-tone look-ahead: target = the point this many metres ahead
     // along the route polyline (continuous walk — see GuidanceGeometry).
     // Speed-scaled so the tone leads turns earlier at speed: 6 s of travel,
@@ -663,6 +671,8 @@ public partial class TaxiGuidanceManager : IDisposable
     private int _initialTurnSign;
     // Straight-line metres from the aircraft to a route start picked on its runway; 0 for every other route.
     private double _routeStartGapMeters;
+    // The same metres to a route start at an end of the taxi line the aircraft stands on [RTE-45]; 0 otherwise.
+    private double _ownLineStartGapMeters;
     private const double INITIAL_TURN_DONE_DEG = 45.0;
     // After a route-reach warning OR an unmapped-start warning (either "start warning"),
     // briefly hold the INFORMATIONAL taxiway-crossing, taxiway-change, curve and
@@ -2551,8 +2561,9 @@ public partial class TaxiGuidanceManager : IDisposable
         // airport), fall back to the "steering guidance active" message.
         // A route started from a runway begins at an exit further along it, so the roll to that
         // exit counts too: "Join taxiway A2 in 10 metres" with the exit 400 m ahead told the pilot
-        // to turn off at once (VirtualPilot, RJAA 34L).
-        double distanceToFirstNamed = _routeStartGapMeters;
+        // to turn off at once (VirtualPilot, RJAA 34L). So does the way along the taxi line the aircraft
+        // stands on to the end the route starts from.
+        double distanceToFirstNamed = Math.Max(_routeStartGapMeters, _ownLineStartGapMeters);
         string firstNamedTaxiway = "";
         foreach (var seg in _route.Segments)
         {
@@ -2928,6 +2939,9 @@ public partial class TaxiGuidanceManager : IDisposable
             HandleArrival();
             return;
         }
+
+        _lastMagVariation = magVariation;
+        if (HoldsForWayBackToGate(lat, lon, headingTrue, groundSpeedKts)) return;
 
         // A route starting at a line the pilot was cleared across: said once as the aircraft starts across
         // (no approach to count down), before the segment cursor moves this frame.
@@ -3375,7 +3389,11 @@ public partial class TaxiGuidanceManager : IDisposable
         // whose two leads are equal. Read by the tone and the "Straighten." cue alike.
         double turnLead = GuidanceGeometry.TurnLeadSeconds(
             _yawEpisodeTurnDeg, TurnLeadSeconds, SharpTurnLeadSeconds);
-        if (!_steeringToneSuppressed)
+        if (HoldsToneForUnmappedStart(lat, lon))
+        {
+            _steeringTone.Pause();
+        }
+        else if (!_steeringToneSuppressed)
         {
             // Rollout anticipation: only while genuinely yawing, so straight-line
             // sensor noise can't perturb the tone. The runway lineup tone takes the
@@ -3687,7 +3705,11 @@ public partial class TaxiGuidanceManager : IDisposable
         if (offRouteNow && _lastGroundSpeedKts >= OFF_ROUTE_MIN_GS_KTS)
         {
             if (_offRouteSince == DateTime.MinValue)
+            {
                 _offRouteSince = MSFSBlindAssist.Utils.SimClock.UtcNow;
+                _offRouteMetresAtFirst = Navigation.RouteGateRejoin.MetresFromRoute(_route.Segments, lat, lon);
+                _offRouteErrorAtFirst = _smoothedHeadingError;
+            }
 
             if ((MSFSBlindAssist.Utils.SimClock.UtcNow - _offRouteSince).TotalSeconds >= OFF_ROUTE_PERSISTENCE_SEC)
             {
@@ -5669,6 +5691,9 @@ public partial class TaxiGuidanceManager : IDisposable
         _toneErrorInitialized = false;
         _lastGroundSpeedKts = 0;
         _hasLineupTarget = false;
+        _ownLineStartGapMeters = 0.0;
+        _unmappedStart = null;
+        _noWayBackToGate = _noWayBackFoundOnce = false;
         _progressiveTerminator = null;
         _legEndAtTurnStart = null;
         // A crossing cleared on the route just stopped is never cleared on the next one.
