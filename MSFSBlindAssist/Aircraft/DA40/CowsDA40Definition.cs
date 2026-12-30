@@ -935,6 +935,23 @@ public partial class CowsDA40Definition : BaseAircraftDefinition
         // Flown on the law at LOWG 16C (flaps LDG, 70 KIAS, -380 fpm): "Flare" at 16.9 ft gear
         // height, the sink followed the target down to a ~120 fpm touchdown at 63 kt, 720 ft past
         // the threshold, the attitude rising from -2 to +2.5 degrees.
+        //
+        // Visual guidance's cue in the flare (VG-37, VG-38; docs/virtual-pilot.md, "The DA40 flare"). COWS's
+        // checklist: bleed speed in the flare, touch down at about 5 degrees at about 50 KIAS (XLS) or 65
+        // (NG). Until 2026-12-30 the cue stopped at the approach's level attitude: flown exactly on it, the
+        // XLS touched down at 62 kt and +0.5 degrees and hopped. Under about 1.4 degrees the nosewheel
+        // touches first (contact points 0 and 1 of flight_model.cfg).
+        // - Zero lift: the fit of pitch - flight path against 1 / IAS squared in landing flaps. XLS -5.06
+        //   (68 to 83 kt, residual 0.16; its lift table agrees). NG between its own fit, -7.05 from one
+        //   morning's finals at 78 to 98 kt, and its lift table's -6.1: too negative floats, too little
+        //   only lands a little firmer.
+        // - 0.5 above level and 80 fpm: swept in the approach harness's DA40 model.
+        // - VERTICAL SPEED is 8.3 s behind on this package (vertical_speed_time_constant = 0.12).
+        ZeroLiftAttitudeDeg       = IsNG ? -6.5 : -5.1,
+        UsesTrueVerticalSpeed     = true,
+        FlareHoldsOff             = true,
+        FlareAboveLevelDeg        = 0.5,
+        GuidedTouchdownSinkFpm    = 80.0,
         FlareAltitudeBiasFt       = 2.7,
         FlareTriggerWheelHeightFt = 15.0,
         FlareSinkTauSec           = 3.0,

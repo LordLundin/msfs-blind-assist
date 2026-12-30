@@ -117,6 +117,23 @@ public sealed class VisualGuidanceProfile
     /// before the flare. Measure it per aircraft; never a guess.</summary>
     public double? ZeroLiftAttitudeDeg { get; init; }
 
+    /// <summary>True: visual guidance reads the aircraft's own vertical velocity (VELOCITY WORLD Y), never VERTICAL SPEED,
+    /// which is the vertical speed indicator's reading and as slow as the add-on makes it (VG-38). For an aircraft whose
+    /// systems.cfg sets a slow one: the COWS DA40's vertical_speed_time_constant = 0.12 lags 8.3 s, so through a whole
+    /// flare it still read the approach's sink. False (default) keeps VERTICAL SPEED, about 1 s behind on an airliner.</summary>
+    public bool UsesTrueVerticalSpeed { get; init; }
+
+    /// <summary>True: the flare holds the aircraft off (VG-37). Its ramp ends at the flare attitude of the airspeed now, not
+    /// the one it started at, so the cue keeps rising as the speed goes and a light aircraft touches down slow and
+    /// nose up on its main wheels. Needs <see cref="ZeroLiftAttitudeDeg"/>. False (default): the ramp's end stays put
+    /// until a balloon; held off, the harness's C680 floated over 2,000 ft further.</summary>
+    public bool FlareHoldsOff { get; init; }
+
+    /// <summary>The sink rate visual guidance's flare eases to at touchdown, fpm; null (default) is every aircraft's 150
+    /// (<c>VisualGuidanceVerticalTuning.TouchdownSinkFpm</c>). The manual landing assist's own is
+    /// <see cref="FlareTouchdownSinkFpm"/>. Measure another in the approach harness first.</summary>
+    public double? GuidedTouchdownSinkFpm { get; init; }
+
     /// <summary>Wheel heights (ft) visual guidance speaks as the aircraft comes down through them ("50", "30", …), once
     /// per approach. Empty (the default) for an aircraft that calls its own radio heights, so they are never said twice.</summary>
     public IReadOnlyList<int> RadioHeightCalloutsFt { get; init; } = Array.Empty<int>();

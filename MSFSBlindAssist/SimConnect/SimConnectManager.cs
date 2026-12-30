@@ -825,6 +825,10 @@ public partial class SimConnectManager
         // go-around power is a go-around or touch-and-go, not a bounce (VG-11).
         public double ThrottleLever1Percent;
         public double ThrottleLever2Percent;
+        // VELOCITY WORLD Y in fpm, + up: the aircraft's own vertical speed, where VerticalSpeedFPM is its indicator's,
+        // 8.3 s behind on the COWS DA40 (VG-38); and AIRSPEED INDICATED, kt, for a flare that holds off (VG-37).
+        public double VerticalVelocityFpm;
+        public double IndicatedAirspeedKnots;
     }
 
     /// <summary>How many NAV radios the glideslope needle is read from (NAV 1 to 4).</summary>

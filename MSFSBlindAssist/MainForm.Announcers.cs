@@ -999,6 +999,18 @@ public partial class MainForm
             return true;
         }
 
+        // The aircraft's own vertical speed and its airspeed every frame, for a profile that flies on them (VG-37, VG-38).
+        if (e.VarName == "VISUAL_GUIDANCE_VERTICAL_VELOCITY" && visualGuidanceManager.IsActive)
+        {
+            visualGuidanceManager.UpdateVerticalVelocity(e.Value);
+            return true;
+        }
+        if (e.VarName == "VISUAL_GUIDANCE_AIRSPEED" && visualGuidanceManager.IsActive)
+        {
+            visualGuidanceManager.UpdateIndicatedAirspeed(e.Value);
+            return true;
+        }
+
         // Handle visual guidance AGL updates (requested separately)
         if (e.VarName == "VISUAL_GUIDANCE_AGL" && visualGuidanceManager.IsActive)
         {

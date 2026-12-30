@@ -35,6 +35,12 @@ internal sealed class VisualGuidanceTrimLearner
     /// <summary>True once a sample has replaced the starting guess.</summary>
     public bool HasData { get; private set; }
 
+    /// <summary>
+    /// The indicated airspeed the trim was learned at, kt, smoothed with it (the trim goes with the speed squared, and
+    /// lags it alike); NaN while no speed is given (an aircraft whose flare does not hold off, VG-37).
+    /// </summary>
+    public double TrimSpeedKt { get; private set; } = double.NaN;
+
     /// <summary>One update; skipped under <see cref="VisualGuidanceVertical.MinGroundSpeedKt"/> or with no number.</summary>
     public void Update(double pitchDeg, double vsFpm, double gsKt, double frameSeconds)
     {
@@ -59,7 +65,7 @@ internal sealed class VisualGuidanceTrimLearner
     /// The second half of <see cref="Update"/>: the trim from the pitch and the flight path just read. The
     /// manager skips it in the flare and at touchdown, so the level attitude learned before the flare is held.
     /// </summary>
-    public void UpdateTrim(double pitchDeg, double gsKt, double frameSeconds)
+    public void UpdateTrim(double pitchDeg, double gsKt, double frameSeconds, double airspeedKt = double.NaN)
     {
         if (!(gsKt >= VisualGuidanceVertical.MinGroundSpeedKt) || !double.IsFinite(pitchDeg) || _pathAngle is not double pathAngle) return;
         double sample = pitchDeg - pathAngle;
@@ -68,6 +74,7 @@ internal sealed class VisualGuidanceTrimLearner
         {
             TrimDeg = sample;
             HasData = true;
+            TrimSpeedKt = airspeedKt;
             _learnedS = 0;
             return;
         }
@@ -78,7 +85,10 @@ internal sealed class VisualGuidanceTrimLearner
         double dt = Dt(frameSeconds);
         _learnedS += dt;
         double timeConstantS = Math.Min(_tuning.TrimTimeConstantS, Math.Max(_learnedS, _tuning.TrimStartTimeConstantS));
-        TrimDeg = VisualGuidanceTiming.Smooth(TrimDeg, sample, Math.Exp(-1.0 / timeConstantS), dt);
+        double factor = Math.Exp(-1.0 / timeConstantS);
+        TrimDeg = VisualGuidanceTiming.Smooth(TrimDeg, sample, factor, dt);
+        if (double.IsFinite(airspeedKt))
+            TrimSpeedKt = double.IsFinite(TrimSpeedKt) ? VisualGuidanceTiming.Smooth(TrimSpeedKt, airspeedKt, factor, dt) : airspeedKt;
     }
 
     private static double Dt(double frameSeconds) => double.IsFinite(frameSeconds) ? Math.Max(frameSeconds, 0) : 0;

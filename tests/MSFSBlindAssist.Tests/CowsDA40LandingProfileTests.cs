@@ -24,6 +24,24 @@ public class CowsDA40LandingProfileTests
         Assert.True(p.RolloutGuidanceEndKnots < 40.0);
     }
 
+    // Visual guidance's flare (VG-37, VG-38; docs/virtual-pilot.md, "The DA40 flare"): the zero-lift attitude is each
+    // airframe's own, the rest swept in the harness for both. The manual landing assist's numbers stay as flown.
+    [Theory]
+    [InlineData(DA40Variant.NG, -6.5)]
+    [InlineData(DA40Variant.XLS, -5.1)]
+    public void TheCueHoldsTheAircraftOff(DA40Variant variant, double zeroLiftDeg)
+    {
+        var p = new CowsDA40Definition(variant).GetVisualGuidanceProfile();
+        Assert.True(p.FlareHoldsOff);
+        Assert.True(p.UsesTrueVerticalSpeed);
+        Assert.Equal(zeroLiftDeg, p.ZeroLiftAttitudeDeg);
+        Assert.Equal(0.5, p.FlareAboveLevelDeg);
+        Assert.Equal(80.0, p.GuidedTouchdownSinkFpm);
+        Assert.Equal(3.0, p.FlareSinkTauSec);
+        Assert.Equal(80.0, p.FlareTouchdownSinkFpm);
+        Assert.Equal(15.0, p.FlareTriggerWheelHeightFt);
+    }
+
     [Theory]
     // The AFM's final approach speeds (66-77 KIAS) on a 3 degree path: about 350-410 fpm.
     [InlineData(350.0)]

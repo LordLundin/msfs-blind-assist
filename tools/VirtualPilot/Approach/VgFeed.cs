@@ -10,6 +10,12 @@ namespace VirtualPilot.Approach;
 /// </summary>
 static class VgFeed
 {
+    // By reflection, so this harness still builds against an app from before them (2026-12-30).
+    private const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance
+        | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+    internal static readonly System.Reflection.MethodInfo? VerticalVelocityHook = typeof(VisualGuidanceManager).GetMethod("UpdateVerticalVelocity", Any);
+    internal static readonly System.Reflection.MethodInfo? AirspeedHook = typeof(VisualGuidanceManager).GetMethod("UpdateIndicatedAirspeed", Any);
+
     public static void Feed(VisualGuidanceManager vg, in VgSimFrame f)
     {
         vg.UpdateLatitude(f.Lat);
@@ -18,6 +24,8 @@ static class VgFeed
         vg.UpdateHeading(f.HeadingMagDeg);
         vg.UpdateGroundSpeed(f.GsKt);
         vg.UpdateVerticalSpeed(f.VsFpm);
+        VerticalVelocityHook?.Invoke(vg, new object[] { f.VerticalVelocityFpm });
+        AirspeedHook?.Invoke(vg, new object[] { f.IasKt });
         vg.UpdateGroundTrack(f.GroundTrackMagDeg);
         vg.UpdatePitch(VisualGuidanceManager.PitchDegreesFromSimConnect(f.PitchRad));
         vg.UpdateBank(VisualGuidanceManager.BankDegreesFromSimConnect(f.BankRad));

@@ -344,6 +344,11 @@ public partial class SimConnectManager
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)13);
         sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "GENERAL ENG THROTTLE LEVER POSITION:2", "percent",
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)14);
+        // The aircraft's own vertical speed and its airspeed, every frame, for a profile that asks for them (VG-37, VG-38).
+        sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "VELOCITY WORLD Y", "feet per minute",
+            SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)15);
+        sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "AIRSPEED INDICATED", "knots",
+            SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)16);
         sc.RegisterDataDefineStruct<VisualGuidanceData>(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA);
 
         // The sim's own glideslope needle, for visual guidance's flight recording only: one small

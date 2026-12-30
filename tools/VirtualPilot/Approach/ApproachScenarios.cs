@@ -27,7 +27,10 @@ namespace VirtualPilot.Approach;
 /// <paramref name="FlarePullS"/> seconds whatever the tones say, then follows them again: a balloon (the C680 at KJFK 13L,
 /// 2026-12-13, pulled to 7°). With <paramref name="EarPilot"/> the pilot flies the pitch by what the one tone conveys
 /// (<see cref="TonePilot"/>, the ear pilot), not by the cue's number. With <paramref name="DescentEndsAtFlare"/> a scripted
-/// descent that never levels (a fast final) ends when the flare starts.
+/// descent that never levels (a fast final) ends when the flare starts. <paramref name="WeightFactor"/>,
+/// <paramref name="TasPerIas"/> and <paramref name="GustIasKt"/> are the DA40's (<see cref="Da40Model"/>); with
+/// <paramref name="IdleAtWheelFt"/> the power goes at that wheel height ("reduce power over the threshold"), not at the
+/// flare's start, and with <paramref name="IdleLateS"/> that long after it (+∞: the approach power stays on).
 /// </summary>
 sealed record ApproachScenario(string Name, ApproachRunway Runway, ApproachAircraftKind Kind, double AlongNm, double CrossNm,
     double HeadingRelDeg, double HeightOffsetFt, double WindFromRelDeg, double WindKt, int Fps, double ReactionDelayS,
@@ -35,9 +38,10 @@ sealed record ApproachScenario(string Name, ApproachRunway Runway, ApproachAircr
     double StartBankDeg = 0, IReadOnlyList<(double AtS, double ToRelHeadingDeg)>? Turns = null, bool StartLevel = false,
     ApproachVerticalScript? Descent = null, ApproachSlowing? Slowing = null, double GroundBelowFt = 0,
     double? BounceGroundS = null, VisualGuidanceProfile? ProfileOverride = null, double? FlarePullDeg = null, double FlarePullS = 0,
-    bool EarPilot = false, bool DescentEndsAtFlare = false);
+    bool EarPilot = false, bool DescentEndsAtFlare = false, double WeightFactor = 1.0, double TasPerIas = 1.0, double GustIasKt = 0,
+    double? IdleAtWheelFt = null, double IdleLateS = 0);
 
-/// <summary>The scenario matrix: 291 approaches (docs/virtual-pilot.md, "Approaches").</summary>
+/// <summary>The scenario matrix (docs/virtual-pilot.md, "Approaches"); the self-test's matrix size counts it.</summary>
 static class ApproachScenarios
 {
     private static readonly double[] Delays = { 0.5, 1.0 };
@@ -148,7 +152,55 @@ static class ApproachScenarios
         AddVerticalFamilies(list);
         AddDatumFamily(list, kinds);
         AddTouchdownFamilies(list);
+        AddDa40Family(list);
         return list;
+    }
+
+    /// <summary>
+    /// The COWS DA40's landings (2026-12-30, <see cref="Da40Model"/>), each variant with its own profile, from 1 nm out on
+    /// the path: three weights at 5 kt slow, on speed and 10 kt fast, with a quick and a slow pilot; a headwind, a tailwind
+    /// and a crosswind; the ear pilot; the power off at 50 ft, 3 s late and never; KABQ's thin air; gusts on the airspeed; a steep and a flat
+    /// arrival; and a pull to 5° at the flare's start, a balloon.
+    /// </summary>
+    private static void AddDa40Family(List<ApproachScenario> list)
+    {
+        var a = ApproachRunways.A;
+        foreach (var (kind, name, variant, weights) in new[]
+                 {
+                     (ApproachAircraftKind.Da40Xls, "XLS", MSFSBlindAssist.Aircraft.DA40.DA40Variant.XLS, new[] { ("light", 0.87), ("mid", 1.0), ("max", 1.126) }),
+                     (ApproachAircraftKind.Da40Ng, "NG", MSFSBlindAssist.Aircraft.DA40.DA40Variant.NG, new[] { ("light", 0.87), ("mid", 1.0), ("max", 1.07) }),
+                 })
+        {
+            var profile = new MSFSBlindAssist.Aircraft.DA40.CowsDA40Definition(variant).GetVisualGuidanceProfile();
+            double vref = Da40Model.For(kind)!.VrefKt;
+            ApproachScenario Da40(string tail, double speed, double delay) => new($"DA40-{name}-{tail}", a, kind, 1.0, 0, 0, 0, 0, 0, 30, delay,
+                null, vref + speed, ProfileOverride: profile);
+            var speeds = new[] { ("slow", -5.0), ("ref", 0.0), ("fast", 10.0) };
+            foreach (var (w, factor) in weights)
+                foreach (var (s, dv) in speeds)
+                    foreach (double d in Delays)
+                        list.Add(Da40($"{w}-{s}-{DelayName(d)}", dv, d) with { WeightFactor = factor });
+            foreach (var (s, dv) in speeds)
+            {
+                list.Add(Da40($"head15-{s}", dv, 0.5) with { WindKt = 15 });
+                list.Add(Da40($"tail5-{s}", dv, 0.5) with { WindFromRelDeg = 180, WindKt = 5 });
+                list.Add(Da40($"cross10-{s}", dv, 0.5) with { WindFromRelDeg = 90, WindKt = 10 });
+                foreach (double d in Delays) list.Add(Da40($"ear-{s}-{DelayName(d)}", dv, d) with { EarPilot = true });
+            }
+            foreach (double d in Delays)
+            {
+                list.Add(Da40($"idle50-{DelayName(d)}", 0, d) with { IdleAtWheelFt = 50 });
+                list.Add(Da40($"late3-{DelayName(d)}", 0, d) with { IdleLateS = 3 });
+                list.Add(Da40($"power-{DelayName(d)}", 0, d) with { IdleLateS = double.PositiveInfinity });
+                list.Add(Da40($"kabq-{DelayName(d)}", 0, d) with { TasKt = vref * 1.1, TasPerIas = 1.1 });
+                list.Add(Da40($"gusty-{DelayName(d)}", 0, d) with { GustIasKt = 3 });
+                list.Add(Da40($"steep-{DelayName(d)}", 0, d) with { AlongNm = 0.35, HeightOffsetFt = 60,
+                    Descent = new ApproachVerticalScript(-650, -10000), DescentEndsAtFlare = true });
+                list.Add(Da40($"flat-{DelayName(d)}", 0, d) with { AlongNm = 0.35, HeightOffsetFt = -40,
+                    Descent = new ApproachVerticalScript(-250, -10000), DescentEndsAtFlare = true });
+                list.Add(Da40($"pull5-{DelayName(d)}", 0, d) with { FlarePullDeg = 5.0, FlarePullS = 2.0 });
+            }
+        }
     }
 
     /// <summary>
