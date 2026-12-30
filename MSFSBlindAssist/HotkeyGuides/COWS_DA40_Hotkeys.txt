@@ -69,7 +69,7 @@ Navigation:
   N          Read NAV 1 and NAV 2 radio info (frequency, ident, localizer, glideslope, DME)
   Ctrl+W     Read the active waypoint: ident, distance, bearing, time to go
   D          Read distance and time to destination
-  Shift+D    Read distance to top of descent
+  Shift+D    Read distance and time to top of descent
 
 Speeds:
   Shift+1    Best glide
