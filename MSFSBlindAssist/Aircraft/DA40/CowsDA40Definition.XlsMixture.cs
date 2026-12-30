@@ -35,8 +35,8 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///  • Detonation is NOT here. This build's detonation block is commented out of the model
 ///    and nothing consumes it (see <see cref="DA40CylinderState"/>).
 ///
-/// The mixture and propeller LEVERS stay on Power and Levers - one control, one panel. What
-/// is here is the two things done TO them: the aircraft's own "set best mixture" (12.5 to 1,
+/// The mixture and propeller LEVERS stay on Power and Levers - one control, one panel - and
+/// their positions are rows here too. What is here is the two things done TO them: the aircraft's own "set best mixture" (12.5 to 1,
 /// measured as the binding's own walk) and the run-up's propeller cycle, which the NG has no
 /// equivalent of - the lever to minimum until the governor has pulled ~300 rpm (2212 → 1560
 /// in two seconds, measured), then back, so the hub's oil charge (<c>OP_PROP_OIL_PRIME</c>,
@@ -246,12 +246,14 @@ public partial class CowsDA40Definition
         "DA40_XLS_EGT_1", "DA40_XLS_EGT_2", "DA40_XLS_EGT_3", "DA40_XLS_EGT_4",
         "DA40_XLS_EGT_SPREAD",
         "DA40_XLS_CHT_1", "DA40_XLS_CHT_2", "DA40_XLS_CHT_3", "DA40_XLS_CHT_4",
+        "DA40_XLS_MIXTURE_POS",
         "DA40_XLS_AFR",
         "DA40_XLS_FUEL_FLOW",
         "DA40_XLS_RED_BOX",
         "DA40_XLS_FOULING",
         "DA40_XLS_SHOCK_COOLING",
         "DA40_XLS_CYL_HEALTH",
+        "DA40_XLS_PROP_POS",
         "DA40_XLS_RPM",
         "DA40_XLS_TARGET_RPM",
         "DA40_XLS_MAP",
@@ -326,8 +328,8 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// Where Set Best Mixture left the lever (DA40X-10). The walk takes seconds and the mixture is
-    /// a silent number (DA40-9), so nothing else tells the pilot where it stopped. Said once, when
+    /// Where Set Best Mixture left the lever (DA40X-10). The walk takes seconds, and the mixture's own
+    /// call-out leaves it to this one (LeverSpokenElsewhere, DA40X-13). Said once, when
     /// the lever has been still for <see cref="SettleMs"/> (over the 1 Hz batch that feeds it, DA40S-2), or at <see cref="TimeoutMs"/>.
     /// </summary>
     internal sealed class BestMixtureSettle
@@ -379,6 +381,7 @@ public partial class CowsDA40Definition
             double? settled = _bestMixture.Step(v.Value, DateTime.UtcNow);
             if (settled == null) return;
             StopBestMixtureWatch();
+            _levers[MixtureLeverKey].Adopt(settled.Value);
             announcer.AnnounceImmediate(BestMixtureText(settled.Value));
         };
         _bestMixtureTimer.Start();
@@ -425,7 +428,8 @@ public partial class CowsDA40Definition
 
         StopPropCycle();
         _propCycleSim?.ExecuteCalculatorCodeUnique(
-            FormattableString.Invariant($"{_propCycleReturn:F0} (>L:INPUT_PROPELLER)"));
+            FormattableString.Invariant($"{LeverPercent(_propCycleReturn)} (>L:INPUT_PROPELLER)"));
+        NoteLeverSetByUs(PropLeverKey, LeverPercent(_propCycleReturn), DateTime.UtcNow);
         _propCycleAnnouncer?.AnnounceImmediate(dropped
             ? $"Propeller cycled, {_propCycleStartRpm:F0} down to {_propCycleMinRpm:F0}, lever back"
             : $"Propeller did not respond, {_propCycleStartRpm:F0} down to {_propCycleMinRpm:F0} in five seconds, lever back");
