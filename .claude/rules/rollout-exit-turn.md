@@ -2,6 +2,8 @@
 paths:
   - "MSFSBlindAssist/Services/TaxiGuidanceManager.Rollout.cs"
   - "MSFSBlindAssist/Navigation/LandingExitPathFollow.cs"
+  - "MSFSBlindAssist/Navigation/RolloutExitGate.cs"
+  - "tests/MSFSBlindAssist.Tests/**/*RolloutExitLead*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*LandingExitPathFollow*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*StillOnExitPath*.cs"
   - "tests/MSFSBlindAssist.Tests/**/*ExitToneBearingAgreement*.cs"
@@ -17,4 +19,6 @@ Loaded when Claude reads matching code. Background: docs/taxi-guidance.md, docs/
 - [ROL-39] The Normal-exit speed handoff (`speedNearExitHandoff`) waits for the turn-now LATCH (`_rolloutTurnNowAnnounced`), never `nearExit` (500 ft) and never a 150 ft distance test, or the tone hard-pans at the exit segment with no verbal. Full: docs/invariants/rollout-exit-turn.md#rol-39
 - [ROL-40] Both post-handoff tone sources carry the bounded cross-track pull (`exitCrossTrackPull`: 1°/m, ±20°, runway-aligned segment only, never into a sharp turn or on a turn-back exit); without it a wide, parallel aircraft reads zero error. Full: docs/invariants/rollout-exit-turn.md#rol-40
 - [ROL-41] Never derive the spoken exit turn direction from the bearing aircraft→junction: use `ResolveExitTurnDirection` (junction→`ApronNodeId`, then `ExitBearingTrue`, each ≥ 10° to be spoken); below that DROP the direction word, never guess. Full: docs/invariants/rollout-exit-turn.md#rol-41
-- [ROL-42] The rollout tone never pulls while the right action is "go straight": before a Normal exit's turn-now its desired heading is RUNWAY HEADING, then `ExitBearingTrue`; High-speed and End exits keep bearing-to-junction. Full: docs/invariants/rollout-exit-turn.md#rol-42
+- [ROL-42] The rollout tone never pulls while the right action is "go straight": before a Normal exit's turn-now its desired heading is RUNWAY HEADING, then `ExitBearingTrue`; High-speed and End exits take bearing-to-junction only within the lead ([ROL-45]). Full: docs/invariants/rollout-exit-turn.md#rol-42
+- [ROL-44] A stop short of the exit hands off (`trulyStopped`) only after the turn-now latch, as [ROL-39], never by distance: every exit call and the runway-heading tone end with the handoff. Until then the stop stays in `LandingRollout`, and its "Stopped on the runway" line is queued. Full: docs/invariants/rollout-exit-turn.md#rol-44
+- [ROL-45] Before "turn now" the exit tone holds the runway heading until `RolloutExitGate.LeadsOntoExit` (3.5 s at the speed now) of where the exit's line leaves the centreline, on the rollout and after the handoff, pan floor included; never on a turn-back exit. Full: docs/invariants/rollout-exit-turn.md#rol-45

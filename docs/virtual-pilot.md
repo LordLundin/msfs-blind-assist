@@ -44,6 +44,7 @@ tools/VirtualPilot/bin/x64/Release/net10.0-windows/VirtualPilot.exe <mode> [opti
 | mode | what it flies |
 |---|---|
 | `landings` | every listed exit of every runway: once **following the tone**, once **rolling straight past** (skipped for End exits / exits < 600 m from the runway end) |
+| `stops` | every listed exit 900 m or more down its runway, three landings that brake to a stop 920, 480 and 250 ft short of it, wait five seconds and taxi on following the tone. The codes are the `landings` ones plus `STOP_EARLY_TONE`: over a second off the runway heading, or asked off it, more than 60 m short of the exit. One flight: `--trace ICAO:RWY:EXIT:stop920`; with `VP_REPLAY=<taxi_guidance.log>` the logged positions replace the simulated pilot after the stop |
 | `taxi` | per airport, K plans: gate → runway (lineup) and landing-exit vacate point → gate; each flown on the **shortest path** and again on an **ATC-style clearance** (the shortest route's taxiway names in order) |
 | `wrongturn` | follows a gate → runway route, then deliberately turns into a branch that leads to a runway hold line not on the route; the app must say "off route" first |
 | `missturn` | follows a route to the junction before a hold on the way, where the taxiway it came in on carries straight on off the route, and rolls straight on (once at 10 kt, once at 20 kt): the turn onto the hold's connector missed. Only where the hold node lies 25 to 150 m to the side of that taxiway. The app must answer with the off-route recalculation, not with a hold-short stop on the taxiway. `runall.sh` flies it with 40 plans per airport when named in its modes argument (it is not in the default set) |
@@ -2419,3 +2420,19 @@ A harness lesson: isolate a new check before reading an A/B with it. The same ha
 Three builds, the six modes above, 10 shards each: the PR as authored, the same app under the new harness, and the fixed app under the new harness. The harness now takes an end pass only where the graph has a hold line of that runway on each side of it, within 200 m of where the track changes side (`DepartureRig.HoldLineOnEachSide`): before, any change of side up to 150 m beyond an end answered a stop or a "Crossing" call naming that runway. The app holds an end crossing at its near line or not at all, keeps an entry of the runway from the far line as a passage of its own, and the briefing runs its hold pass without end crossings ([HLD-27](invariants/runway-end-crossings.md#hld-27), [HLD-28](invariants/runway-end-crossings.md#hld-28)).
 
 All three builds give the same 8,835 finding lines, line for line, over 20,614 `CODES` lines and 10,115 routes, none changed. `HOLD_FOR_RUNWAY_END` is 34 on each (the 32 above and the two KABQ Turn-pick flights), so the stricter check takes every end crossing flown. No flight of the sweep has a recalculated route that starts at a near line, or an entry of the runway from a far line: those two fixes are pinned by unit tests alone (`RunwayEndCrossingHoldTests`). The KBOS trace above is the same 715 lines on the PR as authored and on the fixed app.
+
+## Stops short of the exit (2026-12-28, 100 busiest fs2024 airports, plain navdata)
+
+WSSS 20R in an A350: stopped 921 ft short of V6, and the tone asked for 16° left at once ([ROL-44](invariants/rollout-exit-turn.md#rol-44), [ROL-45](invariants/rollout-exit-turn.md#rol-45)). `--trace WSSS:20R:V6:stop921` with `VP_REPLAY` on that log repeats the flight: the same "Missed taxiway V6", the same jump at M7. The new `stops` mode found it nearly everywhere. Two builds, the same harness:
+
+| finding | `stops` before | after | `landings` before | after |
+|---|---|---|---|---|
+| flights | 10,554 | 10,554 | 6,277 | 6,277 |
+| `STOP_EARLY_TONE` | 6,831 | 1,158 | - | - |
+| `LANDING_OFF_PAVEMENT` | 2,721 | 364 | 126 | 125 |
+| `LANDING_FALSE_MISS` | 50 | 8 | 6 | 6 |
+| `LANDING_NOT_ARRIVED` | 23 | 13 | 6 | 6 |
+| `LANDING_TONE_JUMP` | 1,287 | 875 | 659 | 660 |
+| `STRAIGHT_MISS_LATE` | - | - | 182 | 171 |
+
+`LANDING_TONE_JUMP`: the tone changed sides within a second while the nose moved less than 4°. The simulated pilot turns hard on any pan, so near the exit part of it is that pilot weaving. Of the 181 stops newly off the pavement, 117 leave it at the same exit without a stop too; the four others traced were an exit the undershoot scan had switched to before the stop, one the pilot must turn back onto.

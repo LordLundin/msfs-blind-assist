@@ -178,6 +178,7 @@ foreach (var icao in airports)
     try
     {
         if (opt.Mode is "landings" or "all") RunLandings(w);
+        if (opt.Mode is "stops") RunStops(w);
         if (opt.Mode is "taxi" or "all") RunTaxis(w);
         if (opt.Mode is "wrongturn") RunWrongTurns(w);
         if (opt.Mode is "rwystop") RunRunwayStops(w);
@@ -265,6 +266,30 @@ void RunLandings(World w)
             Codes("LANDING", w.Icao, $"{rwy.RunwayID} {Name(exit)} n{exit.NodeId}", FlyLanding(w, rwy, exits, exit, straight: false, trace: false));
             if (exit.ExitType != "End" && LandingGeometry.RoomPast(rwy, exit) > 600)
                 Codes("STRAIGHT", w.Icao, $"{rwy.RunwayID} {Name(exit)} n{exit.NodeId}", FlyLanding(w, rwy, exits, exit, straight: true, trace: false));
+        }
+    }
+}
+
+// Landings where the pilot stops on the runway short of the exit, waits, then taxis on following the tone.
+void RunStops(World w)
+{
+    foreach (var rwy in w.Runways)
+    {
+        List<LandingExit> exits;
+        try { exits = w.Graph.GetLandingExits(rwy); } catch { continue; }
+#if !MAINAPP
+        foreach (var e0 in exits)
+            e0.RequiresTurnBack = LandingExitDestination.RequiresTurnBack(w.Graph, e0, exits, rwy, rwy.Heading);
+#endif
+        foreach (var exit in exits)
+        {
+            if (!LandingGeometry.Feasible(rwy, exit, out double along) || along < 900) continue;
+            foreach (int ft in new[] { 920, 480, 250 })
+            {
+                landings++;
+                Codes($"STOP{ft}", w.Icao, $"{rwy.RunwayID} {Name(exit)} n{exit.NodeId}",
+                    FlyLanding(w, rwy, exits, exit, straight: false, trace: false, stopShortFt: ft));
+            }
         }
     }
 }
@@ -2528,7 +2553,11 @@ void RunTrace(string spec)
             Console.WriteLine($"   path n{sg.FromNode.NodeId}->n{sg.ToNode.NodeId} {sg.TaxiwayName} {sg.DistanceMeters:F0} m brg={sg.BearingDegrees:F0} to={new LandingGeometry(rw).Describe(sg.ToNode.Latitude, sg.ToNode.Longitude, new LandingGeometry(rw).Along(e.Latitude, e.Longitude))}");
     }
     bool straight = parts.Length > 3 && parts[3] == "straight";
-    foreach (var f in FlyLanding(w, rw, ex, e, straight, trace: true)) Console.WriteLine("FINDING " + f);
+    // ":stop920" stops that many feet short of the exit; VP_REPLAY=<taxi_guidance.log> then puts the logged positions
+    // from the log's first tone row to its last under the real guidance.
+    double stopFt = parts.Length > 3 && parts[3].StartsWith("stop") ? double.Parse(parts[3][4..], CultureInfo.InvariantCulture) : 0;
+    var rows = Environment.GetEnvironmentVariable("VP_REPLAY") is { Length: > 0 } rf ? ReplayRow.Read(rf) : null;
+    foreach (var f in FlyLanding(w, rw, ex, e, straight, trace: true, stopShortFt: stopFt, replay: rows)) Console.WriteLine("FINDING " + f);
     foreach (var l in logSink.Where(l => Environment.GetEnvironmentVariable("VP_ALLLOG") == "1" || l.Contains("Exit path") || l.Contains("OVERSHOOT") || l.Contains("HANDOFF"))) Console.WriteLine("LOG " + l);
 }
 
@@ -2707,10 +2736,13 @@ void RunDepartures(World w)
 }
 
 // ── one landing ──────────────────────────────────────────────────────────────
-List<Finding> FlyLanding(World w, Runway rwy, List<LandingExit> exits, LandingExit exit, bool straight, bool trace)
+// stopShortFt: brake to a stop that far short of the exit, wait five seconds, then taxi on following the tone.
+// replay: after that stop the aircraft is put where the pilot's own taxi_guidance.log had it, whatever the tone says.
+List<Finding> FlyLanding(World w, Runway rwy, List<LandingExit> exits, LandingExit exit, bool straight, bool trace,
+                         double stopShortFt = 0, List<ReplayRow>? replay = null)
 {
     var found = new List<Finding>();
-    string where = $"{rwy.RunwayID} {Name(exit)} ({exit.ExitType} {exit.ExitAngleDegrees:F0}°){(straight ? " straight-roll" : "")}";
+    string where = $"{rwy.RunwayID} {Name(exit)} ({exit.ExitType} {exit.ExitAngleDegrees:F0}°){(straight ? " straight-roll" : "")}{(stopShortFt > 0 ? $" stop {stopShortFt:F0} ft short" : "")}";
     var geo = new LandingGeometry(rwy);
     LandingGeometry.Feasible(rwy, exit, out double exitAlong);
     double exitSpeedKt = ExitTurnsBack(exit) && !straight ? 8 : exit.ExitType == "High-speed" ? 35 : 18;   // warned: slow for a sharp turn back
@@ -2718,6 +2750,12 @@ List<Finding> FlyLanding(World w, Runway rwy, List<LandingExit> exits, LandingEx
     var (lat, lon) = geo.At(tdAlong, 0);
     double hdg = rwy.Heading;
     double gs = Math.Min(130, Kt(Math.Sqrt(Math.Pow(exitSpeedKt * 0.5144, 2) + 2 * 1.6 * (exitAlong - tdAlong))));
+    double stopAlong = exitAlong - stopShortFt * 0.3048, stoppedFor = 0, releasedT = 0;
+    bool released = stopShortFt <= 0;
+    double earlyToneSec = 0, turnPointAlong = exitAlong + exit.TurnPointOffsetFeet * 0.3048, prevPanAt = 0, prevPanHdg = 0;
+    bool reachedTurn = false, switchedExit = false;
+    float prevPan = 0; string? toneJump = null;
+    if (!released) gs = Math.Min(130, Kt(Math.Sqrt(2 * 1.6 * Math.Max(0, stopAlong - tdAlong))));
 
     var cap = new Cap(() => simNow);
     var mgr = new TaxiGuidanceManager(cap);
@@ -2795,6 +2833,24 @@ List<Finding> FlyLanding(World w, Runway rwy, List<LandingExit> exits, LandingEx
                 }
             }
             float pan = mgr.SteeringToneForHarness.ObservedPan;
+            if (!straight && released && !sawMissed)
+            {
+                // Rolling again, 60 m or more short of the turn: a pan on the centreline is a false turn, and so is
+                // being off the runway heading, where a pilot who followed one is.
+                double shortM = turnPointAlong - geo.Along(lat, lon);
+                double devDeg = Math.Abs(Geo.Norm(hdg - rwy.Heading));
+                reachedTurn |= shortM <= 60 || Math.Abs(geo.Lateral(lat, lon)) > geo.HalfWidthM;
+                if (stopShortFt > 0 && !reachedTurn && !switchedExit && gs > 1 && (devDeg > 5 || (Math.Abs(pan) > 0.05f && devDeg < 3 && Math.Abs(geo.Lateral(lat, lon)) < 5)))
+                    earlyToneSec += 0.1;
+                if (Math.Abs(pan) > 0.3f)
+                {
+                    // The tone changed sides while the nose had hardly moved: the target jumped, not the aircraft.
+                    if (prevPan != 0 && Math.Sign(pan) != Math.Sign(prevPan) && t - prevPanAt < 1.0 && Math.Abs(Geo.Norm(hdg - prevPanHdg)) < 4
+                        && toneJump == null && !arrived)
+                        toneJump = $"t={t:F0}s {geo.Describe(lat, lon, exitAlong)} pan {prevPan:F2} -> {pan:F2}";
+                    prevPan = pan; prevPanAt = t; prevPanHdg = hdg;
+                }
+            }
             var newSpeech = cap.TakeNew();
             if (Burst() && !straight && newSpeech.Count >= 2 && t > 0.15) Console.WriteLine($"BURST {w.Icao} {where} t={t:F1}: {string.Join(" | ", newSpeech)}");
             if (!straight && !dirContraReported && DirectionContradiction(newSpeech, pan) is { } dcL)
@@ -2802,6 +2858,7 @@ List<Finding> FlyLanding(World w, Runway rwy, List<LandingExit> exits, LandingEx
             foreach (var a in newSpeech)
             {
                 if (trace) Console.WriteLine($"  {t,6:F1}s SPEAK {a}");
+                if (a.Contains("Taking earlier exit", StringComparison.OrdinalIgnoreCase)) switchedExit = true;
                 if (a.Contains("Missed", StringComparison.OrdinalIgnoreCase) || a.Contains("Retargeting", StringComparison.OrdinalIgnoreCase)
                     || a.Contains("Unable planned exit", StringComparison.OrdinalIgnoreCase))
                 {
@@ -2853,10 +2910,24 @@ List<Finding> FlyLanding(World w, Runway rwy, List<LandingExit> exits, LandingEx
             else if (rollout && alongPast < 0)
                 targetKt = Math.Max(exitSpeedKt, Kt(Math.Sqrt(Math.Pow(exitSpeedKt * 0.5144, 2) + 2 * 1.6 * Math.Max(0, -alongPast))));
             else targetKt = straight ? 20 : Math.Min(exitSpeedKt, pilot.TaxiTarget(pan, cap));
+            if (!released)
+            {
+                double left = stopAlong - geo.Along(lat, lon);
+                targetKt = left <= 0.5 ? 0 : Kt(Math.Sqrt(2 * 1.6 * left));
+                if (left < 5 && gs < 1.5) { targetKt = 0; if (gs < 0.1) stoppedFor += 0.1; }
+                if (stoppedFor > 5 || (replay != null && gs < 3 && left < 5)) { released = true; releasedT = t; }
+            }
+            else if (stopShortFt > 0 && !arrived && st != TaxiGuidanceState.HoldShort) targetKt = Math.Min(targetKt, pilot.TaxiTarget(pan, cap));
             bool followTone = !(straight && alongPast > -50);
             pilot.Step(ref hdg, ref gs, followTone ? pan : 0f, targetKt, 0.1,
                 holdHeading: !followTone || (rollout && pan == 0) ? rwy.Heading : (double?)null);
             (lat, lon) = Geo.Move(lat, lon, hdg, gs * 0.5144 * 0.1);
+            if (replay != null && released)
+            {
+                var row = replay.LastOrDefault(x => x.Sec <= t - releasedT);
+                if (row == null || t - releasedT > replay[^1].Sec) break;
+                (lat, lon, hdg, gs) = (row.Lat, row.Lon, row.Hdg, row.Gs);
+            }
             odo += gs * 0.5144 * 0.1;
 
             if (!rollout || alongPast > 0)
@@ -2890,6 +2961,10 @@ List<Finding> FlyLanding(World w, Runway rwy, List<LandingExit> exits, LandingEx
             if (arrivalText != null && exit.TaxiwayName.Length > 0 && !arrivalText.Contains(Name(exit), StringComparison.OrdinalIgnoreCase) && !sawMissed)
                 found.Add(new Finding(w.Icao, "LANDING_WRONG_EXIT_NAMED", where, $"\"{arrivalText}\""));
         }
+        if (earlyToneSec > 1)
+            found.Add(new Finding(w.Icao, "STOP_EARLY_TONE", where, $"turned, or asked to turn, for {earlyToneSec:F1} s more than 60 m short of the exit"));
+        if (toneJump != null)
+            found.Add(new Finding(w.Icao, "LANDING_TONE_JUMP", where, toneJump));
         if (maxOffPavement > 12)
             found.Add(new Finding(w.Icao, "LANDING_OFF_PAVEMENT", where, $"{maxOffPavement:F0} m off the pavement following the tone, {offWhere}"));
     }
@@ -4177,6 +4252,27 @@ sealed class TurnTiming
 /// a turn-rate limit that shrinks with speed), holds heading when the tone is silent, and
 /// taxis at 15 kt, slowing for large pans and when told to slow.
 /// </summary>
+/// <summary>One tone row of a pilot's taxi_guidance.log: seconds since the first one, and where the aircraft was.</summary>
+sealed record ReplayRow(double Sec, double Lat, double Lon, double Hdg, double Gs)
+{
+    public static List<ReplayRow> Read(string file)
+    {
+        var rx = new System.Text.RegularExpressions.Regex(@"^(\S+ \S+) .*lat=([-\d.]+),lon=([-\d.]+),hdg=([-\d.]+),gs=([-\d.]+)");
+        var rows = new List<ReplayRow>();
+        DateTime? first = null;
+        foreach (var line in File.ReadLines(file))
+        {
+            var m = rx.Match(line);
+            if (!m.Success) continue;
+            var at = DateTime.Parse(m.Groups[1].Value.Replace(',', '.'), CultureInfo.InvariantCulture);
+            first ??= at;
+            double D(int g) => double.Parse(m.Groups[g].Value, CultureInfo.InvariantCulture);
+            rows.Add(new ReplayRow((at - first.Value).TotalSeconds, D(2), D(3), D(4), D(5)));
+        }
+        return rows;
+    }
+}
+
 sealed class PilotModel
 {
     private readonly Queue<float> _lag = new();

@@ -794,22 +794,17 @@ public partial class TaxiGuidanceManager
         bool turnBegun = Navigation.RolloutExitGate.IsExitTurnBegun(
             hdgDelta, groundSpeedKts, distToExitFeet, pastExit, exitRelBearingDeg,
             turnWindowFeet);
-        // Effectively stopped before reaching the exit — e.g. pilot braked
-        // hard after an undershoot retarget left the exit 500+ ft away.
-        // The atTaxiSpeed&&nearExit gate intentionally doesn't fire this far
-        // out (it prevents premature tone on long runways), but a fully stopped
-        // aircraft needs to continue as Taxiing so they can taxi to the exit.
+        // Stopped at the exit's turn point, after "turn now": the exit's route takes over.
         // pastExit guard: let the overshoot detector handle the past-exit case.
-        // Distance gate (ROLLOUT_STOPPED_HANDOFF_MAX_DIST_FT): only hand off
-        // when the exit is close enough that the graph route to it is a short
-        // forward hop. A stop FAR short of the exit must NOT hand off — the
-        // graph has no along-runway edges, so the re-route leaves the runway
-        // through the nearest connector, which can be a backward-peeling exit
-        // (EDDB 24L: stop at 1,108 m with M2 at 3,912 m → 3.2 km route
-        // backward via the 130° M7 diagonal). The stopped-short block below
-        // owns that case instead.
+        // A stop anywhere SHORT of the turn point must NOT hand off. Everything that leads an aircraft
+        // to its exit lives in this method (the 300 m and 150 m calls, "turn now", the tone that holds the
+        // runway) and ends with the handoff: WSSS 20R 2026-12-28, stopped 921 ft short of V6, no call
+        // after it and the tone 16° left at once. Far short the re-route is wrong too: the graph
+        // has no along-runway edges, so it leaves through the nearest connector (EDDB 24L: stop at
+        // 1,108 m with M2 at 3,912 m → 3.2 km backward via the 130° M7 diagonal). The stopped-short
+        // block below owns every such stop.
         bool trulyStopped = groundSpeedKts < ROLLOUT_NO_EXIT_STOPPED_GS_KTS && !pastExit
-                            && distToExitFeet <= ROLLOUT_STOPPED_HANDOFF_MAX_DIST_FT;
+                            && _rolloutTurnNowAnnounced;
 
         // DIAGNOSTIC: periodic snapshot (every ~3s) of rollout state.
         // Captures the moment the per-frame loop is or isn't seeing the
@@ -1536,8 +1531,8 @@ public partial class TaxiGuidanceManager
             return;
         }
 
-        // Full stop far short of the chosen exit — the case the trulyStopped
-        // distance gate above excludes. Stay in LandingRollout: runway-heading
+        // Full stop short of the chosen exit's turn point — the case trulyStopped
+        // above excludes. Stay in LandingRollout: runway-heading
         // tone guidance and the whole normal flow (undershoot retarget to the
         // next forward exit, prep call, turn-now, vacate) remain armed, so the
         // pilot simply continues ahead when ready. Silence at a stop reads as
@@ -1553,7 +1548,9 @@ public partial class TaxiGuidanceManager
                     : "The chosen exit";
                 RolloutDiag($"STOPPED SHORT of exit: distToExit={distToExitFeet:F0}ft " +
                     $"gs={groundSpeedKts:F1}kt — holding LandingRollout");
-                AnnounceInstruction(
+                // Queued: a stop within the calls' range follows one ("Missed taxiway V6. Retargeting
+                // taxiway M7, 150 metres ahead."), and must not cut it off.
+                AnnounceQueuedInstruction(
                     $"Stopped on the runway. {stoppedExitName} is " +
                     $"{DistanceFormatter.FromFeet(distToExitFeet)} ahead. Continue ahead when ready.");
             }
@@ -2038,8 +2035,10 @@ public partial class TaxiGuidanceManager
                         ? target
                         : _rolloutRunwayHeadingTrue;
                 }
-                else if (normalExit)
+                else if (normalExit || HoldsRunwayUntilExit(lat, lon))
                 {
+                    // High-speed and End exits too, while the exit is still further ahead than the tone's
+                    // lead: the bearing to a node a few metres off the centreline is parallax, not a turn.
                     desiredHeading = _rolloutRunwayHeadingTrue;
                 }
                 else

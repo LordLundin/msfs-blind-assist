@@ -124,6 +124,48 @@ public static class RolloutExitGate
     public const double TurnNowFeet = 150.0;
 
     /// <summary>
+    /// How long before the exit, at the speed now, the tone turns onto it (<see cref="LeadsOntoExit"/>).
+    /// 3.5 s is <see cref="ExitToneArmFeet"/> at the 50 kt line, so an aircraft that hands off fast is led
+    /// as before; one that taxis up to the exit is led tens of metres before it, not 90.
+    /// </summary>
+    public const double ExitLeadSeconds = 3.5;
+
+    /// <summary>The shortest lead of <see cref="LeadsOntoExit"/>, for an aircraft barely rolling.</summary>
+    public const double ExitLeadMinMetres = 15.0;
+
+    /// <summary>
+    /// On the runway short of an exit, on its rollout tone or on its route after the handoff: is the aircraft
+    /// close enough for the tone to turn onto the exit? Until then the right action is straight on, whatever the
+    /// exit's own direction is. <paramref name="metresShort"/> is measured to where the exit's line leaves the
+    /// centreline (<see cref="LineLeavesCentrelineBefore"/>), not to its node.
+    /// <para>WSSS 20R 2026-12-28 (A350): 281 m short of V6 the tone asked for 16° left, the direction of a
+    /// segment that began at V6; at M7, 145 m short, the pilot followed it onto the grass.</para>
+    /// </summary>
+    public static bool LeadsOntoExit(double metresShort, double groundSpeedKts)
+        => metresShort <= Math.Max(ExitLeadMinMetres, groundSpeedKts * 0.514444 * ExitLeadSeconds);
+
+    /// <summary>
+    /// How many metres before a point its line crosses the runway centreline: 0 for a point on the centreline;
+    /// for one <paramref name="lateralMetres"/> to the side (a node by the hold line, 34 m out at RJAA 16R A3),
+    /// the run-up a line at <paramref name="relativeBearingDeg"/> to the runway needs to get there. Both signed,
+    /// positive = right. Infinite when the line does not lead away from the centreline on that side, or is
+    /// parallel to it: nothing then says the aircraft should still go straight on.
+    /// </summary>
+    public static double LineLeavesCentrelineBefore(double lateralMetres, double relativeBearingDeg)
+    {
+        if (Math.Abs(lateralMetres) <= OnCentrelineMetres) return 0.0;
+        if (Math.Abs(relativeBearingDeg) < ExitSideMinBearingDeg
+            || Math.Sign(relativeBearingDeg) != Math.Sign(lateralMetres))
+            return double.PositiveInfinity;
+        return Math.Abs(relativeBearingDeg) >= 90.0
+            ? 0.0
+            : Math.Abs(lateralMetres) / Math.Tan(Math.Abs(relativeBearingDeg) * Math.PI / 180.0);
+    }
+
+    /// <summary>An exit node this close to the centreline counts as on it (navdata scatter).</summary>
+    public const double OnCentrelineMetres = 6.0;
+
+    /// <summary>
     /// Below this relative bearing an exit has no meaningful side and the direction test is
     /// skipped. Matches the existing <c>ExitAngleDegrees >= 3.0</c> gate in
     /// <c>alignedWithExit</c>: below 3° an exit is geometrically indistinguishable from

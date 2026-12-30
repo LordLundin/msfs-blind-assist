@@ -485,6 +485,8 @@ BA refuses a change it cannot safely follow, says why, and keeps your current ex
 
 During the middle of the rollout, the tone keeps you on runway heading and quiet. It only starts steering you toward the exit once you are close to it and turning its way. On an ordinary right-angle exit, it holds runway heading right up to *"Turn ... now"*, so it never pulls you toward the exit before you should turn; after the callout it pauses briefly while you start the turn, then steers you along the exit. If you drift off the centreline while slowing down, the tone steers you back onto runway heading rather than pulling you at the exit early. Close to the exit, a drift toward the exit's side goes quiet, because you are plainly already making the turn.
 
+If you stop on the runway before your exit, you hear, for example, *"Stopped on the runway. Taxiway B7 is 280 metres ahead. Continue ahead when ready."* When you roll again, keep straight: the tone still holds runway heading, and the callouts for the exit still come. The tone steers you onto the exit a few seconds before you reach it, so the slower you taxi, the closer you are when it starts.
+
 ### Too fast, missed, or early {#land-callouts-retarget}
 
 - *"Too fast for taxiway B7. Continue to taxiway B9, 500 metres."*: at the turn point you were too fast to take B7. Do not turn. BA has switched to the next exit you can reach and restarted the countdown. The sentence may end with *"Slow down."*.

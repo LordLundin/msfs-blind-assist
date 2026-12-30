@@ -1218,9 +1218,8 @@ public partial class TaxiGuidanceManager : IDisposable
     private bool _rolloutApproach500Announced = false;
     private bool _rolloutTurnNowAnnounced = false;
     // One-shot-per-stop-episode latch for the "Stopped on the runway. Taxiway X
-    // is N ahead." orientation call, spoken when a full stop happens too far
-    // short of the chosen exit for the trulyStopped handoff (see
-    // ROLLOUT_STOPPED_HANDOFF_MAX_DIST_FT). Re-armed once genuinely rolling
+    // is N ahead." orientation call, spoken when a full stop happens short of
+    // the chosen exit's turn point ([ROL-44]). Re-armed once genuinely rolling
     // again so a second full stop gets its own call.
     private bool _rolloutStoppedShortAnnounced = false;
     // Set at the turn-now callout by ResolveTurnToneTarget (TaxiGuidanceManager.
@@ -1450,16 +1449,16 @@ public partial class TaxiGuidanceManager : IDisposable
     private const double ROLLOUT_UNDERSHOOT_MIN_LEAD_FT = Navigation.RolloutExitGate.ExitLeadMinFeet;
     private const double ROLLOUT_UNDERSHOOT_LEAD_PER_KT_FT = Navigation.RolloutExitGate.ExitLeadFeetPerKnot;
 
-    // Maximum distance from the chosen exit at which a full stop (< 3 kt) hands
-    // the rollout off to a taxi-network route (the trulyStopped handoff). The
-    // handoff exists for "braked hard a few hundred feet short of the exit" —
-    // there a graph route to the exit is a short forward hop. Stopped FAR short,
+    // Maximum distance from the chosen exit at which a handoff's route is anchored
+    // on that exit's taxiway: there a graph route to the exit is a short forward
+    // hop. (Until 2026-12 also how far out a full stop handed off; a stop now
+    // hands off only after "turn now", [ROL-44].) FAR short,
     // the graph route is actively wrong: the runway pavement has no along-runway
     // edges, so A* must leave the runway through whatever connector is nearest.
     // EDDB 24L live 2026-08-30: a full stop 1,108 m down the runway with M2
     // chosen 3,912 m down produced a 3.2 km re-route BACKWARD off the 130° M7
-    // diagonal onto the parallel — steered with full confidence. Beyond this
-    // distance the manager now HOLDS LandingRollout (see the stopped-short
+    // diagonal onto the parallel — steered with full confidence. For a stop
+    // the manager HOLDS LandingRollout (see the stopped-short
     // block in UpdateLandingRollout): the pilot continues ahead to the chosen
     // exit with the whole normal flow still armed, and the undershoot scan can
     // still offer the next forward exit as it comes into range. 1000 ft matches
@@ -3293,7 +3292,9 @@ public partial class TaxiGuidanceManager : IDisposable
         // the look-ahead error or the minimum-bearing error gives the stronger pan
         // toward the exit side. Becomes a no-op once the arc steers harder than the
         // minimum. Cleared by LoadRoute and StopGuidance.
-        if (_postHighSpeedExitMinBearing > 0.0)
+        // Not while the exit's turn point is still further ahead than the tone's lead.
+        if (_postHighSpeedExitMinBearing > 0.0
+            && !(_rolloutHandoffActive && HoldsRunwayUntilExit(lat, lon)))
         {
             double minError = NormalizeAngle(_postHighSpeedExitMinBearing - headingTrue);
 
@@ -3355,7 +3356,14 @@ public partial class TaxiGuidanceManager : IDisposable
                 // "on profile" — while the route asked for +123°, running the pilot 380 m
                 // down the wrong taxiway at 33 kt in silence. Once clear of the pavement the
                 // floor is released unconditionally and the live route owns the tone.
-                headingError = NormalizeAngle(minError + exitCrossTrackPull);
+                double floorError = NormalizeAngle(minError + exitCrossTrackPull);
+                // ON the exit's line the bearing along the route is not distorted, and an exit that keeps
+                // curving asks for more than its first bearing (WSSS 20R M7 leaves at 222° and curves to
+                // 286°): the stronger pull toward the exit side wins, or a slow aircraft runs straight on
+                // across the inside of the curve, off the pavement, on a silent tone.
+                if (!IsAlongsideCurrentSegment(lat, lon)) headingError = floorError;
+                else headingError = exitSide >= 0.0 ? Math.Max(headingError, floorError)
+                                                    : Math.Min(headingError, floorError);
             }
             else
             {
@@ -3868,6 +3876,10 @@ public partial class TaxiGuidanceManager : IDisposable
             // _rolloutHandoffActive clears at turnBegunPH (15° from runway heading),
             // by which point the aircraft is physically on the exit and look-ahead works.
             var currentSeg = _route.Segments[_currentSegmentIndex];
+            // The route starts at the exit, which can still be far ahead: straight on until then.
+            if (HoldsRunwayUntil(lat, lon, currentSeg.FromNode.Latitude, currentSeg.FromNode.Longitude,
+                                 currentSeg.BearingDegrees, 0.0))
+                return NormalizeAngle(_rolloutRunwayHeadingTrue - headingTrue);
             double headingError = NormalizeAngle(
                 NormalizeAngle(currentSeg.BearingDegrees - headingTrue) + ExitCrossTrackPull(lat, lon));
 
@@ -3899,6 +3911,44 @@ public partial class TaxiGuidanceManager : IDisposable
 
         double bearingToTarget = NavigationCalculator.CalculateBearing(lat, lon, targetLat, targetLon);
         return NormalizeAngle(bearingToTarget - headingTrue);
+    }
+
+    /// <summary>
+    /// On the runway and before "turn now": does the line through the point given (the current segment's start,
+    /// or the exit's turn point, <paramref name="offsetFeet"/> past its node) still leave the centreline further
+    /// ahead than the tone's lead (<see cref="Navigation.RolloutExitGate.LeadsOntoExit"/>)? The tone then holds
+    /// the runway heading. After "turn now" the pilot has been told to turn, and the tone never holds against that.
+    /// </summary>
+    private bool HoldsRunwayUntil(double lat, double lon, double pointLat, double pointLon, double lineBearingDeg,
+                                  double offsetFeet)
+    {
+        if (_rolloutTurnNowAnnounced || _rolloutRunway == null || !IsWithinRolloutRunwayLaterally(lat, lon))
+            return false;
+        double lineLeavesM = Navigation.RolloutExitGate.LineLeavesCentrelineBefore(
+            SignedLateralFromRunwayMeters(pointLat, pointLon, _rolloutRunway.StartLat, _rolloutRunway.StartLon,
+                                          _rolloutRunwayHeadingTrue),
+            Navigation.RolloutExitGate.ExitRelativeBearingDeg(lineBearingDeg, _rolloutRunwayHeadingTrue));
+        double shortM = offsetFeet / METERS_TO_FEET
+            - SignedAlongRunwayMeters(lat, lon, pointLat, pointLon, _rolloutRunwayHeadingTrue);
+        return !Navigation.RolloutExitGate.LeadsOntoExit(shortM - lineLeavesM, _lastGroundSpeedKts);
+    }
+
+    /// <summary>
+    /// <see cref="HoldsRunwayUntil"/> for the targeted exit itself. Never for one the pilot must turn back
+    /// onto: there is no line ahead to lead onto, so its tone stays the bearing to its node.
+    /// </summary>
+    private bool HoldsRunwayUntilExit(double lat, double lon)
+        => _rolloutExit is { RequiresTurnBack: false }
+           && HoldsRunwayUntil(lat, lon, _rolloutExit.Latitude, _rolloutExit.Longitude,
+                               _rolloutExit.ExitBearingTrue, _rolloutExit.TurnPointOffsetFeet);
+
+    /// <summary>Between the current segment's two ends and within HANDOFF_OFF_SEGMENT_M of its line.</summary>
+    private bool IsAlongsideCurrentSegment(double lat, double lon)
+    {
+        if (_route == null || _currentSegmentIndex >= _route.Segments.Count) return false;
+        var seg = _route.Segments[_currentSegmentIndex];
+        AlongTrackToSegmentEnd(lat, lon, seg, out double alongRemM, out double crossM);
+        return alongRemM >= 0.0 && alongRemM <= seg.DistanceMeters && Math.Abs(crossM) <= HANDOFF_OFF_SEGMENT_M;
     }
 
     /// <summary>
