@@ -1371,6 +1371,33 @@
         return owned;
     };
 
+    /// The flight plan page's VNV profile, a line for each value it has: a blank one is no line. The boxes are the
+    /// published source's (MFDFPLVNavProfile). The time box is headed TOD or BOD, whichever comes next.
+    /// ⚠️ The window's softkey read-back leaves these names out as moving by themselves (G1000Changes.ChangesOnItsOwn).
+    A.vnvLines = function (box) {
+        var out = [];
+        function value(sel) {
+            var t = A.tidy(spacedText(box.querySelector(sel)));
+            return /\d/.test(t) ? t : "";
+        }
+        function add(name, v) { if (v) out.push(name + ": " + v); }
+
+        var fix = A.tidy(spacedText(box.querySelector(".mfd-fpl-vnav-wpt > span")));
+        if (!fix.replace(/blank/g, "").trim()) fix = "";
+        add("Waypoint", [fix, value(".mfd-fpl-vnav-tgtalt")].filter(function (x) { return x; }).join(", "));
+
+        // "17:26" is minutes and seconds; an hour or more is drawn "1+05".
+        var time = value(".mfd-fpl-vnav-tod .mfd-fpl-vnav-value").replace(/^(\d+)\s*\+\s*(\d+)$/, "$1 h $2 min");
+        var bottom = /BOD/.test(text(box.querySelector(".mfd-fpl-vnav-tod > label")));
+        add(bottom ? "Bottom of descent" : "Top of descent", time && "in " + time);
+
+        add("Target vertical speed", value(".mfd-fpl-vnav-tgtvs .mfd-fpl-vnav-value"));
+        add("Path angle", value(".mfd-fpl-vnav-fpa > span"));
+        add("Required vertical speed", value(".mfd-fpl-vnav-vsreq .mfd-fpl-vnav-value"));
+        add("Vertical deviation", value(".mfd-fpl-vnav-vdev .mfd-fpl-vnav-value"));
+        return out;
+    };
+
     // Every box of labelled rows under one root, as "Title:" then its rows indented.
     //
     // Shared between pages and dialogs, because the G1000 builds both the same way. A box's
@@ -1390,7 +1417,9 @@
             if (!visible(box)) continue;
 
             var boxTitle = text(box.querySelector(".groupbox-title"));
-            var boxLines = A.rowsOf(box);
+            var vnv = box.querySelector(".mfd-fpl-vnav") ? A.vnvLines(box) : null;
+            if (vnv && !vnv.length) { lines.push((boxTitle || "VNV Profile") + ": none"); continue; }
+            var boxLines = vnv || A.rowsOf(box);
 
             // An empty box is still drawn, so it is read as its title plus ", empty": the
             // Intersection page's "Reference VOR", the NDB page's "Frequency" and the flight
@@ -4349,7 +4378,8 @@
         [".timerref-timer-container", "Timer"], [".timerref-timer-updown", "Timer direction"],
         [".timerref-mins-toggle", "Minimums"], [".timerref-mins-value", "Minimums altitude"],
         [".ADFDME-standby-adf", "ADF standby"], [".ADFDME-adf-select-toggle", "ADF mode"], [".ADFDME-dme-select-toggle", "DME mode"],
-        [".pfd-setup-mode-toggle", "Light"], [".pfd-dto-course", "Course"]
+        [".pfd-setup-mode-toggle", "Light"], [".pfd-dto-course", "Course"],
+        [".mfd-fpl-vnav-fpa", "VNV path angle"]             // a spin button, listed apart from its box
     ];
     A.W.ownName = function (el) {
         if (!el || !el.closest) return "";
@@ -4380,6 +4410,8 @@
         // A control that is a whole titled box takes the cursor and does nothing with it; its
         // words come with the page's.
         if (isNewer && !input && el.querySelector(".groupbox-title")) return null;
+        // The VNV profile leaves a value it has not got out (A.vnvLines), and with no profile there is no angle to step.
+        if (A.W.closest(el, ".mfd-fpl-vnav-fpa") && !/\d/.test(text(el))) return null;
         if (typeof c.getIsVisible === "function" && !c.getIsVisible()) return null;
 
         // A field with a box and no label of its own takes the box's name: "Transition: VECTORS".

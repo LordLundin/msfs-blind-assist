@@ -108,6 +108,8 @@ You never work the G1000's own cursor. Arrow to a line and press Enter, and BA p
 
 **To set an altitude on a waypoint**, type a slash and the feet, for example `/5000`, and press Enter on its line. A slash alone removes the altitude. The word "blank" on a waypoint line stands for a course, distance or altitude the G1000 does not have.
 
+**To check the descent**, read the lines under *"Active VNV Profile"* near the end of the flight plan page: the next waypoint with an altitude, the time to the top of descent, the target and required vertical speeds and how far you are off the path. *"VNV path angle"* is a line of its own above them, and = and Minus change it. With no descent to fly you hear *"Active VNV Profile: none"*.
+
 **To load a SimBrief plan**, press **Alt+F** and then **Page Down** for the Flight Plan Catalog. Press Enter on your flight to select it, press **Alt+K** and Enter on Activate, then go back to the main list and press Enter on OK.
 
 **To load a procedure**, press **Alt+P** and choose Select Approach, Select Arrival or Select Departure. Pick from the lists that open, check the page, and press Enter on *Load?* near its end.

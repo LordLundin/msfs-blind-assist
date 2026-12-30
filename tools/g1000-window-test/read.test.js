@@ -92,6 +92,41 @@ test('flight plan follows activeFplRef, not the first copy', () => {
   assert.equal(g.A.W.entry(find(r, 'MTL').id).c,g.live[1].legs[0]);
 });
 
+/** The flight plan page with its VNV profile, as the published source draws it (MFDFPLVNavProfile.tsx). */
+function vnv(o) {
+  const g = plan(), none = '_ _ _ _ _';
+  const cell = (cls, label, v, unit) => F.el('div.mfd-fpl-vnav-' + cls, [F.el('label', label), F.el('div.mfd-fpl-vnav-value', unit ? [F.el('span', v), F.el('span', unit)] : v)]);
+  const angle = F.el('span.supplied-value', o.fpa || '_ _ _ _°');
+  const fpa = new F.HwItem(angle, { fpa: F.subject(3), onChanged() {} });
+  g.page.hwRoot.register(new F.HardwareUiControl({}, [fpa]));
+  g.page.element.appendChild(F.groupbox('Active VNV Profile', F.el('div', [
+    F.el('div.mfd-fpl-vnav.row-1', [F.el('div.mfd-fpl-vnav-wpt', [F.el('label', 'WPT'), F.el('span', o.wpt || '_ _ _ _ _ _ _ _ _ _ _ _')]),
+      F.el('div.mfd-fpl-vnav-tgtalt', [F.el('span', o.alt || none), F.el('span', 'FT')]), cell('tod', o.label || 'TOD', o.time || '_ _ : _ _')]),
+    F.el('div.mfd-fpl-vnav.row-2', [cell('tgtvs', 'VS TGT', o.tgt || none, 'FPM'), F.el('div.mfd-fpl-vnav-fpa', [F.el('label', 'FPA'), angle])]),
+    F.el('div.mfd-fpl-vnav.row-3', [cell('vsreq', 'VS REQ', o.req || none, 'FPM'), cell('vdev', 'V DEV', o.dev || none, 'FT')])])));
+  const r = g.read();
+  return { g, r, box: r.lines.filter(l => !['leg', 'blank'].includes(l.kind) && !/^(Origin|Enroute|Destination)/.test(l.text)).map(l => [l.text, l.kind]) };
+}
+
+test('the VNV profile is a line for each value, in words, and a blank value is no line', () => {
+  assert.deepStrictEqual(vnv({ wpt: 'ABQ', alt: '9500', time: '17:26', tgt: '-666', fpa: '-3.0°' }).box, [
+    ['VNV path angle: -3.0°', 'spin'], ['Active VNV Profile:', 'text'], ['Waypoint: ABQ, 9500 FT', 'text'], ['Top of descent: in 17:26', 'text'],
+    ['Target vertical speed: -666 FPM', 'text']]);
+  assert.deepStrictEqual(vnv({ wpt: 'MTL', alt: '2500', label: 'BOD', time: '3:05', tgt: '-666', fpa: '-3.0°', req: '-640', dev: '-120' }).box.slice(2).map(l => l[0]), [
+    'Waypoint: MTL, 2500 FT', 'Bottom of descent: in 3:05', 'Target vertical speed: -666 FPM', 'Required vertical speed: -640 FPM', 'Vertical deviation: -120 FT']);
+  assert.ok(vnv({ wpt: 'ABQ', alt: '9500', time: '1+05' }).box.some(l => l[0] === 'Top of descent: in 1 h 05 min'));
+});
+
+test('with no VNV profile one line says so, and there is no angle to step', () => {
+  assert.deepStrictEqual(vnv({}).box, [['Active VNV Profile: none', 'text']]);
+});
+
+test('the VNV path angle is stepped with the knob', () => {
+  const { g, r } = vnv({ wpt: 'ABQ', fpa: '-3.0°' });
+  assert.deepStrictEqual(g.act(find(r, 'VNV path angle').id, 'inc'), { ok: true });
+  assert.deepStrictEqual(g.keys, ['AS1000_MFD_FMS_Upper_INC']);
+});
+
 test('an open choice list is the only content', () => {
   const g = setup();
   g.service.open(F.choiceList(['Celsius', 'Fahrenheit'], 1));
