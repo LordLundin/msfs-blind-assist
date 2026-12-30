@@ -451,6 +451,8 @@ const BANDS = 'Speed bands: red below 60, white 60 to 98, green 66 to 129, yello
 for (const [what, ias, trend, lines] of [
   ['parked, under the scale', 0, 0, ['Airspeed: below 20', BANDS]],
   ['on the roll, speeding up', 40.4, 11.2, ['Airspeed: 40, red', 'Speed trend: 52 in 6 seconds', BANDS]],
+  ['the colour goes by the speed said', 59.97, 0, ['Airspeed: 60, white', BANDS]],
+  ['braking, the arrow off the bottom (live 2026-12-30)', 22.2, -25, ['Airspeed: 22, red', 'Speed trend: below 20 in 6 seconds', BANDS]],
   ['slowing with flaps', 85, -6, ['Airspeed: 85, white and green', 'Speed trend: 79 in 6 seconds', BANDS]],
   ['cruise, steady', 120, 0, ['Airspeed: 120, green', BANDS]],
   ['too fast', 180, 0, ['Airspeed: 180, red and white stripes', BANDS]]

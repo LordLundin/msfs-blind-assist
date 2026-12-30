@@ -688,18 +688,20 @@
         if (t.failed) return ["Airspeed: FAILED"];
         var WORDS = { BarberPole: "red and white stripes" };
         function word(b) { return WORDS[b.color] || b.color.toLowerCase(); }
-        var rows = [], beside = [], merged = [];
+        // The colour goes by the speed said: 59.97 is "60" and white.
+        var rows = [], beside = [], merged = [], ias = Math.round(t.ias);
         // The green band is two pieces, half as wide beside the white: one band to say.
         t.bands.forEach(function (b) {
-            if (b.from <= t.ias && t.ias < b.to) beside.push(word(b));
+            if (b.from <= ias && ias < b.to) beside.push(word(b));
             var below = merged.filter(function (m) { return m.color === b.color && m.to === b.from; })[0];
             if (below) below.to = b.to;
             else merged.push({ color: b.color, from: b.from, to: b.to });
         });
         // Under the bottom of the scale the PFD shows dashes.
         rows.push("Airspeed: " + (t.ias < t.minimum ? "below " + t.minimum
-            : Math.round(t.ias) + (beside.length ? ", " + beside.join(" and ") : "")));
-        if (t.trend !== null) rows.push("Speed trend: " + t.trend + " in " + t.lookahead + " seconds");
+            : ias + (beside.length ? ", " + beside.join(" and ") : "")));
+        // Braking hard, the arrow runs off the bottom of the scale and its end works out below zero.
+        if (t.trend !== null) rows.push("Speed trend: " + (t.trend < t.minimum ? "below " + t.minimum : t.trend) + " in " + t.lookahead + " seconds");
         if (merged.length) rows.push("Speed bands: " + merged.map(function (b) {
             return word(b) + (b.from <= t.minimum ? " below " + b.to : b.to >= t.maximum ? " above " + b.from : " " + b.from + " to " + b.to);
         }).join(", "));
