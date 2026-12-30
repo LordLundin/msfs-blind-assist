@@ -70,6 +70,9 @@ public sealed partial class G1000Window : Form
     /// <summary>Whether Shift is down, which a typed character does not say.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<bool> ShiftDown { get; set; } = () => ModifierKeys.HasFlag(Keys.Shift);
+    /// <summary>Whether the pilot is on the page list, with this window in front.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Func<bool> ListFocused { get; set; }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Func<bool> Connected { get; set; }
     /// <summary>Sends calculator code that must never be dropped as a repeat (DA40G-2).</summary>
@@ -154,6 +157,7 @@ public sealed partial class G1000Window : Form
         _client.Error += OnClientError;
         Invoke = _client.InvokeAsync;
         Connected = () => _sim.IsConnected;
+        ListFocused = () => _list.Focused;
         Calculate = _sim.ExecuteCalculatorCodeUnique;
 
         _connectWatchdog.Tick += (_, _) =>
@@ -264,7 +268,7 @@ public sealed partial class G1000Window : Form
             var now = await ReadAsync();
             if (_disposed || Busy) return;
             if (now == null) { if (asked) Say(NoAnswer); return; }
-            if (!asked && _screen != null && !MustRedrawNow(_screen, now) && Hold(now)) return;
+            if (!asked && _screen != null && !MustRedrawNow(_screen, now) && (KeepsMapStill(now) || Hold(now))) return;
             Show(now);
             await LoadPagesAsync(now);
         }
@@ -291,11 +295,31 @@ public sealed partial class G1000Window : Form
         return true;
     }
 
+    private static bool IsMap(G1000Screen? s) => s is { Page: "NavMapPage", Over: false, Dark: false };
+
+    /// <summary>The Navigation Map's list is sorted anew and its words change all the time, and the screen reader reads the pilot's row
+    /// again whenever its words or its place change. So it stands still while they are on it, and the last read waits for their
+    /// next arrow key (<see cref="FreshenMap"/>), F5 or the range (DA40M-4).</summary>
+    private bool KeepsMapStill(G1000Screen now)
+    {
+        if (!IsMap(now) || !ListFocused()) return false;
+        _holdTimer.Stop();
+        _held = now;
+        return true;
+    }
+
+    /// <summary>An arrow key after a pause: the newest read first, with the pilot on the same thing, then the move, whose line is what
+    /// the screen reader reads. Not between the arrows of one run down the list, which would shuffle it under them.</summary>
+    private void FreshenMap()
+    {
+        if (IsMap(_held) && !Busy && (Now() - _lastArrowAt).TotalMilliseconds >= QuietMs) Show(_held!);
+    }
+
     internal void HoldTick()
     {
         if (_disposed || _held is not { } held) { _holdTimer.Stop(); return; }
-        if (Busy) return;
-        bool wait = (Now() - _lastArrowAt).TotalMilliseconds < QuietMs && (Now() - _heldSince).TotalMilliseconds < HoldCapMs;
+        if (Busy || IsMap(held) && ListFocused()) return;
+        bool wait =(Now() - _lastArrowAt).TotalMilliseconds < QuietMs && (Now() - _heldSince).TotalMilliseconds < HoldCapMs;
         if (!wait) Show(held);
     }
 
@@ -303,7 +327,7 @@ public sealed partial class G1000Window : Form
     /// G1000 looks up for a new range a moment after the key. So while it is the page the window is read on its own beat too.</summary>
     internal void MapTick()
     {
-        if (!_disposed && _screen is { Page: "NavMapPage", Over: false, Dark: false }) _ = RefreshAsync(false);
+        if (!_disposed && IsMap(_screen)) _ = RefreshAsync(false);
     }
 
     /// <summary>Whether a read is another screen from the one shown: another page, window or question, other controls, or other
@@ -425,7 +449,11 @@ public sealed partial class G1000Window : Form
         var on = ActiveControl == _list ? _list : ActiveControl == _extra ? _extra : null;
         if (on != null || ActiveControl == _softkeys)
         {
-            if (keyData is Keys.Up or Keys.Down or Keys.Home or Keys.End or Keys.PageUp or Keys.PageDown) _lastArrowAt = Now();
+            if (keyData is Keys.Up or Keys.Down or Keys.Home or Keys.End or Keys.PageUp or Keys.PageDown)
+            {
+                if (on == _list) FreshenMap();
+                _lastArrowAt = Now();
+            }
         }
 
         switch (keyData)

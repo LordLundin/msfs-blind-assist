@@ -520,6 +520,41 @@ public class G1000WindowActionTests
         Assert.Equal(new[] { "Nothing to press on this line" }, rig.Speech.All);
     }
 
+    /// <summary>The screen reader reads the pilot's row again whenever its words or place change, so the list stands still under them
+    /// and is brought up to date by their next arrow key, on the same thing, or by F5; never in the middle of a run of arrows.</summary>
+    [Fact]
+    public void TheMapStandsStillUnderThePilotUntilTheirNextArrow()
+    {
+        using var rig = Rig(Map(25, (-8, "Airport KLAM, 6.2 NM ahead"), (-9, "Airport KSAF, 9.0 NM ahead")), "Airport KSAF");
+        rig.Window.ListFocused = () => true;
+        rig.Screen = Map(25, (-9, "Airport KSAF, 5.0 NM ahead"), (-8, "Airport KLAM, 7.0 NM behind"));
+        rig.Window.MapTick();
+        rig.Drew("b");
+        rig.Window.HoldTick();
+        rig.Clock = rig.Clock.AddMinutes(1);
+        rig.Window.MapTick();
+        Assert.Equal("Airport KSAF, 9.0 NM ahead", rig.Row);
+        rig.Press(Keys.Down);
+        Assert.Equal("Airport KSAF, 5.0 NM ahead", rig.Row);
+        Assert.Equal(2, rig.List.SelectedIndex);
+
+        rig.Clock = rig.Clock.AddSeconds(1);
+        rig.Screen = Map(25, (-9, "Airport KSAF, 4.0 NM ahead"));
+        rig.Window.MapTick();
+        rig.Press(Keys.Down);
+        Assert.Equal("Airport KSAF, 5.0 NM ahead", rig.Row);
+        rig.Press(Keys.F5);
+        Assert.Equal("Airport KSAF, 4.0 NM ahead", rig.Row);
+        Assert.Empty(rig.Speech.All);
+
+        // With another list in use, or another window in front, it keeps up by itself.
+        rig.Window.ListFocused = () => false;
+        rig.Clock = rig.Clock.AddMinutes(1);
+        rig.Screen = Map(25, (-9, "Airport KSAF, 3.0 NM ahead"));
+        rig.Window.MapTick();
+        Assert.Equal("Airport KSAF, 3.0 NM ahead", rig.Row);
+    }
+
     /// <summary>The range key answers with the range, and the waypoints the G1000 finds a moment later come with the map's own beat.</summary>
     [Fact]
     public void TheRangeKeyAnswersWithTheRangeAndTheListFollows()

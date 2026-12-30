@@ -484,6 +484,7 @@ public sealed partial class G1000Window
     {
         if (key.StartsWith("RANGE", StringComparison.Ordinal))
         {
+            _lastArrowAt = DateTime.MinValue;   // the next arrow key reads the new range's map
             _ = BurstAsync(key == "RANGE_INC" ? "Range out" : "Range in", async () => await WentAsync(await ActAsync(0, "key", key)));
             return;
         }
