@@ -34,6 +34,9 @@ public partial class CowsDA40Definition
             DisplayName = "Altimeter Setting",
             Type = SimVarType.SimVar,
             Units = "inHg",
+            // ⚠️ The Altimeter Setting box is filled in this format, and Enter sends the text back: on
+            // the default F0 it read "30" for 29.92 and set 30.00.
+            Format = "F2",
             UpdateFrequency = UpdateFrequency.Continuous,
             IsAnnounced = true,
             // SIM_FRAME, not the 1 Hz batch: a subscale the pilot is turning moves faster than
