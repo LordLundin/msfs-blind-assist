@@ -302,6 +302,9 @@ the threshold's elevation. There is no ground effect.
 | Jet | 140 kt | 5° | 2.5 s | 5°/s | 2°/s |
 | Light | 65 kt | 4° | 1.5 s | 10°/s | 4°/s |
 
+The C680 and the two DA40s have models of their own, fitted to recordings, that slow at idle in the flare ("The C680
+flare", "The DA40 flare" below).
+
 The pilot (`TonePilot`) hears the two tones, each pinned at the profile's range (±5° of bank,
 ±6° of pitch by default). Inside the range the pilot flies the commanded value. Past it, both pans
 pin and sound alike, so for bank the pilot uses the latest callout from the last 2 s ("3 right",
@@ -471,7 +474,7 @@ guidance's capture gain (deg·kt/nm, its `CaptureGainForHarness`) for every run;
 reflection and refuses to run against an app from before stage 4. Stage 4's sweep also had
 `--roll-in S` for a profile field `RollInTimeS`; the sweep picked 0 s and both were removed.
 
-`--selftest` runs 39 checks of the harness itself (the 39th, `bounce-hands-over`, 2026-12-09: the BOUNCE runs hand the tone to the rollout cue on every ground frame and back to the flare above 5 ft): turn rate and direction, the 3° descent rate,
+`--selftest` runs 40 checks of the harness itself (the 39th, `bounce-hands-over`, 2026-12-09: the BOUNCE runs hand the tone to the rollout cue on every ground frame and back to the flare above 5 ft; the 40th, `da40-model`, 2026-12-30: the DA40 level at its own attitude, its indicator's lag, its slowing at idle): turn rate and direction, the 3° descent rate,
 wind drift, the SimConnect signs, the north wrap, the runway geometry, great-circle flight, the
 pilot's delay, roll rate, deadband and saturation, speech timestamps, the frame-rate runs, results
 under a Swedish culture, the matrix size, the step measures, wheel contact, the run ending past the
@@ -1412,6 +1415,44 @@ Before (the app at 0f04391f7) and after, 320 runs each, `compare_approach.py`: `
 The ear pilot before the change, sent into the balloon and told "Hold", left the flare's band and came down at over 1,100 fpm; after it, it lands the same balloon at 138 to 246. Without the scripted pull it no longer balloons and no longer floats (1,200 ft shorter on the KMIA start). The balloon runs still float about 30 s and land 4,900 to 5,100 ft down the runway: the model has no thrust, and the speed is spent in the air; "Add power" is said in each of them. The ENGM balloon (287 to 336) and the jet at 0.5 s (137 to 213) land a little harder, both under the 350 the earlier stages accepted.
 
 Two versions on the way: the level attitude at the speed now from the flare's start (the C680 held off and floated 2,300 to 2,900 ft further, touching down at 2 fpm), and never in the ramp (the balloons landed at 262 to 393 fpm); the app uses it in the ramp only after the aircraft has climbed in the flare.
+
+### The DA40 flare (2026-12-30)
+
+Flown exactly on the cue at KABQ 08 the XLS touched down at 62 KIAS, +0.5° and 133 fpm, 1,195 ft past the displaced threshold, and hopped; COWS's checklist wants about 5° at about 50 KIAS (XLS) or 65 (NG), and under about 1.4° the nosewheel touches first (contact points 0 and 1). The cue ended at +0.7°.
+
+- **The recordings** (`vg*.log` and the test pilot's own logs of that day). In landing flaps, wings level, above 40 ft of datum, the pitch steady within 0.7°/s, the flight path from the altitude (not the recorded `vs`), α against 1 ÷ IAS²:
+
+| | data | zero lift | slope | residual | the package's lift table |
+| --- | --- | --- | --- | --- | --- |
+| XLS | 233 s, 68 to 83 kt, about 2,350 lb | −5.06° ± 0.11 | 28,893 | 0.16° | slope 28,100, flaps up −1.5° (fitted −1.55°) |
+| NG | 155 s of one morning's finals, 78 to 98 kt | −7.05° ± 0.16 | 41,269 | 0.05° | about −6.1° |
+
+  The pitch less the ground path gives −5.8° and −7.2°: the wind is in it. The NG's speeds are few and its weight was not written down, so its zero-lift angle is good to about a degree and its profile takes −6.5, between the two.
+- **The vertical speed.** The recorded `vs` is the altitude's rate through an 8.4 s first-order lag, to 1 to 5 fpm, in all nine DA40 stretches: systems.cfg's `vertical_speed_time_constant = 0.12`. The A350's is 1.1 s. So guidance read 326 fpm at a touchdown of 130 (VG-38).
+- **The model** (`Da40Model`, kinds `Da40Xls` and `Da40Ng`): lift over weight turns the flight path at g ÷ V, which the recorded flares follow without a fitted lag; 8 % more lift at the wheels, fading over 6 ft (the package's ground effect table gives 1.08); at idle a drag less thrust of 0.137 of the weight (0.131, 0.143 and 0.143 recorded), so about 2 kt/s in the flare; `VERTICAL SPEED` through the 8.3 s lag. Fed the pitch recorded, it stays within 1.0 ft RMS of the XLS's height over 10 s and 0.3 ft of the NG's. On the unchanged app it lands the XLS at KABQ's density at 63 KIAS, +0.5°, 145 fpm, 1,187 ft: the flight.
+- **Scenarios** (98, 418 in all): `DA40-{XLS,NG}-{light,mid,max}-{slow,ref,fast}-d{0.5,1.0}` (weights 0.87, 1 and 1.126 of the recorded one, 1.07 on the NG; 5 kt under, at and 10 kt over 73 or 77 KIAS), `head15`, `tail5` and `cross10` at the three speeds, `ear` at the three speeds, and `idle50` (the power off at 50 ft), `late3` and `power` (off 3 s late, never), `kabq` (true airspeed 1.1 of indicated), `gusty` (±3 kt every 6 s), `steep` and `flat` (650 and 250 fpm to the flare), `pull5` (5° held 2 s from the flare's start). Without `idle50`, `late3` and `power` the power goes at the flare's start.
+- **Measures**: `touchdownPitchDeg`, `touchdownIasKt`, `flareFloatFt` (the flare's start to touchdown), `flareMaxPitchDeg`. `VP_PROFILE=<field>=<value>,…` sets any of an overriding profile's fields; `VP_DA40NG_ZERO=<deg>` flies the NG with another zero-lift angle.
+
+Before and after, medians (least to most) of the same 49 runs each; the touchdown point is past the threshold:
+
+| | touchdown fpm | KIAS | pitch | point ft | float ft |
+| --- | --- | --- | --- | --- | --- |
+| XLS, all, before | 157 (51 to 442) | 63 | 0.1° (−2.4 to 1.7) | 1,114 (853 to 1,883) | 714 |
+| XLS, all, after | 51 (12 to 233) | 54 | 3.6° (−0.5 to 8.0) | 1,418 (1,058 to 1,979) | 1,049 |
+| XLS on speed, three weights | 149 to 44 | 64 to 56 | 0.2° to 3.2° | 1,084 to 1,390 | 682 to 988 |
+| XLS 5 kt slow | 171 to 55 | 60 to 53 | 0.8° to 4.0° | 1,029 to 1,290 | 588 to 849 |
+| XLS 10 kt fast | 118 to 28 | 71 to 59 | −0.7° to 2.2° | 1,254 to 1,742 | 928 to 1,416 |
+| NG, all, before | 167 (45 to 520) | 68 | −0.3° (−2.8 to 1.4) | 1,120 (842 to 2,059) | 730 |
+| NG, all, after | 63 (27 to 310) | 61 | 2.3° (−1.0 to 5.9) | 1,383 (1,146 to 1,886) | 1,008 |
+| NG on speed, three weights | 164 to 61 | 68 to 62 | −0.1° to 2.3° | 1,077 to 1,354 | 700 to 978 |
+| NG 5 kt slow | 185 to 59 | 64 to 58 | 0.7° to 3.6° | 1,026 to 1,276 | 610 to 861 |
+| NG 10 kt fast | 123 to 50 | 75 to 69 | −1.2° to 0.4° | 1,238 to 1,542 | 940 to 1,243 |
+
+Under 1.4° (the nosewheel first) 47 of the XLS's 49 before and 8 after, 48 and 14 of the NG's: what is left is 10 kt fast, the 1.0 s pilot, or the power left on. The pull lands at 74 to 166 fpm where it landed at 396 to 520; no new balloon on a normal arrival. The float is 250 to 480 ft longer, but the wheels come down 8 or 9 kt slower. Not better: the ear pilot with a 1.0 s delay on the NG (311 to 305 fpm), and gusts (the XLS 213 to 232 with the 1.0 s pilot, the NG 77 and 200 to 222 and 252 with a 1.2 and 4.1 ft balloon). `compare_approach.py`: `BETTER` 64 touchdown sinks, `WORSE` one, and the pitch cue's movement in the four gusty runs. The 320 other runs are identical to the character, and with the new fields off the DA40's are too.
+
+What was tried and dropped: a fixed attitude above the approach's level (+4°: 3.6° at 50 kt, but a 12 ft balloon on the pull and 14 of 45 over 200 fpm); the true vertical speed alone (217 fpm, −0.6°: the indicator's lag had been hiding how little the cue asked); holding off to the touchdown sink's attitude (80 fpm: 1.1°, still flat); level + 1° (5.1° but up to 10.4°, 1,632 ft). The NG with its own −7.05° in the profile lands the same model at 3.4° and 59 kt, but if the package's −6.1° is the truth it floats 400 ft further, so −6.5.
+
+Replayed open loop (`--replay … --aircraft CowsDA40Definition`), the XLS's landing hears +3.0° at 1.7 ft and +3.5° at 0.4 where it heard +0.7°, and 4 to 5° through the hop; the NG's +2.4° at 0.4 ft where it heard 0°. The replay takes the vertical velocity from the recorded altitude and the airspeed from the state lines.
 
 ### The C680 flare (2026-12-13)
 
