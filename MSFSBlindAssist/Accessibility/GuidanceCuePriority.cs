@@ -1,19 +1,19 @@
 namespace MSFSBlindAssist.Accessibility;
 
 /// <summary>
-/// Keeps a guidance cue clear of every other line while the flare or the rollout is under way (CUE-1). Pure and
+/// Keeps a guidance cue clear of every other line in the flare, up to touchdown (CUE-1). Pure and
 /// clock-driven, so its timing is tested without a screen reader; <see cref="ScreenReaderAnnouncer"/> consults it
 /// for every line it speaks.
 ///
 /// <para>A cue is a line a guidance owner speaks through <see cref="ScreenReaderAnnouncer.AnnounceCue"/> (visual
 /// guidance, the landing assist's flare and rollout, taxi guidance). The window is open while any holder says so
-/// (<see cref="AddHolder"/>: visual guidance from its first flare call through touchdown, the landing assist while
-/// engaged, exit guidance's landing rollout). While it is open:</para>
+/// (<see cref="AddHolder"/>: visual guidance from its first flare call to touchdown, the landing assist in its
+/// flare; nothing on the rollout). While it is open:</para>
 /// <list type="bullet">
 /// <item>Another line that arrives while a cue is speaking, or while earlier lines are still waiting, waits.</item>
 /// <item>A cue that arrives while another line is speaking (or queued in the reader) interrupts it, and that line
 /// goes back to the front of the waiting lines, to be spoken again in full: the cue is never delayed, nothing is
-/// lost.</item>
+/// lost but an answer to the pilot's own key (CUE-3).</item>
 /// <item>Waiting lines are spoken one at a time, politely, each once no cue and no other line is speaking.</item>
 /// </list>
 /// A holder alone keeps the window open only <see cref="HoldWithoutCue"/> past the last cue (or past the moment the
@@ -41,6 +41,7 @@ internal sealed class GuidanceCuePriority
         public double? Seconds;   // measured lazily: only a cue needs it
         public bool InWindow;     // handed over while the window was open
         public HeldLine? Held;    // its source's word on what becomes of it when held (CUE-2)
+        public bool Asked;        // the pilot's own key asked for it: once cut, never said again (CUE-3)
     }
 
     // Recompose: for a line kept for its key (CUE-2), the oldest merged line's HeldLine.Recompose.
@@ -180,25 +181,19 @@ internal sealed class GuidanceCuePriority
 
     /// <summary>
     /// A line the pilot asked for with a key (a hotkey readout, the bracket keys' "output", "input", "cancelled") is
-    /// being handed over (CUE-3). It is never held: it goes now, ahead of any waiting line. Returns whether to hand it
-    /// over interrupting: as asked, except politely while the window is open and a cue is still speaking, so it
-    /// follows the cue in the reader rather than cutting it. Recorded on the timeline like another line, so a cue that
-    /// comes while it speaks cuts it and it is said again after that cue (CUE-1).
+    /// being handed over (CUE-3). It is never held and waits for nothing, a cue still speaking included: it goes now, as
+    /// asked, ahead of any waiting line (the user, 2026-12-30: "I want to respond to said keys"). Once cut, by the next key or by a cue, it is gone: said
+    /// again seconds later it is an old height or a key echo nobody pressed for (the flare of 2026-12-30: "67" again
+    /// 2 s after it was asked for, "output" four times). The pilot presses again.
     /// </summary>
     public bool Asked(string text, bool interrupt, DateTime now)
     {
         lock (sync)
         {
             bool open = OpenLocked(now);
-            bool deliverInterrupting = interrupt;
-            if (open && interrupt)
-            {
-                var projection = Project();
-                if (CueSpeakingUntil(projection) > now) deliverInterrupting = false;
-                else RequeueCut(projection, now);   // what it cuts in the window is said again after, as a cue's
-            }
-            Record(text, now, deliverInterrupting, cue: false, null, open);
-            return deliverInterrupting;
+            if (open && interrupt) RequeueCut(Project(), now);   // a line from elsewhere it cuts in the window is said again after
+            Record(text, now, interrupt, cue: false, null, open, asked: true);
+            return interrupt;
         }
     }
 
@@ -244,14 +239,15 @@ internal sealed class GuidanceCuePriority
     }
 
     // Every other line still speaking or queued in the reader, about to be cut: back to the front of the waiting
-    // lines, to be said again in full, unless its source says a held one is dropped (CUE-2).
+    // lines, to be said again in full, unless its source says a held one is dropped (CUE-2) or the pilot's own key asked
+    // for it (CUE-3).
     private void RequeueCut(List<(Entry Entry, DateTime Start, DateTime End)> projection, DateTime now)
     {
         var again = new List<Waiting>();
         foreach (var p in projection)
         {
             if (p.Entry.Cue || p.End <= now) continue;
-            if (p.Entry.Held?.DropWhenHeld == true) Dropped?.Invoke(p.Entry.Text);
+            if (p.Entry.Asked || p.Entry.Held?.DropWhenHeld == true) Dropped?.Invoke(p.Entry.Text);
             else again.Add(new Waiting(p.Entry.Text, p.Entry.Held, Requeued: true));
         }
         waiting.InsertRange(0, again);
@@ -348,10 +344,10 @@ internal sealed class GuidanceCuePriority
     }
 
     private void Record(string text, DateTime now, bool interrupt, bool cue, double? seconds, bool inWindow,
-        HeldLine? held = null)
+        HeldLine? held = null, bool asked = false)
     {
         if (held?.Supersedes is { } key) lastSaid[key] = text;
-        timeline.Add(new Entry { Text = text, At = now, Interrupt = interrupt, Cue = cue, Seconds = seconds, InWindow = inWindow, Held = held });
+        timeline.Add(new Entry { Text = text, At = now, Interrupt = interrupt, Cue = cue, Seconds = seconds, InWindow = inWindow, Held = held, Asked = asked });
         while (timeline.Count > TimelineMax || (timeline.Count > 0 && now - timeline[0].At > TimelineKeep))
             timeline.RemoveAt(0);
     }

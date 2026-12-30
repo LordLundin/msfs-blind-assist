@@ -1,14 +1,13 @@
 using MSFSBlindAssist.Accessibility;
-using MSFSBlindAssist.Navigation;
 using Xunit;
 using Xunit.Abstractions;
 
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// CUE-3: the flare/rollout cue hold never holds the pilot's own keys (<see cref="GuidanceCuePriority.Asked"/>), lets
-/// go by itself with no cue for <see cref="GuidanceCuePriority.HoldWithoutCue"/>, and ends when the landing rollout
-/// stops on the runway (<see cref="RolloutExitGate.IsStandstill"/>). The KMIA 09 stop of 2026-12-14 replayed.
+/// CUE-3: the flare's cue hold never holds, delays or repeats the pilot's own keys
+/// (<see cref="GuidanceCuePriority.Asked"/>), lets go by itself with no cue for
+/// <see cref="GuidanceCuePriority.HoldWithoutCue"/>, and there is none on the rollout. The KMIA 09 stop of 2026-12-14 replayed.
 /// </summary>
 public class GuidanceCuePriorityPilotKeysTests
 {
@@ -33,10 +32,11 @@ public class GuidanceCuePriorityPilotKeysTests
         var g = Gate(() => true);
         g.Cue("Rollout guidance", false, 5, At(0));
         Assert.False(g.Other("Advisory: NO TAKEOFF", false, At(0.2)));   // waits behind the cue
-        // The bracket key's echo goes now, politely: it follows the cue in the reader and never cuts it.
-        Assert.False(g.Asked("output", interrupt: true, At(0.3)));
+        // The bracket key's echo goes now and waits for nothing, the cue still speaking included.
+        Assert.True(g.Asked("output", interrupt: true, At(0.3)));
         Assert.Equal(1, g.WaitingCount);   // only the other line waits
-        Assert.Empty(g.Due(At(1)));        // the cue, then the echo, are still speaking
+        Assert.Empty(g.Due(At(1)));        // the echo is still speaking
+        Assert.Equal(new[] { "Advisory: NO TAKEOFF" }, g.Due(At(1.31)));
     }
 
     [Fact]
@@ -60,6 +60,57 @@ public class GuidanceCuePriorityPilotKeysTests
         Assert.Equal(2, g.WaitingCount);
         Assert.True(g.Asked("cancelled", interrupt: true, At(0.7)));   // the cue has finished: as asked
         Assert.Equal(2, g.WaitingCount);
+    }
+
+    [Fact]
+    public void A_line_the_pilot_asked_for_is_never_said_again_once_the_next_key_cuts_it()
+    {
+        var g = Gate(() => true);
+        g.Cue("Flare", false, 0.5, At(0));
+        Assert.True(g.Asked("output", interrupt: true, At(1)));
+        Assert.True(g.Asked("33", interrupt: true, At(1.2)));   // the readout cuts the echo before it
+        Assert.Equal(0, g.WaitingCount);
+        Assert.Empty(g.Due(At(5)));
+    }
+
+    [Fact]
+    public void A_readout_a_cue_cuts_is_not_said_again_seconds_late()
+    {
+        var g = Gate(() => true);
+        var dropped = new List<string>();
+        g.Dropped = dropped.Add;
+        g.Cue("Prepare to flare", false, 0.5, At(0));
+        Assert.True(g.Asked("67", interrupt: true, At(1)));
+        Assert.True(g.Cue("Flare", false, 0.6, At(1.3)));       // the cue is still never delayed
+        Assert.Empty(g.Due(At(5)));
+        Assert.Equal(new[] { "67" }, dropped);
+    }
+
+    // The DA40 XLS's flare at KABQ 08, 2026-12-30: seconds after 16:28:34, from the speech log. "67" came again at
+    // 36.514 and "output" at 40.190, 42.060, 51.275 and 52.251, none of them asked for.
+    [Fact]
+    public void The_KABQ_flare_says_every_key_once()
+    {
+        var lines = new CueTimeline.Line[]
+        {
+            new(0.301, "output", Cue: false, Interrupt: true, Asked: true),
+            new(0.478, "67", Cue: false, Interrupt: true, Asked: true),
+            new(1.142, "Prepare to flare", Cue: true, Interrupt: false, Hold: 1.3),
+            new(3.886, "Flare", Cue: true, Interrupt: false, Hold: 0.6),
+            new(5.094, "output", Cue: false, Interrupt: true, Asked: true),
+            new(5.276, "33", Cue: false, Interrupt: true, Asked: true),
+            new(6.251, "Nose up", Cue: true, Interrupt: false, Hold: 0.8),
+            new(6.748, "Sinking", Cue: true, Interrupt: false, Hold: 1.0),
+            new(8.900, "13", Cue: false, Interrupt: true, Asked: true),
+            new(10.941, "Glideslope lost", Cue: false, Interrupt: false),
+            new(11.549, "Nose up", Cue: true, Interrupt: false, Hold: 0.8),
+        };
+        var spoken = CueTimeline.Run(lines, _ => true, _ => 1.0, gate: true);
+        CueTimeline.Print(output, spoken);
+        Assert.Equal(2, spoken.Count(s => s.Text == "output"));
+        foreach (var height in new[] { "67", "33", "13" }) Assert.Single(spoken, s => s.Text == height);
+        // A line from elsewhere a cue cut is still said again (CUE-1).
+        Assert.Contains(spoken, s => s.Text == "Glideslope lost" && s.Released);
     }
 
     [Fact]
@@ -164,19 +215,6 @@ public class GuidanceCuePriorityPilotKeysTests
         Assert.True(GuidanceCuePriority.HoldWithoutCue < TimeSpan.FromSeconds(20));
     }
 
-    // ---- 3. A rollout that stopped ends the hold ----------------------------------------------------------------
-
-    [Fact]
-    public void Standstill_comes_below_3_knots_and_ends_only_at_10()
-    {
-        Assert.False(RolloutExitGate.IsStandstill(false, 30, 10));
-        Assert.True(RolloutExitGate.IsStandstill(false, 2.9, 10));
-        Assert.True(RolloutExitGate.IsStandstill(true, 5, 10));     // creeping: still stopped
-        Assert.True(RolloutExitGate.IsStandstill(true, 9.9, 10));
-        Assert.False(RolloutExitGate.IsStandstill(true, 10, 10));   // rolling again
-        Assert.False(RolloutExitGate.IsStandstill(false, 5, 10));   // slowing, not yet stopped
-    }
-
     // ---- The KMIA 09 stop (C680, 2026-12-14) --------------------------------------------------------------------
 
     // Seconds after 12:32:40. The aircraft slows from 40 kt to a stop at 12:32:50 (the speed profile is a straight
@@ -184,8 +222,6 @@ public class GuidanceCuePriorityPilotKeysTests
     // is 850 metres ahead. Continue ahead when ready." and stays in LandingRollout. From 12:32:52.952 the pilot's
     // bracket presses: the speech log's "held: output" (52.952), "held: cancelled" (53.571), "held: input" and on,
     // and a CAS line from the aircraft. Lengths are not measured: one second a line, the stop call 4.6 s.
-    private static double GroundSpeed(double t) => t >= 10 ? 0 : 40 - 4 * t;
-
     private static CueTimeline.Line[] Kmia(bool asked) => new CueTimeline.Line[]
     {
         new(0.0, "60 knots.", Cue: false, Interrupt: false),
@@ -199,32 +235,22 @@ public class GuidanceCuePriorityPilotKeysTests
 
     private static double Length(string text) => text.StartsWith("Stopped on the runway") ? 4.6 : 1.0;
 
-    // Exit guidance's holder: LandingRollout, and (with the fix) not stopped on the runway.
-    private static Func<double, bool> RolloutHolder(bool endsAtStop)
-    {
-        bool still = false;
-        double last = double.MinValue;
-        return t =>
-        {
-            if (!endsAtStop) return true;
-            if (t != last) { still = RolloutExitGate.IsStandstill(still, GroundSpeed(t), 10); last = t; }
-            return !still;
-        };
-    }
+    // On the rollout: a holder until 2026-12-30, none since.
+    private static Func<double, bool> RolloutHolder(bool holdsRollout) => _ => holdsRollout;
 
     [Fact]
     public void The_KMIA_stop_before_held_the_pilots_own_bracket_echoes()
     {
-        var spoken = CueTimeline.Run(Kmia(asked: false), RolloutHolder(endsAtStop: false), Length, gate: true);
+        var spoken = CueTimeline.Run(Kmia(asked: false), RolloutHolder(holdsRollout: true), Length, gate: true);
         CueTimeline.Print(output, spoken);
         Assert.Contains(spoken, s => s.Text == "output" && s.Released);
         Assert.Contains(spoken, s => s.Text == "cancelled" && s.Released);
     }
 
     [Fact]
-    public void The_KMIA_stop_now_says_every_bracket_echo_at_once_and_holds_nothing_once_stopped()
+    public void The_KMIA_stop_now_says_every_bracket_echo_at_once_and_holds_nothing()
     {
-        var spoken = CueTimeline.Run(Kmia(asked: true), RolloutHolder(endsAtStop: true), Length, gate: true);
+        var spoken = CueTimeline.Run(Kmia(asked: true), RolloutHolder(holdsRollout: false), Length, gate: true);
         CueTimeline.Print(output, spoken);
         Assert.DoesNotContain(spoken, s => s.Released);
         foreach (var key in new[] { "output", "cancelled", "input", "Heading 092" })
@@ -234,12 +260,24 @@ public class GuidanceCuePriorityPilotKeysTests
         }
     }
 
+    // "Checking the ground speed to know how much to slow down" (the user, 2026-12-30): a key said the moment it is
+    // pressed, in the middle of a flare word or an exit call, and other lines as they come once on the runway.
     [Fact]
-    public void The_KMIA_stop_ends_the_hold_for_other_lines_too()
+    public void A_ground_speed_asked_for_on_the_rollout_waits_for_nothing()
     {
-        // The stop alone, the pilot's keys unmarked: the CAS line after the stop is not held either.
-        var spoken = CueTimeline.Run(Kmia(asked: false), RolloutHolder(endsAtStop: true), Length, gate: true);
-        CueTimeline.Print(output, spoken);
-        Assert.DoesNotContain(spoken, s => s.Released);
+        var lines = new CueTimeline.Line[]
+        {
+            new(0.0, "Taxiway U, turn left in 300 metres", Cue: true, Interrupt: false, Hold: 2.5),
+            new(0.3, "Advisory: NO TAKEOFF", Cue: false, Interrupt: false),
+            new(0.6, "output", Cue: false, Interrupt: true, Asked: true),
+            new(0.8, "62 knots", Cue: false, Interrupt: true, Asked: true),
+        };
+        foreach (bool flare in new[] { false, true })
+        {
+            var spoken = CueTimeline.Run(lines, _ => flare, _ => 1.0, gate: true);
+            var speed = Assert.Single(spoken, s => s.Text == "62 knots");
+            Assert.True(speed.Start - speed.HandedAt < 1e-6);
+            Assert.False(speed.Cut);
+        }
     }
 }

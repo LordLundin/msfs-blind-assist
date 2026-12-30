@@ -266,9 +266,9 @@ public class VisualGuidanceFlareManagerTests
     }
 
     // CUE-1: visual guidance holds the flare window from "Prepare to flare" (before the flare starts, so the call
-    // itself is covered) through touchdown, and lets go when it switches off.
+    // itself is covered) until the wheels are on the runway.
     [Fact]
-    public void Visual_guidance_holds_the_flare_window_from_its_first_flare_call_until_off()
+    public void Visual_guidance_holds_the_flare_window_from_its_first_flare_call_until_touchdown()
     {
         var rig = OnFinal();
         rig.FlyFor(5, 30, _ => AtWheel(rig, 130, -742));
@@ -282,7 +282,7 @@ public class VisualGuidanceFlareManagerTests
         rig.OnGround(true);
         rig.FlyFor(0.5, 30, _ => AtWheel(rig, 0, -150));
         Assert.Equal("Touchdown", rig.Phase);
-        Assert.True(rig.HoldsFlareCuePriority);
+        Assert.False(rig.HoldsFlareCuePriority);   // the rollout: every line as it comes
         rig.Stop();
         Assert.False(rig.HoldsFlareCuePriority);
     }
