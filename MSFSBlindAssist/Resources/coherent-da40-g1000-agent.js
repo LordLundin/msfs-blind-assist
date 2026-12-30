@@ -1398,6 +1398,54 @@
         return out;
     };
 
+    // ------------------------------------------------- the flight plan's selected waypoint weather
+    //
+    // The box shows the METAR of what the G1000's cursor is on in the plan (MFDFPLWeather): an airport among the legs, the
+    // Origin heading while no departure is loaded, and the Destination heading. Everything else has none.
+
+    /// What the plan's cursor is on: { name, airport }, airport the ident whose METAR the G1000 asks for or "" when it asks for
+    /// none; null with nothing selected or no way to tell.
+    A.planSelection = function () {
+        // "A      KABQ " is an airport: the first letter is the kind, the last word the ident.
+        function airportOf(icao) {
+            var s = String(icao || "");
+            return /^A/.test(s) ? s.trim().split(/\s+/).pop() : "";
+        }
+        try {
+            var page = A.M.get(A.M.vs().openPage);
+            var plan = A.M.inst(page.activeFplRef) || A.M.inst(page.fplRef), sel = plan && A.M.get(plan.selectionSub);
+            if (!sel) return null;
+            if (sel.leg) return { name: sel.name || "", airport: airportOf(sel.leg.fixIcao) };
+            var fp = A.M.activePlan();
+            var airport = sel.segmentType === "Departure" && !(fp.procedureDetails.departureIndex >= 0) ? airportOf(fp.originAirport)
+                        : sel.segmentType === "Destination" ? airportOf(fp.destinationAirport) : "";
+            return { name: airport, airport: airport };
+        } catch (e) { return null; }
+    };
+
+    /// The weather box that is drawn; found by its group box, as an empty one may take no room of its own.
+    A.weatherBox = function () {
+        var all = document.querySelectorAll(".mfd-fpl-weather");
+        for (var i = 0; i < all.length; i++) if (visible(all[i].closest(".groupbox"))) return all[i];
+        return null;
+    };
+    A.weatherText = function () { return text(A.weatherBox()); };
+
+    /// "Selected Waypoint Weather: none selected", "... none for SAF", or the METAR.
+    A.weatherRow = function (title) {
+        var metar = A.weatherText(), sel = metar ? null : A.planSelection();
+        return title + ": " + (metar || (!sel ? "none selected" : "none" + (sel.name ? " for " + sel.name : "")));
+    };
+
+    /// For the window's Space key, a JSON string: { box, airport, metar }.
+    /// ⚠️ The box keeps the last airport's METAR until the next one's arrives, so the METAR is given only once it is the
+    /// selected airport's own: every METAR carries its ident.
+    A.weather = function () {
+        var box = !!A.weatherBox(), sel = box ? A.planSelection() : null, metar = box ? A.weatherText() : "";
+        var airport = sel ? sel.airport : "";
+        return JSON.stringify({ box: box, airport: airport, metar: airport && metar.split(/\s+/).indexOf(airport) >= 0 ? metar : "" });
+    };
+
     // Every box of labelled rows under one root, as "Title:" then its rows indented.
     //
     // Shared between pages and dialogs, because the G1000 builds both the same way. A box's
@@ -1419,12 +1467,13 @@
             var boxTitle = text(box.querySelector(".groupbox-title"));
             var vnv = box.querySelector(".mfd-fpl-vnav") ? A.vnvLines(box) : null;
             if (vnv && !vnv.length) { lines.push((boxTitle || "VNV Profile") + ": none"); continue; }
+            if (box.querySelector(".mfd-fpl-weather")) { lines.push(A.weatherRow(boxTitle || "Selected Waypoint Weather")); continue; }
             var boxLines = vnv || A.rowsOf(box);
 
             // An empty box is still drawn, so it is read as its title plus ", empty": the
-            // Intersection page's "Reference VOR", the NDB page's "Frequency" and the flight
-            // plan's "Selected Waypoint Weather" are on screen with nothing in them yet. A box
-            // with no title at all is skipped - that is a layout wrapper.
+            // Intersection page's "Reference VOR" and the NDB page's "Frequency" are on screen
+            // with nothing in them yet. A box with no title at all is skipped - that is a
+            // layout wrapper.
             if (!boxLines.length) {
                 if (boxTitle) lines.push(boxTitle + ", empty");
                 continue;
@@ -3556,6 +3605,14 @@
         } catch (e) { return "|"; }
     };
 
+    /// The active flight plan out of the instrument's planner; null with none.
+    A.M.activePlan = function () {
+        try {
+            var p = A.M.el().planner;
+            return p && p.hasActiveFlightPlan() ? p.getActiveFlightPlan() : null;
+        } catch (e) { return null; }
+    };
+
     /// Open a page by its key. This is the same call the page selector makes when the knob
     /// lands on a page and its timer commits, so nothing is being bypassed.
     ///
@@ -4458,7 +4515,9 @@
             // CLR on a heading removes the whole departure, arrival, approach or airway, and the
             // G1000 asks first; on a plain one its own handler does nothing (FPLSection*.onClrHeader).
             var clears = !!(c.props && typeof c.props.onClr === "function");
-            return A.W.line(clears ? id : 0, "text", spacedText(el), { state: clears ? "heading" : "" });
+            // The Origin and Destination headings can be selected for their airport's weather (Space), so they keep their id.
+            var ends = !!A.W.closest(el, "#fpln-departure, #fpln-destination");
+            return A.W.line(clears || ends ? id : 0, "text", spacedText(el), { state: clears ? "heading" : "" });
         }
 
         // ---- the aircraft's checklist

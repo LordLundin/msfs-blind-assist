@@ -102,7 +102,8 @@ public sealed partial class G1000Window : Form
         _list = NewList(1, side == "PFD" ? "Display" : "Page", DockStyle.Fill, 0);
         _list.SuppressTypeAhead = true;
         _list.AccessibleDescription = "Enter acts on the line; an edit line takes the scratchpad. Delete removes a waypoint or empties a box. "
-            + "Plus and Minus step a spin button. Backspace goes back. " + (side == "PFD" ? "" : "Page Up and Page Down change the page. ")
+            + "Plus and Minus step a spin button. Backspace goes back. "
+            + (side == "PFD" ? "" : "Space selects a waypoint and reads its weather. Page Up and Page Down change the page. ")
             + "Alt plus S is the scratchpad, Alt plus K the softkeys, F5 refreshes.";
         _scratchpad = new TextBox
         {
@@ -435,8 +436,9 @@ public sealed partial class G1000Window : Form
         {
             if (hotkey != keyData || hotkey == Keys.None) continue;
             // Direct-To and Menu act on the line the pilot is on, as they do on the line under a sighted pilot's cursor.
+            // A heading that can only be selected for its weather is no waypoint to go to.
             bool onLine = on == _list && key is "DIRECTTO" or "MENU_Push";
-            PressBezel(key, onLine && SelectedLine(_list) is { Id: > 0, Dim: false } line ? line : null);
+            PressBezel(key, onLine && SelectedLine(_list) is { Id: > 0, Dim: false } line and not { Kind: G1000Kind.Text, State: "" } ? line : null);
             return true;
         }
 
@@ -464,6 +466,11 @@ public sealed partial class G1000Window : Form
                 case Keys.Delete:
                     if (SelectedLine(on) is { } line) _ = RunAsync(G1000Keys.Delete(line), line);
                     else Say(NothingThere);
+                    return true;
+                case Keys.Space when on == _list:
+                    if (SelectedLine(on) is not { } chosen) Say(NothingThere);
+                    else if (G1000Keys.Selects(chosen)) SelectWaypoint(chosen);
+                    else Say(chosen.Dim ? G1000Keys.Unavailable : G1000Keys.NothingToSelect);
                     return true;
                 case Keys.Back:
                     if (_screen == null) Say(NoAnswer);

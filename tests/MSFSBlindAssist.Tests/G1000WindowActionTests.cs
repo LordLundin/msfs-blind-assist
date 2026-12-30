@@ -498,6 +498,93 @@ public class G1000WindowActionTests
         Assert.Equal(new[] { "1 (>H:AS1000_MFD_ENT_Push)" }, rig.Calculated);
     }
 
+    // ---- Space: the G1000's cursor on a waypoint, and its weather
+
+    private const string Metar = "MTL 301453Z 27010KT 10SM CLR 05/M03 A3012";
+
+    /// <summary>The METAR comes a moment after the cursor: it is waited for, read once, and queued behind the waypoint's name.</summary>
+    [Fact]
+    public async Task SpaceSelectsTheWaypointAndReadsItsMetarOnce()
+    {
+        using var rig = Rig(Plan, "MTL");
+        rig.OnWeather = () => rig.WeatherReads < 3 ? Weather("MTL") : Weather("MTL", Metar);
+        Assert.True(rig.Press(Keys.Space));
+        await rig.Window.WeatherRead;
+        Assert.Equal(new[] { "10 focus" }, rig.Acts);
+        Assert.Equal(new[] { "MTL, selected", Metar }, rig.Speech.All);
+        Assert.Equal(new[] { "MTL, selected" }, rig.Speech.Interrupts);
+        Assert.Equal(3, rig.WeatherReads);
+        Assert.StartsWith("MTL", rig.Row);
+    }
+
+    [Theory]
+    [InlineData("""{"box":true,"airport":"","metar":""}""", "No weather for MTL", 1)]
+    [InlineData("""{"box":true,"airport":"KMTL","metar":""}""", "No weather report for KMTL", 10)]
+    [InlineData("", NoAnswer, 10)]
+    [InlineData("""{"box":false,"airport":"","metar":""}""", null, 1)]
+    public async Task AWaypointWithNoWeatherSaysSoOnce(string answer, string? said, int reads)
+    {
+        using var rig = Rig(Plan, "MTL");
+        rig.OnWeather = () => answer;
+        rig.Press(Keys.Space);
+        await rig.Window.WeatherRead;
+        Assert.Equal(said == null ? new[] { "MTL, selected" } : new[] { "MTL, selected", said }, rig.Speech.All);
+        Assert.Equal(reads, rig.WeatherReads);
+    }
+
+    [Fact]
+    public async Task TheOriginHeadingIsSelectedAndIsOtherwisePlainText()
+    {
+        using var rig = Rig(Plan with { Lines = Plan.Lines.Prepend(L(8, G1000Kind.Text, "Origin - KPDK")).ToArray() }, "Origin");
+        rig.OnWeather = () => Weather("KPDK", "KPDK 301453Z CLR");
+        rig.Press(Keys.Space);
+        await rig.Window.WeatherRead;
+        rig.Enter();
+        rig.Press(Keys.Delete);
+        rig.Press(Keys.Alt | Keys.D);
+        Assert.Equal(new[] { "8 focus", "0 key DIRECTTO" }, rig.Acts);
+        Assert.Equal(new[] { "Origin - KPDK, selected", "KPDK 301453Z CLR", "Nothing to press on this line", "Cannot be cleared", "no change" }, rig.Speech.All);
+    }
+
+    [Fact]
+    public void SpaceOnALineWithNothingToSelectSendsNothing()
+    {
+        using var rig = Rig(Plan, "Enroute, blank row");
+        rig.Press(Keys.Space);
+        Assert.Empty(rig.Acts);
+        Assert.Equal(new[] { "Nothing to select on this line" }, rig.Speech.All);
+    }
+
+    /// <summary>Enter straight after Space waits for the cursor to get there and is then done; the METAR it overtook is not read.</summary>
+    [Fact]
+    public async Task EnterDuringTheMoveIsDoneAfterIt()
+    {
+        using var rig = Rig(Plan, "MTL");
+        rig.OnWeather = () => Weather("MTL");
+        rig.OnAct = (_, verb, _) => { if (verb == "ent") rig.Screen = Info("MTL"); return ""; };
+        rig.Gate = new TaskCompletionSource();
+        rig.Press(Keys.Space);
+        rig.Enter();
+        Assert.Equal(new[] { "10 focus" }, rig.Acts);
+        Assert.Empty(rig.Speech.All);
+        rig.Gate.SetResult();
+        await rig.Window.WeatherRead;
+        await rig.Window.Running;
+        Assert.Equal(new[] { "10 focus", "10 ent" }, rig.Acts);
+        Assert.Equal(new[] { "MTL, selected", "Waypoint Information page open" }, rig.Speech.All);
+    }
+
+    [Fact]
+    public async Task AWaypointTheCursorDoesNotReachHasNoWeatherRead()
+    {
+        using var rig = Rig(Plan, "MTL");
+        rig.OnAct = (_, _, _) => "missed";
+        rig.Press(Keys.Space);
+        await rig.Window.WeatherRead;
+        Assert.Equal(0, rig.WeatherReads);
+        Assert.Equal(new[] { DidNotGo }, rig.Speech.All);
+    }
+
     // ---- softkeys
 
     private static void Soften(G1000WindowRig rig, int number)
