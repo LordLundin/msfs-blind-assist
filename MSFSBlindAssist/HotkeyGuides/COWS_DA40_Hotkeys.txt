@@ -40,8 +40,8 @@ OUTPUT MODE - Press right bracket to activate
 Displays:
   Alt+P      Open the G1000 PFD window
   Alt+M      Open the G1000 MFD window
-  Alt+E      Read the CAS messages showing now
-  Alt+S      Engine window: every engine gauge with its arc, bus volts and amps
+  Alt+E      CAS messages and engine window: every engine gauge with its arc, bus volts and amps
+  Alt+S      Open the G1000 MFD window on its Engine page
   Alt+I      Read the standby instruments (airspeed, altitude, compass, attitude gyro)
   Alt+D      Describe outside scene
 
