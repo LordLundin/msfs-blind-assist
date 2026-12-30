@@ -23,6 +23,7 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
     private CheckBox autoCenterPumpsCheck = null!;
     private CheckBox speakFlowProgressCheck = null!;
     private CheckBox manageYawDamperCheck = null!;
+    private CheckBox autoFuelTransferCheck = null!;
     private Label autoSeatbeltLabel = null!;
     private ComboBox autoSeatbeltCombo = null!;
     private Label gpwsTestLabel = null!;
@@ -69,11 +70,11 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
 
         autoFlapsCheck = new CheckBox
         {
-            Text = "Auto-manage flaps (FBW A380, A32NX, Headwind A330, iniBuilds A350, Citation Sovereign+)",
+            Text = "Auto-manage flaps (FBW A380, A32NX, Headwind A330, iniBuilds A350, Citation Sovereign+, Diamond DA40)",
             Location = new Point(20, 125),
             AutoSize = true,
             AccessibleName = "Auto-manage flaps",
-            AccessibleDescription = "Automatically extend and retract flaps on the FlyByWire A380 and A32NX, the Headwind A330 and the iniBuilds A350 using the speed-tape values, and on the Citation Sovereign+ using its own Flap Speeds page. Has no effect on other aircraft."
+            AccessibleDescription = "Automatically extend and retract flaps on the FlyByWire A380 and A32NX, the Headwind A330 and the iniBuilds A350 using the speed-tape values, on the Citation Sovereign+ using its own Flap Speeds page, and on the Diamond DA40 by height and the flap limit speeds. Has no effect on other aircraft."
         };
 
         autoApCheck = new CheckBox
@@ -187,12 +188,21 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
             AccessibleDescription = "On the Citation Sovereign+, switch the yaw damper off for taxi, takeoff and landing, where the rudder steers only with it off. On an approach it is switched off once you have disengaged the autopilot, and at touchdown if it is still on. When off, the yaw damper is left to you."
         };
 
+        autoFuelTransferCheck = new CheckBox
+        {
+            Text = "Auto-manage fuel transfer (Diamond DA40-NG)",
+            Location = new Point(20, 475),
+            AutoSize = true,
+            AccessibleName = "Auto-manage fuel transfer",
+            AccessibleDescription = "On the Diamond DA40-NG, turn the fuel transfer pump on in flight when the auxiliary tank holds 6 gallons more than the main tank, and off when they are even. When off, the fuel transfer is left to you."
+        };
+
         Controls.AddRange(new Control[]
         {
             titleLabel, autoGearUpCheck, autoGearDownCheck, autoFlapsCheck, autoApCheck,
             apAltitudeLabel, apAltitudeText, autoLights10kCheck, autoAltimetersCheck,
             autoSeatbeltLabel, autoSeatbeltCombo, gpwsTestLabel, gpwsTestCombo,
-            autoCenterPumpsCheck, speakFlowProgressCheck, manageYawDamperCheck
+            autoCenterPumpsCheck, speakFlowProgressCheck, manageYawDamperCheck, autoFuelTransferCheck
         });
     }
 
@@ -214,6 +224,7 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
         autoCenterPumpsCheck.TabIndex = 13;
         speakFlowProgressCheck.TabIndex = 14;
         manageYawDamperCheck.TabIndex = 15;
+        autoFuelTransferCheck.TabIndex = 16;
     }
 
     public void LoadFrom(UserSettings settings)
@@ -228,6 +239,7 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
         autoCenterPumpsCheck.Checked = settings.FOAutoCenterPumpsEnabled;
         speakFlowProgressCheck.Checked = settings.FOSpeakFlowProgress;
         manageYawDamperCheck.Checked = settings.FOManageYawDamperEnabled;
+        autoFuelTransferCheck.Checked = settings.FOAutoFuelTransferEnabled;
         autoSeatbeltCombo.SelectedIndex = Math.Clamp(settings.FOAutoSeatbeltMode, 0, 2);
         gpwsTestCombo.SelectedIndex = settings.FOGpws737LongTest ? 1 : 0;
     }
@@ -257,6 +269,7 @@ public class FirstOfficerPanel : UserControl, ISettingsPanel
         settings.FOAutoCenterPumpsEnabled = autoCenterPumpsCheck.Checked;
         settings.FOSpeakFlowProgress = speakFlowProgressCheck.Checked;
         settings.FOManageYawDamperEnabled = manageYawDamperCheck.Checked;
+        settings.FOAutoFuelTransferEnabled = autoFuelTransferCheck.Checked;
         settings.FOAutoSeatbeltMode = autoSeatbeltCombo.SelectedIndex < 0 ? 0 : autoSeatbeltCombo.SelectedIndex;
         settings.FOGpws737LongTest = gpwsTestCombo.SelectedIndex == 1;
     }

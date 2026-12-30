@@ -349,6 +349,10 @@ public class UserSettings
         // the rudder does not steer the nosewheel. Default ON; off, the yaw damper is left to the pilot.
         public bool FOManageYawDamperEnabled { get; set; } = true;
 
+        // Diamond DA40-NG First Officer: run the fuel transfer pump until the two tanks are even
+        // (DA40FuelTransfer). Default OFF: it moves a switch unprompted.
+        public bool FOAutoFuelTransferEnabled { get; set; } = false;
+
         /// <summary>737 GPWS self-test variant run by the First Officer preflight flow and
         /// checklist tick: false = short test (quick press), true = long test (5 s hold).
         /// Both panel buttons exist regardless; this only selects the flow/checklist variant.
