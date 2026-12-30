@@ -13,7 +13,7 @@
 (function () {
     var A = {};
 
-    A.VERSION = 38;
+    A.VERSION = 39;
 
     function visible(el) {
         if (!el) return false;
@@ -340,16 +340,55 @@
             if (arrow && classList(arrow).indexOf("hide-element") < 0) {
                 dir = /rotate\(\s*180/.test(arrow.getAttribute("transform") || "") ? " down" : " up";
             }
-            if (value) parts.push("target " + value + (units ? " " + units : "") + dir);
+            if (value) {
+                target = value + (units ? " " + units : "") + dir;
+                parts.push("target " + target);
+            }
             return parts.join(", ");
         }
 
+        var target = "";
         return {
             autopilot: one(".fma-ap-label"),
             yawDamper: one(".fma-yd-label"),
             lateral: lateralModes(),
-            vertical: verticalModes()
+            vertical: verticalModes(),
+            target: target
         };
+    };
+
+    /// The FMA as the window shows it, a line each, in the Citation's words (C680FmaSpeech.Rows): "Autopilot: AP",
+    /// "Lateral: HDG, GPS armed", "Vertical: FLC, ALTS armed" and, when the vertical mode holds a speed, "Speed target: 85 KT".
+    /// Any other target stays beside its mode: "Vertical: VS, target 500 FPM down, ALTS armed".
+    ///
+    /// ⚠️ For the window alone. The CAS watcher speaks the mode changes from the one "Autopilot: " row of A.rows
+    /// (G1000CasWatcher), which A.pushMessagesAndModes still makes and which must not change (DA40G-41).
+    A.modeRows = function () {
+        var f = A.fma(), isSpeed = /^\S+ (KT|KTS|M|MACH)$/i.test(f.target);
+        // A slot with nothing active keeps its armed mode: "Lateral: none, GPS armed".
+        function slot(active, armed) {
+            var bits = [active || "none"];
+            for (var i = 0; i < armed.length; i++) {
+                var a = armed[i] ? text(armed[i]) : "";
+                if (a) bits.push(a + " armed");
+            }
+            return bits.join(", ");
+        }
+        var lateral = document.querySelector(".lateral-active-mode")
+            ? slot(text(firstVisible(".lateral-active-mode")), [firstVisible(".lateral-armed-mode")]) : f.lateral || "none";
+
+        var host = firstVisible(".fma-ap-vertical-modes"), vert = host && host.querySelector(".activeVerticalMode");
+        var vertical = f.vertical || "none";
+        if (vert) {
+            var mode = text(vert);
+            vertical = slot(mode && f.target && !isSpeed ? mode + ", target " + f.target : mode, host.querySelectorAll(".right"));
+        }
+
+        // Modes with no "AP" are the flight director's (DA40G-30).
+        var on = [f.autopilot, f.yawDamper, !f.autopilot && (f.lateral || f.vertical) ? "FD" : ""].filter(function (x) { return x; });
+        var rows = ["Autopilot: " + (on.length ? on.join(", ") : "off"), "Lateral: " + lateral, "Vertical: " + vertical];
+        if (isSpeed) rows.push("Speed target: " + f.target);
+        return rows;
     };
 
     // ------------------------------------------------------- navigation source
@@ -560,6 +599,41 @@
         });
     };
 
+    /// The V-speed bugs that are switched on, the fastest first: ["Vne 172", "Vy 90"]. Which are on is a choice the pilot
+    /// made on the Timer and References window, and nothing else reports it.
+    ///
+    /// ⚠️ The values come from the PFD's own V-speed settings, never off the tape. A bug on the moving tape draws its letter
+    /// alone; its number is only drawn while the airspeed is below the tape. The setting names and the order of
+    /// precedence (the pilot's value, the FMS's, the aircraft's) are the published source's (VSpeedUserSettingUtils.activeValue).
+    A.speedBugs = function () {
+        var found = [];
+        try {
+            var pfd = document.querySelector("wtg1000-pfd"), store = pfd && pfd.vSpeedSettingManager;
+            if (!store) return found;
+            var setting = function (kind, name) {
+                var s = store.tryGetSetting("vSpeed" + kind + "_" + name);
+                return s ? s.get() : undefined;
+            };
+            // The tape can leave out a V-speed the aircraft has: its own list of bugs says which it draws.
+            var drawn = null;
+            try { drawn = pfd.airframeOptions.airspeedIndicatorConfig.vSpeedBugConfigs.map(function (b) { return b.name; }); }
+            catch (e) { drawn = null; }
+            store.vSpeedGroups.forEach(function (group) {
+                group.vSpeedDefinitions.forEach(function (def) {
+                    if (drawn && drawn.indexOf(def.name) < 0 || setting("Show", def.name) !== true) return;
+                    var user = setting("UserValue", def.name), fms = setting("FmsValue", def.name);
+                    var knots = user >= 0 ? user : fms > 0 ? fms : setting("DefaultValue", def.name);
+                    if (!(knots > 0)) return;
+                    // "VNE" is one word to a screen reader's ear as "Vne", like the others.
+                    var label = String(def.label || def.name);
+                    if (/^V[A-Z0-9]{1,4}$/i.test(label)) label = "V" + label.slice(1).toLowerCase();
+                    found.push({ label: label, knots: Math.round(knots) });
+                });
+            });
+        } catch (e2) { return []; }
+        return found.sort(function (a, b) { return b.knots - a.knots; }).map(function (b) { return b.label + " " + b.knots; });
+    };
+
     A.pfdWindows = function () {
         var out = [];
 
@@ -685,20 +759,8 @@
             if (pv) out.push("Altimeter setting: " + pv);
         }
 
-        // Which V-speed bugs the airspeed tape is showing. The DA40's own references -
-        // Vne, Vg, Vy, Vx, Vr - are set on the Timer/References window, and which are
-        // ENABLED is a choice the pilot made that nothing else reports back.
-        var bugs = shown(".airspeed-vspeed-bug-container");
-        if (bugs) {
-            var names = { NE: "Vne", G: "Vg", Y: "Vy", X: "Vx", R: "Vr" };
-            var listed = [];
-            var raw = A.fieldsOf(bugs).split(/[,\s]+/);
-            for (var r2 = 0; r2 < raw.length; r2++) {
-                var n = raw[r2].trim();
-                if (n && names[n]) listed.push(names[n]);
-            }
-            if (listed.length) out.push("Speed bugs shown: " + listed.join(", "));
-        }
+        var bugs = A.speedBugs();
+        if (bugs.length) out.push("Speed bugs: " + bugs.join(", "));
 
         // The transponder in words: code, mode and whether it is identing. The display
         // abbreviates - "XPDR 1000 STBY". The code is spelt out so a screen reader reads four
@@ -3874,8 +3936,9 @@
     };
 
     // ---------------------------------------------------------------- PFD rows
-    /// The messages, the autopilot's modes and the navigation source.
-    A.pushMessagesAndModes = function (rows) {
+    /// The messages, the autopilot's modes and the navigation source. <paramref name="forWindow"/>: the modes a line each
+    /// (A.modeRows), for the window; without it, the one row the CAS watcher reads.
+    A.pushMessagesAndModes = function (rows, forWindow) {
         var cas = A.cas();
         rows.push("CAS messages: " + (cas.length === 0 ? "none" : cas.length));
         for (var i = 0; i < cas.length; i++) {
@@ -3895,13 +3958,18 @@
             for (var am = 0; am < alerts.length; am++) rows.push("  " + alerts[am]);
         }
 
-        var f = A.fma();
-        // Lateral before vertical, which is the order the strip is drawn in.
-        // The yaw damper sits with the autopilot, so the vertical target stays the LAST
-        // field - the CAS watcher strips it from its comparison (see A.fma).
-        var modes = [f.autopilot, f.yawDamper, f.lateral, f.vertical]
-            .filter(function (x) { return x; });
-        rows.push("Autopilot: " + (modes.length ? modes.join(", ") : "off"));
+        if (forWindow) {
+            A.modeRows().forEach(function (row) { rows.push(row); });
+        } else {
+            // ⚠️ A CONTRACT with G1000CasWatcher, which speaks the mode changes from this one row (DA40G-41).
+            var f = A.fma();
+            // Lateral before vertical, which is the order the strip is drawn in.
+            // The yaw damper sits with the autopilot, so the vertical target stays the LAST
+            // field - the CAS watcher strips it from its comparison (see A.fma).
+            var modes = [f.autopilot, f.yawDamper, f.lateral, f.vertical]
+                .filter(function (x) { return x; });
+            rows.push("Autopilot: " + (modes.length ? modes.join(", ") : "off"));
+        }
 
         var n = A.nav();
         rows.push("Navigation source: " + (n.source || "not shown")
@@ -4619,7 +4687,7 @@
 
     A.W.instrumentRows = function () {
         var rows = [];
-        A.pushMessagesAndModes(rows);
+        A.pushMessagesAndModes(rows, true);
         return rows.concat(A.pfdWindows());
     };
 

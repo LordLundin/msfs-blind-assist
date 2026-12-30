@@ -260,6 +260,72 @@ test('the PFD at rest lists its messages, modes and instruments; a window sends 
   assert.ok(r.extra.some(l => l.kind === 'baro'));
 });
 
+/** The mode strip as the published source draws it (Fma.tsx, FmaApSlot.tsx): a mode, its armed modes and a target, each in its own box. */
+function fma(o) {
+  const g = F.start('PFD');
+  const labels = F.el('div#CenterBarBottomMiddle' + (o.ap ? '.fma-ap-displayed' : ''), [F.el('span.fma-ap-label', 'AP'), F.el('span.fma-yd-label', 'YD')]);
+  if (!o.ap) labels.children[0].style.display = 'none';
+  if (!o.yd) labels.children[1].style.display = 'none';
+  const arrow = g.doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+  if (o.arrow) arrow.setAttribute('transform', o.arrow === 'down' ? 'rotate(180,6,10)' : 'rotate(0,6,10)'); else arrow.setAttribute('class', 'hide-element');
+  g.doc.body.appendChild(F.el('div#NavComBoxCenter', [
+    F.el('div#CenterBarBottomLeft', [F.el('div.lateral-armed-mode', o.latArmed || ''), F.el('div.lateral-active-mode', F.el('span', o.lat || ''))]),
+    labels,
+    F.el('div.fma-ap-vertical-modes', [F.el('div.activeVerticalMode', F.el('span', o.vert || ' ')), F.el('div.verticalModeArrow', arrow),
+      F.el('div.verticalModeValue', o.value || ''), F.el('div.verticalModeUnits', o.units || ''), F.el('div.right', o.armed || ' '), F.el('div.right', o.appr || ' ')])]));
+  return g;
+}
+
+// `fed` is the one row the CAS watcher speaks the mode changes from: exactly the words it had before the window's lines were split.
+for (const [what, o, lines, fed] of [
+  ['a speed target is a line of its own', { ap: true, lat: 'HDG', latArmed: 'GPS', vert: 'FLC', armed: 'ALTS', value: '85', units: 'KT' },
+    ['Autopilot: AP', 'Lateral: HDG, GPS armed', 'Vertical: FLC, ALTS armed', 'Speed target: 85 KT'], 'Autopilot: AP, HDG, GPS armed, FLC, ALTS armed, target 85 KT'],
+  ['a vertical speed stays with its mode', { ap: true, lat: 'GPS', vert: 'VS', armed: 'ALTS', value: '500', units: 'FPM', arrow: 'down' },
+    ['Autopilot: AP', 'Lateral: GPS', 'Vertical: VS, target 500 FPM down, ALTS armed'], 'Autopilot: AP, GPS, VS, ALTS armed, target 500 FPM down'],
+  ['modes without AP are the flight director\'s', { lat: 'ROL', latArmed: 'LOC', vert: 'ALT', appr: 'GS', value: '3000', units: 'FT' },
+    ['Autopilot: FD', 'Lateral: ROL, LOC armed', 'Vertical: ALT, target 3000 FT, GS armed'], 'Autopilot: ROL, LOC armed, ALT, GS armed, target 3000 FT'],
+  ['the yaw damper is with the autopilot', { ap: true, yd: true, lat: 'ROL', vert: 'PIT' },
+    ['Autopilot: AP, YD', 'Lateral: ROL', 'Vertical: PIT'], 'Autopilot: AP, YD, ROL, PIT'],
+  ['nothing on says off and none', {}, ['Autopilot: off', 'Lateral: none', 'Vertical: none'], 'Autopilot: off']
+]) {
+  test('the PFD\'s mode lines: ' + what, () => {
+    const g = fma(o);
+    const said = texts(g.read()).filter(t => /^(Autopilot|Lateral|Vertical|Speed target): /.test(t));
+    assert.deepStrictEqual(said, lines);
+    const rows = g.rows().rows;
+    assert.deepStrictEqual(rows.filter(r => /^Autopilot: /.test(r)), [fed]);
+    assert.ok(!rows.some(r => /^(Lateral|Vertical|Speed target): /.test(r)), JSON.stringify(rows));
+  });
+}
+
+/** The PFD's V-speed settings (VSpeedUserSettingManager): [name, label, default, { show, user, fms }]. */
+function vspeeds(g, speeds, bugs) {
+  const settings = {};
+  speeds.forEach(([name, , knots, o]) => Object.assign(settings, { ['vSpeedShow_' + name]: !(o && o.show === false), ['vSpeedDefaultValue_' + name]: knots,
+    ['vSpeedUserValue_' + name]: o && o.user !== undefined ? o.user : -1, ['vSpeedFmsValue_' + name]: o && o.fms !== undefined ? o.fms : -1 }));
+  const pfd = g.doc.querySelector('wtg1000-pfd');
+  pfd.vSpeedSettingManager = {
+    vSpeedGroups: new Map([['', { name: '', vSpeedDefinitions: speeds.map(([name, label, defaultValue]) => ({ name, label, defaultValue })) }]]),
+    tryGetSetting: n => n in settings ? F.subject(settings[n]) : undefined
+  };
+  if (bugs) pfd.airframeOptions = { airspeedIndicatorConfig: { vSpeedBugConfigs: bugs.map(name => ({ name })) } };
+  return texts(g.read()).filter(t => /^Speed bugs/.test(t));
+}
+
+test('the speed bugs give their values from the instrument\'s own settings, the fastest first', () => {
+  const DA40 = [['VNE', 'VNE', 172], ['Vg', 'Vg', 88], ['Vy', 'Vy', 90], ['Vx', 'Vx', 72], ['Vr', 'Vr', 67]];
+  // The tape is drawn as it is in flight, letters only: nothing is read off it.
+  const g = F.start('PFD');
+  g.doc.body.appendChild(F.el('div.airspeed-vspeed-bug-container', F.el('div.airspeed-vspeed-bug-icon-label', 'Y')));
+  assert.deepStrictEqual(vspeeds(g, DA40), ['Speed bugs: Vne 172, Vy 90, Vg 88, Vx 72, Vr 67']);
+  // The pilot's own value stands before the aircraft's, a bug that is off or has no value is left out, and so is a speed with no bug.
+  assert.deepStrictEqual(vspeeds(F.start('PFD'), [['Vr', 'Vr', 67, { user: 70 }], ['Vy', 'Vy', 90, { show: false }], ['Vx', 'Vx', 0], ['Vfe', 'Vfe', 110]], ['Vr', 'Vy', 'Vx']),
+    ['Speed bugs: Vr 70']);
+  assert.deepStrictEqual(vspeeds(F.start('PFD'), [['Vr', 'Vr', 67, { show: false }]]), []);
+  assert.ok(!texts(g.read()).some(t => /bugs shown/.test(t)));
+  assert.ok(!texts(F.start('PFD').read()).some(t => /^Speed bugs/.test(t)), 'no settings, no row');
+});
+
 // The needles as the published source draws them (CourseNeedles, HSIMapCourseDeviation, VerticalDeviation): pictures moved by a
 // transform. Read as text they gave "Vertical deviation: G" and nothing for the localizer (ILS 03 ESOK, 2026-10-30).
 const moved = (px, down) => 'transform: translate3d(' + (down ? '0px, ' + px : px + 'px, 0') + 'px, 0px);';
