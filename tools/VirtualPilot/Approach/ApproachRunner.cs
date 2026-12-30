@@ -44,6 +44,12 @@ static class ApproachRunner
             return 2;
         }
         CaptureGain = opt.CaptureGain;
+        if (opt.CentrelineTime != null && CentrelineTimeHook == null)
+        {
+            Console.WriteLine("--centreline-time needs an app with VisualGuidanceManager.CentrelineHoldTimeForHarness (2026-12-30)");
+            return 2;
+        }
+        CentrelineTime = opt.CentrelineTime;
         if (opt.Vertical != null)
         {
             if (VerticalTuningHook == null)
@@ -113,6 +119,7 @@ static class ApproachRunner
     // had --roll-in, the profile's RollInTimeS; 0 s was picked and the field removed.)
     private const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
     internal static readonly System.Reflection.PropertyInfo? CaptureGainHook = typeof(VisualGuidanceManager).GetProperty("CaptureGainForHarness", Hidden);
+    internal static readonly System.Reflection.PropertyInfo? CentrelineTimeHook = typeof(VisualGuidanceManager).GetProperty("CentrelineHoldTimeForHarness", Hidden);
     internal static readonly System.Reflection.PropertyInfo? DecisionHook = typeof(VisualGuidanceManager).GetProperty("DecisionForHarness", Hidden);
     private static readonly System.Reflection.PropertyInfo? MinimumFinalProperty = typeof(VisualGuidanceProfile).GetProperty("MinimumFinalNm");
 
@@ -186,6 +193,9 @@ static class ApproachRunner
     /// <summary>--capture-gain, for the whole run; null leaves the app's default.</summary>
     public static double? CaptureGain { get; set; }
 
+    /// <summary>The centreline hold's time constant to fly with, s, 0 without it (<c>--centreline-time</c>); null for the app's own.</summary>
+    public static double? CentrelineTime { get; set; }
+
     /// <summary>The profile a scenario flies with: the A320 default, with the light runs' minimum final, stable gate and flare height.</summary>
     public static VisualGuidanceProfile ProfileFor(ApproachScenario sc)
     {
@@ -252,7 +262,7 @@ static class ApproachRunner
         // wind is relative to the threshold's course.
         return new ApproachAircraft(sc.Kind, rwy, lat, lon, alt, ApproachRunways.LocalCourse(rwy, lat, lon) + sc.HeadingRelDeg,
             course + sc.WindFromRelDeg, sc.WindKt, sc.TasKt, startGamma, sc.StartBankDeg)
-            { GroundBelowThresholdFt = sc.GroundBelowFt };
+            { GroundBelowThresholdFt = sc.GroundBelowFt, BankToFlyStraightDeg = sc.BankToFlyStraightDeg, MagneticReadsMoreDeg = sc.MagneticReadsMoreDeg };
     }
 
     /// <summary>
@@ -275,6 +285,7 @@ static class ApproachRunner
             var vg = new VisualGuidanceManager(speech) { HeadlessForHarness = true };
             FlightRecordHook?.SetValue(vg, record ?? NoRecord);
             if (CaptureGain is double gain) CaptureGainHook?.SetValue(vg, gain);
+            if (CentrelineTime is double centreline) CentrelineTimeHook?.SetValue(vg, centreline);
             if (VerticalTuning != null) VerticalTuningHook?.SetValue(vg, VerticalTuning);
             vg.Toggle();
             vg.Initialize(rwy.Runway, rwy.Airport, HandFlyWaveType.Triangle, 0.0, HandFlyWaveType.Sine, 0.0, false, profile);
@@ -283,7 +294,7 @@ static class ApproachRunner
             int contacts = 0;
             double groundSince = 0;
             double? flareAt = null;
-            var pilot = new TonePilot(sc.Kind, profile, sc.ReactionDelayS, sc.StartBankDeg, ac.PitchDeg, sc.BankBySpeech, sc.EarPilot);
+            var pilot = new TonePilot(sc.Kind, profile, sc.ReactionDelayS, sc.StartBankDeg, ac.PitchDeg, sc.BankBySpeech, sc.EarPilot, sc.ExactBank);
             var turns = sc.Turns != null ? new ApproachScriptedTurns(sc.Turns) : null;
             var descent = sc.Descent?.Start();
             var spec = ApproachAircraftSpecs.For(sc.Kind);

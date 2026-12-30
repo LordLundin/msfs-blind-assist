@@ -42,7 +42,7 @@ static class C680Model
 /// One frame of what MainForm feeds visual guidance, in SimConnect's own conventions: pitch is
 /// nose-down positive and bank left-positive, both in radians, and headings are magnetic degrees.
 /// </summary>
-readonly record struct VgSimFrame(double Lat, double Lon, double AltMslFt, double HeadingMagDeg, double GroundTrackMagDeg,
+readonly record struct VgSimFrame(double Lat, double Lon, double AltMslFt, double HeadingMagDeg, double GroundTrackMagDeg, double GroundTrackTrueDeg,
     double GsKt, double VsFpm, double AglFt, double PitchRad, double BankRad, double AlphaRad, bool OnGround = false);
 
 /// <summary>
@@ -96,6 +96,14 @@ sealed class ApproachAircraft
 
     /// <summary>How far the sim's ground lies under the threshold's navdata elevation, ft (a scenario's <c>GroundBelowFt</c>).</summary>
     public double GroundBelowThresholdFt { get; init; }
+
+    /// <summary>The bank this aircraft needs to fly straight, degrees, right wing down + (a scenario's <c>BankToFlyStraightDeg</c>): a propeller's
+    /// pull, a rudder out of trim. The DA40 NG flew its finals at KABQ 08 straight at about 0.4° left (2026-12-30).</summary>
+    public double BankToFlyStraightDeg { get; init; }
+
+    /// <summary>How much more the sim's magnetic track and heading read than the navdata's magnetic course has them, degrees (a scenario's
+    /// <c>MagneticReadsMoreDeg</c>): the two use different variation tables. Measured −0.25 at KABQ 08 and +0.35 at ESGG 21.</summary>
+    public double MagneticReadsMoreDeg { get; init; }
 
     /// <summary>The wheels on the runway (a bounce scenario's ground roll): SIM ON GROUND as visual guidance reads it.</summary>
     public bool OnGround { get; private set; }
@@ -159,7 +167,7 @@ sealed class ApproachAircraft
         BankStdDeg = bankStdDeg;
         PitchDeg = pitchDeg;
 
-        double turnRateRad = G * Math.Tan(BankStdDeg * Math.PI / 180) / (_tasKt * MsPerKt);
+        double turnRateRad = G * Math.Tan((BankStdDeg - BankToFlyStraightDeg) * Math.PI / 180) / (_tasKt * MsPerKt);
         HeadingTrueDeg = ApproachRunways.Norm(HeadingTrueDeg + turnRateRad * 180 / Math.PI * dt);
 
         if (_idle) _tasKt = Math.Max(50.0, _tasKt - C680Model.IdleDecelKtS * dt);
@@ -192,9 +200,9 @@ sealed class ApproachAircraft
 
     public VgSimFrame ToSimFrame()
     {
-        double magVar = _rwy.Airport.MagVar;
+        double magVar = _rwy.Airport.MagVar - MagneticReadsMoreDeg;
         return new VgSimFrame(Lat, Lon, AltMslFt,
-            ApproachRunways.Norm(HeadingTrueDeg - magVar), ApproachRunways.Norm(TrackTrueDeg - magVar),
+            ApproachRunways.Norm(HeadingTrueDeg - magVar), ApproachRunways.Norm(TrackTrueDeg - magVar), TrackTrueDeg,
             GsKt, VsFpm, AglFt,
             PitchRad: -PitchDeg * Math.PI / 180, BankRad: -BankStdDeg * Math.PI / 180, AlphaRad: AlphaDeg * Math.PI / 180,
             OnGround: OnGround);

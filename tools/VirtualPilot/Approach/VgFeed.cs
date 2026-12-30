@@ -19,6 +19,7 @@ static class VgFeed
         vg.UpdateGroundSpeed(f.GsKt);
         vg.UpdateVerticalSpeed(f.VsFpm);
         vg.UpdateGroundTrack(f.GroundTrackMagDeg);
+        vg.UpdateGroundTrackTrue(f.GroundTrackTrueDeg);
         vg.UpdatePitch(VisualGuidanceManager.PitchDegreesFromSimConnect(f.PitchRad));
         vg.UpdateBank(VisualGuidanceManager.BankDegreesFromSimConnect(f.BankRad));
         vg.UpdateAoA(VisualGuidanceManager.AoaDegreesFromSimConnect(f.AlphaRad));

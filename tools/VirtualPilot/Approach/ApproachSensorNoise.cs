@@ -17,10 +17,13 @@ sealed class ApproachSensorNoise
 
     public VgSimFrame Apply(in VgSimFrame f)
     {
-        double track = (f.GroundTrackMagDeg + TrackSigmaDeg * Gaussian()) % 360;
+        // One reading, one error: the sim's magnetic and true tracks come from the same track.
+        double off = TrackSigmaDeg * Gaussian();
+        double track = (f.GroundTrackMagDeg + off) % 360;
         if (track < 0) track += 360;
         return f with
         {
+            GroundTrackTrueDeg = ApproachRunways.Norm(f.GroundTrackTrueDeg + off),
             VsFpm = f.VsFpm + VsSigmaFpm * Gaussian(),
             AlphaRad = f.AlphaRad + AlphaSigmaDeg * Gaussian() * Math.PI / 180,
             GroundTrackMagDeg = track,

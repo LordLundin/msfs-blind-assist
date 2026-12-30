@@ -88,10 +88,12 @@ internal sealed class VisualGuidanceTestRig
     /// <summary>
     /// alongNm back from the threshold, crossNm right of the centreline, heading course + headingRelDeg
     /// and the ground track course + trackRelDeg (by default the heading: no wind), at gsKt; bankDeg right
-    /// wing down positive (fed to the manager as SimConnect's left-positive bank); pitchDeg nose up.
+    /// wing down positive (fed to the manager as SimConnect's left-positive bank); pitchDeg nose up. The sim's magnetic
+    /// readings are off the navdata's by magneticReadsMoreDeg; the true track is not.
     /// </summary>
     public void Place(double alongNm, double crossNm, double headingRelDeg, double vsFpm = -742, double altOffsetFt = 0,
-        double aoaDeg = 5.0, double bankDeg = 0.0, double gsKt = 140, double pitchDeg = 2.0, double? trackRelDeg = null)
+        double aoaDeg = 5.0, double bankDeg = 0.0, double gsKt = 140, double pitchDeg = 2.0, double? trackRelDeg = null,
+        double magneticReadsMoreDeg = 0.0)
     {
         static double Norm(double d) => (d % 360 + 360) % 360;
         // Past the threshold (alongNm negative) is ahead along the course: Project takes no negative distance.
@@ -102,11 +104,12 @@ internal sealed class VisualGuidanceTestRig
             ? VolantaTrafficCalculator.Project(back.Latitude, back.Longitude, Norm(Course + 90), crossNm)
             : VolantaTrafficCalculator.Project(back.Latitude, back.Longitude, Norm(Course - 90), -crossNm);
         double alt = Elev + alongNm * 6076.12 * Math.Tan(_pathDeg * Math.PI / 180) + new VisualGuidanceProfile().GlideslopeAltitudeBiasFt + altOffsetFt;
-        double heading = Norm(Course + headingRelDeg);
+        double heading = Norm(Course + headingRelDeg + magneticReadsMoreDeg);
 
         _vg.UpdateLatitude(pos.Latitude); _vg.UpdateLongitude(pos.Longitude); _vg.UpdateAltitudeMSL(alt);
         _vg.UpdateHeading(heading); _vg.UpdateGroundSpeed(gsKt); _vg.UpdateVerticalSpeed(vsFpm);
-        _vg.UpdateGroundTrack(Norm(Course + (trackRelDeg ?? headingRelDeg)));
+        _vg.UpdateGroundTrack(Norm(Course + (trackRelDeg ?? headingRelDeg) + magneticReadsMoreDeg));
+        _vg.UpdateGroundTrackTrue(Norm(Course + (trackRelDeg ?? headingRelDeg)));
         _vg.UpdatePitch(VisualGuidanceManager.PitchDegreesFromSimConnect(-pitchDeg * Math.PI / 180));
         _vg.UpdateBank(VisualGuidanceManager.BankDegreesFromSimConnect(-bankDeg * Math.PI / 180));
         _vg.UpdateAoA(VisualGuidanceManager.AoaDegreesFromSimConnect(aoaDeg * Math.PI / 180));

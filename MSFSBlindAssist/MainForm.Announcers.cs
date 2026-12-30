@@ -1009,10 +1009,15 @@ public partial class MainForm
             return true;
         }
 
-        // Handle visual guidance ground track updates (for PID drift detection)
+        // Visual guidance's ground track: the magnetic one for its flight recording, the true one for its lateral law (VG-40)
         if (e.VarName == "VISUAL_GUIDANCE_GROUND_TRACK" && visualGuidanceManager.IsActive)
         {
             visualGuidanceManager.UpdateGroundTrack(e.Value);
+            return true;
+        }
+        if (e.VarName == "VISUAL_GUIDANCE_GROUND_TRACK_TRUE" && visualGuidanceManager.IsActive)
+        {
+            visualGuidanceManager.UpdateGroundTrackTrue(e.Value);
             return true;
         }
 

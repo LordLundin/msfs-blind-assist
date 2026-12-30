@@ -326,13 +326,23 @@ turns, as the pilot manages the speed.
 - Bank is the track error to that desired track × the bank scale √(ground speed ÷ 140 kt)
   (`BankScale`, the same for every aircraft), rate-limited, at most the profile's `MaxApproachBankDeg`.
 - Precision track, inside 0.05 nm of the centreline: bank = P on the cross-track (120° per nm) + D on
-  its rate (12) + the track error to the course, each × the bank scale, at most 10°. Unchanged by
-  the redesign.
+  its rate (12) + the track error to the course, each × the bank scale, + the centreline hold (VG-39),
+  at most 10°.
+- The centreline hold (`VisualGuidanceCentrelineHold`, 2026-12-30): the bank this aircraft needs to fly
+  straight. The three terms before it are all 0 only on the line with the wings level, so an aircraft that
+  needs 0.4° of bank to fly straight settled where the offset asked those 0.4°: about 25 ft beside the
+  line. The hold measures that bank on final, the bank flown less the bank the track's own turn takes
+  (speed × turn rate ÷ g), smoothed over 20 s, at most 1.5°. It measures within 0.05 nm of the line, with the
+  track within 1° of the course and under 5° of bank, up to the flare, and keeps what it has through the flare.
 - Established on final: within 0.1 nm and 5° for 3 s on the final leg, "Established on final".
 
 The track error uses the GPS ground track all the way to touchdown, so a crab into the wind is not
 corrected away (VG-29). Until 2026-11-06 it used the heading below 100 ft, to decrab, which banked the
 aircraft downwind off the centreline; the decrab is the pilot's, with the rudder in the flare.
+
+It is the TRUE track against the runway's true course (`RelativeTrackDeg`, GPS GROUND TRUE TRACK, VG-40).
+Until 2026-12-30 it was the magnetic track against the navdata's magnetic course, and the sim's variation is
+not the navdata's: 0.25° apart at KABQ and 0.35° at ESGG, which put the aircraft 13 and 19 ft beside the line.
 
 **Vertical (pitch)** (`CalculateDesiredPitch`, the vertical path, stage 5 of the redesign): the cue
 steers a flight path angle, not a vertical speed, the shape of FlyByWire's A320 glideslope track.
@@ -444,6 +454,7 @@ Constants and instance fields in `VisualGuidanceManager.cs` and the pure classes
 | `LATERAL_GAIN_TRACKING` | 120.0 | Cross-track error (NM) → bank during precision tracking |
 | `LATERAL_RATE_DAMPING` | 12.0 | Cross-track rate damping (derivative) |
 | `LATERAL_HEADING_GAIN` | 1.0 | Track-error alignment gain |
+| `VisualGuidanceCentrelineHold.DefaultTimeConstantS`, `LimitDeg` | 20 s, 1.5° | How slowly the bank needed to fly straight is measured, and the most of it the cue asks (`approach --centreline-time S`) |
 | `BANK_SCALE_SPEED_KT` | 140 kt | The bank scale's speed: every bank term is × √(ground speed ÷ this) (`BankScale`); one number for every aircraft, never an aircraft's Vref |
 | `BANK_SCALE_MIN_SPEED_KT` | 80 kt | The least ground speed the bank scale takes |
 | `maxBankRateDegPerSec` `[profile]` | 3.0 | Cap on commanded bank change rate (deg/sec), applied over the measured frame time |

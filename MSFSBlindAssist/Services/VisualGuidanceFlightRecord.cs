@@ -12,12 +12,15 @@ namespace MSFSBlindAssist.Services;
 /// sim's own glideslope needle: <paramref name="GsNav"/> the NAV radio that has a glideslope (1 to 4; 0 none),
 /// <paramref name="GsErrorDeg"/> the sim's NAV GLIDE SLOPE ERROR and <paramref name="GsAngleDeg"/> its NAV RAW
 /// GLIDE SLOPE, both degrees as the sim gives them and NaN with no glideslope. Guidance never uses them.
+/// Since 2026-12-30, last, <paramref name="TrackTrueDeg"/>, the true ground track the lateral law steers (VG-40; NaN
+/// with none), and <paramref name="CentrelineHoldDeg"/>, the bank the centreline hold has measured (VG-39).
 /// </summary>
 internal readonly record struct VisualGuidanceFrameRecord(double T, string Phase, double Lat, double Lon, double AltMslFt,
     double AglFt, double GsKt, double VsFpm, double TrackMagDeg, double HeadingMagDeg, double PitchDeg, double BankDeg,
     double AoaDeg, double DesiredPitchDeg, double DesiredBankDeg, double TargetFpm, double AltitudeErrorFt,
     string VerticalMode, double TargetDescentDeg, double TrimDeg, double CrossTrackNm, double DistanceNm,
-    int GsNav = 0, double GsErrorDeg = double.NaN, double GsAngleDeg = double.NaN);
+    int GsNav = 0, double GsErrorDeg = double.NaN, double GsAngleDeg = double.NaN,
+    double TrackTrueDeg = double.NaN, double CentrelineHoldDeg = 0.0);
 
 /// <summary>
 /// Formats the flight recording's lines: every visual guidance update, everything it spoke, and
@@ -78,6 +81,7 @@ internal static class VisualGuidanceFlightRecord
             .Append(" xte=").Append(N(r.CrossTrackNm, "0.00000")).Append(" dist=").Append(N(r.DistanceNm, "0.00000"))
             .Append(" gsNav=").Append(r.GsNav.ToString(Inv))
             .Append(" gsErr=").Append(N(r.GsErrorDeg, "0.0000")).Append(" gsAng=").Append(N(r.GsAngleDeg, "0.0000"))
+            .Append(" trkT=").Append(N(r.TrackTrueDeg, "0.00")).Append(" hold=").Append(N(r.CentrelineHoldDeg, "0.0000"))
             .ToString();
 
     /// <summary>A spoken line; <paramref name="immediate"/> when it interrupted (AnnounceImmediate).</summary>

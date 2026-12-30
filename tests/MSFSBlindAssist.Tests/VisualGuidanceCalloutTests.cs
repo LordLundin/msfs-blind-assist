@@ -74,9 +74,10 @@ public class VisualGuidanceCalloutTests
         var flare = said.Single(s => s.Text == "Flare");
         Assert.DoesNotContain(said, s => s.T > flare.T && BankErrorCallout.IsMatch(s.Text));
         // A go-around: climbing back above the 100 ft band, final again, and the bank error is said (after "Too high"'s hold).
-        rig.FlyFor(6, 30, _ => rig.Place(0.1, 0, 0, vsFpm: 1500, altOffsetFt: 100, bankDeg: 3));
+        // 6°, past what the centreline hold measures (VG-39): this rig banks without turning, which it would learn as a need.
+        rig.FlyFor(6, 30, _ => rig.Place(0.1, 0, 0, vsFpm: 1500, altOffsetFt: 100, bankDeg: 6));
         Assert.Equal("Final", rig.Phase);
-        Assert.Contains(Said(lines), s => s.T > flare.T && s.Text == "3 left");
+        Assert.Contains(Said(lines), s => s.T > flare.T && s.Text == "6 left");
     }
 
     private static List<(double T, bool Immediate, string Text)> Said(List<string> recording)

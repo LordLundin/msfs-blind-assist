@@ -825,6 +825,8 @@ public partial class SimConnectManager
         // go-around power is a go-around or touch-and-go, not a bounce (VG-11).
         public double ThrottleLever1Percent;
         public double ThrottleLever2Percent;
+        // GPS GROUND TRUE TRACK, degrees: the lateral law's track (VG-40). GroundTrack above is the magnetic one.
+        public double GroundTrackTrue;
     }
 
     /// <summary>How many NAV radios the glideslope needle is read from (NAV 1 to 4).</summary>

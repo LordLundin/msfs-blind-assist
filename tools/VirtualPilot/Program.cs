@@ -3707,6 +3707,7 @@ sealed class Options
     public (int i, int n)? Shard; public int TaxiPerAirport = 6; public string Out = ""; public string? Trace;
     public string? Scenario; public bool SelfTest; public string? Record;   // approach mode
     public bool Joystick;                                                   // flare mode: --joystick, the controller probe
+    public double? CentrelineTime;                                          // approach mode: the centreline hold's time constant, s (0: none)
     public double? CaptureGain;                                             // approach mode, stage 4 apps
     public string? Vertical;                                                // approach mode, stage 5 apps: name=value[,name=value...]
     public string? Replay; public int ReplayApproach; public string? Aircraft; // approach mode: replay a flight recording
@@ -3735,6 +3736,7 @@ sealed class Options
                 case "--selftest": o.SelfTest = true; break;
                 case "--joystick": o.Joystick = true; break;
                 case "--record": o.Record = a[++i]; break;
+                case "--centreline-time": o.CentrelineTime = double.Parse(a[++i], System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--capture-gain": o.CaptureGain = double.Parse(a[++i], System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--vertical": o.Vertical = a[++i]; break;
                 case "--replay": o.Replay = a[++i]; break;

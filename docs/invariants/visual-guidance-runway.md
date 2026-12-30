@@ -1,4 +1,4 @@
-# Visual guidance's landing threshold and glide path angle — rules in full
+# Visual guidance's landing threshold, glide path angle, wheel height, flare words and tone, and centreline — rules in full
 
 Each section is the complete text of one rule. Its one-line form, under the same ID, is in `.claude/rules/visual-guidance-runway.md`, which Claude Code loads when it reads matching code. Background: [visual-guidance.md](../visual-guidance.md). The other visual guidance rules are in [visual-guidance.md](visual-guidance.md).
 
@@ -36,3 +36,17 @@ Each section is the complete text of one rule. Its one-line form, under the same
 ## VG-36
 
 - In the flare one tone (VG-34) plays the pitch error on its own, narrower scale. 2026-12-14, the C680 at KMIA 09: on the C680's 10° pitch scale the flare's errors of 1° to 3° were 30 to 90 Hz off the centre and 2.6 to 3.8 beeps a second; the pilot pulled through the cue to 7° and stayed there eight seconds against a tone asking 3.5° down. In the flare the pitch error plays on `VisualGuidanceVerticalTuning.FlareTonePitchRangeDeg` (3°, never wider than the profile's, `VisualGuidanceOneTone.FlarePitchRangeDeg`): 100 Hz a degree on the 200 to 800 Hz tone and 2 beeps a second per degree, the fastest beep at 3°. The steady window (0.5°) and the bank's pan are unchanged; two tones are unchanged. The tone steps at the flare's start, with the word "Flare". Pinned by `VisualGuidanceFlareRedesignTests`. → [visual-guidance.md](../visual-guidance.md)
+
+## VG-39
+
+- The precision track's cue has a fourth term, the centreline hold (`VisualGuidanceCentrelineHold`): the bank the aircraft needs to fly straight, measured on final as the bank flown less the bank the ground track's own turn takes (speed × turn rate ÷ g), smoothed over 20 s, at most 1.5°. It measures only within 0.05 nm of the line, with the smoothed track within 1° of the course, under 5° of bank and from 40 kt, and not in the flare, where a pilot straightening the nose with the rudder flies a slip; what it has by then stays in the cue to touchdown. → [visual-guidance.md](../visual-guidance.md)
+- Why: the cue's other three terms (offset, its rate, track error) are all 0 only on the line with the wings level. The DA40 NG needs about 0.4° of left bank to fly straight; at 85 kt the offset asks that at 23 ft, so there it stayed. A test program that flew the cue exactly landed 33, 36 and 42 ft right at KABQ 08 (2026-12-30), 13 ft of it VG-40's.
+- Why measured and not built up from the offset: built first as a term that grew while the aircraft stayed to one side (3° a second per nm, only on the cue). An exact pilot landed on the line, but the harness's usual pilot, who cannot hear half a degree of bank, was thrown across it: 12 runs landed more than 25 ft further off. The measurement does not use the offset, so a late, coarse or distracted pilot cannot wind it up.
+- Measured on the recorded finals: DA40 NG −0.36°, −0.26° and −0.36°; DA40 XLS +0.38°, +0.40° and +0.29°; the C680 flown by hand in turbulence within 0.2° of 0; the A350 and the Fenix A320 within 0.1° at the end.
+- Pinned by `VisualGuidanceCentrelineHoldTests`; the harness's CENTRE family ([virtual-pilot.md](../virtual-pilot.md), "The centreline hold").
+
+## VG-40
+
+- `VisualGuidanceManager.RelativeTrackDeg` is the one place the lateral law, the decision, the established test, F and the plan take the ground track from the runway's course: GPS GROUND TRUE TRACK (visual guidance's own frame) less `Runway.Heading`. The magnetic track less `Runway.HeadingMag` stands in only while no true track has arrived. The recording's `trk` stays magnetic; `trkT` is the true one. → [visual-guidance.md](../visual-guidance.md)
+- Why: the sim's magnetic variation is not the navdata's. The recorded magnetic track read 0.25° less than the aircraft's real path (from its positions) on every final at KABQ 08, 0.35° more at ESGG 21, 0.17° less at CYVR 26R. The precision track trades 1° of track error for 1/120 nm, so each degree is 51 ft: 13 ft right at KABQ, up to 19 ft left at ESGG, whatever the aircraft and the wind.
+- Pinned by `VisualGuidanceCentrelineHoldTests.The_sims_magnetic_variation_does_not_reach_the_cue`.

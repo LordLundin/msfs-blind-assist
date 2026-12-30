@@ -369,7 +369,7 @@ static class ApproachSelfTest
         // four BESIDE starts (the C680's first flight, 2026-12-07), then the four ENGM-C680 and two BOUNCE starts
         // (the C680's ENGM flight, 2026-12-09), then the four KJFK-C680 starts and ENGM-C680-pull7 (the C680's KJFK
         // landing, 2026-12-13).
-        return all.Count == 320 && unique == 320 ? null : $"{all.Count} scenarios, {unique} unique names; expected 320";
+        return all.Count == 422 && unique == 422 ? null : $"{all.Count} scenarios, {unique} unique names; expected 422";
     }
 
     // A gust rolls the aircraft; the pilot, holding wings level against a level command, only learns
@@ -461,7 +461,7 @@ static class ApproachSelfTest
     // bias. The frame's track sits next to north so the wrap to 0–360 is exercised.
     private static string? NoiseFeedOnlyCheck()
     {
-        var f = new VgSimFrame(Lat: 47.1, Lon: 8.2, AltMslFt: 2500, HeadingMagDeg: 359.0, GroundTrackMagDeg: 359.95,
+        var f = new VgSimFrame(Lat: 47.1, Lon: 8.2, AltMslFt: 2500, HeadingMagDeg: 359.0, GroundTrackMagDeg: 359.95, GroundTrackTrueDeg: 359.95,
             GsKt: 140, VsFpm: -742, AglFt: 2000, PitchRad: -0.01, BankRad: 0.02, AlphaRad: 0.05);
         var noise = new ApproachSensorNoise(ApproachSensorNoise.Seed);
         const int n = 20000;

@@ -344,6 +344,10 @@ public partial class SimConnectManager
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)13);
         sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "GENERAL ENG THROTTLE LEVER POSITION:2", "percent",
             SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)14);
+        // The TRUE ground track: the lateral law compares it with the runway's true course (VG-40). The magnetic one
+        // above carries the sim's own variation, which is not the navdata's.
+        sc.AddToDataDefinition(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA, "GPS GROUND TRUE TRACK", "degrees",
+            SIMCONNECT_DATATYPE.FLOAT64, 0.0f, (uint)15);
         sc.RegisterDataDefineStruct<VisualGuidanceData>(DATA_DEFINITIONS.VISUAL_GUIDANCE_DATA);
 
         // The sim's own glideslope needle, for visual guidance's flight recording only: one small

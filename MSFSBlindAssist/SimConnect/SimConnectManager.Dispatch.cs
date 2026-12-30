@@ -818,6 +818,12 @@ public partial class SimConnectManager
                     Value = vgData.GroundTrack,
                     Description = ""
                 });
+                SimVarUpdated?.Invoke(this, new SimVarUpdateEventArgs
+                {
+                    VarName = "VISUAL_GUIDANCE_GROUND_TRACK_TRUE",
+                    Value = vgData.GroundTrackTrue,
+                    Description = ""
+                });
 
                 // Attitude — pitch/bank in radians from SimConnect. Emitted here (vs forcing
                 // VG to piggyback on HandFly's monitoring) so VG can run independently of

@@ -36,6 +36,7 @@ sealed class TonePilot
 
     private readonly double _rollRateDegS, _pitchRateDegS, _bankRangeDeg, _pitchRangeDeg, _reactionDelayS;
     private readonly bool _bankBySpeech;
+    private readonly double _bankDeadbandDeg;   // 0 for the exact pilot: it flies the bank cue itself, whatever an ear could tell
     private double _bank, _pitch;
     // The ear pilot (2026-12-14): see EarPitch.
     private readonly bool _ear;
@@ -55,8 +56,9 @@ sealed class TonePilot
     private double _knockTotal, _perceivedKnock;
     private readonly List<(double T, double Bank)> _bankHistory = new();
 
-    public TonePilot(ApproachAircraftKind kind, VisualGuidanceProfile profile, double reactionDelayS, double startBankStd, double startPitch, bool bankBySpeech = false, bool ear = false)
+    public TonePilot(ApproachAircraftKind kind, VisualGuidanceProfile profile, double reactionDelayS, double startBankStd, double startPitch, bool bankBySpeech = false, bool ear = false, bool exactBank = false)
     {
+        _bankDeadbandDeg = exactBank ? 0.0 : BankDeadbandDeg;
         _ear = ear;
         TonePitchRangeDeg = profile.TonePitchRangeDeg;
         _hzSpan = (profile.ToneMaxFrequencyHz - profile.ToneMinFrequencyHz) / 2.0;
@@ -100,8 +102,8 @@ sealed class TonePilot
             double unheard = _knockTotal - _perceivedKnock;
             if (scriptedBankStd == null)
                 _bank = unheard == 0
-                    ? Approach(_bank, target.Bank, BankDeadbandDeg, BankTimeConstantS, _rollRateDegS, dt)
-                    : Approach(_bank - unheard, target.Bank, BankDeadbandDeg, BankTimeConstantS, _rollRateDegS, dt) + unheard;
+                    ? Approach(_bank, target.Bank, _bankDeadbandDeg, BankTimeConstantS, _rollRateDegS, dt)
+                    : Approach(_bank - unheard, target.Bank, _bankDeadbandDeg, BankTimeConstantS, _rollRateDegS, dt) + unheard;
             if (!_pitchFrozen && scriptedPitch == null && !_ear) _pitch = Approach(_pitch, target.Pitch, PitchDeadbandDeg, PitchTimeConstantS, _pitchRateDegS, dt);
         }
         if (_ear) EarPitch(t, dt, desiredPitch, speech, !_pitchFrozen && scriptedPitch == null);

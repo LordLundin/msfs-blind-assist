@@ -30,7 +30,8 @@ records no frame there, so when the last frame is above the runway but the next 
 that next frame is extrapolated from the last two; NA if the wheels never got that low), bank
 callouts a minute, and the seconds the vertical cue spent in each mode (Follow, Hold, Plan, Path,
 Flare; recordings from before stage 5 of the redesign have no vmode field and read "none"), with
-the learned trim (pitch minus flight path) at the end. Then, from the once-a-second `state` lines
+the learned trim (pitch minus flight path) at the end, and the bank the centreline hold had measured by
+then (holdDeg, + right; recordings from before 2026-12-30 have none). Then, from the once-a-second `state` lines
 (recordings from before 2026-12-21 have none): the indicated airspeed at 5, 3 and 1 nm and at the end,
 where the flap handle, the flaps and the gear moved, and the wind at the end as head and crosswind
 (+ from the right) against the runway's true course. Last, the sim's own glideslope needle
@@ -235,7 +236,7 @@ def analyze(app, seg_from, seg_to):
     order = [m for m in VERTICAL_MODES if m in seconds] + sorted(m for m in seconds if m not in VERTICAL_MODES)
     print('  verticalModeS: ' + (' '.join(f'{m}={fmt(seconds[m])}' for m in order) or 'none'))
     trim = num(frames[-1], 'trim', float('nan'))
-    print(f'  trimDeg at the end={fmt(trim, 2)}')
+    print(f'  trimDeg at the end={fmt(trim, 2)} holdDeg={fmt(num(frames[-1], "hold", float("nan")), 2)}')
     for line in aircraft_state(app['states'], frames, num(start, 'crs')):
         print('  ' + line)
     print('  ' + glideslope_needle(frames, along))

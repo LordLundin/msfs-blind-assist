@@ -35,7 +35,8 @@ sealed record ApproachScenario(string Name, ApproachRunway Runway, ApproachAircr
     double StartBankDeg = 0, IReadOnlyList<(double AtS, double ToRelHeadingDeg)>? Turns = null, bool StartLevel = false,
     ApproachVerticalScript? Descent = null, ApproachSlowing? Slowing = null, double GroundBelowFt = 0,
     double? BounceGroundS = null, VisualGuidanceProfile? ProfileOverride = null, double? FlarePullDeg = null, double FlarePullS = 0,
-    bool EarPilot = false, bool DescentEndsAtFlare = false);
+    bool EarPilot = false, bool DescentEndsAtFlare = false,
+    double BankToFlyStraightDeg = 0, double MagneticReadsMoreDeg = 0, bool ExactBank = false);
 
 /// <summary>The scenario matrix: 291 approaches (docs/virtual-pilot.md, "Approaches").</summary>
 static class ApproachScenarios
@@ -148,6 +149,7 @@ static class ApproachScenarios
         AddVerticalFamilies(list);
         AddDatumFamily(list, kinds);
         AddTouchdownFamilies(list);
+        AddCentrelineFamily(list);
         return list;
     }
 
@@ -162,6 +164,37 @@ static class ApproachScenarios
     // aircraft did, so the length is the one that gives the flight's balloon, about 40 ft.
     private static readonly double KmiaPullS =
         double.TryParse(Environment.GetEnvironmentVariable("VP_KMIA_PULL_S"), NumberStyles.Float, CultureInfo.InvariantCulture, out double p) ? p : 4.5;
+
+    /// <summary>
+    /// CENTRE (2026-12-30): finals flown exactly on the cue by an aircraft that needs a little bank to fly straight, where the
+    /// sim's magnetic variation is not the navdata's, or both, in calm air and in a crosswind from either side. The DA40 NG
+    /// followed the cue so at KABQ 08 and landed 33 to 42 ft right of the centreline: <c>exact</c> is that pilot, 1.2 s late with no
+    /// dead band; the others are the usual pilot, who cannot tell half a degree of bank. Settled on final, or joining it late
+    /// (<c>late</c>: 200 ft beside it 1.5 nm out, closing at 3°, as its second and third landings were).
+    /// </summary>
+    private static void AddCentrelineFamily(List<ApproachScenario> list)
+    {
+        var a = ApproachRunways.A;
+        var c680 = new MSFSBlindAssist.Aircraft.Citation680.SkywardC680Definition().GetVisualGuidanceProfile();
+        var kinds = new[] { ApproachAircraftKind.Jet, ApproachAircraftKind.Light, ApproachAircraftKind.C680 };
+        foreach (var k in kinds)
+        {
+            string kind = k == ApproachAircraftKind.C680 ? "C680" : KindName(k);
+            var profile = k == ApproachAircraftKind.C680 ? c680 : null;
+            foreach (var (label, bank, mag) in new[] { ("calm", 0.0, 0.0), ("bankL", -0.4, 0.0), ("magL", 0.0, -0.25), ("bothL", -0.4, -0.25), ("bothR", 0.4, 0.4) })
+                foreach (double wind in new[] { 0.0, 15.0, -15.0 })
+                foreach (bool exact in new[] { true, false })
+                {
+                    string w = wind == 0 ? "w0" : wind > 0 ? "wR15" : "wL15";
+                    list.Add(new($"CENTRE-A-{kind}-{label}-{w}{(exact ? "-exact" : "")}", a, k, k == ApproachAircraftKind.Light ? 4.0 : 8.0, 0, 0, 0, wind < 0 ? -90 : 90,
+                        Math.Abs(wind), 30, exact ? 1.2 : 0.5, null, null, ProfileOverride: profile, BankToFlyStraightDeg: bank, MagneticReadsMoreDeg: mag, ExactBank: exact));
+                }
+            foreach (int side in new[] { 1, -1 })
+            foreach (bool exact in new[] { true, false })
+                list.Add(new($"CENTRE-A-{kind}-bothL-late{(side > 0 ? 'R' : 'L')}{(exact ? "-exact" : "")}", a, k, 1.5, side * 200.0 / 6076.12, -3.0 * side, 0, 0, 0,
+                    30, exact ? 1.2 : 0.5, null, null, ProfileOverride: profile, BankToFlyStraightDeg: -0.4, MagneticReadsMoreDeg: -0.25, ExactBank: exact));
+        }
+    }
 
     private static void AddTouchdownFamilies(List<ApproachScenario> list)
     {

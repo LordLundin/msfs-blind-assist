@@ -100,7 +100,8 @@ public class VisualGuidanceManager : IDisposable
     private double? cachedAltMSL;
     private double? cachedBank;
     private double? cachedHeading;
-    private double? cachedGroundTrack;  // GPS ground track for drift detection
+    private double? cachedGroundTrack;      // GPS ground track, magnetic: the flight record's, and the lateral law's only until a true one arrives
+    private double? cachedGroundTrackTrue;  // GPS ground track, true: the lateral law's (VG-40)
     private bool cachedOnGround;        // SIM ON GROUND, every frame: the touchdown
     // GENERAL ENG THROTTLE LEVER POSITION:1 and :2, percent, every frame: a go-around after a touchdown (VG-11).
     // NaN until read: no reading is no go-around power, so a climb after a touchdown is a bounce.
@@ -140,6 +141,7 @@ public class VisualGuidanceManager : IDisposable
     private double? smoothedCrossTrackRate = null;  // Smoothed rate to prevent oscillation during handoff
     private const double CROSS_TRACK_RATE_WINDOW_S = 4.0;  // the design's 5 samples at 1 Hz
     private readonly VisualGuidanceWindowedRate crossTrackRateWindow = new(CROSS_TRACK_RATE_WINDOW_S);
+    private readonly VisualGuidanceCentrelineHold centrelineHold = new();   // the bank the aircraft needs to stay on the line (VG-39)
 
     // Rate limiting (vertical): the pitch commanded on the last update.
     private double previousDesiredPitch = 0.0;
@@ -396,6 +398,12 @@ public class VisualGuidanceManager : IDisposable
     /// </summary>
     internal double CaptureGainForHarness { get; init; } = VisualGuidanceJoin.DefaultCaptureGain;
 
+    /// <summary>
+    /// VirtualPilot hook (VP-1): the centreline hold's time constant, s (<see cref="VisualGuidanceCentrelineHold"/>). The
+    /// app never sets it; the harness sweeps it, 0 being the law without the hold.
+    /// </summary>
+    internal double CentrelineHoldTimeForHarness { get; init; } = VisualGuidanceCentrelineHold.DefaultTimeConstantS;
+
     // The capture gain at this ground speed: never a faster turn than the profile's largest approach bank
     // gives (VisualGuidanceJoin.TurnLimitedCaptureGain); the full gain at approach speed.
     private double CaptureGain
@@ -650,6 +658,7 @@ public class VisualGuidanceManager : IDisposable
         cachedBank = null;
         cachedHeading = null;
         cachedGroundTrack = null;
+        cachedGroundTrackTrue = null;
         cachedAoaDeg = null;
         cachedOnGround = false;
         Array.Fill(cachedThrottleLeverPercent, double.NaN);
@@ -665,6 +674,7 @@ public class VisualGuidanceManager : IDisposable
         previousDesiredBank = 0.0;
         smoothedCrossTrackRate = null;
         crossTrackRateWindow.Clear();
+        centrelineHold.Reset();
 
         // The vertical path: a fresh trim learner from the fixed starting value, no hold and no target yet.
         previousDesiredPitch = 0.0;
@@ -1023,6 +1033,13 @@ public class VisualGuidanceManager : IDisposable
     public void UpdateGroundTrack(double groundTrackDegrees) => cachedGroundTrack = groundTrackDegrees;
 
     /// <summary>
+    /// The ground track, degrees TRUE (GPS GROUND TRUE TRACK): what the lateral law compares with the runway's true
+    /// course (VG-40). Not a number counts as none, and the magnetic one stands in.
+    /// </summary>
+    public void UpdateGroundTrackTrue(double groundTrackTrueDegrees)
+        => cachedGroundTrackTrue = double.IsFinite(groundTrackTrueDegrees) ? groundTrackTrueDegrees : null;
+
+    /// <summary>
     /// Updates performance data for dynamic pitch calculation
     /// </summary>
     public void UpdateGroundSpeed(double groundSpeedKnots) => currentGroundSpeedKnots = groundSpeedKnots;
@@ -1222,7 +1239,8 @@ public class VisualGuidanceManager : IDisposable
                 VerticalMode: verticalMode.ToString(), TargetDescentDeg: lastTargetDescentDeg, TrimDeg: trimLearner.TrimDeg,
                 CrossTrackNm: SignedCrossTrackNm(threshold,lat, lon),
                 DistanceNm: NavigationCalculator.CalculateDistance(lat, lon, threshold.Lat, threshold.Lon),
-                GsNav: needle.Nav, GsErrorDeg: needle.ErrorDeg, GsAngleDeg: needle.AngleDeg)));
+                GsNav: needle.Nav, GsErrorDeg: needle.ErrorDeg, GsAngleDeg: needle.AngleDeg,
+                TrackTrueDeg: cachedGroundTrackTrue ?? double.NaN, CentrelineHoldDeg: centrelineHold.BankDeg)));
 
             // First-frame deferred Start — by the time the 150 ms WasapiOut buffer fills, the
             // phase-continuous oscillator's portamento has reached the target frequency (well
@@ -1447,7 +1465,7 @@ public class VisualGuidanceManager : IDisposable
     {
         if (runway == null) return;
         var position = VisualGuidanceJoin.Locate(lat, lon, threshold);
-        double relativeTrack = VisualGuidanceJoin.Normalize((cachedGroundTrack ?? cachedHeading ?? runway.HeadingMag) - runway.HeadingMag);
+        double relativeTrack = RelativeTrackDeg(cachedHeading ?? runway.HeadingMag);
         // The full gain, not the speed-capped one (VG-28): the decision plans for a pilot who slows down for
         // the turns, as the pilot manages the speed (the owner, 2026-11-06). From the next update the
         // pattern's size and every turn follow the capped gain at the speed then.
@@ -1535,7 +1553,7 @@ public class VisualGuidanceManager : IDisposable
             return;
         }
         double cross = SignedCrossTrackNm(threshold,lat, lon);
-        double trackError = VisualGuidanceJoin.Normalize(LateralTrackDeg(heading) - runway.HeadingMag);
+        double trackError = RelativeTrackDeg(heading);
         bool inside = Math.Abs(cross) <= VisualGuidanceJoin.EstablishedCrossNm
             && Math.Abs(trackError) <= VisualGuidanceJoin.EstablishedTrackDeg
             && VisualGuidanceJoin.Locate(lat, lon, threshold).AlongNm > 0;
@@ -1554,13 +1572,23 @@ public class VisualGuidanceManager : IDisposable
     }
 
     /// <summary>
-    /// The track the lateral law steers (magnetic): the ground track all the way to touchdown, so the
-    /// aircraft holds the line in a crosswind with its crab (VG-29). Until 2026-11-06 it steered the heading
+    /// The track the lateral law steers, degrees from the runway's course (+ right of it): the ground track all the way
+    /// to touchdown, so the aircraft holds the line in a crosswind with its crab (VG-29). Until 2026-11-06 it steered the heading
     /// below 100 ft above the ground, to line the nose up with the runway; banking the nose straight turned
     /// the path too, and on the first sim flight the wind carried the aircraft off the runway's side. The
     /// decrab is the pilot's, with the rudder in the flare.
+    ///
+    /// True track against true course (VG-40): the sim's magnetic variation is not the navdata's (0.25° apart at KABQ,
+    /// 0.35° at ESGG), so a magnetic track against the navdata's magnetic course reads a drift that is not there, and
+    /// put the aircraft 13 to 19 ft beside the centreline. The magnetic pair stands in only while no true track has arrived.
     /// </summary>
-    private double LateralTrackDeg(double heading) => cachedGroundTrack ?? heading;
+    private double RelativeTrackDeg(double headingMagDeg)
+    {
+        if (runway == null) return 0.0;
+        return cachedGroundTrackTrue is double trueTrack
+            ? VisualGuidanceJoin.Normalize(trueTrack - runway.Heading)
+            : VisualGuidanceJoin.Normalize((cachedGroundTrack ?? headingMagDeg) - runway.HeadingMag);
+    }
 
     /// <summary>
     /// The bank the guidance asks for, right positive. Deciding: the aircraft's own bank. Joining before
@@ -1591,14 +1619,18 @@ public class VisualGuidanceManager : IDisposable
             }
 
             // The ground track holds the centreline in a crosswind, with the crab, to touchdown (VG-29).
-            double actualTrackAngle = LateralTrackDeg(heading);
-            double trackAngleError = NormalizeHeading(runway.HeadingMag - actualTrackAngle);
-            double relativeTrack = VisualGuidanceJoin.Normalize(actualTrackAngle - runway.HeadingMag);
+            double relativeTrack = RelativeTrackDeg(heading);
+            double trackAngleError = -relativeTrack;
 
             // The bank scale: a faster aircraft needs more bank for the same turn (BankScale).
             double speedFactor = BankScale(currentGroundSpeedKnots);
 
             double absXTE = Math.Abs(signedCrossTrackNM);
+            // Measured up to the flare and held through it: a pilot straightening the nose with the rudder there flies a
+            // slip, whose bank is not the one the aircraft needs (VG-39).
+            if (currentPhase != GuidancePhase.Flare && currentPhase != GuidancePhase.Touchdown)
+                centrelineHold.Update(absXTE <= ARC_MODE_EXIT_NM && !OnPatternLeg, relativeTrack, StandardBank(cachedBank ?? double.NaN),
+                    currentGroundSpeedKnots, CentrelineHoldTimeForHarness, frameSeconds);
             double desiredBank;
             string guidancePhase;
 
@@ -1698,7 +1730,11 @@ public class VisualGuidanceManager : IDisposable
                 // Heading term at FULL strength - prevents wrong-direction turns
                 double headingTerm = trackAngleError * LATERAL_HEADING_GAIN * speedFactor;
 
-                double rawDesiredBank = proportionalTerm + derivativeTerm + headingTerm;
+                // The bank this aircraft needs to fly straight (VG-39): without it the three terms above settle
+                // beside the line, where the offset asks just that bank.
+                double holdTerm = centrelineHold.BankDeg;
+
+                double rawDesiredBank = proportionalTerm + derivativeTerm + headingTerm + holdTerm;
 
                 // Apply bank rate limiting (per second of frame time, VG-20)
                 rawDesiredBank = RateLimited(previousDesiredBank, rawDesiredBank, maxBankRateDegPerSec);
@@ -1713,7 +1749,7 @@ public class VisualGuidanceManager : IDisposable
                 // Debug output for precision mode
                 Log.Debug("VisualGuidance", 
                     $"{guidancePhase}: XTE={signedCrossTrackNM:F3}NM, Rate={crossTrackRate:F3}NM/s, " +
-                    $"TrkErr={trackAngleError:F1}°, P={proportionalTerm:F2}° D={derivativeTerm:F2}° H={headingTerm:F2}° " +
+                    $"TrkErr={trackAngleError:F1}°, P={proportionalTerm:F2}° D={derivativeTerm:F2}° H={headingTerm:F2}° Hold={holdTerm:F2}° " +
                     $"→ Bank={desiredBank:F1}°, Dist={distanceNM:F1}NM, GS={currentGroundSpeedKnots:F0}kt");
             }
 
@@ -1726,7 +1762,7 @@ public class VisualGuidanceManager : IDisposable
 
             Log.Debug("VisualGuidance", 
                 $"MAGNETIC DEBUG: RunwayMag={runway.HeadingMag:F1}° AircraftHdg={heading:F1}° " +
-                $"GroundTrack={cachedGroundTrack?.ToString("F1") ?? "N/A"}° ActualTrack={actualTrackAngle:F1}° " +
+                $"GroundTrack={cachedGroundTrack?.ToString("F1") ?? "N/A"}° TrueTrack={cachedGroundTrackTrue?.ToString("F1") ?? "N/A"}° " +
                 $"TrackErr={trackAngleError:F1}° ImpliedMagVar={impliedMagVar:F1}°");
 
             if (guidancePhase is "DECIDING" or "HOLD_HEADING")
@@ -1796,7 +1832,7 @@ public class VisualGuidanceManager : IDisposable
     {
         if (runway == null || joinPlan == null || cachedHeading is not double heading) return null;
         double along = VisualGuidanceJoin.Locate(lat, lon, threshold).AlongNm;
-        double relativeTrack = VisualGuidanceJoin.Normalize(LateralTrackDeg(heading) - runway.HeadingMag);
+        double relativeTrack = RelativeTrackDeg(heading);
         double intercept = VisualGuidanceJoin.InterceptDeg(cross, relativeTrack);
         bool joining = joinPlan.State == VisualGuidanceJoinState.Joining;
         var position = new VisualGuidanceApproachPoint(along, cross);
@@ -2039,8 +2075,7 @@ public class VisualGuidanceManager : IDisposable
             double joinAlong = PictureOfTheJoin(lat, lon, cross)?.JoinAlongNm ?? double.NaN;
             if (!(joinAlong > 0)) joinAlong = minimumFinalNm;
             double route = VisualGuidanceJoin.RouteToJoinNm(joinPlan, activeLegIndex, position, joinAlong);
-            double relativeTrack = cachedHeading is double heading
-                ? VisualGuidanceJoin.Normalize(LateralTrackDeg(heading) - runway.HeadingMag) : double.NaN;
+            double relativeTrack = cachedHeading is double heading ? RelativeTrackDeg(heading) : double.NaN;
             double distanceNm = Math.Sqrt(along * along + cross * cross);
             var (plannedFt, feedForwardDeg) = VisualGuidanceVertical.PlannedHeight(route, joinAlong,
                 distanceNm, VisualGuidanceVertical.ClosingFraction(position, relativeTrack),

@@ -72,6 +72,8 @@ static class ApproachReplay
                 vg.UpdateGroundSpeed(D(f, "gs"));
                 vg.UpdateVerticalSpeed(D(f, "vs"));
                 vg.UpdateGroundTrack(D(f, "trk"));
+                // Recorded since 2026-12-30 (VG-40); an older recording flies the magnetic track, as its flight did.
+                if (f.ContainsKey("trkT")) vg.UpdateGroundTrackTrue(D(f, "trkT"));
                 vg.UpdatePitch(D(f, "pitch"));
                 // The record's bank is right positive (StandardBank); the manager caches SimConnect's left-positive one.
                 vg.UpdateBank(-D(f, "bank"));
