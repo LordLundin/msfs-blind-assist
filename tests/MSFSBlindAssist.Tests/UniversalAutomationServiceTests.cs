@@ -43,6 +43,63 @@ public class UniversalAutomationServiceTests
         Assert.Empty(events);
     }
 
+    // A landing, then `groundMs` on the runway, then airborne again.
+    private UniversalAutomationService Landed(long groundMs)
+    {
+        long now = 0;
+        var s = new UniversalAutomationService(events.Add, spoken.Add, nowMs: () => now);
+        s.AutoGearUpEnabled = true;
+        Fly(s, 620, -900, 110);
+        OnGround(s);
+        now += groundMs;
+        return s;
+    }
+
+    // The C680 at ESGG 21, 2026-12-26: 1.4 s on the runway, bounced to 62 ft climbing up to 845 fpm. The gear came up
+    // and the aircraft landed on its belly.
+    [Fact]
+    public void GearUp_StaysDownThroughABounce()
+    {
+        var s = Landed(1400);
+        Fly(s, 558, 773, 35);
+        Fly(s, 580, 785, 58);
+        Fly(s, 583, 624, 62);
+        Fly(s, 569, -401, 48);
+        Assert.Empty(events);
+        Assert.Empty(spoken);
+    }
+
+    [Fact]
+    public void GearUp_AfterABounceThatBecomesAGoAround_ComesWellAboveIt()
+    {
+        var s = Landed(4790);
+        Fly(s, 700, 1200, 200);
+        Assert.Empty(events);
+        Fly(s, 850, 1200, 320);
+        Assert.Equal(new[] { "GEAR_UP" }, events);
+    }
+
+    [Fact]
+    public void GearUp_AfterATouchAndGo_ComesAtTheUsualHeight()
+    {
+        var s = Landed(UniversalAutomationService.BounceGroundMs);
+        Fly(s, 600, 800, 60);
+        Assert.Equal(new[] { "GEAR_UP" }, events);
+    }
+
+    // A takeoff a few seconds after BA first saw the aircraft on the ground is no bounce: nothing landed.
+    [Fact]
+    public void GearUp_ATakeoffSoonAfterTheFirstGroundSample_IsNoBounce()
+    {
+        long now = 0;
+        var s = new UniversalAutomationService(events.Add, spoken.Add, nowMs: () => now);
+        s.AutoGearUpEnabled = true;
+        OnGround(s);
+        now += 2000;
+        Fly(s, 600, 800, 60);
+        Assert.Equal(new[] { "GEAR_UP" }, events);
+    }
+
     [Fact]
     public void GearDown_FiresOnceDescendingThroughTwoThousandAgl()
     {

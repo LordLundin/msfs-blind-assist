@@ -7,7 +7,8 @@ namespace MSFSBlindAssist.Automation;
 /// events so it works on EVERY aircraft (not just First Officer profiles), independent
 /// of the First Officer window. Driven from MainForm's 1 Hz position feed.
 ///
-/// Gear UP:   positive rate (VS > 200 fpm) AND AGL > 50 ft. Once per leg; reset on touchdown.
+/// Gear UP:   positive rate (VS > 200 fpm) AND AGL > 50 ft, 300 ft after a bounce
+///            (<see cref="GearUpAfterBounceAglFt"/>). Once per leg; reset on touchdown.
 /// Gear DOWN: descending (VS < -100 fpm) between 100 and 2000 ft AGL, at least
 ///            <see cref="GearDownDescentFt"/> below the highest ALTITUDE (MSL) since the gear last
 ///            came up (or the leg began): a descent, never a climb-out wobble or rising ground under
@@ -87,6 +88,13 @@ public sealed class UniversalAutomationService
 
     /// <summary>Lowest AGL (ft) at which the gear comes up after liftoff.</summary>
     public const double GearUpMinAglFt = 50;
+    /// <summary>The same after a landing that left the ground again within <see cref="BounceGroundMs"/>: a bounce, until
+    /// the aircraft is well above one. The C680 bounced to 62 ft at ESGG 21 (2026-12-26), climbing 845 fpm; the gear came
+    /// up there and it landed on its belly. The highest balloon recorded is 81 ft. A go-around raises it a little later.</summary>
+    public const double GearUpAfterBounceAglFt = 300;
+    /// <summary>On the ground less than this (ms) after a landing is a bounce. The longest ground stint recorded before one is
+    /// 4.79 s; a touch-and-go rolls longer.</summary>
+    public const long BounceGroundMs = 10_000;
     /// <summary>The gear-down band, ft AGL: it comes down only between these two heights.</summary>
     public const double GearDownBandTopFt = 2000, GearDownBandBottomFt = 100;
     /// <summary>How far (ft) below the highest point since the gear last came up, or since the leg
@@ -188,6 +196,8 @@ public sealed class UniversalAutomationService
     // Reset and by switching the gate on while not known to be on the ground.
     private bool _gearUpArmed;
     private bool _apArmed;
+    private long? _touchdownMs;        // when the wheels last came down from the air; null for a ground start
+    private bool _bounced;             // airborne again within BounceGroundMs of that landing
     // The highest altitude (MSL) since the gear last came up, or since the leg began (NaN = none yet).
     private double _peakMslFt = double.NaN;
     private bool? _lastGearHandleDown;
@@ -234,6 +244,8 @@ public sealed class UniversalAutomationService
         _peakMslFt          = double.NaN;
         _lastGearHandleDown = null;
         _gearDownRearmOnClimb = false;
+        _touchdownMs        = null;
+        _bounced            = false;
     }
 
     /// <summary>No position samples are coming (MainForm stops asking while every feature is off), so
@@ -258,6 +270,7 @@ public sealed class UniversalAutomationService
                 _apResolvedThisLeg  = false;
                 _apAttempts         = 0;
                 _apPressed          = false;
+                _touchdownMs        = _lastOnGround == false ? _nowMs() : null;
             }
             _peakMslFt    = double.NaN;
             _gearDownRearmOnClimb = false;
@@ -266,6 +279,8 @@ public sealed class UniversalAutomationService
             _lastOnGround = true;
             return;
         }
+        if (_lastOnGround == true)
+            _bounced = _touchdownMs is long landed && _nowMs() - landed < BounceGroundMs;
         _lastOnGround = false;
         if (double.IsNaN(altitudeAgl)) return;
 
@@ -291,7 +306,7 @@ public sealed class UniversalAutomationService
             _peakMslFt = altitudeMsl;
 
         if (HasRetractableGear && AutoGearUpEnabled && _gearUpArmed && !_gearRaisedThisLeg && climbing
-            && altitudeAgl > GearUpMinAglFt)
+            && altitudeAgl > (_bounced ? GearUpAfterBounceAglFt : GearUpMinAglFt))
         {
             // Already up (the pilot raised it): nothing to do, nothing to say.
             if (gearDown != false)
