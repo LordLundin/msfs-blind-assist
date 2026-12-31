@@ -1129,6 +1129,9 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     /// <inheritdoc />
     public virtual bool PlaysOwnTakeoffSpeedCallouts => false;
 
+    /// <summary>Default: the airliner pair, 80 and 100 knots.</summary>
+    public virtual Services.TakeoffRollCallouts.Profile TakeoffRollSpeedCalls => Services.TakeoffRollCallouts.Default;
+
     public virtual string? StockComTuningRefusal => null;
 
     /// <inheritdoc />
@@ -1332,8 +1335,8 @@ public abstract class BaseAircraftDefinition : IAircraftDefinition
     /// Shows a tracked window under an EXPLICIT key.
     ///
     /// The type alone is not always the identity. The DA40 opens its PFD and its MFD
-    /// through one <c>CowsDA40DisplayForm</c> differing only in which display it is bound
-    /// to, so keyed on the type the second one re-showed the first: Alt+N after Alt+P
+    /// through one <c>G1000Window</c> differing only in which display it is bound to, so
+    /// keyed on the type the second one re-showed the first: the MFD's key after the PFD's
     /// handed the pilot the PFD again, with the right window title and the wrong screen
     /// behind it. Anything that opens two instances of one form must pass its own key.
     /// </summary>

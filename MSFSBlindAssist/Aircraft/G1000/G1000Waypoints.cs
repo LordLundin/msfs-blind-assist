@@ -6,15 +6,11 @@ namespace MSFSBlindAssist.Aircraft.G1000;
 
 /// <summary>
 /// "Report passing WAYPOINT", and the Ctrl+W, D and Shift+D readouts, for every aircraft on the
-/// stock G1000. Born in the COWS DA40 (#242, CowsDA40Definition.Waypoint.cs) and moved here
-/// unchanged when the Cessna 172 took it up, as the CAS watcher was.
+/// stock G1000.
 ///
-/// ⚠️ CORRECTION TO SOMETHING THIS PROJECT WROTE DOWN AS TRUE: the docs said Ctrl+W answered
-/// the waypoint on demand and that only the automatic call was missing. It did not. Ctrl+W maps
-/// to <c>HotkeyAction.ReadNDWaypoint</c>, which the DA40 never handled, and the shared service
-/// behind it reads <c>A32NX_EFIS_L_TO_WPT_*</c> — FlyByWire variables that do not exist on a
-/// G1000 aircraft. The key did nothing at all, and the audit reported it as working. Both halves
-/// were missing, not one.
+/// ⚠️ A G1000 aircraft must answer <c>HotkeyAction.ReadNDWaypoint</c> (Ctrl+W) from here: the
+/// shared service behind that action reads <c>A32NX_EFIS_L_TO_WPT_*</c>, FlyByWire variables
+/// that do not exist on it, so the key would do nothing at all.
 ///
 /// WHAT FILLS THEM is the aeroplane's own navigator. The Working Title G1000 carries a
 /// <c>GpsSynchronizer</c> that writes the stock GPS SimVars from its active flight plan — read
@@ -23,9 +19,9 @@ namespace MSFSBlindAssist.Aircraft.G1000;
 /// (SimConnectManager's GPS waypoint frame, once a second, for every aircraft). Nothing needed to
 /// be inferred and nothing needed a Coherent socket, except the leg NAMES (below).
 ///
-/// ⚠️ MSFSBA ANNOUNCES THE PASSING; IT DOES NOT MAKE THE CALL. Which report to make, and when,
-/// is the pilot's job — this only removes the reason they could not know. See
-/// <see cref="GpsWaypointSequencer"/> for why "the ident changed" is not the test.
+/// ⚠️ MSFSBA announces the passing and never makes the call: which report to make, and when,
+/// is the pilot's job. See <see cref="GpsWaypointSequencer"/> for why "the ident changed" is
+/// not the test.
 ///
 /// THE AIRCRAFT SUPPLIES what is its own: the PFD socket the leg names ride (its CAS watcher's,
 /// <see cref="G1000CasWatcher.InvokeAsync"/>), the Ctrl+M mute of the passing call, how a distance
@@ -66,12 +62,20 @@ internal sealed class G1000Waypoints
     /// ProcessSimVarUpdate; the passing call is spoken from the SimConnect callback below, which
     /// checks this row's mute itself.
     /// </summary>
-    internal static void AddMonitorRow(Dictionary<string, SimVarDefinition> v, string key)
+    internal static void AddMonitorRow(Dictionary<string, SimVarDefinition> v, string key) =>
+        AddMonitorRow(v, key, "GPS IS ACTIVE FLIGHT PLAN", "Waypoint Passing Call");
+
+    /// <summary>The Ctrl+M row of the turn alert (<see cref="G1000TurnAlert"/>), as the passing call's: a genuine
+    /// reading, on a SimVar name no other key has. The watcher checks its mute before it speaks.</summary>
+    internal static void AddTurnAlertRow(Dictionary<string, SimVarDefinition> v, string key) =>
+        AddMonitorRow(v, key, "GPS IS DIRECTTO FLIGHTPLAN", "Turn Alert");
+
+    private static void AddMonitorRow(Dictionary<string, SimVarDefinition> v, string key, string simVar, string label)
     {
         v[key] = new SimVarDefinition
         {
-            Name = "GPS IS ACTIVE FLIGHT PLAN",
-            DisplayName = "Waypoint Passing Call",
+            Name = simVar,
+            DisplayName = label,
             Type = SimVarType.SimVar,
             Units = "Bool",
             UpdateFrequency = UpdateFrequency.Continuous,
@@ -83,26 +87,19 @@ internal sealed class G1000Waypoints
     /// <summary>
     /// The G1000's own VNAV output, for the top-of-descent readout.
     ///
-    /// ⚠️ BOTH NAMES WERE READ OUT OF THE RUNNING INSTRUMENT'S PUBLISHER TABLE, never guessed —
-    /// `vNavPublisher` maps `vnav_tod_distance` to `L:WTAP_VNav_Distance_To_TOD`.
-    ///
-    /// ⚠️ WTAP_VNav_Path_Available DOES NOT EXIST, AND Shift+D COULD NEVER SAY ANYTHING ELSE.
-    /// The Working Title autopilot publishes exactly TWO VNAV variables - grepped over the whole
-    /// installed DA40 package, binary files included:
+    /// The Working Title autopilot publishes exactly two VNAV variables (its `vNavPublisher` table,
+    /// and a grep of the whole installed DA40 package, binary files included):
     ///
     ///     WTAP_VNav_Distance_To_TOD
     ///     WTAP_VNav_TOD_Leg_Index
     ///
-    /// and no availability flag of any kind. A missing L:var READS AS ZERO rather than failing, so
-    /// the readout answered "No vertical path computed." every single time and looked like an
-    /// aeroplane that never computes one. The leg index IS the flag: it is -1 when there is no top
-    /// of descent and the index of the leg carrying it otherwise (measured live: -1 with no descent
-    /// planned, on the DA40 and on the C172).
+    /// ⚠️ There is no WTAP_VNav_Path_Available. A missing L:var reads as zero, so a readout gated
+    /// on it would say "No vertical path computed." every time. The leg index IS the flag: it is
+    /// -1 when there is no top of descent and the index of the leg carrying it otherwise (measured
+    /// live: -1 with no descent planned, on the DA40 and on the C172).
     ///
-    /// ⚠️ THE DISTANCE UNIT IS METRES BY THE WORKING TITLE CONVENTION AND IS NOT YET VERIFIED
-    /// IN FLIGHT. If it turns out to be nautical miles the readout will be wrong by a factor of
-    /// 1852, which is loud rather than subtle — but do not treat it as confirmed until a real
-    /// descent has been flown against it.
+    /// The distance is in metres: read in flight on 2026-12-30, 88,310 is 47.7 NM, against the 48 of
+    /// the flight plan.
     ///
     /// Registered `Units = "number"` because they are L:VARS: a converting unit makes SimConnect
     /// convert from a base unit the variable does not have. Announced only to reach the batch
@@ -138,15 +135,13 @@ internal sealed class G1000Waypoints
     /// The active leg's name and the one before it, read from the FLIGHT PLAN rather than from
     /// the stock GPS SimVars.
     ///
-    /// ⚠️ THE SIMVAR IDENTS ARE EMPTY ON EVERY PROCEDURE, WHICH IS MOST OF IFR FLYING.
+    /// ⚠️ The SimVar idents are empty on every procedure, which is most of IFR flying.
     /// `GPS WP NEXT ID` and `GPS WP PREV ID` are written by the G1000's GpsSynchronizer from
     /// `plan.getLeg(plan.activeLateralLeg).name`, off a plan-change event that does NOT fire as
     /// a procedure sequences. Measured live on a hand-built ANUT1D departure: both SimVars were
-    /// empty strings while the flight plan's own getLeg(5).name returned "BI583", and the
-    /// aeroplane passed BI551 and BI582 in total silence - which is exactly the call this
-    /// feature exists to make.
+    /// empty strings while the flight plan's own getLeg(5).name returned "BI583".
     ///
-    /// Distance, bearing and time were correct throughout, because those ride continuous LNAV
+    /// Distance, bearing and time are correct throughout, because those ride continuous LNAV
     /// events. Only the IDENT is missing, so only the ident is fetched here; everything else
     /// still comes from the standing SimConnect frame and needs no socket at all.
     ///
@@ -155,11 +150,20 @@ internal sealed class G1000Waypoints
     /// them - a momentarily stale ident is worth far more than a passing call that vanishes
     /// whenever the pilot opens a display.
     /// </summary>
-    private string _legNext = "";
-    private string _legPrev = "";
+    /// <param name="Segment">The part of the flight plan the active leg is in, "ILS 08" or "V263"
+    /// (<c>A.M.segmentName</c>): "" for one the G1000 gives no name, null while it cannot be told.</param>
+    /// <remarks>One object per read, so that a waypoint is never given the segment of another moment.</remarks>
+    private sealed record Legs(string Prev, string Next, string? Segment, DateTime ReadAt);
+
+    private volatile Legs? _legs;
     private DateTime _legAskedAt = DateTime.MinValue;
-    private DateTime _legReadAt = DateTime.MinValue;
-    private int _legBusy;
+
+    /// <summary>The leg read running, or the last one.</summary>
+    internal Task LegRead { get; private set; } = Task.CompletedTask;
+    private int _attached;
+
+    internal Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
+    internal Func<int, Task> Wait { get; set; } = Task.Delay;
 
     /// <summary>How often to ask the display for the leg names. They change on sequencing only.</summary>
     private const int LegPollMs = 1500;
@@ -167,70 +171,73 @@ internal sealed class G1000Waypoints
     /// <summary>
     /// How long a plan-sourced name may outrank the live SimVar.
     ///
-    /// ⚠️ WITHOUT THIS BOUND Ctrl+W ANSWERED THE OLD WAYPOINT FOR THE REST OF THE SESSION.
-    /// Reported from the cockpit on the DA40 XLS: assign a Direct-To and the readout keeps naming
-    /// the previous waypoint "unless you restarted the MSFSBA app" — and a restart is exactly
-    /// what clears these two fields, which is what pinned the cause here.
+    /// ⚠️ Without this bound Ctrl+W keeps naming the old waypoint after a Direct-To. The plan
+    /// name is written only on a successful read, so anything that stops the reads freezes it,
+    /// and that is routine: the names are fetched on the CAS watcher's PFD socket, Coherent GT
+    /// allows exactly ONE inspector per view, and opening the PFD display window takes it.
     ///
-    /// Three things had to line up and all three were ours. The plan name beat the SimVar
-    /// UNCONDITIONALLY; it was written only on a SUCCESSFUL read, deliberately, so that a
-    /// momentarily unavailable socket would not blank the passing call; and nothing ever
-    /// expired it. So any condition that stops the read succeeding freezes the answer for
-    /// good — and the obvious one is routine: the leg names are fetched on the CAS watcher's
-    /// PFD socket, Coherent GT allows exactly ONE inspector per view, and opening the PFD
-    /// display window takes it. The pilot then has a frozen ident and no indication of it.
+    /// Letting a stale name lapse is safe for a Direct-To, which DOES populate the ident SimVars
+    /// (unlike a SID or STAR, which is why the plan path exists at all).
     ///
-    /// A Direct-To is the case where the fallback is known-good: it DOES populate the ident
-    /// SimVars (unlike a SID or STAR, which is why the plan path exists at all), so letting
-    /// a stale plan name lapse gives the correct new waypoint rather than silence.
-    ///
-    /// Sized at three poll intervals, so an answer survives a couple of missed reads — the
-    /// best-effort behaviour the passing call needs — without ever outliving the flight.
+    /// Sized at three poll intervals, so an answer survives a couple of missed reads, the
+    /// best-effort behaviour the passing call needs.
     /// </summary>
     private const int LegFreshMs = LegPollMs * 3;
 
     /// <summary>
-    /// The plan-sourced names, or null once they are too old to outrank the live SimVar.
-    /// Null is the whole point: <see cref="GpsWaypointSequencer.Read"/> treats an absent plan
-    /// name as "fall back", which is the behaviour a fresh install has and the one a restart
-    /// used to be needed to get back.
+    /// Null once the plan-sourced names are too old to outrank the live SimVar, which
+    /// <see cref="GpsWaypointSequencer.Read"/> takes as "fall back".
     /// </summary>
-    private bool LegNamesAreFresh =>
-        _legReadAt != DateTime.MinValue &&
-        (DateTime.UtcNow - _legReadAt).TotalMilliseconds <= LegFreshMs;
+    private Legs? FreshLegs => _legs is { } legs && (Now() - legs.ReadAt).TotalMilliseconds <= LegFreshMs ? legs : null;
 
+    /// <summary>On the UI thread, as the GPS frames and the keys are.</summary>
     private void RequestActiveLegNames(bool force = false)
     {
-        if (!force && (DateTime.UtcNow - _legAskedAt).TotalMilliseconds < LegPollMs) return;
-        if (Interlocked.Exchange(ref _legBusy, 1) == 1) return;
-        _legAskedAt = DateTime.UtcNow;
+        if (!force && (Now() - _legAskedAt).TotalMilliseconds < LegPollMs) return;
+        if (!LegRead.IsCompleted) return;
+        _legAskedAt = Now();
+        int attached = _attached;
 
-        _ = Task.Run(async () =>
+        LegRead = Task.Run(async () =>
         {
             try
             {
                 string r = await _invokeOnPfd(
-                    // ⚠️ THE FULL GLOBAL, NEVER A BARE "A". The agent keeps its namespace in a
-                    // closure and publishes only window.__MSFSBA_DA40G1000 - so "A.M.x()" is a
-                    // ReferenceError that a catch swallows, leaving the feature silently dead.
-                    // That is exactly how this shipped: the leg names never arrived and every
-                    // readout said "Unnamed leg" through a whole flight.
+                    // ⚠️ The full global, never a bare "A". The agent keeps its namespace in a
+                    // closure and publishes only window.__MSFSBA_DA40G1000, so "A.M.x()" is a
+                    // ReferenceError that a catch swallows: the leg names never arrive and
+                    // every readout on a procedure says "Unnamed leg".
                     "window.__MSFSBA_DA40G1000 && window.__MSFSBA_DA40G1000.M.activeLeg()");
-                if (!string.IsNullOrEmpty(r) && r.IndexOf('|') >= 0)
+                if (!string.IsNullOrEmpty(r) && r.IndexOf('|') >= 0 && attached == Volatile.Read(ref _attached))
                 {
                     var parts = r.Split('|');
-                    _legPrev = parts[0].Trim();
-                    _legNext = parts.Length > 1 ? parts[1].Trim() : "";
-                    // ⚠️ STAMPED ONLY HERE, ON A READ THAT ACTUALLY ANSWERED. A stamp moved
+                    string? segment = parts.Length > 2 && parts[2].Trim() is var s && s != "?" ? s : null;
+                    // ⚠️ Stamped only here, on a read that actually answered. A stamp moved
                     // when the request was ISSUED would call a permanently failing socket
-                    // fresh and restore the very bug this closes.
-                    _legReadAt = DateTime.UtcNow;
+                    // fresh and freeze the ident (see LegFreshMs).
+                    _legs = new Legs(parts[0].Trim(), parts[1].Trim(), segment, Now());
                 }
             }
             catch (Exception ex) { Utils.Logging.Log.Debug(_logCategory, $"Active leg read: {ex.Message}"); }
-            finally { Volatile.Write(ref _legBusy, 0); }
         });
     }
+
+    /// <summary>One frame with the plan's names, and the segment of the waypoint it names. The segment is null when it is not
+    /// known, and when the name is the SimVar's: that one may be from before the leg changed.</summary>
+    private (GpsWaypointSequencer.Reading Reading, string? Segment) ReadFrame(SimConnectManager.GpsWaypointData data)
+    {
+        var legs = FreshLegs;
+        var reading = GpsWaypointSequencer.Read(data, _lastNextId, legs?.Next, legs?.Prev);
+        return (reading, legs != null && (legs.Next.Length > 0 || reading.NextId.Length == 0) ? legs.Segment : null);
+    }
+
+    /// <summary>
+    /// The segment the aeroplane is in, and whether a passing call has said it. ⚠️ Any change starts it unsaid, not only one
+    /// at a passing: a Direct-To or an activated approach moves the flight into another segment with nothing passed and nothing
+    /// said, and the next passing call then says where it is, once.
+    /// </summary>
+    private string _segment = "";
+    private bool _segmentSaid;
 
     private ScreenReaderAnnouncer? _announcer;
     private SimConnectManager? _simConnect;
@@ -250,21 +257,29 @@ internal sealed class G1000Waypoints
         _simConnect = null;
         _announcer = null;
         _lastNextId = null;
-        // Restarting the app was the pilot's only workaround for a frozen ident; an aircraft
-        // switch or a reconnect must clear it too, and leave nothing to outrank the SimVar.
-        _legNext = "";
-        _legPrev = "";
-        _legReadAt = DateTime.MinValue;
+        // An aircraft switch or a reconnect must leave no old name to outrank the SimVar, nor a read
+        // still on its way to bring one.
+        Interlocked.Increment(ref _attached);
+        _legs = null;
+        _legAskedAt = DateTime.MinValue;
+        _segment = "";
+        _segmentSaid = false;
+        _nextFrame.TrySetResult();
     }
 
-    private void OnGpsWaypoint(object? sender, SimConnectManager.GpsWaypointData data)
+    // Completed by the next frame, for a key that waits for one.
+    private TaskCompletionSource _nextFrame = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _passings;
+
+    internal void OnGpsWaypoint(object? sender, SimConnectManager.GpsWaypointData data)
     {
         try
         {
             RequestActiveLegNames();
 
-            var reading = GpsWaypointSequencer.Read(data, _lastNextId, FreshLegNext, FreshLegPrev);
+            var (reading, segment) = ReadFrame(data);
             _lastNextId = reading.NextId;
+            if (segment != null && segment != _segment) (_segment, _segmentSaid) = (segment, false);
 
             if (reading.PassedId.Length == 0) return;
 
@@ -276,36 +291,60 @@ internal sealed class G1000Waypoints
             // Immediate, not queued: a controller expects the report within seconds, and a
             // passing that arrives behind a queue of scan chatter is a passing the pilot
             // reports late. Same reasoning as the settled altimeter value.
-            _announcer?.AnnounceImmediate(GpsWaypointSequencer.ComposePassing(reading, _distanceText));
+            bool say = segment is { Length: > 0 } && !_segmentSaid;
+            _segmentSaid |= say;
+            _passings++;
+            _announcer?.AnnounceImmediate(GpsWaypointSequencer.ComposePassing(
+                reading with { Segment = say ? segment : null }, _distanceText));
         }
         catch (Exception ex)
         {
             Utils.Logging.Log.Debug(_logCategory, $"Waypoint sequencer: {ex.Message}");
         }
+        finally
+        {
+            var waiting = _nextFrame;
+            _nextFrame = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            waiting.TrySetResult();
+        }
     }
 
-    private string FreshLegNext => LegNamesAreFresh ? _legNext : null!;
-    private string FreshLegPrev => LegNamesAreFresh ? _legPrev : null!;
+    /// <summary>How long Ctrl+W waits for the leg to be read (about 12 ms with the display there), and then, only when it
+    /// is another leg than the last one read, for the once-a-second frame that has its distance.</summary>
+    private const int LegWaitMs = 400, FrameWaitMs = 1500;
 
     /// <summary>
-    /// Answers Ctrl+W from the LAST DELIVERED frame, never a fresh request — the frame is a
-    /// standing once-a-second subscription and re-issuing its id as a one-shot would cancel it
-    /// outright, which is the trap that froze the A380's managed-altitude derivation.
+    /// Answers Ctrl+W: the leg read now, so a Direct-To or an approach just activated is named by
+    /// this press, with the last DELIVERED frame's distance, bearing and time. Never a fresh
+    /// request for the frame: it is a standing once-a-second subscription, and re-issuing its id
+    /// as a one-shot would cancel it outright.
     /// </summary>
-    public string ComposeWaypointReadout()
+    public async Task SayWaypointAsync(ScreenReaderAnnouncer announcer)
     {
-        // ⚠️ ASK BEFORE ANSWERING. The leg names used to be refreshed from exactly ONE place,
-        // the GPS frame handler, so Ctrl+W read whatever happened to be cached and never
-        // caused a read of its own. Forced past the poll interval because the pilot pressing
-        // the key IS the reason to go and look; the answer lands for the next press, and this
-        // press falls back to the live SimVar if the cache has gone stale.
-        RequestActiveLegNames(force: true);
+        try
+        {
+            int attached = _attached, passings = _passings;
+            var before = _legs;
+            RequestActiveLegNames(force: true);
+            await Task.WhenAny(LegRead, Wait(LegWaitMs));
+            // ⚠️ The last frame's distance is still the old leg's.
+            if (_legs is { } now && before != null && (now.Next, now.Prev) != (before.Next, before.Prev))
+                await Task.WhenAny(_nextFrame.Task, Wait(FrameWaitMs));
+            if (attached != _attached) return;     // another aircraft
 
-        var last = _simConnect?.LastGpsWaypoint;
-        if (last == null) return "Waypoint information not available yet.";
-        return GpsWaypointSequencer.ComposeReadout(
-            GpsWaypointSequencer.Read(last.Value, _lastNextId, FreshLegNext, FreshLegPrev),
-            _distanceText);
+            string said = ComposeWaypointReadout();
+            // A passing called while this waited is not cut off.
+            if (passings != _passings) announcer.Announce(said);
+            else announcer.AnnounceImmediate(said);
+        }
+        catch (Exception ex) { Utils.Logging.Log.Debug(_logCategory, $"Waypoint readout: {ex.Message}"); }
+    }
+
+    private string ComposeWaypointReadout()
+    {
+        if (_simConnect?.LastGpsWaypoint is not { } last) return "Waypoint information not available yet.";
+        var (reading, segment) = ReadFrame(last);
+        return GpsWaypointSequencer.ComposeReadout(reading with { Segment = segment }, _distanceText);
     }
 
     /// <summary>Answers D — distance and time to the destination, from the standing GPS frame.</summary>
@@ -317,13 +356,15 @@ internal sealed class G1000Waypoints
             : GpsWaypointSequencer.ComposeDestination(last.Value, _distanceText);
     }
 
-    /// <summary>Answers Shift+D — top of descent, from the G1000's own VNAV.</summary>
+    /// <summary>Answers Shift+D — top of descent, from the G1000's own VNAV, with the time at the
+    /// ground speed of the standing GPS frame.</summary>
     public string ComposeTopOfDescentReadout(SimConnectManager simConnect)
     {
         // A leg index of -1 means the navigator has no top of descent; anything from 0 up is
         // the leg that carries it. See AddVnavReadouts for why this is not a flag.
         double leg = simConnect.GetCachedVariableValue(_todLegKey) ?? -1;
         double tod = simConnect.GetCachedVariableValue(_todDistanceKey) ?? 0;
-        return GpsWaypointSequencer.ComposeTopOfDescent(leg >= 0, tod, _distanceText);
+        return GpsWaypointSequencer.ComposeTopOfDescent(leg >= 0, tod, _distanceText,
+            _simConnect?.LastGpsWaypoint?.GroundSpeedKnots);
     }
 }

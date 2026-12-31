@@ -349,6 +349,10 @@ public class UserSettings
         // the rudder does not steer the nosewheel. Default ON; off, the yaw damper is left to the pilot.
         public bool FOManageYawDamperEnabled { get; set; } = true;
 
+        // Diamond DA40-NG First Officer: run the fuel transfer pump until the two tanks are even
+        // (DA40FuelTransfer). Default OFF: it moves a switch unprompted.
+        public bool FOAutoFuelTransferEnabled { get; set; } = false;
+
         /// <summary>737 GPWS self-test variant run by the First Officer preflight flow and
         /// checklist tick: false = short test (quick press), true = long test (5 s hold).
         /// Both panel buttons exist regardless; this only selects the flow/checklist variant.
@@ -448,9 +452,9 @@ public class UserSettings
         public List<string> IFlyDisabledMonitorVariables { get; set; } = new List<string>();
 
         /// <summary>
-        /// Keys the pilot has un-ticked in the COWS DA40 Monitor Manager (Ctrl+M). Honoured
-        /// by the generic gate in MainForm.OnSimVarUpdated — the DA40 definition announces
-        /// nothing from inside ProcessSimVarUpdate, so it needs no Step-2.5 wrap.
+        /// Keys the pilot has un-ticked in the COWS DA40 Monitor Manager (Ctrl+M). Honoured by the
+        /// generic gate in MainForm.OnSimVarUpdated, by the Step-2.5 wrap for what the definition
+        /// speaks from ProcessSimVarUpdate, and by each of its timer-driven announcers itself.
         /// </summary>
         public List<string> DA40DisabledMonitorVariables { get; set; } = new List<string>();
 

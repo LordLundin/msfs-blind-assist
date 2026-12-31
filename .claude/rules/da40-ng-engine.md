@@ -11,6 +11,8 @@ paths:
   - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.EngineHealth.cs"
   - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.PerfTable.cs"
   - "MSFSBlindAssist/Aircraft/DA40/CowsDA40Definition.FsCopilotFinds.cs"
+  - "MSFSBlindAssist/Aircraft/DA40/DA40EcuTestResult.cs"
+  - "tests/MSFSBlindAssist.Tests/**/DA40EcuTestResultTests.cs"
   - "MSFSBlindAssist/Aircraft/DA40/DA40HoldSet.cs"
   - "MSFSBlindAssist/Aircraft/DA40/DA40StartReadiness.cs"
   - "MSFSBlindAssist/Aircraft/DA40/DA40PerformanceTables.cs"
@@ -32,7 +34,7 @@ paths:
 
 Loaded with the DA40 engine, fuel and failure code (NG first; engine health is both). Full text of each rule: docs/invariants/da40-ng-engine.md.
 
-- [DA40E-1] The ECU voter is INVERTED: 0 = ECU B, 1 = AUTO, 2 = ECU A. Full: docs/invariants/da40-ng-engine.md#da40e-1
+- [DA40E-1] The ECU voter is 0 = ECU A, 1 = AUTO, 2 = ECU B, as printed and as the engine runs; the model's ANIMTIPs have A and B swapped, so never label it from them. Full: docs/invariants/da40-ng-engine.md#da40e-1
 - [DA40E-2] The NG fuel valve cannot leave MAIN until the safety wire is broken: the model forces `0 (>L:FUEL_SELECTOR)` while `FUEL_SELECTOR_WIRE_CUT` is clear. Both AFM uses (EMERGENCY, OFF for an engine fire) need it broken. Full: docs/invariants/da40-ng-engine.md#da40e-2
 - [DA40E-3] The NG fuel gauge saturates at 14 US gal (AFM 2.14.4): never report the indication as a quantity without saying it is on the cap. Full: docs/invariants/da40-ng-engine.md#da40e-3
 - [DA40E-4] The transfer pump SWITCH and whether the pump is TURNING are different facts (main full, aux empty, breaker, low volts): report both. Full: docs/invariants/da40-ng-engine.md#da40e-4
@@ -48,3 +50,4 @@ Loaded with the DA40 engine, fuel and failure code (NG first; engine health is b
 - [DA40E-14] Engine damage accumulates and survives a reload: health is on different scales (a destroyed block publishes 0.875), so readings are rescaled, a fall of 5 points is announced, and `L:RESET_DAMAGE` is the whole repair. Full: docs/invariants/da40-ng-engine.md#da40e-14
 - [DA40E-15] The NG Engine Master row is `RECIP ENG ENGINE MASTER SWITCH:1`; `GENERAL ENG MASTER ALTERNATOR:1` follows it only above 17 V on the ECU bus, so a row on it announced Off/On during every start. The alternator is its own NG-only row (`DA40_ALTERNATOR_STOCK`). Full: docs/invariants/da40-ng-engine.md#da40e-15
 - [DA40E-16] The NG's engine running state is the RPM alone (`EngineRunningFrom`: above 400 running, below 200 stopped, held between); `GENERAL ENG COMBUSTION:1` is wrong both ways (up for minutes after a stop, down for minutes after a reposition with the engine running), so it never decides. Full: docs/invariants/da40-ng-engine.md#da40e-16
+- [DA40E-17] The ECU test's result comes from its stage and the ECUs' faults (`DA40EcuTestResult`), never from `FADEC_ECUTEST_FAIL_A/B:1`: those are 1 through every healthy test and 0 on an aborted or never-run one. Nothing is said at the start, the result once at the end. Full: docs/invariants/da40-ng-engine.md#da40e-17

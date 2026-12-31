@@ -84,9 +84,8 @@ public sealed class DA40FoActionExecutor : IFoActionExecutor
     /// <see cref="StarterReleaseRpm"/> this long (at most <see cref="XlsCatchMaxMs"/>), as a pilot
     /// keeps cranking until the engine is running.
     ///
-    /// ⚠️ LET GO AT THE FIRST 500 RPM, THE ENGINE STUMBLED. Live at VCBI (2026-10-20), the reprime
-    /// start reached 550 RPM on the prime alone, the mixture went rich and the key was released in
-    /// the same instant: it fell to 250 RPM and read stopped for a second before it caught.
+    /// ⚠️ Never let the key go at the first 500 RPM: the engine can reach that on the prime alone and
+    /// then stumble (measured on a reprime start: 550 RPM, then 250 and stopped for a second).
     /// </summary>
     public const int XlsCatchMs = 1000, XlsCatchMaxMs = 3000;
 
@@ -272,7 +271,7 @@ public sealed class DA40FoActionExecutor : IFoActionExecutor
     /// <summary>
     /// The start key held until the engine turns <see cref="StarterReleaseRpm"/>, at most
     /// <see cref="MaxCrankSeconds"/>, then released whatever happened (the flow's Stop and the
-    /// window's close release it at once). The XLS runs its mixture to full rich the moment the
+    /// window's close release it at once). The XLS runs its mixture in (full rich, or leaned for the altitude) the moment the
     /// engine fires and before the key is let go: "When engine fires: Mixture full rich", and keeps
     /// the key in START until the engine holds the release speed (<see cref="XlsCatchMs"/>). True
     /// when the engine reached the release speed.
@@ -299,7 +298,11 @@ public sealed class DA40FoActionExecutor : IFoActionExecutor
             }
             if (fired && !ng)
             {
-                Apply(sc, "DA40_XLS_MIXTURE_SET", MixtureRich);
+                // The flooded start cranks at half throttle, where the idle jet alone drowns the engine once the mixture
+                // is in: back to the starting position first, then the mixture for the altitude (DA40XlsMixture).
+                if (state.GetValue("DA40_XLS_THROTTLE_SET") > DA40FoProcedures.XlsThrottleStartingPercent + 3)
+                    Apply(sc, "DA40_XLS_THROTTLE_SET", DA40FoProcedures.XlsThrottleStartingPercent);
+                Apply(sc, "DA40_XLS_MIXTURE_SET", state.FullPowerMixture());
                 // Still cranking until it runs on the mixture it was just given (see XlsCatchMs).
                 long start = Environment.TickCount64, above = start;
                 while (!stop.IsCancellationRequested && sc.IsConnected)

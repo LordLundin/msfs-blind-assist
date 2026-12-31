@@ -39,11 +39,12 @@ After a flight loads, BA waits a few seconds before it speaks the aircraft's swi
 
 Press Ctrl+1 for the Sections list and Ctrl+2 for the Panels list. The controls are named exactly as the placards in the cockpit name them.
 
-- **Instrument Panel**: Electrical, Engine Start, ECU (NG) or Magnetos (XLS), Lighting Switches, Ice and Pitot, Standby Instruments, Annunciators, Radios, ELT.
-- **Center Console**: Power and Levers, Mixture and Propeller (XLS), Fuel System, Priming (XLS), Flaps, Elevator Trim, Flight Controls, Brakes, Cabin Heat and Vent, Audio.
+- **Instrument Panel**: Electrical, Engine Start, ECU (NG) or Magnetos (XLS), Fuel Pumps, Lighting Switches, Ice and Pitot, Standby Instruments, Annunciators, Radios, Audio, Flaps, ELT.
+- **Center Console**: Power and Levers, Mixture and Propeller (XLS), Fuel System, Priming (XLS), Elevator Trim, Brakes, Cabin Heat and Vent, Headset (the jacks on the back of the console: Plugged in or Unplugged).
+- **Flight Controls**: Stick (the electric trim switch and AP DISC) and Control Surfaces (where the elevator, ailerons and rudder are).
 - **Circuit Breakers**: all 34 breakers, in six groups (Engine and Fuel, Flight Instruments, Avionics, Bus and Power, Lighting, Airframe Systems). Each one can be pulled and pushed back in.
 - **Autopilot**: GFC 700 and Flight Director.
-- **Cabin**: Doors and Windows, Seating and Payload.
+- **Cabin**: Doors and Windows, Cabin Lights, Seating and Payload.
 - **Simulation**: the aircraft's whole failure set, engine damage, the reset, and the COWS options.
 
 There is no G1000 panel: the PFD and the MFD have their own windows (see [The G1000 windows](#da40-g1000)), because everything on them is already reachable there.
@@ -66,47 +67,102 @@ Switches and selectors speak when they change outside BA (moved in the cockpit, 
 
 ### What they are {#da40-g1000-what}
 
-The PFD and MFD windows are not summaries: they are the displays themselves, read a line at a time, with the bezel on your keyboard. Output **Alt+P** opens the PFD. Output **Alt+M** or **Alt+N** opens the MFD, and so does Input **Shift+M**, the key that opens the MCDU on the airliners, because the G1000 keeps the flight plan, Direct-To and procedures on the MFD.
+The PFD and MFD windows are the two G1000 screens themselves, read a line at a time and worked from your keyboard. Output **Alt+P** opens the PFD. Output **Alt+M** opens the MFD, and so does Input **Shift+M**, the key that opens the MCDU on the airliners, because the G1000 keeps the flight plan, Direct-To and procedures on the MFD.
+
+Both screens have the same keys around the edge, as on the real G1000. The MFD opens the full pages, for planning. The PFD opens small windows over the flight instruments, and it is where you tune the radios and set the altimeter and the squawk.
 
 ### How to use them {#da40-g1000-how}
 
-- Arrow keys read the window; Enter presses the softkey on the selected row.
-- **Shift+Enter** turns the FMS cursor on and off. Nothing on a page can be changed until it is on.
-- **Ctrl+Left** and **Ctrl+Right** turn the large FMS knob: between fields with the cursor on, between page groups with it off.
-- **Ctrl+Up** and **Ctrl+Down** turn the small FMS knob: change the field you are on (or open its list), or step the page with the cursor off.
-- **Ctrl+Enter** is ENT. **Ctrl+D** Direct-To, **Ctrl+F** Flight Plan, **Ctrl+P** Procedures, **Ctrl+E** Menu, **Ctrl+L** Clear.
-- **Ctrl+G** lists every page and opens the one you pick. On the PFD it lists its windows, five of which have no bezel button at all.
-- **Ctrl+T** types an ident straight into the waypoint box under the cursor; the aircraft completes it and BA reads back the facility it found. A blank flight plan row has no box until you press **Ctrl+Down**, which opens one, as the small knob does in the aircraft.
-- **Ctrl+Shift+L** closes a window that has opened over the page, such as a waypoint information window or a duplicate-ident list. While one is open the bezel buttons under it do nothing, and CLR does not close it.
-- **Ctrl+Page Up** and **Ctrl+Page Down** change the map range. **F5** refreshes, **Escape** closes.
+Each window has these parts, in Tab order:
 
-To load a SimBrief plan, use the G1000's own Flight Plan Catalog on the MFD, as a sighted pilot does; BA reads every step of it.
+1. **Go to page**, a combo box of every page the G1000 has. On the PFD it lists the small windows, such as Nearest Airports and Timer and References.
+2. The main list, called **Page** on the MFD and **Display** on the PFD. The window opens here. When a small window, a list or a question opens over the page, the main list shows only that.
+3. **Scratchpad**, where you type.
+4. **Softkeys**, the twelve keys under the screen. A key with a light says whether it is on or off, for example "Traffic, on, softkey 1".
+5. **Radios and gauges**, with the radios, the data bar and the engine strip.
+6. Buttons for Flight plan, Direct-To, Procedures, Menu, Clear and the map range.
+
+You never work the G1000's own cursor. Arrow to a line and press Enter, and BA puts the cursor there for you. To type something in, go to the line, press **Alt+S**, type it and press Enter. The end of each line tells you what Enter does there, and a line that ends with none of these words is only for reading.
+
+<div class="table-wrap" markdown="1">
+
+| The line ends with | What Enter does |
+| --- | --- |
+| button | Presses it. |
+| combo box, collapsed | Opens its list of choices, and Enter picks one. If you typed the name of a choice first, Enter picks that. |
+| edit | Enters what you typed. |
+| spin button | Nothing. Press **=** or **Minus** to change the value, or plus and minus on the number pad. |
+| list item | Selects it, or picks it in a list of choices. |
+| check box | Ticks or unticks it. |
+| dimmed | Nothing, because the G1000 does not offer it now. You hear *"Unavailable"*. |
+
+</div>
+
+- **Delete** on a flight plan waypoint removes it. On a heading it removes the whole departure, arrival, approach or airway under it. The G1000 asks first.
+- **Backspace** empties the scratchpad if you typed something. Otherwise it closes the small window or list that is open, and on the page Enter opened for a waypoint it takes you back to that waypoint in the flight plan. It never removes anything from your flight plan.
+- **Page Up** and **Page Down** go to the previous and next page on the MFD.
+- **Alt+F** is Flight plan, **Alt+D** Direct-To, **Alt+P** Procedures and **Alt+M** Menu. **Alt+K** goes to the softkeys.
+- **Ctrl+Page Up** and **Ctrl+Page Down** change the map range. **F5** refreshes, **Escape** closes the window.
+
+**To add a waypoint**, go to the waypoint it should come before, or to a line that says "blank row". Type its ident in the scratchpad and press Enter. You hear the name of what the G1000 found, and you land on an Accept line. Press Enter there to put it in the plan. If several places share the ident, a list of them opens, and Enter picks one.
+
+**To set an altitude on a waypoint**, type a slash and the feet, for example `/5000`, and press Enter on its line. A slash alone removes the altitude. The word "blank" on a waypoint line stands for a course, distance or altitude the G1000 does not have.
+
+**To hear an airport's weather**, press **Space** on it in the flight plan. You hear *"KABQ, selected"* and then its METAR, and it stays in the *"Selected Waypoint Weather"* line further down the page. The Destination heading works too, and so does the Origin heading while no departure is loaded. Only airports have a METAR: on anything else you hear, for example, *"No weather for SAF"*.
+
+**To read the map**, open the Navigation Map page, the one the MFD starts on. Its list is what the map shows at its present range: the range and which way is up, the active leg, how far you are off the route and to which side, the next turn, the waypoints ahead with their distance and direction from your nose (*"ABQ, 38.0 NM, 10° right"*), and the traffic by the clock (*"1 o'clock, 3.0 NM, 500 feet above"*). After those come the airports and heliports, the VORs and the NDBs, nearest first within each kind (*"Airport KLAM, 6.2 NM, 27° right"*), then the airspaces with their limits (*"ALBUQUERQUE, class C, to 9400 feet"*), and then the fixes. A waypoint of your flight plan that you have passed is listed among these like any other. The last two lines say whether terrain and NEXRAD weather are drawn; those are pictures, and BA cannot read them.
+
+Ctrl+Page Up shows a larger area and Ctrl+Page Down a smaller one. Only what the map shows is listed, so a waypoint that is missing may just be too far away, and the G1000 leaves small airports and fixes out at ranges above 25 NM. Near a big city the list can be hundreds of lines long at 25 NM; a smaller range shortens it. The list never speaks by itself. It stands still while you are on it, and your next arrow key after a pause brings it up to date and keeps your place.
+
+**To check the descent**, read the lines under *"Active VNV Profile"* near the end of the flight plan page: the next waypoint with an altitude, the time to the top of descent, the target and required vertical speeds and how far you are off the path. *"VNV path angle"* is a line of its own above them, and = and Minus change it. With no descent to fly you hear *"Active VNV Profile: none"*.
+
+**To load a SimBrief plan**, press **Alt+F** and then **Page Down** for the Flight Plan Catalog. Press Enter on your flight to select it, press **Alt+K** and Enter on Activate, then go back to the main list and press Enter on OK.
+
+**To load a procedure**, press **Alt+P** and choose Select Approach, Select Arrival or Select Departure. Pick from the lists that open, check the page, and press Enter on *Load?* near its end.
+
+**To read the aircraft's own checklists**, choose Checklist, EIS in the Go to page box. Enter on *Checklist group* or *Checklist* opens a list to choose from, and Enter on an item ticks it. **For the emergency checklists**, press **Alt+K** on that page and Enter on EMER, which opens the emergency landing list. For the others, press Enter on *Checklist group*: the emergency groups are at the top.
+
+A line that starts with *"condition"* says when the lines under it apply. *"One of 2"* means there are two such conditions to choose between, and *"level 2"* or *"level 3"* is a condition within the one above.
 
 ### What you will hear {#da40-g1000-hear}
 
-The CAS messages (warnings, cautions and advisories) are spoken as they appear, whether or not a window is open, and Output **Alt+E** reads the ones showing now. Mode changes on the flight mode annunciator are spoken as they happen, naming the autopilot's modes when it is engaged and the flight director's when it is not. When the autopilot engages or disconnects, or the flight director comes on, you hear all the modes. After that you hear only what changed, for example *"Flight director LOC armed, GS armed"* when you arm the approach, *"Autopilot GS"* when the glideslope captures, or *"Autopilot LOC disarmed, GS disarmed"* when armed modes go without capturing. Mode changes wait for whatever is being said to finish; a new warning or caution is still spoken at once. When the G1000 changes the course source by itself, as it does from GPS to LOC on an ILS, you hear the new source before the mode change it causes, for example *"Navigation source LOC1"*. When you switch the CDI with its softkey, the new course is said after the new source, never over it. When the flight plan sequences you hear the waypoint, for example *"Passing SOXOM. Next VEKIN, 14 miles."*; BA never makes the radio call for you. Untick **Waypoint Passing Call** in the Monitor Manager to silence it; Output **Ctrl+W** still reads the active waypoint.
+After you press something you hear once what changed, or *"no change"*. A small window says so when it opens and closes, for example *"Nearest Airports page open"* and *"Nearest Airports page closed"*, and a question is read out as it opens. To hear a question again, press Up Arrow from its first button.
+
+The PFD's list gives the autopilot's modes a line each: *"Autopilot: AP"* (or FD when only the flight director is on), *"Lateral: HDG, GPS armed"*, *"Vertical: FLC, ALTS armed"* and, while it holds a speed, *"Speed target: 85 KT"*. 
+
+The speed tape has its own lines. *"Airspeed: 85, white and green"* is your speed and the colours beside it. *"Speed trend: 79 in 6 seconds"* is where the trend arrow ends, the speed you will have if nothing changes; the line is there only while the G1000 draws the arrow. *"Speed bands: red below 60, white 60 to 98, green 66 to 129, yellow 129 to 172, red and white stripes above 172"* gives the colours: white is the flap range, green normal flying, yellow smooth air only. The speed bugs that are switched on come with their values, for example *"Speed bugs: Vne 172, Vy 90, Vg 88, Vx 72, Vr 67"*.
+
+The PFD's list also says where the navigation needles are, in dots, by the side the pointer is on: *"Localizer: pointer 0.4 dots right"* means the localizer is to your right, and *"Glideslope: pointer 1.3 dots above"* means the glideslope is above you. On a VOR or GPS the first line is *"Course"*, and on a GPS approach the second is *"Glidepath"*. These lines are for reading; BA does not speak them as they move.
+
+The CAS messages (warnings, cautions and advisories) are spoken as they appear, whether or not a window is open, and Output **Alt+E** opens a window with the ones showing now, above the engine gauges. To acknowledge them, press **Alt+A** there, the **Acknowledge** button: it says what is waiting, for example *"Acknowledge warning"*, and one press acknowledges every message. In the PFD window it is the last softkey, which reads Warning or Caution until you press it. Mode changes on the flight mode annunciator are spoken as they happen, naming the autopilot's modes when it is engaged and the flight director's when it is not. When the autopilot engages or disconnects, or the flight director comes on, you hear all the modes. After that you hear only what changed, for example *"Flight director LOC armed, GS armed"* when you arm the approach, *"Autopilot GS"* when the glideslope captures, or *"Autopilot LOC disarmed, GS disarmed"* when armed modes go without capturing. Mode changes wait for whatever is being said to finish; a new warning or caution is still spoken at once. When the G1000 changes the course source by itself, as it does from GPS to LOC on an ILS, you hear the new source before the mode change it causes, for example *"Navigation source LOC1"*. When you switch the CDI with its softkey, the new course is said after the new source, never over it. A few seconds before the flight plan turns onto its next leg you hear the track it will fly, once, for example *"Track 275 in 5 seconds"*. When the next leg goes straight on, within 3 degrees, nothing is said, so hearing it always means a turn; untick **Turn Alert** in the Monitor Manager to silence it. When the flight plan sequences you hear the waypoint, for example *"Passing SOXOM. Next VEKIN, 14 miles."* When that takes you into another part of the flight plan, its name follows, once: *"Next CMSTR, 5.0 miles, ILS 08."* tells you that you are now on the approach. An airway, a SID or a STAR is named the same way, as the G1000's flight plan page heads it. If you activate an approach or go direct to a waypoint on it, nothing is passed, so nothing is said; Output **Ctrl+W** has the name at once, and the next passing call says it. BA never makes the radio call for you. Untick **Waypoint Passing Call** in the Monitor Manager to silence it; Output **Ctrl+W** still reads the active waypoint.
 
 ## Radios, transponder and altimeters {#da40-radios}
 
-The G1000 tunes on the PFD, so the radio keys work in the PFD window:
+The G1000 tunes on the PFD, so these lines work in the PFD window. The radios are in its Radios and gauges list. The altimeter and the transponder are in the main list.
 
-- **Alt+Up/Down** and **Alt+Left/Right**: COM megahertz and kilohertz. **Ctrl+Alt** with the same arrows: NAV.
-- **Alt+Enter** and **Ctrl+Alt+Enter** move the tuning box between radio 1 and radio 2.
-- **Alt+Shift+Enter** swaps the COM standby into active, **Ctrl+Alt+Shift+Enter** the NAV. Tuning changes only the standby frequency: without the swap you are still on the old one.
-- **Ctrl+Shift+Up/Down** turns the baro knob one step.
+When a NAV radio receives a station, its ident follows the active frequency: *"NAV 1 active 111.90 ISPT"*. No ident means no station is received. The MFD's Radios and gauges list shows it too. It is not announced when it comes in, so read the line to check an ILS or VOR.
 
-The frequency speaks itself when the knob comes to rest. The **Radios** panel keeps a typed entry for when you already know the frequency, and Input **Ctrl+N** opens both NAV standby frequencies in one window, each filled in with its current value. Enter, or the Set button beside a box, sets that radio alone; **Set all** sets both. The window stays open, and **Swap NAV 1** and **Swap NAV 2** make the standby active.
+- **To tune a radio**, go to its standby line, type the frequency in the scratchpad and press Enter. Tuning changes only the standby frequency, so you are still on the old one until you swap.
+- **To swap**, press Enter on the radio's active line.
+- **To choose the radio a page tunes**, press Enter on a standby line with nothing typed. The G1000's tuning box moves to that radio, and a frequency you load from a page such as Nearest Airports goes there.
+- **To set the altimeter**, type hectopascals or inches and press Enter on the Altimeter setting line. This sets the G1000's altimeter alone.
+- **To set the squawk**, type four digits and press Enter on the Transponder line.
 
-Input **Ctrl+B** opens both altimeter settings, the G1000's and the standby's, each filled in with its current value; type hectopascals or inches. Enter, or the Set button beside a box, sets that altimeter alone; **Set all** sets both. Output **B** reads both. The transponder is set with the PFD's XPDR softkeys; Output **X** reads the code and mode.
+The **Radios** panel takes a typed frequency too, and Input **Ctrl+N** opens both NAV standby frequencies in one window, each filled in with its current value. Enter, or the Set button beside a box, sets that radio alone; **Set all** sets both. The window stays open, and **Swap NAV 1** and **Swap NAV 2** make the standby active.
+
+Input **Ctrl+B** opens both altimeter settings, the G1000's and the standby's, each filled in with its current value; type hectopascals or inches. Enter, or the Set button beside a box, sets that altimeter alone; **Set all** sets both. Output **B** reads both. The transponder's mode is set with the PFD's XPDR softkeys, and Output **X** reads the code and mode.
 
 ## The GFC 700 autopilot {#da40-autopilot}
 
-- The **GFC 700** panel has the Autopilot and Flight Director buttons, every mode button, the selected values, the course and heading bug, the go-around button and the pre-flight test's state. The **Flight Director** panel reads the pitch and bank the flight director is commanding.
-- Input **Ctrl+P** opens the autopilot buttons window: Autopilot, Flight Director and every mode, each showing its state.
+- The **GFC 700** panel has the Autopilot and Flight Director buttons, every mode button, the selected values, the course and heading bug and the pre-flight test's state. The **Flight Director** panel reads the pitch and bank the flight director is commanding.
+- Input **Ctrl+P** opens the autopilot buttons window: Autopilot, Flight Director, every mode and Go around, each showing its state.
+- The **go-around button** is on the power lever, so it is on the **Power and Levers** panel, and in the Ctrl+P window. It commands the flight director to wings level and 10 degrees nose up. You hear the flight mode annunciator's answer, for example *"Flight director GA, GA"*.
 - Input **Ctrl+A**, **Ctrl+S**, **Ctrl+H** and **Ctrl+V** open a value window for the selected altitude, airspeed, heading bug and vertical speed, with the modes that use that value beside it. A typed altitude is rounded to the nearest 100 feet.
 - Output **Shift+A**, **Shift+S**, **Shift+H** and **Shift+V** read the selected values; plain A, S, H and V read where the aircraft is.
 
-There is no autothrottle. The autopilot's pre-flight test runs when the avionics come on and is announced, with its result. If the autopilot refuses a mode you pressed, you hear the control's name and *"no change"*, so a refused press is never silent. Every GFC 700 key is a push button, like the real keys, on the panel and in the autopilot window. Autopilot and Flight Director turn on or off. A mode key (Heading, Navigation, Approach, Backcourse, Altitude, Vertical Speed, Flight Level Change) selects the mode, and pressed again it cancels it, even an approach with the localiser captured. The flight mode annunciator's announcement is the answer, and each mode button says what the annunciator shows for it, for example *"Approach Mode: LOC armed, GS armed"*. If the G1000 still had approach mode on with nothing armed, the Approach button says *"On, nothing armed"*; the first press clears it and you hear *"Approach Mode: Off"*, also when you press APR on a hardware panel; press again to arm. The GFC 700 trims for itself while engaged, silently.
+There is no autothrottle. The autopilot's pre-flight test runs when the avionics come on and is announced, with its result. If the autopilot refuses a mode you pressed, you hear the control's name and *"no change"*, so a refused press is never silent. Every GFC 700 key is a push button, like the real keys, on the panel and in the autopilot window. Autopilot and Flight Director turn on or off. A mode key (Heading, Navigation, Approach, Backcourse, Altitude, Vertical Navigation, Vertical Speed, Flight Level Change) selects the mode, and pressed again it cancels it, even an approach with the localiser captured. The flight mode annunciator's announcement is the answer, and each mode button says what the annunciator shows for it, for example *"Approach Mode: LOC armed, GS armed"*. If the G1000 still had approach mode on with nothing armed, the Approach button says *"On, nothing armed"*; the first press clears it and you hear *"Approach Mode: Off"*, also when you press APR on a hardware panel; press again to arm. The GFC 700 trims for itself while engaged, silently.
+
+**Vertical Navigation (VNV)** flies the descent the G1000 worked out from the altitudes in your flight plan. In cruise, set the selected altitude to where the descent may end, then press it. You hear *"Autopilot VPTH armed"*, and *"Autopilot VPTH"* with the armed altitude when the descent starts. If you press it before the selected altitude is below you, you hear *"Vertical Navigation (VNV): On, nothing armed"*, and it arms by itself once you lower the altitude; pressed again, *"Vertical Navigation (VNV): Off"*. If you hear *"no change"*, press it once more: capturing a GPS glidepath switches VNV off and leaves the key one press behind. It also stays off while the leg you are flying is a climb or a missed approach.
 
 ## Reading the engine and the aeroplane {#da40-readouts}
 
@@ -118,20 +174,21 @@ The table lists the DA40's own output keys and what each reads.
 
 | Key | What it reads |
 |---|---|
-| Alt+S | Opens the engine window: every engine gauge with its arc, plus volts and amps, kept up to date. |
+| Alt+E | Opens the CAS and engine window: the CAS messages showing now, or "No CAS messages", then every engine gauge with its arc, plus volts and amps. It keeps itself up to date and leaves you on your line. Alt+A acknowledges the messages, F5 refreshes, Escape closes. |
+| Alt+S | Opens the G1000 MFD window on its Engine page. |
 | Alt+I | The standby instruments: airspeed, altitude, compass and attitude, with a warning if the gyro is caged or has toppled. |
 | P | RPM (the NG also says what the governor is targeting when it differs). |
-| E | Power: NG load, RPM and power lever; XLS manifold pressure, RPM, throttle and mixture; both with fuel flow. |
-| Shift+P | Engine temperatures: NG oil, coolant and gearbox; XLS oil, hottest cylinder head and hottest exhaust. |
+| E | Power: NG load and power lever; XLS manifold pressure, RPM, throttle and mixture. |
+| Shift+P | Engine temperatures: NG oil, coolant and gearbox; XLS oil, hottest cylinder head and hottest exhaust. With the XLS's Lean Assist on, [the cylinder you lean by](#da40-leaning) comes first. |
 | F | Fuel in each tank and the total, in the units set on the MFD's Aux System Setup page; while that is gallons, litres are given too. |
 | Shift+F | Fuel flow, endurance at that flow, and the difference between the tanks against the AFM limit: 9 gallons on the NG, 10 on the XLS. |
 | B | Both altimeter settings. |
 | L | Flaps: UP, T/O or LDG. |
 | Shift+G | "Fixed gear". |
 | W, Shift+W | Gross weight and centre of gravity, with the maximum: W in pounds, Shift+W in kilograms. |
-| Shift+1 to Shift+6 | The AFM's speeds: Shift+1 best glide, Shift+2 manoeuvring and never-exceed, Shift+3 both flap limits, Shift+4 approach and glide, Shift+5 rotate and climb, Shift+6 the limit for the flaps you have set. |
-| Ctrl+W | The waypoint you are flying to: ident, distance, bearing and time. |
-| D, Shift+D | Distance and time to the destination, and distance to the top of descent. D needs the aircraft moving and says "not computed" when it is stopped; Shift+D says "no vertical path computed" when no descent is programmed. |
+| Shift+1 to Shift+6 | Speeds: Shift+1 stall, Shift+2 manoeuvring, never-exceed and maximum cruise, Shift+3 best glide, Shift+4 approach and short field, Shift+5 rotate and climb, Shift+6 the flaps you have set with their limit, and the next setting with its own. The speeds the G1000's speed tape shows are read from it, and like the tape they do not change with your weight. Manoeuvring, approach and, on the XLS, the climb with the flaps up are not on the tape: they come from the flight manual, for the weight you have now. Above the maximum weight they stay at the manual's last figure. If the tape cannot be read, the key says *"Speed tape not read"* and gives the manual's speeds. |
+| Ctrl+W | The waypoint you are flying to: ident, distance, bearing and time, and the approach, airway, SID or STAR it is on. |
+| D, Shift+D | Distance and time to the destination, and distance and time to the top of descent. D needs the aircraft moving and says "not computed" when it is stopped; Shift+D leaves the time out then, and says "no vertical path computed" when no descent is programmed. |
 
 </div>
 
@@ -139,25 +196,40 @@ Shift+F does not match the MFD's fuel totalizer, and is not meant to: the totali
 
 ## The DA40-NG {#da40-ng}
 
-- **Power and Levers**: the single power lever, as a percentage of travel. Output E and P say the load and the RPM the FADEC commands.
+- **Power and Levers**: the single power lever, as a percentage of travel, and the go-around button on it. Output E and P say the load and the RPM the FADEC commands.
 - **Engine Start**: the electric master, the engine master and its guard, the start key (hold it and release it, as in the real aeroplane), and the glow state: on a cold engine wait for the glow indication to go out before you crank.
-- **ECU**: the ECU voter (ECU A, AUTO, ECU B) and the ECU test, which BA holds for you until the test completes, about 30 seconds, saying first any condition that is not met. With the engine master off, the same button resets latched failures and charges the batteries.
-- **Fuel System**: the fuel pumps, the transfer pump and the fuel valve with its safety wire. The fuel gauge stops at 14 gallons, and BA says so rather than reading it as a quantity.
+- **ECU**: the ECU voter (ECU A, AUTO, ECU B) and the ECU test, which BA holds for you until the test completes, about 30 seconds, saying first any condition that is not met. At the end BA says once whether each ECU passed. With the engine master off, the same button resets latched failures and charges the batteries.
+- **Fuel Pumps**: the fuel pumps and the transfer pump.
+- **Fuel System**: the fuel valve with its safety wire, and refuelling. The fuel gauge stops at 14 gallons, and BA says so rather than reading it as a quantity.
 
 ## The DA40-XLS {#da40-xls}
 
-- **Power and Levers**: throttle, propeller and mixture.
-- **Mixture and Propeller**: **Set Best Mixture**, which runs the aircraft's lean assist and says where the mixture settled, and **Cycle Propeller** for the run-up. You can also lean by ear: type a mixture value and listen to Output Shift+P and E.
-- **Magnetos**: the ignition key (OFF, R, L, BOTH, START). During a magneto check BA says the RPM drop on each side.
+- **Power and Levers**: throttle with its go-around button, propeller and mixture. When you move the mixture or the propeller lever with the simulator's keys or your own hardware, BA says where it ended up as soon as it stops, for example *"Mixture 60 percent"*, *"Mixture full rich"* or *"Mixture idle cut-off"*. Untick **Mixture** or **Propeller** in the Monitor Manager to silence it. The throttle does not speak when you move it. The Status Display has all three positions; Output E reads the throttle and mixture, and Output P the propeller.
+- **Mixture and Propeller**: **Set Best Mixture**, which lets the aircraft set the mixture and says where it settled, and **Cycle Propeller** for the run-up. To lean by hand, see [Leaning with Lean Assist](#da40-leaning).
+- **Magnetos**: the ignition key (OFF, R, L, BOTH, START). START cranks until you let go: when the engine fires, choose BOTH, as you would turn the real key back, or press **Release Starter**. You hear *"Starter released, engine running"*. During a magneto check BA says the RPM drop on each side.
 - **Priming**: how far the engine is primed and whether it is flooded, with Clear Flooding.
-- **Fuel System**: the fuel selector (LEFT, RIGHT, OFF) and the electric fuel pump.
+- **Fuel System**: the fuel selector (LEFT, RIGHT, OFF) and refuelling. The electric fuel pump is on **Fuel Pumps**.
 - **Engine Start**: the aircraft's own auto-start and auto-shutdown, narrated step by step if you use them.
+
+### Leaning with Lean Assist {#da40-leaning}
+
+These are the steps from COWS's own checklist, for the cruise.
+
+1. Set the manifold pressure, RPM and fuel flow from the power table.
+2. Turn Lean Assist on: press Output **Alt+S** for the MFD's Engine page, then **Alt+K**, and Enter on the Assist softkey, number 10.
+3. Pull the mixture back slowly. Output **Shift+P** says *"No peak yet"* and the hottest exhaust, which climbs.
+4. When you hear, for example, *"Cylinder 3 peaked at 1484 degrees fahrenheit"*, stop. From now on Shift+P starts with that cylinder. The call comes once it is 10 °F (6 °C) past its peak, so a touch forward brings you back to *"Cylinder 3 at its peak"*. That is **best economy**, for power settings below 75 percent.
+5. For **best power**, push the mixture forward until Shift+P says that cylinder is about 100 °F (55 °C) below its peak: *"Cylinder 3, 100 degrees fahrenheit below its peak"*.
+
+Press Shift+P as often as you like while the lever moves; each press cuts off the one before. It follows the cylinder that peaked first, also when others peak after it. The **Lean Assist** line on the Mixture and Propeller panel has all four. Turn Assist off and on again to start over, for example after a power change. With it off, Shift+P reads the temperatures alone.
 
 ## The First Officer and checklists {#da40-checklists}
 
 ### What it is {#da40-fo-what}
 
 Output **Shift+C** opens the DA40's [First Officer](first-officer.md), named for your model, "DA40-NG First Officer" or "DA40-XLS First Officer". Its flows follow the aircraft's own COWS checklist pages, in their order: Before Engine Start, Engine Start, After Engine Start, Taxi, Before Take-off, Line Up, Climb, Cruise, Descent, Approach, Final, After Landing and Shutdown. The XLS has two more starts, the page's other procedures: Flooded or Hot Engine Start, and Engine Start, Reprime.
+
+You do not have to choose between them. **Engine Start** works for a cold, a warm and a flooded XLS: it primes only when the engine is short of fuel, and otherwise says *"Not priming: the engine has fuel enough already"*. If the engine does not catch, run **Engine Start, Reprime**.
 
 Its checklists are those same COWS pages, read from the installed aircraft in COWS's own words, beside each flow's own list. The Weights/Speeds and Tips and help pages are there too, to read: Tips and help is where COWS writes down its operating advice (warm-up times, power settings for the circuit, how to reset failures). The pages follow the aircraft through COWS updates.
 
@@ -167,11 +239,15 @@ It sets the switches each page lists and runs the tests the pages spell out: the
 
 It does not move the power lever or throttle, except to the positions the XLS start gives, and it never sets the transponder code, the QNH on the G1000, a frequency, the autopilot or the flight plan. When a page asks for a lever at a position ("Throttle: 2000RPM"), the First Officer says it and waits for you. The ground lean, power settings and anything "as required" are yours.
 
+**The XLS's mixture at a high airfield.** Full rich is too rich in thin air: above a density altitude of 5,000 feet the engine loses power, and pushing the throttle forward quickly from idle can stop it. There the First Officer leans the mixture for the altitude, as the engine fires, before take-off and on final, and says how far: *"Mixture: 73 percent, leaned for the altitude"*. Below 5,000 feet it is full rich. If you have set best power yourself, before take-off or on final, it leaves the mixture alone. Move the throttle smoothly, over two or three seconds.
+
 Before Engine Start stops at once unless the engine reads stopped and you are on the ground, the engine starts unless the engine reads stopped, and Shutdown unless you are on the ground. A tick that switches the engine master, the mixture or the ignition off before the start, or the electric master off, is done only on the ground with the engine stopped; otherwise it is refused and the First Officer says why. The fuel pump's off lines are not refused: it is the boost pump you switch off in the climb.
 
 ### After take-off {#da40-fo-automation}
 
 - The automatic autopilot engagement (Settings, First Officer) waits for 800 feet above the ground on the DA40, the GFC 700's own limitation, whatever height you set.
+- **Auto-manage flaps** (Settings, First Officer, off by default) raises the flaps above 400 feet after take-off, once you are at the climb speed. On the way down it sets T/O below 1,500 feet above the ground and LDG below 600, each only when you are at least 5 knots under its limit. Come in faster than that and they wait for you to slow down. You hear, for example, *"Speed checked. Flaps T/O."* A setting you move yourself is left alone, and after a go-around the flaps are yours.
+- **Auto-manage fuel transfer** (NG only, off by default) switches the transfer pump on in the air when the auxiliary tank holds 6 gallons more than the main, *"Auxiliary tank 6 gallons over the main. Fuel transfer on."*, and off when they are even or when you come below 1,500 feet above the ground. The manual allows 9 gallons between them. If you switch the pump off yourself, it stays off.
 - The DA40 has fixed gear, so the automatic gear calls never fire on it.
 - At the transition altitude from your SimBrief plan, the First Officer sets both altimeters to 29.92, and at the transition level reminds you to set the local pressure. Above and below 10,000 feet it switches the landing and taxi lights.
 
@@ -186,6 +262,7 @@ The **Simulation** section holds the aircraft's whole failure set, grouped as CO
 - **Guards.** The engine master and emergency battery guards open and close, but in the simulator they do not block their switches, and the aircraft opens the engine master guard by itself when that switch is moved.
 - **Steering assist.** The gear is fixed, so your toggle-landing-gear key switches the nosewheel steering assist instead, as COWS designed it, and BA says the mode: Real, Autobrake or NWS.
 - **Take-off calls.** Takeoff Assist calls *"Rotate"* at the rotation speed (67 knots on the NG, 59 on the XLS) instead of the airliners' *"80 knots"* and *"100 knots"*, which would come after the aeroplane is already flying.
+- **Landing with visual guidance.** Fly final with landing flaps at 73 knots on the XLS or 77 on the NG, and close the throttle when you hear *"Flare"*. Then keep following the tone: it goes on rising as the aeroplane slows, because the DA40 lands slowly on its main wheels with the nose up, at about 54 knots on the XLS and 61 on the NG. If you stop pulling early, the nosewheel touches first and the aeroplane bounces. Ten knots too fast on final costs about 350 feet more runway.
 - **Take-off trim.** Press Centre Trim on the Elevator Trim panel: centred is the take-off position on this aeroplane, and the AFM gives no number to calculate.
 - **Refuelling.** There is no fuel panel in the cockpit, so the Fuel System panel offers the transaction: type the gallons for each tank, or Fill Both Tanks (19.5 gallons each, 39 in all). It reads back in the G1000's fuel units. On the ground with the engine stopped only. With GSX, its own refuelling is the more realistic way.
 

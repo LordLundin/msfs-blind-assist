@@ -47,6 +47,7 @@ public sealed class DA40FoProfile : IFoProfile<DA40FoActionExecutor, DA40FoState
         if (_state != null) return _state;
         _state = new DA40FoStateEvaluator { Variant = _def.Variant };
         _state.SetBreakerKeys(_def.BreakerKeys);
+        _state.SetPrimeState(() => _def.XlsPrimeState);
         return _state;
     }
 
@@ -73,7 +74,11 @@ public sealed class DA40FoProfile : IFoProfile<DA40FoActionExecutor, DA40FoState
 
     public IFoAutoManager CreateAutoManager(DA40FoActionExecutor exec, DA40FoStateEvaluator state,
         ScreenReaderAnnouncer a, UserSettings s)
-        => new DA40FoAutoManager { AutoFlapsEnabled = s.FOAutoFlapsEnabled };   // stored, never acted on
+        // The fuel transfer setting is read live, so a change in Settings counts at once.
+        => new DA40FoAutoManager(exec, state, a, () => SettingsManager.Current.FOAutoFuelTransferEnabled)
+        {
+            AutoFlapsEnabled = s.FOAutoFlapsEnabled,
+        };
 
     public IFoPhaseMonitor CreatePhaseMonitor(DA40FoActionExecutor exec, DA40FoStateEvaluator state,
         ScreenReaderAnnouncer a)

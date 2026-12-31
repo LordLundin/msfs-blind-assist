@@ -27,21 +27,23 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///    runs from <c>PROP_SPREAD_LO</c> at 0 to <c>PROP_SPREAD_HI</c> at 100 — this engine's
 ///    1470 to 2676, and those two numbers are per-engine build variation, so the target is
 ///    read, never computed.
-///  • Manifold pressure is <c>TB_CALC_MAP</c> in BAR. The G1000 draws it ×29.53 as inHg
-///    (<c>DISP_MAP</c> matched to the hundredth), so the row is scaled the same way. The
-///    stock manifold-pressure simvar is the different value COWS injects for engine output
-///    and reads ~2 inHg off; the stock EGT simvar is never written at all. Neither is used.
-///  • The tachometer is the stock <c>GENERAL ENG RPM:1</c>, which COWS feeds once the engine
-///    is above the MSFS 400-rpm floor. It is ONE batched key, owned here and shared with the
-///    Magnetos panel, because two batched keys on one SimVar name corrupt the whole batch.
-///  • <c>EGT_MIXTURE</c> is the AIR/FUEL RATIO — 10.35 at full rich, and the POH leans by it
-///    (10:1 rich, 12.5:1 best power, 14.7:1 stoichiometric). It is the number a sighted pilot
-///    infers from the EGT bars, so it is on the scan.
+///  • Manifold pressure is <c>DISP_MAP</c>, the indication, already in inHg (the model's own
+///    <c>TB_CALC_MAP</c> is in BAR; ×29.53 matches it to the hundredth). The stock
+///    manifold-pressure simvar is the different value COWS injects for engine output and
+///    reads ~2 inHg off; the stock EGT simvar is never written at all. Neither is used.
+///  • The tachometer is <c>DISP_PROP_RPM</c>, the indication. It is ONE batched key, owned
+///    here and shared with the Magnetos panel, because two batched keys on one SimVar name
+///    corrupt the whole batch.
+///  • <c>TB_FF_MIXTURE:n</c> is each cylinder's AIR/FUEL RATIO, and the POH leans by it (10:1
+///    rich, 12.5:1 best power, 14.7:1 stoichiometric). It is the number a sighted pilot infers
+///    from the EGT bars, so its average is on the scan, the figure COWS's own best-mixture walk
+///    aims with. ⚠️ Never <c>EGT_MIXTURE</c>: that is the scratch input of the model's EGT and
+///    power tables, rewritten for each cylinder in turn, so it reads cylinder 4 alone.
 ///
-/// The three levers are NUMBERS and do not announce themselves: under hardware they would
-/// speak a new percentage several times a second. They are cached silently so the
-/// readout hotkeys can answer, and a typed entry confirms once. Switches announce; values
-/// are read.
+/// The three levers are NUMBERS, cached so the readout hotkeys can answer, and a typed entry
+/// confirms once. None speaks as it moves: under hardware that would be a new percentage several
+/// times a second. The propeller and mixture say where they come to rest
+/// (CowsDA40Definition.XlsLevers.cs, DA40X-13); the throttle is read, never spoken.
 /// </summary>
 public partial class CowsDA40Definition
 {
@@ -69,8 +71,7 @@ public partial class CowsDA40Definition
             DisplayName = "Propeller",
             Type = SimVarType.LVar,
             UpdateFrequency = UpdateFrequency.Continuous,
-            IsAnnounced = true,
-            ExcludeFromMonitorManager = true,
+            IsAnnounced = true,   // its Ctrl+M row mutes the settled call (DA40X-13), as the mixture's does
             Format = "F0"
         };
 
@@ -81,26 +82,44 @@ public partial class CowsDA40Definition
             Type = SimVarType.LVar,
             UpdateFrequency = UpdateFrequency.Continuous,
             IsAnnounced = true,
-            ExcludeFromMonitorManager = true,
             Format = "F0"
         };
 
+        // Read per frame, not on the 1 Hz batch, so a tap is answered at once (DA40X-13).
+        FastLever(v[PropLeverKey]);
+        FastLever(v[MixtureLeverKey]);
+        AddLeverFlags(v);
+
         // ---------- Status ----------
+
+        // Where the three levers are, beside the NG's Lever Position. Keys of their own because a
+        // control is never repeated on a scan, and OnRequest because the throttle control above holds
+        // its name in the batch (VAR-7).
+        v["DA40_XLS_THROTTLE_POS"] = new SimVarDefinition
+        {
+            Name = "GENERAL ENG THROTTLE LEVER POSITION:1",
+            DisplayName = "Throttle Position",
+            Type = SimVarType.SimVar,
+            Units = "percent",
+            UpdateFrequency = UpdateFrequency.OnRequest,
+            IsAnnounced = false,
+            RenderAsReadOnlyStatus = true,
+            Format = "F0"
+        };
+        AddReadout(v, "DA40_XLS_PROP_POS", "INPUT_PROPELLER", "Propeller Position", "number", "F0");
+        AddReadout(v, "DA40_XLS_MIXTURE_POS", "INPUT_MIXTURE", "Mixture Position", "number", "F0");
 
         // The one batched tachometer on the XLS. Shared with the Magnetos panel, which reads
         // the drop from it; never spoken on its own.
         v["DA40_XLS_RPM"] = new SimVarDefinition
         {
-            // ⚠️ THE INDICATION, AND THE ONE PLACE THE NG'S RULE MUST NOT BE INHERITED. The NG
-            // reads PROP_RPM_SENS because DISP_PROP_RPM is quantised to 10 RPM there and
-            // FAILURES_DISP_RPM DOES NOT EXIST on that model, so its tachometer cannot fail.
-            // The XLS is the mirror image, counted in both model directories: it HAS
-            // FAILURES_DISP_RPM (7 references) and no PROP_RPM_SENS at all.
+            // ⚠️ The indication; never carry the NG's RPM source over (DA40E-9). The NG reads
+            // PROP_RPM_SENS because FAILURES_DISP_RPM does not exist on that model, so its
+            // tachometer cannot fail. The XLS has FAILURES_DISP_RPM and no PROP_RPM_SENS.
             //
-            // Injected live: FAILURES_DISP_RPM = 1 took DISP_PROP_RPM from 1020 to ZERO while
-            // (A:GENERAL ENG RPM:1, rpm) went on reading 1013 - so this readout was showing a
-            // blind pilot a perfect RPM off a dead tachometer, the same failure class the NG
-            // went through for oil temperature.
+            // Injected live: FAILURES_DISP_RPM = 1 took DISP_PROP_RPM from 1020 to 0 while
+            // (A:GENERAL ENG RPM:1, rpm) went on reading 1013, a perfect RPM off a dead
+            // tachometer.
             //
             // The 10 RPM quantisation is the accepted cost; a magneto drop is 50-150 RPM.
             Name = "DISP_PROP_RPM",
@@ -116,10 +135,9 @@ public partial class CowsDA40Definition
 
         v["DA40_XLS_MAP"] = new SimVarDefinition
         {
-            // ⚠️ THE INDICATION, NOT THE PHYSICS - see this file's DISP_ note. Was
-            // TB_CALC_MAP, which is the computed manifold pressure in BAR and goes on
-            // reading correctly through a failed gauge. DISP_MAP is what the screen draws,
-            // already in inHg, so the bar conversion goes with it.
+            // ⚠️ The indication, never TB_CALC_MAP: that is the computed manifold pressure in
+            // BAR and goes on reading correctly through a failed gauge. DISP_MAP is what the
+            // screen draws, already in inHg, so it is not converted.
             Name = "DISP_MAP",
             DisplayName = "Manifold Pressure",
             Type = SimVarType.LVar,
@@ -175,22 +193,9 @@ public partial class CowsDA40Definition
 
         v["DA40_XLS_OIL_TEMP"] = new SimVarDefinition
         {
-            // THE INDICATION, at last, and the arcs moved with it in the same breath.
-            //
-            // This read the PHYSICS until now, knowingly, because DISP_OT is in FAHRENHEIT
-            // while the arc table was in CELSIUS and a band is looked up from the RAW value
-            // - so swapping the source alone would have put a green needle in the red. The
-            // plan recorded here was to convert the celsius arcs arithmetically to
-            // 149 / 230 / 244 F and fly it.
-            //
-            // ⚠️ THAT PLAN WAS WRONG, AND THE AEROPLANE SAYS SO ITSELF. The gauge is
-            // declared in the XLS's own panel.xml, in the same unit as DISP_OT: scale
-            // -31 to 295, red to -22, yellow to 122, GREEN 122 to 275, yellow to 285, red
-            // above. That is 50 to 135 C - a Lycoming - and the table being replaced said
-            // green 65 to 110 C, which is the AUSTRO's. So MSFSBA has been calling a
-            // caution at 111 C on an engine whose own gauge is green to 135, and the
-            // arithmetic conversion would have kept calling it at 230 F. Read the
-            // aircraft's gauge definition; never convert one airframe's arcs onto another.
+            // The INDICATION. DISP_OT is in Fahrenheit, and a band is looked up from the raw
+            // value, so its arcs in DA40InstrumentBands are in Fahrenheit too, read from the
+            // XLS's own panel.xml (DA40X-6). Never convert the source or the arcs alone.
             Name = "DISP_OT",
             DisplayName = "Oil Temperature",
             Type = SimVarType.LVar,
@@ -209,7 +214,9 @@ public partial class CowsDA40Definition
 
         v["DA40_XLS_AFR"] = new SimVarDefinition
         {
-            Name = "EGT_MIXTURE",
+            // Composed from the four cylinders the red box captures; it hangs on cylinder 1's
+            // variable only because a row needs a real one (OnRequest, so VAR-7 is kept).
+            Name = "TB_FF_MIXTURE:1",
             DisplayName = "Air to Fuel Ratio",
             Type = SimVarType.LVar,
             UpdateFrequency = UpdateFrequency.OnRequest,
@@ -224,14 +231,19 @@ public partial class CowsDA40Definition
     private static readonly List<string> XlsPowerControls = new()
     {
         "DA40_XLS_THROTTLE_SET",
+        // The go-around button is on the throttle (CowsDA40Definition.Autopilot.cs).
+        "DA40_AP_TOGA",
         "DA40_XLS_PROP_SET",
         "DA40_XLS_MIXTURE_SET"
     };
 
-    // The run-up scan, in the order the Diamond checklist reads the EIS: what it is
-    // making, what it is turning, what it is asking for, what it is burning, oil, mixture.
+    // The levers, then the run-up scan in the order the Diamond checklist reads the EIS: what it
+    // is making, what it is turning, what it is asking for, what it is burning, oil, mixture.
     private static readonly List<string> XlsPowerDisplay = new()
     {
+        "DA40_XLS_THROTTLE_POS",
+        "DA40_XLS_PROP_POS",
+        "DA40_XLS_MIXTURE_POS",
         "DA40_XLS_MAP",
         "DA40_XLS_RPM",
         "DA40_XLS_TARGET_RPM",
@@ -241,14 +253,11 @@ public partial class CowsDA40Definition
         "DA40_XLS_AFR"
     };
 
-    /// <summary>Bar to inches of mercury - the conversion the G1000 itself applies to DISP_MAP.</summary>
-    private const double BarToInHg = 29.53;
-
     /// <summary>
-    /// The two XLS readouts the generic renderer would get wrong: manifold pressure is
-    /// stored in bar and would be labelled inHg unconverted, and the air/fuel ratio has no
-    /// unit and would lose its decimal. Both paths - the panel row and the hotkeys - come
-    /// through here, which is why the conversion is not left to Scale.
+    /// The XLS readouts the generic renderer would get wrong. The DISP_ indications are
+    /// L:vars, registered Units = "number" (DA40S-3), so it would say "1010 number"; each
+    /// names its own unit here, and its band comes from the raw value. Both paths - the panel
+    /// row and the hotkeys - come through here.
     /// </summary>
     // NOT static: the oil-temperature case renders through Fahrenheit(), which asks the
     // units layer what the pilot chose on the G1000.
@@ -256,20 +265,21 @@ public partial class CowsDA40Definition
     {
         switch (varKey)
         {
-            // ⚠️ NO LONGER CONVERTED FROM BAR. DISP_MAP is the drawn value and is already
-            // inHg; multiplying it again read 447 inHg on a running engine.
+            // The status rows, and the control keys E reads.
+            case "DA40_XLS_THROTTLE_SET" or "DA40_XLS_THROTTLE_POS":
+            case PropLeverKey or "DA40_XLS_PROP_POS":
+            case MixtureLeverKey or "DA40_XLS_MIXTURE_POS":
+                displayText = LeverPositionText(value);
+                return true;
+
+            // ⚠️ Never converted from bar: DISP_MAP is the drawn value, already inHg.
             case "DA40_XLS_MAP":
                 // "inches", as both altimeters say it: a screen reader spells "inHg" out.
                 displayText = FormattableString.Invariant($"{value:F1} inches");
                 return true;
 
-            // ⚠️ THESE THREE NAME THEIR OWN UNIT BECAUSE THEIR SOURCE NO LONGER CARRIES ONE.
-            // They moved from stock SimVars to the DISP_ indications, which are L:vars and
-            // must therefore be registered Units = "number" - and the generic renderer then
-            // appended that word, so the rows read "1010 number, green". The band still comes
-            // from the RAW value, which is the same number in the same unit as before.
             case "DA40_XLS_RPM":
-                displayText = DA40InstrumentBands.Annotate(varKey, value, $"{value:F0} R P M");
+                displayText = DA40InstrumentBands.Annotate(varKey, value, $"{value:F0} rpm");
                 return true;
 
             case "DA40_XLS_OIL_PRESSURE":
@@ -290,13 +300,22 @@ public partial class CowsDA40Definition
 
 
             case "DA40_XLS_AFR":
-                displayText = FormattableString.Invariant($"{value:F1} to 1");
+                displayText = AirFuelRatioText(_afr);
                 return true;
         }
 
         displayText = string.Empty;
         return false;
     }
+
+    /// <summary>
+    /// The engine's air to fuel ratio, the average of its cylinders. A cylinder getting no fuel has
+    /// no ratio (the model divides by its fuel flow), and neither has one not delivered yet.
+    /// </summary>
+    internal static string AirFuelRatioText(double[] perCylinder)
+        => perCylinder.All(r => double.IsFinite(r) && r > 0 && r <= 100)
+            ? FormattableString.Invariant($"{perCylinder.Average():F1} to 1")
+            : "Not available";
 
     /// <summary>
     /// The three levers. Throttle goes to the stock axis event (0–16383) because there is
@@ -318,15 +337,16 @@ public partial class CowsDA40Definition
                 return true;
 
             case "DA40_XLS_PROP_SET":
-                simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{pct:0} (>L:INPUT_PROPELLER)"));
-                announcer.AnnounceImmediate($"Propeller {pct:0} percent");
+                simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{LeverPercent(pct)} (>L:INPUT_PROPELLER)"));
+                NoteLeverSetByUs(varKey, LeverPercent(pct), DateTime.UtcNow);
+                announcer.AnnounceImmediate(PropellerWords(pct));
                 return true;
 
             case "DA40_XLS_MIXTURE_SET":
-                simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{pct:0} (>L:INPUT_MIXTURE)"));
-                announcer.AnnounceImmediate(pct <= 0 ? "Mixture idle cut-off"
-                    : pct >= 100 ? "Mixture full rich"
-                    : $"Mixture {pct:0} percent");
+                EndBestMixtureWalk();
+                simConnect.ExecuteCalculatorCodeUnique(MixtureWrite(LeverPercent(pct)));
+                NoteLeverSetByUs(varKey, LeverPercent(pct), DateTime.UtcNow);
+                announcer.AnnounceImmediate(MixtureWords(pct));
                 return true;
         }
 

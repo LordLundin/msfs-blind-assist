@@ -4,7 +4,7 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.DA40;
 
 /// <summary>
-/// Center Console → Fuel System (DA40-XLS).
+/// Center Console → Fuel System and Instrument Panel → Fuel Pumps (DA40-XLS).
 ///
 /// A conventional light-single fuel system: two wing tanks, a LEFT / RIGHT / OFF selector on
 /// the centre console, one electric pump, and the engine-driven pump behind it. Nothing the
@@ -25,10 +25,10 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///    the Engine page's "L Fuel Gal" digits are drawn from it (measured 20 for 20.4). The
 ///    EIS strip's needle is drawn from it MINUS ONE against a red 0 to 1 band, but that
 ///    gauge carries no digits; the number a pilot reads is the Engine page's, and the NG's
-///    row reads DISP_FUEL the same way. Up to COWS 1.2.0 these rows read the probe, which
-///    kept a full tank on screen off a failed gauge (measured: indication failed, DISP_FUEL
-///    0, probe 20.4). Flagged on the flat spot, with the measured quantity beside it. Same
-///    design as the NG's 14-gal cap.
+///    row reads DISP_FUEL the same way. ⚠️ Never read the probe for these rows: it keeps a
+///    full tank off a failed gauge (measured: indication failed, DISP_FUEL 0, probe 20.4).
+///    Flagged on the flat spot, with the measured quantity beside it. Same design as the
+///    NG's 14-gal cap.
 ///  • Tanks are 2 × 20.6 gal with 0.5 unusable each (AFM 2.14.2): 20.1 usable a side. The
 ///    sim's own tank is 25 gal, the long-range size, and refuelling clamps to the AFM figure
 ///    rather than the sim's.
@@ -126,8 +126,8 @@ public partial class CowsDA40Definition
         {
             // THE INDICATION. DISP_FP is the gauge's own psi - measured 27.48 against
             // ENG_FUEL_PRESS 1.895 bar times 14.5 - and it zeroes with FAILURES_DISP_FP,
-            // so reading the model's bar showed a perfect pressure off a dead gauge. The
-            // arcs move with it, taken from the XLS's own panel.xml rather than converted:
+            // where the model's bar shows a perfect pressure off a dead gauge. The arcs are in
+            // the same psi, taken from the XLS's own panel.xml rather than converted:
             // scale 0 to 40, red below 14, green 14 to 35, red above. No yellow.
             Name = "DISP_FP",
             DisplayName = "Fuel Pressure",
@@ -183,10 +183,22 @@ public partial class CowsDA40Definition
     private static readonly List<string> XlsFuelControls = new()
     {
         "DA40_XLS_FUEL_SELECTOR",
-        "DA40_XLS_FUEL_PUMP",
         "DA40_XLS_FUEL_LEFT_LOAD_SET",
         "DA40_XLS_FUEL_RIGHT_LOAD_SET",
         "DA40_XLS_FUEL_FILL"
+    };
+
+    private static readonly List<string> XlsFuelPumpControls = new()
+    {
+        "DA40_XLS_FUEL_PUMP"
+    };
+
+    // The pressure is on both panels: it is what the pump is switched on for.
+    private static readonly List<string> XlsFuelPumpDisplay = new()
+    {
+        "DA40_XLS_FUEL_PUMP_RUNNING",
+        "DA40_XLS_FUEL_PRESSURE",
+        "DA40_XLS_FUEL_VAPOUR"
     };
 
     // What is in the tanks, what the gauge says, the difference, what the engine is drawing
@@ -201,7 +213,6 @@ public partial class CowsDA40Definition
         "DA40_XLS_FUEL_FEED",
         "DA40_XLS_FUEL_PRESSURE",
         "DA40_XLS_FUEL_FLOW",
-        "DA40_XLS_FUEL_PUMP_RUNNING",
         "DA40_XLS_FUEL_VAPOUR",
         "DA40_PRIME_FUEL_TEMP"
     };
@@ -291,7 +302,7 @@ public partial class CowsDA40Definition
                 // number (measured 19.75 bar after a reload - 286 psi if rendered). Say why.
                 // DISP_FP is drawn from the same frozen chain, so the guard still applies.
                 displayText = DA40StartReadiness.FrozenReason(_startMasterOn)
-                    // Already the gauge's psi now that the source is the indication.
+                    // Already the gauge's psi: the source is the indication.
                     ?? DA40InstrumentBands.Annotate(varKey, value, $"{value:F0} psi");
                 return true;
 

@@ -7,11 +7,11 @@ using Xunit;
 namespace MSFSBlindAssist.Tests;
 
 /// <summary>
-/// ⚠️ A DARK SCREEN IS NOT A CLEARED MESSAGE (DA40G-31). Unpowered, the G1000 still scrapes as
-/// "CAS messages: none", which the watcher took for every standing message clearing at each
-/// shutdown. The agent now leads with "Display power: off", and the watcher forgets silently and
-/// stays baselined, so the messages the G1000 raises at power-up are spoken. The rows are the
-/// C172's PFD as measured on 2026-10-18.
+/// ⚠️ A dark screen is not a cleared message (DA40G-31). Unpowered, the G1000 still scrapes as
+/// "CAS messages: none", which would read as every standing message clearing at each shutdown.
+/// So the agent leads with "Display power: off", and the watcher forgets silently and stays
+/// baselined, so the messages the G1000 raises at power-up are spoken. The rows are the C172's
+/// PFD as measured live.
 /// </summary>
 public class G1000CasWatcherTests
 {
@@ -84,10 +84,9 @@ public class G1000CasWatcherTests
         Assert.Equal(new[] { "OIL PRESSURE cleared" }, said.All);
     }
 
-    // ⚠️ A REFUSED MODE PRESS IS SILENT ON THE FMA, so the aircraft asks the watcher whether the
-    // FMA moved (MTL/VCRI, 2026-10-19: APR, NAV and AP presses refused by the GFC 700 said
-    // nothing at all). The count moves only on a real change after the baseline, and the rows'
-    // arrival time says whether the answer is fresh.
+    // ⚠️ The GFC 700 refuses a mode press (APR, NAV, AP) silently, so the aircraft asks the
+    // watcher whether the FMA moved (DA40A-26). The count moves only on a real change after the
+    // baseline, and the rows' arrival time says whether the answer is fresh.
     [Fact]
     public void The_fma_change_count_moves_only_when_the_modes_do()
     {
@@ -174,20 +173,19 @@ public class G1000CasWatcherTests
     public void Alt_E_lists_the_messages_on_the_screen_now()
     {
         var (watcher, _) = Armed();
-        Assert.Equal("CAS messages not read yet.", watcher.DescribeCurrentMessages());
+        Assert.Equal(new[] { "CAS messages not read yet" }, watcher.CurrentLines());
 
         watcher.ProcessRows(Powered("WARNING: LOW VOLTS", "WARNING: OIL PRESSURE", "Caution: LOW VACUUM"));   // the baseline
-        Assert.Equal("3 CAS messages. WARNING: LOW VOLTS. WARNING: OIL PRESSURE. Caution: LOW VACUUM.",
-            watcher.DescribeCurrentMessages());
+        Assert.Equal(new[] { "WARNING: LOW VOLTS", "WARNING: OIL PRESSURE", "Caution: LOW VACUUM" }, watcher.CurrentLines());
 
         watcher.ProcessRows(Powered("Caution: LOW VACUUM"));
-        Assert.Equal("1 CAS message. Caution: LOW VACUUM.", watcher.DescribeCurrentMessages());
+        Assert.Equal(new[] { "Caution: LOW VACUUM" }, watcher.CurrentLines());
 
         watcher.ProcessRows(Powered());
-        Assert.Equal("No CAS messages.", watcher.DescribeCurrentMessages());
+        Assert.Equal(new[] { "No CAS messages" }, watcher.CurrentLines());
 
         watcher.ProcessRows(Dark);
-        Assert.Equal("The PFD is off.", watcher.DescribeCurrentMessages());
+        Assert.Equal(new[] { "The PFD is off" }, watcher.CurrentLines());
     }
 
     [Fact]
@@ -200,7 +198,7 @@ public class G1000CasWatcherTests
         watcher.ProcessRows(Powered("WARNING: LOW VOLTS"));
 
         Assert.Empty(said.All);
-        Assert.Equal("1 CAS message. WARNING: LOW VOLTS.", watcher.DescribeCurrentMessages());
+        Assert.Equal(new[] { "WARNING: LOW VOLTS" }, watcher.CurrentLines());
     }
 
     private static List<string> Nav(string source, string modes) => new()
@@ -208,8 +206,8 @@ public class G1000CasWatcherTests
         "CAS messages: none", "Autopilot: " + modes, "Navigation source: " + source,
     };
 
-    // ⚠️ THE G1000 SWITCHES THE CDI BY ITSELF (ESGG ILS Y 21, 2026-10-26): GPS to LOC1 before
-    // the final fix dropped GPS mode to ROL, and only "Autopilot ROL" was said.
+    // ⚠️ The G1000 switches the CDI by itself: GPS to LOC1 before the final fix drops GPS mode
+    // to ROL (measured on an ILS). "Autopilot ROL" alone would not say why.
     [Fact]
     public void The_g1000_switching_the_source_is_said_before_the_mode_it_dropped()
     {
@@ -222,8 +220,8 @@ public class G1000CasWatcherTests
     }
 
     // The DA40's GFC 700 panel labels its mode buttons from the FMA, and a press's own row arrives
-    // before the FMA is next read, so the label was computed from the FMA before the press and
-    // stayed that way (review, 2026-10-27). Each read now says so, with its FMA already current.
+    // before the FMA is next read, so a label computed on that row alone would keep the FMA from
+    // before the press (DA40A-29). Each read raises RowsRead, with its FMA already current.
     [Fact]
     public void Each_read_is_announced_with_its_fma_already_current()
     {

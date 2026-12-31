@@ -90,6 +90,8 @@ sealed class ApproachMetrics
         Put("touchdownXteFt", landed ? cross * FtPerNm : null, "0");
         TouchdownVsFpm = landed ? -ac.VsFpm : null;
         Put("touchdownVsFpm", TouchdownVsFpm, "0");   // sink at wheel contact, fpm down
+        Put("touchdownPitchDeg", landed ? ac.PitchDeg : null, "0.0");   // nose up +; under about 1.4° the DA40's nosewheel touches first
+        Put("touchdownIasKt", landed ? ac.IasKt : null, "0.0");
 
         double? establishedAt = EstablishedAt();
         Put("established", establishedAt.HasValue ? "True" : "False");
@@ -164,6 +166,8 @@ sealed class ApproachMetrics
         double low = double.PositiveInfinity, balloon = 0;
         foreach (var s in flare) { low = Math.Min(low, s.AglFt); balloon = Math.Max(balloon, s.AglFt - low); }
         Put("flareBalloonFt", flare.Count > 0 ? balloon : null, "0.0");
+        Put("flareFloatFt", flare.Count > 0 ? (flare[0].Along - EndAlongNm) * FtPerNm : null, "0");   // the flare's start to the run's end
+        Put("flareMaxPitchDeg", flare.Count > 0 ? flare.Max(s => s.Pitch) : null, "0.0");
         Put("flareS", flare.Count > 0 ? flare[^1].T - flare[0].T : null, "0.0");
         Put("flarePitchErrRmsDeg", flare.Count > 0 ? Math.Sqrt(flare.Average(s => (s.DesiredPitch - s.Pitch) * (s.DesiredPitch - s.Pitch))) : null, "0.00");
         double flareT0 = flare.Count > 0 ? flare[0].T : double.PositiveInfinity;

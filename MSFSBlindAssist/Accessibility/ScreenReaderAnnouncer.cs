@@ -33,7 +33,7 @@ public class ScreenReaderAnnouncer : IDisposable
 
     /// <summary>
     /// Told every sentence an announce entry point takes and how ("announce", "immediate", "queue", or "dropped" when
-    /// <see cref="Suppressed"/> drops it), for an aircraft's speech log; null, the usual case, costs nothing. MainForm sets
+    /// <see cref="Suppressed"/> or <see cref="OwnerMute"/> drops it), for an aircraft's speech log; null, the usual case, costs nothing. MainForm sets
     /// it only while the A350's reader runs (a350_speech.log).
     /// </summary>
     public Action<string, string>? Trace { get; set; }
@@ -458,7 +458,10 @@ public class ScreenReaderAnnouncer : IDisposable
             if (string.IsNullOrEmpty(message))
                 return;
             if (OwnerMute)
+            {
+                Trace?.Invoke("dropped", message);
                 return;
+            }
 
             DevSpeechTap.Report(SpeechKind.Interrupt, message);
             if (DevSpeechTap.Muted)

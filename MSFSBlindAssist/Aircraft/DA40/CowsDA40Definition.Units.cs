@@ -9,9 +9,9 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// MSFSBA answers in the units the PILOT set on the G1000, not in its own.
 ///
 /// A pilot who switches the MFD's Aux System Setup page to kilograms has said what they
-/// want to hear, and every panel carried on telling them pounds. Same for temperature,
-/// distance and speed, altitude and vertical speed, and fuel. That is the aeroplane
-/// disagreeing with itself, and on a display a blind pilot cannot cross-check.
+/// want to hear, so every panel follows it. Same for temperature, distance and speed,
+/// altitude and vertical speed, and fuel. A panel in other units would be the aeroplane
+/// disagreeing with itself, on a display a blind pilot cannot cross-check.
 ///
 /// WHERE THE SETTINGS LIVE, and why they arrive the way they do. They are not SimVars and
 /// not L:vars: they are Working Title user settings held by the instrument's own
@@ -24,8 +24,7 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// as the MFD's.
 ///
 /// UNTIL A SCRAPE ARRIVES the defaults below stand, and they are the G1000's own factory
-/// defaults — nautical, feet, celsius, pounds, gallons — so a pilot who has changed nothing
-/// hears exactly what they heard before.
+/// defaults — nautical, feet, celsius, pounds, gallons.
 ///
 /// ⚠️ NAV ANGLE IS DELIBERATELY NOT APPLIED, and this is a decision rather than an
 /// omission. Magnetic-to-true is not a unit conversion; it is a change of DATUM that needs
@@ -202,10 +201,72 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
+    /// The unit a pilot hears for a readout registered <c>"number"</c>, as every L:var must be
+    /// (DA40S-3), each read from the model's own arithmetic. A key that is not here speaks no unit:
+    /// the package does not say what it measures.
+    /// </summary>
+    private static readonly Dictionary<string, string> PilotUnits = new(StringComparer.Ordinal)
+    {
+        // Watts over 7200 at two updates a second: watt hours, on all three batteries.
+        ["DA40_ELEC_BATT_CAPACITY"] = "watt hours",
+        ["DA40_ELEC_BATT_ECU_CAPACITY"] = "watt hours",
+        ["DA40_ELEC_BATT_EMER_CAPACITY"] = "watt hours",
+
+        ["DA40_ENG_BLOCK_TEMP"] = "celsius",
+        ["DA40_ENG_RAD_TEMP"] = "celsius",
+        ["DA40_PITOT_TEMP"] = "celsius",
+        ["DA40_PRIME_LINE_TEMP"] = "celsius",
+
+        // How far each thermostat is open (0 to 1 in the model, scaled on the definition).
+        ["DA40_ENG_THERMOSTAT"] = "percent",
+        ["DA40_XLS_OIL_THERMOSTAT"] = "percent",
+        ["DA40_ENG_COOLANT_LEVEL"] = "percent",
+        ["DA40_ENG_COOLANT_LEAK_RATE"] = "percent",
+        ["DA40_ICE_FILTER"] = "percent",
+        ["DA40_STBY_GYRO_SPEED"] = "percent",
+
+        // Every damage counter is capped at 100.
+        ["DA40_DAMAGE_BLOCK_RAW"] = "percent",
+        ["DA40_DAMAGE_OIL_RAW"] = "percent",
+        ["DA40_DAMAGE_TURBO_RAW"] = "percent",
+        ["DA40_DAMAGE_FUEL_RAW"] = "percent",
+        ["DA40_DAMAGE_FUEL_PUMP_1"] = "percent",
+        ["DA40_DAMAGE_FUEL_PUMP_2"] = "percent",
+        ["DA40_XLS_OIL_DAMAGE"] = "percent",
+
+        ["DA40_ECU_RUNTIME_A"] = "hours",
+        ["DA40_ECU_RUNTIME_B"] = "hours",
+
+        ["DA40_XLS_VAR_ALT_OFF"] = "feet",
+        ["DA40_XLS_VAR_PROP_LO"] = "rpm",
+        ["DA40_XLS_VAR_PROP_HI"] = "rpm",
+        ["DA40_XLS_PRIME_SYS_GRAM"] = "grams",
+        ["DA40_XLS_PRIME_SPIDER_GRAM"] = "grams",
+        ["DA40_XLS_PRIME_LINE_GRAM_1"] = "grams",
+        ["DA40_XLS_PRIME_LINE_GRAM_2"] = "grams",
+        ["DA40_XLS_PRIME_LINE_GRAM_3"] = "grams",
+        ["DA40_XLS_PRIME_LINE_GRAM_4"] = "grams",
+    };
+
+    /// <summary>What <paramref name="def"/>'s value is measured in, for the pilot.</summary>
+    private static string PilotUnit(string varKey, SimConnect.SimVarDefinition def)
+        => PilotUnits.TryGetValue(varKey, out string? unit) ? unit : def.Units;
+
+    /// <summary>A zero that was rounded from below: "-0", "-0.0", never "-0.4".</summary>
+    private static readonly System.Text.RegularExpressions.Regex MinusZero =
+        new(@"(?<![\w.])-(?=0(?:\.0+)?(?![\d.]))", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// A row's text with no minus on a zero: .NET formats -0.04 as "-0.0", which a screen reader
+    /// says as "minus zero". Applied once, to every row (<see cref="TryGetDisplayOverride"/>).
+    /// </summary>
+    internal static string WithoutMinusZero(string text)
+        => text.Contains("-0", StringComparison.Ordinal) ? MinusZero.Replace(text, "") : text;
+
+    /// <summary>
     /// A temperature DIFFERENCE measured in Fahrenheit degrees (a drop below a peak, a spread),
-    /// in the pilot's unit. ⚠️ Scaled by 5/9 and NEVER offset by 32: the absolute conversion
-    /// in <see cref="TryUnitText"/> turned a 32 F drop into "0 degrees celsius below its peak"
-    /// on the Lean Assist (VCBI, 2026-10-15).
+    /// in the pilot's unit. ⚠️ Scaled by 5/9 and NEVER offset by 32 (DA40A-23): the absolute
+    /// conversion in <see cref="TryUnitText"/> would turn a 32 F drop into 0 degrees celsius.
     /// </summary>
     private string FahrenheitDifferenceText(double deltaF)
     {
@@ -216,9 +277,8 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// The measured conversions, owned here for the whole partial class. Fuel.cs and
-    /// Hotkeys.cs each carried their own copy of the gallons-to-litres factor before this,
-    /// which is one number that has to be right in two places.
+    /// The conversion factors, owned here for the whole partial class: never copy one into
+    /// another partial.
     /// </summary>
     private const double LitresPerGallon = 3.785411784;
     private const double ImperialGallonsPerGallon = 0.83267418;

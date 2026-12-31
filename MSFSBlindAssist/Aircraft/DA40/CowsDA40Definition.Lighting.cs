@@ -3,7 +3,7 @@ using MSFSBlindAssist.SimConnect;
 namespace MSFSBlindAssist.Aircraft.DA40;
 
 /// <summary>
-/// Instrument Panel → Lighting Switches.
+/// Instrument Panel → Lighting Switches, and Cabin → Cabin Lights for the three on the ceiling.
 ///
 /// The AFM's abbreviation list names the switch bank exactly: LANDING, TAXI/MAP,
 /// POSITION, STROBE (= anti-collision), INST. LT and FLOOD. Legend item 10 is
@@ -11,17 +11,16 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// switches", so those two are BRIGHTNESS KNOBS, not on/off toggles — which is how
 /// they are exposed here.
 ///
-/// The knob wiring is read straight out of the model's Logic.xml rather than guessed:
+/// The knob wiring, from the model's Logic.xml:
 ///
 ///   L:STATE_LIGHT_INS  &lt;-&gt;  A:LIGHT POTENTIOMETER:3   (+ K:PANEL_LIGHTS_SET)
 ///   L:STATE_LIGHT_FLD  &lt;-&gt;  A:LIGHT POTENTIOMETER:5   (+ K:GLARESHIELD_LIGHTS_SET)
 ///
-/// Both STATE_ vars are percentages, not booleans — INST. LT read 100 with the panel
-/// lit. Toggling GLARESHIELD_LIGHTS_SET alone did NOT move STATE_LIGHT_FLD, which is
-/// what sent me to the XML: the potentiometer is the real control and the bool is only
-/// a companion.
+/// Both STATE_ vars are percentages, not booleans — INST. LT reads 100 with the panel
+/// lit. The potentiometer is the real control and the bool only a companion:
+/// GLARESHIELD_LIGHTS_SET alone does not move STATE_LIGHT_FLD.
 ///
-/// The three cabin lights are individually switched overhead (right, left, baggage) as
+/// The three cabin lights are individually switched overhead (left, right, baggage) as
 /// A:LIGHT CABIN:1/2/3, and that is exactly how they appear here. COWS also puts a
 /// convenience clickspot on the standby airspeed needle that toggles all three at once,
 /// but that is a MOUSE SHORTCUT, not a control on the aeroplane's panel — so it is not
@@ -31,30 +30,31 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 /// electric master off (POH), which is why the Emergency-procedures checklist reaches
 /// for it after an electrical failure.
 ///
-/// COMPLETENESS, checked against the model rather than assumed:
+/// Completeness, checked against the model:
 ///   - Every light switch here is TWO-POSITION. The only three-position switches in the
 ///     cockpit are the ECU voter, the ignition key and the fuel selector — none of them
 ///     lights.
 ///   - There is NO beacon. The AFM abbreviation list defines STROBE as the
 ///     anti-collision light, and the word "beacon" does not occur in the model at all.
-///   - L:STATE_LIGHT_ICE mirrors A:LIGHT WING, the wing/ice inspection light. The model
-///     provides NO cockpit switch for it, so it is reported on the scan and not offered
-///     as a control — inventing a switch the aeroplane does not have would be as wrong
-///     as omitting one it does.
+///   - There is no wing/ice inspection light. L:STATE_LIGHT_ICE saves A:LIGHT WING, but the model
+///     has no switch for it and systems.cfg no light on it, so it is neither offered nor shown.
+///
+/// The status rows say whether each light is LIT, from the circuit that powers it (DA40F-2). The
+/// switch above says what was selected, and L:STATE_LIGHT_* only copies the switch.
 /// </summary>
 public partial class CowsDA40Definition
 {
     private const string LightingPanel = "Lighting Switches";
+    private const string CabinLightsPanel = "Cabin Lights";
 
     private static Dictionary<string, SimVarDefinition> BuildLightingVariables()
     {
         var v = new Dictionary<string, SimVarDefinition>();
 
         AddLightSwitch(v, "DA40_LIGHT_LANDING", "LIGHT LANDING", "Landing Light");
-        // TAXI, and only taxi. The label used to say "Taxi and Map Light", which the
-        // aeroplane does not support: systems.cfg puts every Type 6 emitter in the left
-        // wing (TAXI_N, TAXI_R, TAXI_F, TAXI_B) and there is no cabin map light on the
-        // circuit. The AFM's placard reads TAXI.
+        // Taxi, and only taxi, never "Taxi and Map": systems.cfg puts every Type 6 emitter in
+        // the left wing (TAXI_N, TAXI_R, TAXI_F, TAXI_B) and there is no cabin map light on
+        // the circuit.
         AddLightSwitch(v, "DA40_LIGHT_TAXI", "LIGHT TAXI", "Taxi Light");
         AddLightSwitch(v, "DA40_LIGHT_POSITION", "LIGHT NAV", "Position Lights");
         AddLightSwitch(v, "DA40_LIGHT_STROBE", "LIGHT STROBE", "Strobe Lights");
@@ -63,25 +63,55 @@ public partial class CowsDA40Definition
         AddBrightness(v, "DA40_LIGHT_INSTRUMENT_SET", "LIGHT POTENTIOMETER:3", "Instrument Lights");
         AddBrightness(v, "DA40_LIGHT_FLOOD_SET", "LIGHT POTENTIOMETER:5", "Flood Light");
 
-        // Overhead cabin lights — individually switched, as on the aeroplane.
-        AddLightSwitch(v, "DA40_LIGHT_CABIN_RIGHT", "LIGHT CABIN:1", "Cabin Light Right");
-        AddLightSwitch(v, "DA40_LIGHT_CABIN_LEFT", "LIGHT CABIN:2", "Cabin Light Left");
+        // Overhead cabin lights — individually switched, as on the aeroplane. ⚠️ 1 is the PILOT's,
+        // on the left, though its model node is CABLIGHTR: systems.cfg names the circuits "Cabin
+        // Light pilot" and "Copilot", and 1 lights the left side of the cockpit (seen, 2026-12-30).
+        AddLightSwitch(v, "DA40_LIGHT_CABIN_LEFT", "LIGHT CABIN:1", "Cabin Light Left");
+        AddLightSwitch(v, "DA40_LIGHT_CABIN_RIGHT", "LIGHT CABIN:2", "Cabin Light Right");
         AddLightSwitch(v, "DA40_LIGHT_CABIN_BAGGAGE", "LIGHT CABIN:3", "Cabin Light Baggage");
 
         // ---------- Status ----------
 
         AddReadout(v, "DA40_LIGHT_INS_LEVEL", "STATE_LIGHT_INS", "Instrument Brightness", "percent", "F0");
         AddReadout(v, "DA40_LIGHT_FLD_LEVEL", "STATE_LIGHT_FLD", "Flood Brightness", "percent", "F0");
-        AddFlag(v, "DA40_LIGHT_ICE_STATE", "STATE_LIGHT_ICE", "Ice Inspection Light", "Off", "On");
-        AddFlag(v, "DA40_LIGHT_LGN_STATE", "STATE_LIGHT_LGN", "Landing Light State", "Off", "On");
-        AddFlag(v, "DA40_LIGHT_TXI_STATE", "STATE_LIGHT_TXI", "Taxi Light State", "Off", "On");
-        AddFlag(v, "DA40_LIGHT_POS_STATE", "STATE_LIGHT_POS", "Position Light State", "Off", "On");
-        AddFlag(v, "DA40_LIGHT_STB_STATE", "STATE_LIGHT_STB", "Strobe Light State", "Off", "On");
-        AddFlag(v, "DA40_LIGHT_CBN1_STATE", "STATE_LIGHT_CBN1", "Cabin Right State", "Off", "On");
-        AddFlag(v, "DA40_LIGHT_CBN2_STATE", "STATE_LIGHT_CBN2", "Cabin Left State", "Off", "On");
-        AddFlag(v, "DA40_LIGHT_CBN3_STATE", "STATE_LIGHT_CBN3", "Cabin Baggage State", "Off", "On");
+        AddLampState(v, "DA40_LIGHT_LGN_STATE", 14, "Landing Light State");
+        AddLampState(v, "DA40_LIGHT_TXI_STATE", 28, "Taxi Light State");
+        AddLampState(v, "DA40_LIGHT_POS_STATE", 27, "Position Light State");
+        // The strobe's circuit is flashed, so its lamp is the flash timer (LampPairs); any value
+        // but 0 is a running timer, which TryGetLightDisplayOverride says.
+        AddFlag(v, "DA40_LIGHT_STB_STATE", "STROBE_TIMMER", "Strobe Light State", "Not lit", "Lit");
+        AddLampState(v, "DA40_LIGHT_CBN1_STATE", 1, "Cabin Left State");
+        AddLampState(v, "DA40_LIGHT_CBN2_STATE", 29, "Cabin Right State");
+        AddLampState(v, "DA40_LIGHT_CBN3_STATE", 30, "Cabin Baggage State");
 
         return v;
+    }
+
+    /// <summary>
+    /// Whether a light is lit, from its circuit: on only when it is switched on, its breaker is in,
+    /// its bulb has not failed and its bus can power it. OnRequest, because the landing, taxi and
+    /// position circuits are already batched for the lamp watch (VAR-7).
+    /// </summary>
+    private static void AddLampState(Dictionary<string, SimVarDefinition> v, string key, int circuit,
+        string display)
+    {
+        v[key] = new SimVarDefinition
+        {
+            Name = FormattableString.Invariant($"CIRCUIT ON:{circuit}"),
+            DisplayName = display,
+            Type = SimVarType.SimVar,
+            Units = "bool",
+            UpdateFrequency = UpdateFrequency.OnRequest,
+            IsAnnounced = false,
+            RenderAsReadOnlyStatus = true,
+            ValueDescriptions = new Dictionary<double, string> { [0] = "Not lit", [1] = "Lit" }
+        };
+    }
+
+    private static bool TryGetLightDisplayOverride(string varKey, double value, out string text)
+    {
+        text = LampReadsLit(value) ? "Lit" : "Not lit";
+        return varKey == "DA40_LIGHT_STB_STATE";
     }
 
     private static void AddLightSwitch(Dictionary<string, SimVarDefinition> v, string key,
@@ -126,10 +156,21 @@ public partial class CowsDA40Definition
         "DA40_LIGHT_POSITION",
         "DA40_LIGHT_STROBE",
         "DA40_LIGHT_INSTRUMENT_SET",
-        "DA40_LIGHT_FLOOD_SET",
-        "DA40_LIGHT_CABIN_RIGHT",
+        "DA40_LIGHT_FLOOD_SET"
+    };
+
+    private static readonly List<string> CabinLightControls = new()
+    {
         "DA40_LIGHT_CABIN_LEFT",
+        "DA40_LIGHT_CABIN_RIGHT",
         "DA40_LIGHT_CABIN_BAGGAGE"
+    };
+
+    private static readonly List<string> CabinLightDisplay = new()
+    {
+        "DA40_LIGHT_CBN1_STATE",
+        "DA40_LIGHT_CBN2_STATE",
+        "DA40_LIGHT_CBN3_STATE"
     };
 
     private static readonly List<string> LightingDisplay = new()
@@ -139,11 +180,7 @@ public partial class CowsDA40Definition
         "DA40_LIGHT_POS_STATE",
         "DA40_LIGHT_STB_STATE",
         "DA40_LIGHT_INS_LEVEL",
-        "DA40_LIGHT_FLD_LEVEL",
-        "DA40_LIGHT_CBN1_STATE",
-        "DA40_LIGHT_CBN2_STATE",
-        "DA40_LIGHT_CBN3_STATE",
-        "DA40_LIGHT_ICE_STATE"
+        "DA40_LIGHT_FLD_LEVEL"
     };
 
     /// <summary>
@@ -190,20 +227,16 @@ public partial class CowsDA40Definition
                 return true;
 
             // Indexed cabin lights: the event takes index then value.
-            case "DA40_LIGHT_CABIN_RIGHT":
+            case "DA40_LIGHT_CABIN_LEFT":
                 simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"1 {on} (>K:2:CABIN_LIGHTS_SET)"));
                 return true;
 
-            case "DA40_LIGHT_CABIN_LEFT":
+            case "DA40_LIGHT_CABIN_RIGHT":
                 simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"2 {on} (>K:2:CABIN_LIGHTS_SET)"));
                 return true;
 
             case "DA40_LIGHT_CABIN_BAGGAGE":
                 simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"3 {on} (>K:2:CABIN_LIGHTS_SET)"));
-                return true;
-
-            case "DA40_LIGHT_CABIN_ALL":
-                simConnect.ExecuteCalculatorCodeUnique("(>K:TOGGLE_CABIN_LIGHTS)");
                 return true;
         }
 

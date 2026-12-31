@@ -35,8 +35,8 @@ namespace MSFSBlindAssist.Aircraft.DA40;
 ///  • Detonation is NOT here. This build's detonation block is commented out of the model
 ///    and nothing consumes it (see <see cref="DA40CylinderState"/>).
 ///
-/// The mixture and propeller LEVERS stay on Power and Levers - one control, one panel. What
-/// is here is the two things done TO them: the aircraft's own "set best mixture" (12.5 to 1,
+/// The mixture and propeller LEVERS stay on Power and Levers - one control, one panel - and
+/// their positions are rows here too. What is here is the two things done TO them: the aircraft's own "set best mixture" (12.5 to 1,
 /// measured as the binding's own walk) and the run-up's propeller cycle, which the NG has no
 /// equivalent of - the lever to minimum until the governor has pulled ~300 rpm (2212 → 1560
 /// in two seconds, measured), then back, so the hub's oil charge (<c>OP_PROP_OIL_PRIME</c>,
@@ -116,15 +116,13 @@ public partial class CowsDA40Definition
             v[$"DA40_XLS_CHT_{n}"] = Temperature($"DISP_CHT:{n}", $"Cylinder {n} Head");
         }
 
-        // The spread between the hottest and coolest exhaust, derived from the four above.
-        // Hung on the model's own per-cylinder EGT variation, a real variable; the number
-        // shown is the spread.
+        // The spread between the hottest and coolest exhaust, derived from the four above. It
+        // hangs on cylinder 1's variation only because a row needs a real variable; that
+        // variation has its own row on the Engine Variation panel.
         v["DA40_XLS_EGT_SPREAD"] = new SimVarDefinition
         {
             Name = "CYL_SPREAD_EGT:1",
-            // Named to match cylinders 2-4, which live with the rest of the engine's
-            // per-airframe variation on the Engine Variation panel.
-            DisplayName = "Cylinder 1 EGT Variation",
+            DisplayName = "EGT Spread",
             Type = SimVarType.LVar,
             UpdateFrequency = UpdateFrequency.OnRequest,
             IsAnnounced = false,
@@ -248,12 +246,14 @@ public partial class CowsDA40Definition
         "DA40_XLS_EGT_1", "DA40_XLS_EGT_2", "DA40_XLS_EGT_3", "DA40_XLS_EGT_4",
         "DA40_XLS_EGT_SPREAD",
         "DA40_XLS_CHT_1", "DA40_XLS_CHT_2", "DA40_XLS_CHT_3", "DA40_XLS_CHT_4",
+        "DA40_XLS_MIXTURE_POS",
         "DA40_XLS_AFR",
         "DA40_XLS_FUEL_FLOW",
         "DA40_XLS_RED_BOX",
         "DA40_XLS_FOULING",
         "DA40_XLS_SHOCK_COOLING",
         "DA40_XLS_CYL_HEALTH",
+        "DA40_XLS_PROP_POS",
         "DA40_XLS_RPM",
         "DA40_XLS_TARGET_RPM",
         "DA40_XLS_MAP",
@@ -317,6 +317,7 @@ public partial class CowsDA40Definition
                     return true;
                 }
                 simConnect.ExecuteCalculatorCodeUnique("1 (>L:MIXTURE_SET_BEST)");
+                _bestMixtureSim = simConnect;
                 StartBestMixtureWatch(simConnect, announcer);
                 return true;
 
@@ -328,20 +329,32 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// Where Set Best Mixture left the lever. ⚠️ THE WALK TAKES SECONDS AND WAS SILENT: the
-    /// mixture is a silent number (DA40-9), so the pilot pressed the button and heard nothing
-    /// of the lever going from 100 to 62 percent (MTL cruise, 2026-10-19), where a sighted pilot
-    /// watches it stop. Said once, when the lever has been still for <see cref="SettleMs"/>
-    /// (over the 1 Hz batch that feeds it, DA40S-2), or at <see cref="TimeoutMs"/>.
+    /// Where Set Best Mixture left the lever (DA40X-10). The walk takes seconds, and the mixture's own
+    /// call-out leaves it to this one (LeverSpokenElsewhere, DA40X-13). Said once, as soon as the
+    /// aircraft's own flag has come on and gone off again: the walk clears it in the frame it arrives.
+    ///
+    /// A walk whose flag was never seen (with automixture on it lives for one frame, and at best mixture
+    /// already for as little) or that is stuck against a stop is over when the lever has been still for
+    /// <see cref="SettleMs"/>, or at <see cref="TimeoutMs"/>.
     /// </summary>
     internal sealed class BestMixtureSettle
     {
-        public const int SettleMs = 2500;
+        /// <summary>
+        /// FAST-SAMPLED: the lever and the flag are read per frame. What this has to outlast is the press
+        /// itself, whose write lands and is read back before the lever first moves.
+        /// </summary>
+        public const int SettleMs = 1000;
+
+        /// <summary>
+        /// For a lever that never stands still with no walk running (a trembling axis). ⚠️ Never applied
+        /// to a running walk: one was still moving at 30 seconds (2026-12-30) and was read out there.
+        /// </summary>
         public const int TimeoutMs = 30000;
 
         private readonly DateTime _start;
         private double _last;
         private DateTime _lastMove;
+        private bool _walked;
 
         public BestMixtureSettle(DateTime start, double value)
         {
@@ -352,13 +365,17 @@ public partial class CowsDA40Definition
 
         public bool Done { get; private set; }
 
-        /// <summary>The lever's settled value, once; null while it moves and after.</summary>
-        public double? Step(double value, DateTime now)
+        /// <summary>Where the lever was left, once; null while it moves and after. <paramref name="walking"/> is the aircraft's flag.</summary>
+        public double? Step(double value, bool walking, DateTime now)
         {
             if (Done) return null;
-            if (Math.Abs(value - _last) > 0.5) { _last = value; _lastMove = now; }
-            if ((now - _lastMove).TotalMilliseconds < SettleMs &&
-                (now - _start).TotalMilliseconds < TimeoutMs) return null;
+            // A walk can creep: see DA40LeverSettle.LeastWalk.
+            if (Math.Abs(value - _last) >= DA40LeverSettle.LeastWalk) { _last = value; _lastMove = now; }
+            bool arrived = _walked && !walking;
+            _walked |= walking;
+            bool still = (now - _lastMove).TotalMilliseconds >= SettleMs;
+            bool timedOut = !walking && (now - _start).TotalMilliseconds >= TimeoutMs;
+            if (!arrived && !still && !timedOut) return null;
             Done = true;
             return value;
         }
@@ -375,17 +392,73 @@ public partial class CowsDA40Definition
         StopBestMixtureWatch();
         _bestMixture = new BestMixtureSettle(DateTime.UtcNow,
             simConnect.GetCachedVariableValue("DA40_XLS_MIXTURE_SET") ?? 0);
-        _bestMixtureTimer = new System.Windows.Forms.Timer { Interval = 250 };
+        _bestMixtureTimer = new System.Windows.Forms.Timer { Interval = 50 };
         _bestMixtureTimer.Tick += (_, _) =>
         {
             double? v = simConnect.GetCachedVariableValue("DA40_XLS_MIXTURE_SET");
             if (v == null || _bestMixture == null) return;
-            double? settled = _bestMixture.Step(v.Value, DateTime.UtcNow);
+            double? settled = _bestMixture.Step(v.Value, _levers[MixtureLeverKey].Walking, DateTime.UtcNow);
             if (settled == null) return;
             StopBestMixtureWatch();
-            announcer.AnnounceImmediate(BestMixtureText(settled.Value));
+            _levers[MixtureLeverKey].Adopt(settled.Value);
+            // Cut-off is never a best mixture: somebody pulled the lever during the walk, and it is
+            // said as the lever's own call would say it.
+            if (LeverPercent(settled.Value) > 0) announcer.AnnounceImmediate(BestMixtureText(settled.Value));
+            else if (!Muted(MixtureLeverKey)) announcer.Announce(MixtureWords(settled.Value));
         };
         _bestMixtureTimer.Start();
+    }
+
+    /// <summary>Ends the aircraft's walk. ⚠️ Nothing else does short of 12.5 to 1: see <see cref="EndBestMixtureWalk"/>.</summary>
+    private const string ClearBestMixture = "0 (>L:MIXTURE_SET_BEST)";
+
+    /// <summary>
+    /// A mixture MSFSBA sets, with any walk ended first in the same write: left running, the walk pulls
+    /// the lever away again from where the pilot was just told it is. For the suite.
+    /// </summary>
+    internal static string MixtureWrite(int percent)
+        => FormattableString.Invariant($"{ClearBestMixture} {percent} (>L:INPUT_MIXTURE)");
+
+    /// <summary>The connection Set Best Mixture was pressed over; null once its flag is known to be clear.</summary>
+    private SimConnectManager? _bestMixtureSim;
+
+    /// <summary>Whether Set Best Mixture's read-back is still to come, and whether its flag may still be set. For the suite.</summary>
+    internal (bool Watching, bool FlagMayBeSet) BestMixtureState => (_bestMixture != null, _bestMixtureSim != null);
+
+    private bool _bestMixtureTachUp;
+    private bool _bestMixtureFiring;
+
+    /// <summary>
+    /// The engine stopped, which ends a walk silently (DA40X-10). On either edge, the tachometer falling
+    /// below running or combustion ending, because in flight the propeller keeps a dead engine turning.
+    ///
+    /// ⚠️ THE FLAG OUTLIVES THE ENGINE. The model clears <c>MIXTURE_SET_BEST</c> only when the average
+    /// reaches 12.5 to 1, or at once with automixture on (Inputs.xml PRESET_MIXTURE); stopping does
+    /// not. Left set, it holds the mixture at cut-off against the next start, and once the engine runs
+    /// it walks the lever down from full rich by itself (seen live: 100 to 62 percent, 2026-12-30).
+    /// </summary>
+    private void NoteBestMixtureEngine(string varKey, double value)
+    {
+        bool stopped = false;
+        if (varKey == "DA40_XLS_RPM") stopped = Fell(ref _bestMixtureTachUp, value >= DA40MagnetoCheck.RunningRpm);
+        else if (varKey == "DA40_XLS_COMBUSTION") stopped = Fell(ref _bestMixtureFiring, value > 0.5);
+        if (!stopped || _bestMixtureSim == null) return;
+        _bestMixtureSim.ExecuteCalculatorCodeUnique(ClearBestMixture);
+        EndBestMixtureWalk();
+
+        static bool Fell(ref bool was, bool now)
+        {
+            bool fell = was && !now;
+            was = now;
+            return fell;
+        }
+    }
+
+    /// <summary>The walk is over and says nothing: the engine stopped, or MSFSBA set the mixture itself.</summary>
+    private void EndBestMixtureWalk()
+    {
+        StopBestMixtureWatch();
+        _bestMixtureSim = null;
     }
 
     private void StopBestMixtureWatch()
@@ -429,7 +502,8 @@ public partial class CowsDA40Definition
 
         StopPropCycle();
         _propCycleSim?.ExecuteCalculatorCodeUnique(
-            FormattableString.Invariant($"{_propCycleReturn:F0} (>L:INPUT_PROPELLER)"));
+            FormattableString.Invariant($"{LeverPercent(_propCycleReturn)} (>L:INPUT_PROPELLER)"));
+        NoteLeverSetByUs(PropLeverKey, LeverPercent(_propCycleReturn), DateTime.UtcNow);
         _propCycleAnnouncer?.AnnounceImmediate(dropped
             ? $"Propeller cycled, {_propCycleStartRpm:F0} down to {_propCycleMinRpm:F0}, lever back"
             : $"Propeller did not respond, {_propCycleStartRpm:F0} down to {_propCycleMinRpm:F0} in five seconds, lever back");
@@ -480,6 +554,7 @@ public partial class CowsDA40Definition
     private bool NoteXlsMixtureChange(string varKey, double value, ScreenReaderAnnouncer announcer)
     {
         if (varKey == "DA40_OPT_DAMAGE") { _damageEnabled = value > 0.5; return false; }
+        NoteBestMixtureEngine(varKey, value);
         if (!varKey.StartsWith("DA40_XLS_", StringComparison.Ordinal)) return false;
 
         int n;
@@ -487,7 +562,8 @@ public partial class CowsDA40Definition
         {
             case "DA40_XLS_LEAN_ASSIST":
                 bool on = value > 0.5;
-                if (on != _leanAssistOn) { _leanAssistOn = on; Array.Clear(_leanPeakSpoken); }
+                if (on != _leanAssistOn) { _leanAssistOn = on; Array.Clear(_leanPeakSpoken); _leanFirst = null; }
+                _leanFromBefore = on && (_leanFromBefore ?? true);
                 return false;
             case "DA40_XLS_CHT_HOT_CYL": _chtHotCyl = (int)Math.Round(value); return false;
             case "DA40_XLS_RED_BOX": _afr[0] = value; NoteRedBox(0, announcer); return false;
@@ -534,10 +610,45 @@ public partial class CowsDA40Definition
     /// <summary>"Cylinder 3 peaked at 1484 degrees fahrenheit" - once per cylinder per assist session.</summary>
     private void NotePeak(int n, ScreenReaderAnnouncer announcer)
     {
-        if (!_leanAssistOn || _leanPeakSpoken[n] || _leanDelta[n] < PeakedAtF) return;
+        if (!_leanAssistOn) return;
+        bool firstRead = !_leanSeen[n];
+        _leanSeen[n] = true;
+        if (_leanPeakSpoken[n] || _leanDelta[n] < PeakedAtF) return;
         _leanPeakSpoken[n] = true;
+        _leanFirst ??= n;
+        // Past its peak at the first read, in a session that was on before MSFSBA read it: old news, and the peak itself is
+        // read after the drop, so it was called as 0 °F ("Cylinder 1 peaked at -18 degrees celsius", all four, live).
+        if (firstRead && _leanFromBefore == true) return;
         if (Muted("DA40_XLS_LEAN_ASSIST")) return;
         announcer.Announce($"Cylinder {n + 1} peaked at {Fahrenheit(_leanPeak[n])}");
+    }
+
+    /// <summary>The cylinder the first "peaked" call-out of this assist session named; null until one has.</summary>
+    private int? _leanFirst;
+
+    /// <summary>Whether this assist session was on already at the first read of it; null before that read.</summary>
+    private bool? _leanFromBefore;
+
+    /// <summary>The cylinders whose drop has been read with the assist on.</summary>
+    private readonly bool[] _leanSeen = new bool[DA40CylinderState.CylinderCount];
+
+    /// <summary>
+    /// What Output Shift+P says of the Lean Assist (DA40X-15); null with it off.
+    ///
+    /// It follows the cylinder that peaked FIRST and stays on it, because COWS's method does: lean "until one EGT peaks",
+    /// then for best power enrich "until that EGT drops". The G1000's page marks the same one "1st" and shows its drop
+    /// beside "Peak". (Once all four have peaked, the page moves to the last one; the checklist has no use for that.)
+    ///
+    /// ⚠️ Before any has peaked, no cylinder is said to be "at its peak": its highest so far is where it is now, all the
+    /// way up, so that would be said at full rich too.
+    /// </summary>
+    internal string? LeanReadout()
+    {
+        if (!_leanAssistOn) return null;
+        if (_leanFirst is not int n) return "No peak yet";
+        return _leanDelta[n] < PeakedAtF
+            ? $"Cylinder {n + 1} at its peak"
+            : $"Cylinder {n + 1}, {FahrenheitDifferenceText(_leanDelta[n])} below its peak";
     }
 
     private void NoteRedBox(int input, ScreenReaderAnnouncer announcer)
@@ -630,10 +741,8 @@ public partial class CowsDA40Definition
     }
 
     /// <summary>
-    /// ⚠️ THE VALUE RAMPS, SO THE EDGE IS WHAT IS SPOKEN, NOT THE NUMBER. The model adds
-    /// 0.2 per tick until it reaches 1 (Logic 1805ff), so the generic announcer would have
-    /// read five steps of a number that means one thing. It is a described state, not a
-    /// quantity, and the two states are the only two worth hearing.
+    /// The value ramps, 0.2 per tick until it reaches 1 (Logic 1805ff), so only its settled edges
+    /// are spoken.
     /// </summary>
     public static string DescribeAutomixture(double value)
         => value >= 1 ? "On" : value <= 0 ? "Off" : "Engaging";
@@ -664,11 +773,9 @@ public partial class CowsDA40Definition
 
     private string DescribeLeanAssist()
     {
-        // ⚠️ NAME THE SOFTKEY BY NUMBER. Lean assist is a SOFTKEY, so by this project's own
-        // rule it does not get a panel switch - it belongs to the display window - and that
-        // makes this row the only place a blind pilot learns where it is. "the Assist
-        // softkey" left them walking twelve keys; it is number 10 on the XLS Engine page,
-        // pressed live and watched toggle L:DISP_LEAN_ASSIST 1 to 0.
+        // Name the softkey by number, or the pilot walks twelve keys to find it. It belongs to
+        // the display window, so it gets no panel switch (DA40-22); number 10 on the XLS Engine
+        // page toggles L:DISP_LEAN_ASSIST.
         if (!_leanAssistOn)
             return "Off - MFD Engine page, softkey 10, Assist";
         var parts = new List<string>();
@@ -686,8 +793,12 @@ public partial class CowsDA40Definition
     private void ResetXlsMixtureState()
     {
         StopPropCycle();
-        StopBestMixtureWatch();
+        EndBestMixtureWalk();
+        _bestMixtureTachUp = _bestMixtureFiring = false;
         _leanAssistOn = false;
+        _leanFirst = null;
+        _leanFromBefore = null;
+        Array.Clear(_leanSeen);
         Array.Clear(_leanPeak); Array.Clear(_leanDelta); Array.Clear(_leanPeakSpoken);
         Array.Clear(_egt); Array.Clear(_cht); _chtHotCyl = 0;
         Array.Clear(_afr); Array.Clear(_heatKw); Array.Clear(_cooling); Array.Clear(_damage); Array.Clear(_plugs);

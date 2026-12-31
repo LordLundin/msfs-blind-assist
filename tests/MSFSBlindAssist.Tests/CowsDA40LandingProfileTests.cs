@@ -6,7 +6,7 @@ namespace MSFSBlindAssist.Tests;
 
 /// <summary>
 /// The DA40's landing numbers (visual guidance and the manual landing assist). Each is a
-/// measurement or a published figure, never the A320 baseline it used to inherit.
+/// measurement or a published figure, never the A320 baseline of the base class.
 /// </summary>
 public class CowsDA40LandingProfileTests
 {
@@ -16,12 +16,30 @@ public class CowsDA40LandingProfileTests
     public void TheFlareIsALightSinglesFlare(DA40Variant variant)
     {
         var p = new CowsDA40Definition(variant).GetVisualGuidanceProfile();
-        // STATIC CG TO GROUND, and PLANE ALT ABOVE GROUND parked: 2.70 ft (2026-10-12).
+        // STATIC CG TO GROUND, and PLANE ALT ABOVE GROUND parked: 2.70 ft, measured live.
         Assert.Equal(2.7, p.FlareAltitudeBiasFt);
         // FAA Airplane Flying Handbook: a light single rounds out 10-20 ft above the runway.
         Assert.InRange(p.FlareTriggerWheelHeightFt, 10.0, 20.0);
         Assert.True(p.FlareHoldsEntrySink);
         Assert.True(p.RolloutGuidanceEndKnots < 40.0);
+    }
+
+    // Visual guidance's flare (VG-37, VG-38; docs/virtual-pilot.md, "The DA40 flare"): the zero-lift attitude is each
+    // airframe's own, the rest swept in the harness for both. The manual landing assist's numbers stay as flown.
+    [Theory]
+    [InlineData(DA40Variant.NG, -6.5)]
+    [InlineData(DA40Variant.XLS, -5.1)]
+    public void TheCueHoldsTheAircraftOff(DA40Variant variant, double zeroLiftDeg)
+    {
+        var p = new CowsDA40Definition(variant).GetVisualGuidanceProfile();
+        Assert.True(p.FlareHoldsOff);
+        Assert.True(p.UsesTrueVerticalSpeed);
+        Assert.Equal(zeroLiftDeg, p.ZeroLiftAttitudeDeg);
+        Assert.Equal(0.5, p.FlareAboveLevelDeg);
+        Assert.Equal(80.0, p.GuidedTouchdownSinkFpm);
+        Assert.Equal(3.0, p.FlareSinkTauSec);
+        Assert.Equal(80.0, p.FlareTouchdownSinkFpm);
+        Assert.Equal(15.0, p.FlareTriggerWheelHeightFt);
     }
 
     [Theory]

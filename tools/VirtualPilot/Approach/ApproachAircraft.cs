@@ -2,7 +2,7 @@ using MSFSBlindAssist.Services.Volanta;
 
 namespace VirtualPilot.Approach;
 
-enum ApproachAircraftKind { Jet, Light, C680 }
+enum ApproachAircraftKind { Jet, Light, C680, Da40Xls, Da40Ng }
 
 static class ApproachAircraftSpecs
 {
@@ -10,13 +10,16 @@ static class ApproachAircraftSpecs
     /// TAS, the angle of attack it trims at (pitch − flight path), the flight-path lag, and the
     /// pilot's roll and pitch rates. The jet is an airliner on approach speed with autothrust; the
     /// light aircraft a C172 or DA40 on final. The C680 (2026-12-13) is measured from its eight recorded
-    /// approaches (<see cref="C680Model"/>); its trim angle here is the model's at its approach speed.
+    /// approaches (<see cref="C680Model"/>); its trim angle here is the model's at its approach speed. The two DA40s
+    /// (2026-12-30) make lift instead (<see cref="Da40Model"/>); the lag here is only what a scripted descent leads by.
     /// </summary>
     public static (double TasKt, double AlphaTrimDeg, double TauGammaS, double RollRateDegS, double PitchRateDegS) For(ApproachAircraftKind kind)
         => kind switch
         {
             ApproachAircraftKind.Jet => (140, 5.0, 2.5, 5, 2),
             ApproachAircraftKind.C680 => (C680Model.ApproachTasKt, C680Model.AlphaDeg(C680Model.ApproachTasKt), C680Model.TauGammaS, 5, 3),
+            ApproachAircraftKind.Da40Xls => (Da40Model.Xls.VrefKt, Da40Model.Xls.LevelAlphaDeg(Da40Model.Xls.VrefKt, 1), 0.4, 10, 4),
+            ApproachAircraftKind.Da40Ng => (Da40Model.Ng.VrefKt, Da40Model.Ng.LevelAlphaDeg(Da40Model.Ng.VrefKt, 1), 0.4, 10, 4),
             _ => (65, 4.0, 1.5, 10, 4),
         };
 }
@@ -41,9 +44,12 @@ static class C680Model
 /// <summary>
 /// One frame of what MainForm feeds visual guidance, in SimConnect's own conventions: pitch is
 /// nose-down positive and bank left-positive, both in radians, and headings are magnetic degrees.
+/// <paramref name="VsFpm"/> is VERTICAL SPEED, on the DA40 its slow indicator's reading
+/// (<see cref="Da40Model.IndicatedVsLagS"/>); <paramref name="VerticalVelocityFpm"/> is VELOCITY WORLD Y, the aircraft's own.
 /// </summary>
 readonly record struct VgSimFrame(double Lat, double Lon, double AltMslFt, double HeadingMagDeg, double GroundTrackMagDeg, double GroundTrackTrueDeg,
-    double GsKt, double VsFpm, double AglFt, double PitchRad, double BankRad, double AlphaRad, bool OnGround = false);
+    double GsKt, double VsFpm, double AglFt, double PitchRad, double BankRad, double AlphaRad, bool OnGround = false,
+    double VerticalVelocityFpm = double.NaN, double IasKt = double.NaN);
 
 /// <summary>
 /// A point-mass aircraft. Bank sets the turn rate (g·tan φ / V); pitch sets the flight path
@@ -58,9 +64,35 @@ sealed class ApproachAircraft
     private readonly double _alphaTrimDeg, _tauGammaS;
     private readonly bool _speedLift;   // the C680: the angle of attack follows the speed (C680Model)
     private bool _idle;
+    private readonly Da40Model? _da40;
+    private double _idleS, _flownS, _indicatedVs;
 
-    /// <summary>The C680 model's thrust to idle (the flare): from the next step it slows <see cref="C680Model.IdleDecelKtS"/>. No effect on the jet and the light aircraft, whose speed is held.</summary>
-    public void Idle() { if (_speedLift) _idle = true; }
+    /// <summary>The DA40's weight over the recorded one (1: as flown).</summary>
+    public double WeightFactor { get; init; } = 1.0;
+
+    /// <summary>The DA40's true over its indicated airspeed: 1 at sea level, about 1.1 at KABQ.</summary>
+    public double TasPerIas { get; init; } = 1.0;
+
+    /// <summary>The DA40's headwind swings this many knots either way every 6 s: the wing and the airspeed indicator feel it.</summary>
+    public double GustIasKt { get; init; }
+
+    /// <summary>The datum's height above the wheels, for the DA40's ground effect.</summary>
+    public double DatumToWheelsFt { get; init; }
+
+    /// <summary>The indicated airspeed, kt (the DA40; the others' is their TAS).</summary>
+    public double IasKt => _tasKt / TasPerIas + GustIasKt * Math.Sin(2 * Math.PI * _flownS / 6.0);
+
+    /// <summary>Trims a DA40 for its own weight and airspeed on the flight path it starts on; no effect on the others.</summary>
+    public void TrimAtStart()
+    {
+        if (_da40 == null) return;
+        AlphaDeg = _da40.LevelAlphaDeg(IasKt, WeightFactor);
+        PitchDeg = AlphaDeg + GammaDeg;
+        _indicatedVs = VsFpm;
+    }
+
+    /// <summary>The C680 or DA40 model's thrust to idle (the flare): from the next step it slows. No effect on the jet and the light aircraft, whose speed is held.</summary>
+    public void Idle() { if (_speedLift || _da40 != null) _idle = true; }
 
     /// <summary>
     /// The flare trainer's power key: back to the approach power the recordings flew the final with, which holds the
@@ -149,6 +181,7 @@ sealed class ApproachAircraft
         _rwy = rwy;
         _tasKt = tasKt ?? spec.TasKt;
         _speedLift = kind == ApproachAircraftKind.C680;
+        _da40 = Da40Model.For(kind);
         _alphaTrimDeg = _speedLift ? C680Model.AlphaDeg(tasKt ?? spec.TasKt) : spec.AlphaTrimDeg;
         _tauGammaS = spec.TauGammaS;
         _windToTrueDeg = ApproachRunways.Norm(windFromTrueDeg + 180);
@@ -170,8 +203,12 @@ sealed class ApproachAircraft
         double turnRateRad = G * Math.Tan((BankStdDeg - BankToFlyStraightDeg) * Math.PI / 180) / (_tasKt * MsPerKt);
         HeadingTrueDeg = ApproachRunways.Norm(HeadingTrueDeg + turnRateRad * 180 / Math.PI * dt);
 
-        if (_idle) _tasKt = Math.Max(50.0, _tasKt - C680Model.IdleDecelKtS * dt);
-        GammaDeg += ((PitchDeg - AlphaNowDeg) - GammaDeg) / _tauGammaS * dt;
+        if (_da40 != null) StepDa40(_da40, dt);
+        else
+        {
+            if (_idle) _tasKt = Math.Max(50.0, _tasKt - C680Model.IdleDecelKtS * dt);
+            GammaDeg += ((PitchDeg - AlphaNowDeg) - GammaDeg) / _tauGammaS * dt;
+        }
         AlphaDeg = PitchDeg - GammaDeg;
 
         UpdateVelocity();
@@ -185,6 +222,22 @@ sealed class ApproachAircraft
         double dLon = ((Lon - lon0) % 360 + 540) % 360 - 180;
         HeadingTrueDeg = ApproachRunways.Norm(HeadingTrueDeg + dLon * Math.Sin((lat0 + Lat) / 2 * Math.PI / 180));
         UpdateVelocity();
+    }
+
+    // The DA40: lift turns the flight path; at idle its drag slows it and the descent gives some speed back.
+    private void StepDa40(Da40Model model, double dt)
+    {
+        _flownS += dt;
+        double v = _tasKt * MsPerKt, gamma = GammaDeg * Math.PI / 180;
+        double lift = model.LiftOverWeight(PitchDeg - GammaDeg, IasKt, WeightFactor, AglFt - DatumToWheelsFt);
+        GammaDeg += G / v * (lift * Math.Cos(BankStdDeg * Math.PI / 180) - Math.Cos(gamma)) * 180 / Math.PI * dt;
+        if (_idle)
+        {
+            _idleS += dt;
+            double powerGone = 1 - Math.Exp(-_idleS / Da40Model.PowerDecayS);
+            _tasKt = Math.Max(35.0, _tasKt - G * (Da40Model.IdleDragOverWeight + Math.Sin(gamma)) * powerGone / MsPerKt * dt);
+        }
+        _indicatedVs += (VsFpm - _indicatedVs) * (1 - Math.Exp(-dt / Da40Model.IndicatedVsLagS));
     }
 
     // The air vector is the TAS along the true heading; the wind adds to it.
@@ -203,8 +256,8 @@ sealed class ApproachAircraft
         double magVar = _rwy.Airport.MagVar - MagneticReadsMoreDeg;
         return new VgSimFrame(Lat, Lon, AltMslFt,
             ApproachRunways.Norm(HeadingTrueDeg - magVar), ApproachRunways.Norm(TrackTrueDeg - magVar), TrackTrueDeg,
-            GsKt, VsFpm, AglFt,
+            GsKt, _da40 != null ? _indicatedVs : VsFpm, AglFt,
             PitchRad: -PitchDeg * Math.PI / 180, BankRad: -BankStdDeg * Math.PI / 180, AlphaRad: AlphaDeg * Math.PI / 180,
-            OnGround: OnGround);
+            OnGround: OnGround, VerticalVelocityFpm: VsFpm, IasKt: IasKt);
     }
 }

@@ -110,6 +110,9 @@ public class VisualGuidanceManager : IDisposable
     // Performance data for dynamic pitch calculation
     private double currentGroundSpeedKnots = 0.0;
     private double currentVerticalSpeedFPM = 0.0;
+    private double verticalVelocityFpm = double.NaN;     // VELOCITY WORLD Y, + up: the aircraft's own (VG-38); NaN until read
+    private double indicatedAirspeedKt = double.NaN;     // as read; NaN until read
+    private double? smoothedAirspeedKt;                  // over AIRSPEED_SMOOTHING_S, for the flare that holds off (VG-37)
     private double currentPitch = 0.0;
     private double lastCalculatedTargetFPM = 0.0;  // the target descent angle as a rate, for F and the record (+ a climb: the hold asking back up, or Follow in a climb)
     private double lastCalculatedAltitudeError = 0.0;  // the height error against the path, for F and the record (positive = high, negative = low)
@@ -661,6 +664,8 @@ public class VisualGuidanceManager : IDisposable
         cachedAoaDeg = null;
         cachedOnGround = false;
         Array.Fill(cachedThrottleLeverPercent, double.NaN);
+        verticalVelocityFpm = indicatedAirspeedKt = double.NaN;
+        smoothedAirspeedKt = null;
         Array.Clear(glideslopeNeedles);
 
         // Reset the frame clock: the first update after activation has no frame time and no
@@ -1043,6 +1048,24 @@ public class VisualGuidanceManager : IDisposable
     /// </summary>
     public void UpdateGroundSpeed(double groundSpeedKnots) => currentGroundSpeedKnots = groundSpeedKnots;
     public void UpdateVerticalSpeed(double verticalSpeedFPM) => currentVerticalSpeedFPM = verticalSpeedFPM;
+    /// <summary>VELOCITY WORLD Y, fpm + up, every frame: read only where the profile asks for it (VG-38).</summary>
+    public void UpdateVerticalVelocity(double fpm) => verticalVelocityFpm = fpm;
+    /// <summary>AIRSPEED INDICATED, kt, every frame: read only by a flare that holds off (VG-37).</summary>
+    public void UpdateIndicatedAirspeed(double knots) => indicatedAirspeedKt = knots;
+
+    // The vertical speed guidance flies on (VG-38): the aircraft's own where its indicator is too slow, else VERTICAL SPEED.
+    private double FlownVerticalSpeedFpm
+        => visualGuidanceProfile.UsesTrueVerticalSpeed && double.IsFinite(verticalVelocityFpm) ? verticalVelocityFpm : currentVerticalSpeedFPM;
+
+    // The flare holds off (VG-37): only with the profile's zero-lift attitude and an airspeed to follow.
+    private bool FlareHoldsOff => visualGuidanceProfile.FlareHoldsOff && zeroLiftAttitudeDeg != null
+        && smoothedAirspeedKt != null && double.IsFinite(trimLearner.TrimSpeedKt);
+
+    // The flare's touchdown sink: the profile's own, else every aircraft's.
+    private double TouchdownSinkFpm => visualGuidanceProfile.GuidedTouchdownSinkFpm ?? VerticalTuningForHarness.TouchdownSinkFpm;
+
+    // Half a second takes a gust's edge off; at 2 kt/s of slowing it reads 1 kt high, 0.2° of attitude.
+    private const double AIRSPEED_SMOOTHING_S = 0.5;
 
     /// <summary>
     /// Processes all cached data when complete position update is available. Called on every sim
@@ -1200,7 +1223,9 @@ public class VisualGuidanceManager : IDisposable
         {
             // The smoothed flight path first, on every update, the flare included: the flare starts by the
             // time to touchdown it gives (stage 6), from the first update after Ctrl+V on.
-            trimLearner.UpdatePathAngle(currentVerticalSpeedFPM, currentGroundSpeedKnots, frameSeconds);
+            trimLearner.UpdatePathAngle(FlownVerticalSpeedFpm, currentGroundSpeedKnots, frameSeconds);
+            if (visualGuidanceProfile.FlareHoldsOff && double.IsFinite(indicatedAirspeedKt))
+                smoothedAirspeedKt = VisualGuidanceTiming.Smooth(smoothedAirspeedKt, indicatedAirspeedKt, Math.Exp(-1.0 / AIRSPEED_SMOOTHING_S), frameSeconds);
 
             // Touchdown, the stand-by and a bounce (VG-11); guidance may end here.
             if (!HandleTouchdown(altMSL, agl)) return;
@@ -1229,7 +1254,7 @@ public class VisualGuidanceManager : IDisposable
             Record(VisualGuidanceFlightRecord.Frame(new VisualGuidanceFrameRecord(
                 T: (now - recordStartUtc).TotalSeconds, Phase: currentPhase.ToString(),
                 Lat: lat, Lon: lon, AltMslFt: altMSL, AglFt: agl,
-                GsKt: currentGroundSpeedKnots, VsFpm: currentVerticalSpeedFPM,
+                GsKt: currentGroundSpeedKnots, VsFpm: FlownVerticalSpeedFpm,
                 TrackMagDeg: cachedGroundTrack ?? heading, HeadingMagDeg: heading,
                 PitchDeg: currentPitch, BankDeg: cachedBank is double bank ? StandardBank(bank) : double.NaN,
                 AoaDeg: cachedAoaDeg ?? double.NaN,
@@ -1425,7 +1450,7 @@ public class VisualGuidanceManager : IDisposable
         if (VisualGuidanceFlare.Starts(wheelHeightAGL, sinkFpm, flareTriggerWheelHeightFt, tuning))
         {
             currentPhase = GuidancePhase.Flare;
-            flareTauS = VisualGuidanceFlare.TauS(wheelHeightAGL, sinkFpm, tuning.TouchdownSinkFpm);
+            flareTauS = VisualGuidanceFlare.TauS(wheelHeightAGL, sinkFpm, TouchdownSinkFpm);
             // The attitude ramp starts where the cue is (VG-27): the last command, or the aircraft's own pitch when
             // Ctrl+V was pressed in the flare. A balloon back into the flare from final starts a new ramp.
             flareStartWheelFt = wheelHeightAGL;
@@ -1983,7 +2008,7 @@ public class VisualGuidanceManager : IDisposable
         // Ctrl+V pressed in the flare still takes the first sample, so the flare does not run on the
         // starting value (the stage 6 final review).
         if (currentPhase is not (GuidancePhase.Flare or GuidancePhase.Touchdown) || !trimLearner.HasData)
-            trimLearner.UpdateTrim(currentPitch, currentGroundSpeedKnots, frameSeconds);
+            trimLearner.UpdateTrim(currentPitch, currentGroundSpeedKnots, frameSeconds, smoothedAirspeedKt ?? double.NaN);
 
         if (currentPhase == GuidancePhase.Flare)
         {
@@ -1996,12 +2021,13 @@ public class VisualGuidanceManager : IDisposable
             verticalMode = VisualGuidanceVerticalMode.Flare;
             double wheelFt = WheelHeightFt(altMSL, agl);
             double actualSinkFpm = VisualGuidanceFlare.SinkFpm(trimLearner.PathAngleDeg, currentGroundSpeedKnots);
+            double touchdownSinkFpm = TouchdownSinkFpm;
             flareLeastSinkFpm = VisualGuidanceFlare.TargetSinkNeverSteeper(
-                VisualGuidanceFlare.TargetSinkFpm(wheelFt, flareTauS, tuning.TouchdownSinkFpm), flareLeastSinkFpm,
-                actualSinkFpm, tuning.TouchdownSinkFpm);
+                VisualGuidanceFlare.TargetSinkFpm(wheelFt, flareTauS, touchdownSinkFpm), flareLeastSinkFpm,
+                actualSinkFpm, touchdownSinkFpm);
             // Never under the recovery sink for this height (2026-12-14): a balloon to 80 ft is asked back down at
             // 450 fpm, not held at the 150 fpm it had reached.
-            double recoverySinkFpm = VisualGuidanceFlare.RecoverySinkFpm(wheelFt, tuning.TouchdownSinkFpm, tuning.FlareRecoveryTauS, tuning.FlareRecoverySinkFpm);
+            double recoverySinkFpm = VisualGuidanceFlare.RecoverySinkFpm(wheelFt, touchdownSinkFpm, tuning.FlareRecoveryTauS, tuning.FlareRecoverySinkFpm);
             double targetSinkFpm = Math.Max(flareLeastSinkFpm, recoverySinkFpm);
             lastTargetDescentDeg = VisualGuidanceFlare.DescentDeg(targetSinkFpm, currentGroundSpeedKnots);
             double actualDescentDeg = VisualGuidanceFlare.DescentDeg(actualSinkFpm, currentGroundSpeedKnots);
@@ -2009,21 +2035,32 @@ public class VisualGuidanceManager : IDisposable
             // The flare attitude above the level attitude: the profile's measured one, else stage 6's end (the touchdown
             // sink's attitude). Once the aircraft has stopped coming down (a balloon) the ramp never asks below it again,
             // nor below the level attitude where the profile's flare attitude is above it (the C680).
-            double aboveLevel = flareAboveLevelDeg ?? -VisualGuidanceFlare.DescentDeg(tuning.TouchdownSinkFpm, currentGroundSpeedKnots);
+            double aboveLevel = flareAboveLevelDeg ?? -VisualGuidanceFlare.DescentDeg(touchdownSinkFpm, currentGroundSpeedKnots);
             // The ramp ends at the flare attitude of the speed the flare started at: held as the aircraft slows, it
             // settles onto the runway. Raised with the falling speed, the harness's C680 floated 2,300 to 2,900 ft further.
             // The level attitude at the speed now (2026-12-14): slowing at idle it rises, where the profile measured how.
             // Only after a balloon (the aircraft has climbed in this flare), when the speed is spent high up: asked the
             // learned attitude 20 kt slower, the aircraft drops (the harness's balloons landed at 262 to 393 fpm).
             if (actualSinkFpm <= 0) flareBallooned = true;
-            double levelDeg = VisualGuidanceFlare.LevelAttitudeAtSpeed(trimLearner.TrimDeg, flareStartGsKt, currentGroundSpeedKnots, zeroLiftAttitudeDeg);
-            double attitude = VisualGuidanceFlare.AttitudeDeg(flareStartCueDeg, flareBallooned ? levelDeg : trimLearner.TrimDeg, aboveLevel, flareProgress);
+            // A flare that holds off (VG-37) follows the speed all the way, by the airspeed the wing feels: the ground
+            // speed's ratio is wrong in any wind, and a DA40 into 15 kt lands under the ground speed the law stops at.
+            bool holdsOff = FlareHoldsOff;
+            // Never at or under the speed the law stops at, where it would fall back to the approach's attitude.
+            double airspeedKt = Math.Max(smoothedAirspeedKt ?? 0, VisualGuidanceVertical.MinGroundSpeedKt + 0.1);
+            double levelDeg = holdsOff
+                ? VisualGuidanceFlare.LevelAttitudeAtSpeed(trimLearner.TrimDeg, trimLearner.TrimSpeedKt, airspeedKt, zeroLiftAttitudeDeg)
+                : VisualGuidanceFlare.LevelAttitudeAtSpeed(trimLearner.TrimDeg, flareStartGsKt, currentGroundSpeedKnots, zeroLiftAttitudeDeg);
+            // Above the level attitude only as the speed goes: with the power left on it settles, never floats on (VG-37).
+            if (holdsOff && flareAboveLevelDeg is double heldOff)
+                aboveLevel = VisualGuidanceFlare.HoldOffAboveLevelDeg(heldOff, VisualGuidanceFlare.DescentDeg(touchdownSinkFpm, currentGroundSpeedKnots),
+                    trimLearner.TrimSpeedKt, airspeedKt, tuning.HoldOffSpeedLoss);
+            double attitude = VisualGuidanceFlare.AttitudeDeg(flareStartCueDeg, holdsOff || flareBallooned ? levelDeg : trimLearner.TrimDeg, aboveLevel, flareProgress);
             double cue = VisualGuidanceFlare.RampCueDeg(attitude, lastTargetDescentDeg, actualDescentDeg, tuning.FlareCorrectionGain);
             // Floating or ballooning (2026-12-14): the cue comes down to the attitude that flies the recovery sink, the
             // flare attitude less the angle of what that sink is above the touchdown sink, so on the ground it is the
             // flare attitude itself. Until then a balloon was asked the flare attitude or more, and "Hold".
             double recoveryAttitude = levelDeg + aboveLevel
-                - VisualGuidanceFlare.DescentDeg(recoverySinkFpm - tuning.TouchdownSinkFpm, currentGroundSpeedKnots);
+                - VisualGuidanceFlare.DescentDeg(recoverySinkFpm - touchdownSinkFpm, currentGroundSpeedKnots);
             cue = VisualGuidanceFlare.BalloonCueDeg(cue, recoveryAttitude, actualSinkFpm, recoverySinkFpm, tuning.FlareRecoveryBandFpm);
             double flarePitch = Math.Clamp(RateLimited(previousDesiredPitch, cue, maxPitchRateDegPerSec), -12.0, 12.0);
             // F and the record give the target as a rate (+ a climb).
@@ -2045,7 +2082,10 @@ public class VisualGuidanceManager : IDisposable
 
         // Joining (and only joining): the hold hears the cue the pilot heard, the previous update's.
         if (currentPhase == GuidancePhase.Joining)
-            levelHold.Update(ClockForHarness(), altMSL, currentVerticalSpeedFPM, currentPitch, previousDesiredPitch, trim);
+            // The aircraft's own vertical speed comes smoothed (VG-38): raw, a bump would keep it from ever counting as level.
+            levelHold.Update(ClockForHarness(), altMSL, visualGuidanceProfile.UsesTrueVerticalSpeed
+                    ? -VisualGuidanceFlare.SinkFpm(trimLearner.PathAngleDeg, currentGroundSpeedKnots) : currentVerticalSpeedFPM,
+                currentPitch, previousDesiredPitch, trim);
 
         double desiredPitch;
         if (currentPhase == GuidancePhase.Joining && levelHold.HeldAltitudeFt is double heldFt)

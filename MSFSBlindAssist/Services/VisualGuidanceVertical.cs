@@ -111,6 +111,12 @@ internal sealed record VisualGuidanceVerticalTuning
     public double FlareRecoverySinkFpm { get; init; } = 450.0;
     /// <summary>The cue reaches the recovery attitude once the aircraft's sink is this far under the recovery sink, fpm.</summary>
     public double FlareRecoveryBandFpm { get; init; } = 200.0;
+    /// <summary>
+    /// A flare that holds off (VG-37) has the whole of the profile's attitude above level once the airspeed is this much
+    /// under the approach's, as a fraction of it; until then it asks the touchdown sink's attitude in proportion. Without
+    /// it a DA40 with the power left on was asked to fly level and passed the runway's end.
+    /// </summary>
+    public double HoldOffSpeedLoss { get; init; } = 0.10;
     /// <summary>In the flare, "Nose up" or "Nose down" when the pitch is this far off the cue, degrees (<see cref="VisualGuidanceNoseCallGate"/>).</summary>
     public double FlareNoseCallDeg { get; init; } = 1.5;
     /// <summary>The nose call is said again after this long while the pitch stays that far off, s.</summary>

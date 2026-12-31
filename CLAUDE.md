@@ -18,7 +18,7 @@ The app runs from `MSFSBlindAssist\bin\x64\{Debug|Release}\net10.0-windows\`. Pr
 - [CORE-1] Always build the `.sln` or pass `-p:Platform=x64`; never the bare `.csproj`, which defaults to AnyCPU and writes to `bin\Debug\…`, so the x64 exe the app runs from never updates. Full: docs/invariants/core.md#core-1
 - [CORE-2] Keep `RuntimeIdentifier=win-x64` (else the build ships every platform's SQLite binaries) and `AppendRuntimeIdentifierToOutputPath=false` (else it writes to a `win-x64\` folder the app, release.yml and PostBuild never use) in the csproj. `dotnet publish` writes `win-x64\publish\`; other `win-x64\` build output predates 2026-08-25: stale. Full: docs/invariants/core.md#core-2
 - [CORE-3] The exe is file-locked while MSFSBA runs (MSB3021): close the app before building an exe the user will run. Full: docs/invariants/core.md#core-3
-- [CORE-4] `dotnet build MSFSBlindAssist.sln` builds only `tools/PMDGDispatchTester`, `tools/ChangelogBuilder`, `tools/GuideBuilder` and `tools/LayoutBundle`; the other 18 `tools/*` projects (`CDUTest`, the probes and the sweeps, listed in docs/development.md) build on their own, never as part of the solution. Full: docs/invariants/core.md#core-4
+- [CORE-4] `dotnet build MSFSBlindAssist.sln` builds only `tools/PMDGDispatchTester`, `tools/ChangelogBuilder`, `tools/GuideBuilder` and `tools/LayoutBundle`; the other 19 `tools/*` projects (`CDUTest`, the probes and the sweeps, listed in docs/development.md) build on their own, never as part of the solution. Full: docs/invariants/core.md#core-4
 
 ## Testing
 
@@ -156,7 +156,7 @@ Each area's rules load automatically when Claude reads its code; their full text
 | [md11.md](docs/md11.md) | TFDi MD-11: CEVENT transport, control state, layout, the control-map generator | md11, md11-controls |
 | [b757.md](docs/b757.md) | BlueBird 757-200: generated control map, calculator writes, CDU over the Comm Bus, the tablet and displays read from WASM memory | b757, b757-controls, b757-radios, b757-readouts, b757-cdu, b757-first-officer, b757-ehsi, b757-adi |
 | [inibuilds-a350.md](docs/inibuilds-a350.md) | iniBuilds A350: the display component and units, MFD and ND clicks, the ECAM, the OIS, the tablet | inibuilds-a350, inibuilds-a350-presentation, inibuilds-a350-mailbox, inibuilds-a350-lamps, inibuilds-a350-panels, inibuilds-a350-btv |
-| [da40.md](docs/da40.md) | COWS DA40 NG and XLS | da40, da40-airframe, da40-ng-engine, da40-xls-engine, da40-g1000, da40-avionics, da40-shared-code |
+| [da40.md](docs/da40.md) | COWS DA40 NG/XLS | da40, da40-airframe, da40-ng-engine, da40-xls-engine, da40-g1000, da40-g1000-map, da40-avionics, da40-shared-code |
 | [first-officer.md](docs/first-officer.md) | The screen-reader First Officer: flows, checklists, auto managers, per-aircraft profiles; package checklists: [checklists.md](docs/checklists.md) | first-officer, first-officer-automation, first-officer-boeing, first-officer-airbus, first-officer-da40, first-officer-c680, checklists |
 | [citation680.md](docs/citation680.md) | Skyward Citation Sovereign+ (C680): vendor L:vars, the four G5000 touchscreens as windows, CAS, synoptics, the vendor EFB; measured variables in [citation680-variables.md](docs/citation680-variables.md) | citation680, citation680-agents, citation680-announce, citation680-cas |
 | [gemini.md](docs/gemini.md) | AI providers (Gemini or Claude): display reads, scene and route description, route briefing | ai-display, route-briefing |

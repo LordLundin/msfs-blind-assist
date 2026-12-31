@@ -71,6 +71,30 @@ internal sealed class DA40FoPhase
         return this;
     }
 
+    /// <summary>A setting whose value and words both follow the aircraft's state (the XLS mixture by the altitude). The
+    /// words are taken as the step comes up, in the one thing the engine always asks first; the line keeps
+    /// <paramref name="label"/>.</summary>
+    public DA40FoPhase SetByState(string id, string label, string key, Func<DA40FoStateEvaluator, int> value,
+        Func<DA40FoStateEvaluator, string> spoken, string field, Func<double, bool> isSet, params string[] cl)
+    {
+        var step = new Step
+        {
+            Id = id, Label = label,
+            ActionType = FlowStepActionType.SetSwitch,
+            EventName = key,
+            TargetValueProvider = s => value(s),
+            FailurePolicy = FlowStepFailurePolicy.Skip,
+        };
+        step.SkipCondition = s =>
+        {
+            step.SpokenLabel = spoken(s);
+            return isSet(s.GetValue(field));
+        };
+        Steps.Add(Link(step, id, cl));
+        Items.Add(Auto(id, label, field, isSet, (e, s) => e.Set(key, value(s))));
+        return this;
+    }
+
     /// <summary>Several switches set by one step (all lights off), detected on one field.</summary>
     public DA40FoPhase Multi(string id, string label, (string Key, int Value)[] writes, string field,
         Func<double, bool> isSet, params string[] cl)
@@ -136,7 +160,8 @@ internal sealed class DA40FoPhase
     /// <summary>
     /// A setting whose value comes from the aircraft at the moment it is made (the tank to select,
     /// the altimeter to match). With no value the step is a SILENT skip (FO-20) and the paired
-    /// Captain step, skipped whenever there is a value, says what to do.
+    /// Captain step says what to do; it is silent when the step was not skipped, and never a
+    /// SkipCondition, which said "Already set" after every setting made (2026-10-30).
     /// </summary>
     public DA40FoPhase Provide(string id, string label, string key, Func<DA40FoStateEvaluator, int?> provider,
         string field, Func<double, bool> isSet, string noValueReminder, params string[] cl)
@@ -155,7 +180,7 @@ internal sealed class DA40FoPhase
             Id = id + "_CPT", Label = noValueReminder,
             ActionType = FlowStepActionType.CaptainReminder,
             ReminderText = noValueReminder,
-            SkipCondition = s => provider(s) != null || isSet(s.GetValue(field)),
+            RunOnlyIfStepSkipped = id,
         });
         Items.Add(Auto(id, label, field, isSet,
             (e, s) => provider(s) is int v ? e.Set(key, v) : Task.CompletedTask));

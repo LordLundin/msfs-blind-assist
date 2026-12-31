@@ -146,6 +146,14 @@ internal sealed class VisualGuidanceTestRig
         _vg.UpdateThrottleLever(2, lever2Percent);
     }
 
+    /// <summary>The aircraft's own vertical speed, fpm, and its indicated airspeed, kt, as visual guidance's own frame
+    /// carries them (VELOCITY WORLD Y, AIRSPEED INDICATED; not read until set).</summary>
+    public void Air(double verticalVelocityFpm, double airspeedKt)
+    {
+        _vg.UpdateVerticalVelocity(verticalVelocityFpm);
+        _vg.UpdateIndicatedAirspeed(airspeedKt);
+    }
+
     /// <summary>Sets the clock to <paramref name="seconds"/> after the start and runs one update.</summary>
     public void UpdateAt(double seconds)
     {

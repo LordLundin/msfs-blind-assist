@@ -50,9 +50,9 @@ public partial class CowsDA40Definition
             Type = SimVarType.SimVar,
             Units = "percent",
             UpdateFrequency = UpdateFrequency.Continuous,
-            // A NUMBER, so it does not auto-announce. The lever moves continuously — under
-            // a hardware throttle it would be speaking a new percentage several times a
-            // second, over everything else. Switches announce; values are read.
+            // True only to reach the batch cache; the lever is in SilentCachedReadouts and never
+            // speaks by itself. It moves continuously, and under a hardware throttle it would
+            // speak a new percentage several times a second.
             IsAnnounced = true,
             Format = "F0"
         };
@@ -76,7 +76,9 @@ public partial class CowsDA40Definition
 
     private static readonly List<string> PowerControls = new()
     {
-        "DA40_POWER_LEVER_SET"
+        "DA40_POWER_LEVER_SET",
+        // The go-around button is on the lever (CowsDA40Definition.Autopilot.cs).
+        "DA40_AP_TOGA"
     };
 
     private static readonly List<string> PowerDisplay = new()
@@ -89,6 +91,13 @@ public partial class CowsDA40Definition
         "DA40_POWER_LEVER_A",
         "DA40_POWER_LEVER_B"
     };
+
+    /// <summary>The lever in whole percent for E, as the XLS's levers read (LeverPositionText).</summary>
+    private static bool TryGetPowerLeverDisplayOverride(string varKey, double value, out string displayText)
+    {
+        displayText = varKey == "DA40_POWER_LEVER_SET" ? LeverPositionText(value) : string.Empty;
+        return displayText.Length > 0;
+    }
 
     /// <summary>
     /// The lever is written through the standard throttle axis event, which takes 0 to
@@ -104,8 +113,7 @@ public partial class CowsDA40Definition
 
         simConnect.ExecuteCalculatorCodeUnique(FormattableString.Invariant($"{axis} (>K:THROTTLE_SET)"));
 
-        // A typed numeric entry confirms, and the commanded RPM is worth hearing with it —
-        // it is the half of the setting the lever percentage does not tell you.
+        // A typed numeric entry confirms. The commanded RPM is on the scan.
         announcer.AnnounceImmediate($"Power lever {pct:0} percent");
         return true;
     }

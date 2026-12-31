@@ -1,6 +1,6 @@
 # First Officer Automation
 
-Screen-reader First Officer (flows + checklists) for the PMDG 777, PMDG 737 NG3, Fenix A320, FlyByWire A380, FlyByWire A32NX, iFly 737 MAX8, HeadwindSim A330-900neo, TFDi MD-11, BlueBird 757-200, iniBuilds A350 and COWS Diamond DA40 (NG and XLS). This is the detailed reference (the 757's profile is described in [docs/b757.md](b757.md#first-officer), and the 757's own rules load with its code). Its rules load with the code from `.claude/rules/first-officer.md` (shared: flows, checklists, the window), `first-officer-automation.md` (auto-flaps, the auto-autopilot, the 10,000 ft lights, the transition altimeters; split out 2026-10-18), `first-officer-boeing.md` (PMDG 777/737, iFly 737 MAX8, centre fuel pumps), `first-officer-airbus.md` (Fenix, FBW A32NX/A380, Headwind A330, iniBuilds A350) and `first-officer-da40.md` (the COWS DA40); their full texts are in `docs/invariants/` under the same names. The per-aircraft in-sim test plans (`docs/*-first-officer-test-plan.md`) were removed before merge, once the owner had passed every check in them (2026-10-20); a test plan or one of its Parts named in an older comment, design note or commit message is in those files, last present at commit `411f157cf`.
+Screen-reader First Officer (flows + checklists) for the PMDG 777, PMDG 737 NG3, Fenix A320, FlyByWire A380, FlyByWire A32NX, iFly 737 MAX8, HeadwindSim A330-900neo, TFDi MD-11, BlueBird 757-200, COWS Diamond DA40 (NG and XLS) and iniBuilds A350. This is the detailed reference (the 757's profile is described in [docs/b757.md](b757.md#first-officer), and the 757's own rules load with its code). Its rules load with the code from `.claude/rules/first-officer.md` (shared: flows, checklists, the window), `first-officer-automation.md` (auto-flaps, the auto-autopilot, the 10,000 ft lights, the transition altimeters; split out 2026-10-18), `first-officer-boeing.md` (PMDG 777/737, iFly 737 MAX8, centre fuel pumps), `first-officer-airbus.md` (Fenix, FBW A32NX/A380, Headwind A330, iniBuilds A350) and `first-officer-da40.md` (the COWS DA40); their full texts are in `docs/invariants/` under the same names. The per-aircraft in-sim test plans (`docs/*-first-officer-test-plan.md`) were removed before merge, once the owner had passed every check in them (2026-10-20); a test plan or one of its Parts named in an older comment, design note or commit message is in those files, last present at commit `411f157cf`.
 
 ## Overview
 
@@ -1001,7 +1001,7 @@ a generic type).
 A tenth profile, and the first general-aviation one: `FirstOfficer/DA40/`, one `DA40FoProfile` for
 both COWS airframes, the DA40-NG (Austro AE300, FADEC) and the DA40-XLS (Lycoming IO-360, mixture,
 propeller, magnetos), registered in `FirstOfficerWindows` under both aircraft codes ("DA40-NG First
-Officer", "DA40-XLS First Officer"). Its rules are FOD-1 to FOD-7 (`.claude/rules/first-officer-da40.md`);
+Officer", "DA40-XLS First Officer"). Its rules are FOD-1 to FOD-9 (`.claude/rules/first-officer-da40.md`);
 the aircraft itself is [da40.md](da40.md).
 
 **The procedures are the aircraft's own.** The phases follow the COWS checklist pages, which COWS
@@ -1028,15 +1028,15 @@ what it can read:
   fuel selector to the lower tank.
 - Engine Start: the doors closed (only a door that reads open, FOD-3), the strobe, the engine master
   (and its guard) on the NG with the glow wait; on the XLS the cold start's priming mark, pump,
-  four-second prime and starting position, the ignition at BOTH. Then the start key held until
-  500 RPM (FOD-7), the XLS's mixture run in as it fires, oil pressure, the alternator, the volts and
-  the breakers.
+  four-second prime (only an engine short of fuel) and starting position, the ignition at BOTH. Then
+  the start key held until 500 RPM (FOD-7), the XLS's mixture run in as it fires, leaned above 5,000 ft
+  (FOD-10), oil pressure, the alternator, the volts and the breakers.
 - After Engine Start: oil pressure and idle RPM (NG), the pitot heat test, avionics on, the standby
   altimeter set to the G1000's, the standby horizon caged, the GFC 700 pre-flight test waited for,
   flaps T/O.
 - Before Take-off: NG the ECU voter A, AUTO, B, AUTO, each held three seconds, then the ECU test
-  through the definition (held until Complete, DA40-13) and its result; XLS the mixture full rich,
-  the propeller cycled three times and the magnetos L, BOTH, R, BOTH at 2000 RPM (the definition's
+  through the definition (held until Complete, DA40-13) and its result; XLS the mixture full rich
+  or leaned for the altitude (FOD-10), the propeller cycled three times and the magnetos L, BOTH, R, BOTH at 2000 RPM (the definition's
   magneto check speaks each drop); the fuel pump on.
 - Line Up: landing, taxi, position and strobe lights; the transponder to ALT.
 - Climb, Approach, Final, After Landing, Shutdown: flaps (LDG left alone above the flaps-LDG limit),
@@ -1061,8 +1061,9 @@ boost pump the POH switches off in the climb, not a fuel cut.
 the definition's own confirmation is muted and the write's echo marked, so the step is the one
 voice, except a refusal, the ECU test's verdict and a numeric setting.
 
-**Automation.** No auto-flaps (FO-15) and no gear: the DA40's gear is fixed, which the simulator does
-not say (FO-27, `HasRetractableGear`). The universal auto-AP presses `AUTOPILOT_ON` through the
+**Automation.** "Auto-manage flaps" moves the flaps (`DA40FlapSchedule`, FOD-8) and "Auto-manage fuel
+transfer" the NG's transfer switch (`DA40FuelTransfer`, FOD-9), both off by default. No gear: the DA40's
+is fixed, which the simulator does not say (FO-27, `HasRetractableGear`). The universal auto-AP presses `AUTOPILOT_ON` through the
 calculator, confirmed on `AUTOPILOT MASTER`, never below 800 ft AGL, the GFC 700 supplement's
 limitation (FO-17). The phase monitor switches the landing and taxi lights at 10,000 ft (FO-19), sets
 both altimeters to 29.92 at the SimBrief transition altitude and reminds the pilot of the local

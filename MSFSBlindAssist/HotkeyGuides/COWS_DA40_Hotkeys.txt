@@ -9,35 +9,29 @@ Application Navigation:
   F5         Refresh the current panel's Status Display without leaving your place in it
 
 G1000 Windows (PFD and MFD):
-  Arrow keys        Read the window
-  Enter             Press the softkey on the selected row
-  Shift+Enter       FMS cursor (CRSR) on or off
-  Ctrl+Left/Right   Large FMS knob: next field with the cursor on, page group with it off
-  Ctrl+Up/Down      Small FMS knob: change the field or open its list with the cursor on,
-                    page with it off
-  Ctrl+Enter        ENT
-  Ctrl+D            Direct-To
-  Ctrl+F            Flight Plan
-  Ctrl+P            Procedures
-  Ctrl+E            Menu
-  Ctrl+L            CLR
-  Ctrl+G            List the display's pages and windows and open one
-  Ctrl+T            Type an ident into the waypoint box under the cursor
-  Ctrl+Shift+L      Close a window open over the page (CLR does not close it)
+  Arrow keys        Read the lines; each says what it is (button, edit, combo box and so on)
+  Enter             Act on the line; an edit line takes what is in the scratchpad
+  Alt+S             Go to the scratchpad (Escape there empties it)
+  Alt+K             Go to the softkeys (Enter presses one)
+  Delete            Remove a flight plan waypoint, or on a heading everything under it
+  = / Minus         Change a spin button (number pad plus works too)
+  Backspace         Empty the scratchpad, or close the small window or list that is open;
+                    on a waypoint's page, back to the flight plan
+  Page Up/Down      Previous / next page (MFD)
+  Alt+F             Flight plan
+  Alt+D             Direct-To
+  Alt+P             Procedures
+  Alt+M             Menu
   Ctrl+PageUp/Down  Map range out / in
   F5                Refresh
   Escape            Close
+  Typed on a flight plan waypoint, /5000 sets its altitude and / removes it.
 
-G1000 PFD Radios:
-  Alt+Up/Down             COM megahertz
-  Alt+Left/Right          COM kilohertz
-  Ctrl+Alt+Up/Down        NAV megahertz
-  Ctrl+Alt+Left/Right     NAV kilohertz
-  Alt+Enter               Move the COM tuning box between COM 1 and COM 2
-  Ctrl+Alt+Enter          Move the NAV tuning box between NAV 1 and NAV 2
-  Alt+Shift+Enter         Swap COM standby and active
-  Ctrl+Alt+Shift+Enter    Swap NAV standby and active
-  Ctrl+Shift+Up/Down      Baro knob, one step
+G1000 PFD Radios, Altimeter and Transponder (type in the scratchpad, then Enter on the line):
+  Standby line      Tune the typed frequency; with nothing typed, move the tuning box here
+  Active line       Swap active and standby
+  Altimeter setting Hectopascals or inches
+  Transponder       Four digits
 
 Tip: Press the same bracket key again to cancel a mode you activated by accident.
 
@@ -46,9 +40,9 @@ OUTPUT MODE - Press right bracket to activate
 Displays:
   Alt+P      Open the G1000 PFD window
   Alt+M      Open the G1000 MFD window
-  Alt+N      Open the G1000 MFD window
-  Alt+E      Read the CAS messages showing now
-  Alt+S      Engine window: every engine gauge with its arc, bus volts and amps
+  Alt+E      CAS messages and engine window: every engine gauge with its arc, bus volts and amps
+             (Alt+A there: acknowledge the warnings and cautions)
+  Alt+S      Open the G1000 MFD window on its Engine page
   Alt+I      Read the standby instruments (airspeed, altitude, compass, attitude gyro)
   Alt+D      Describe outside scene
 
@@ -74,24 +68,25 @@ Heading:
 
 Navigation:
   N          Read NAV 1 and NAV 2 radio info (frequency, ident, localizer, glideslope, DME)
-  Ctrl+W     Read the active waypoint: ident, distance, bearing, time to go
+  Ctrl+W     Read the active waypoint: ident, distance, bearing, time to go, and its approach, airway, SID or STAR
   D          Read distance and time to destination
-  Shift+D    Read distance to top of descent
+  Shift+D    Read distance and time to top of descent
 
 Speeds:
-  Shift+1    Best glide
-  Shift+2    Manoeuvring, never-exceed and maximum structural cruise
-  Shift+3    Take-off and landing flap limits
-  Shift+4    Approach, short-field approach and best glide
+  Shift+1    Stall with landing flap and clean
+  Shift+2    Manoeuvring for the weight now, never-exceed and maximum structural cruise
+  Shift+3    Best glide
+  Shift+4    Approach for the weight now, and short-field approach
   Shift+5    Rotate, and best rate of climb with take-off flap and clean
-  Shift+6    Flap limit for the current flap setting
+  Shift+6    Flap setting and its limit, and the next one's
 
 Engine:
   P          RPM, with the governor target (NG) or the propeller lever (XLS)
-  E          Power. NG: load, fuel flow, power lever. XLS: manifold pressure, RPM,
-             fuel flow, throttle, mixture
+  E          Power. NG: load, power lever. XLS: manifold pressure, RPM, throttle,
+             mixture
   Shift+P    Engine temperatures. NG: oil, coolant, gearbox. XLS: oil, hottest
-             cylinder head, hottest exhaust
+             cylinder head, hottest exhaust; with Lean Assist on, first how far the
+             first cylinder to peak is below its peak
 
 Fuel:
   F          Fuel in each tank and total
@@ -199,7 +194,7 @@ Displays:
   Shift+M    Open the G1000 MFD window
 
 Autopilot (GFC 700):
-  Ctrl+P     Autopilot window: Autopilot, Flight Director and every mode button
+  Ctrl+P     Autopilot window: Autopilot, Flight Director, every mode button and Go around
   Ctrl+A     Set Selected Altitude (nearest 100 ft), with ALT, FLC and VS buttons
   Ctrl+S     Set Selected Airspeed, with the FLC button
   Ctrl+H     Set Heading Bug, with HDG and NAV buttons

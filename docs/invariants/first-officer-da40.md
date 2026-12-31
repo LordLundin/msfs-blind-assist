@@ -39,3 +39,33 @@ Added 2026-10-20. The owner's standing rules for the DA40 (report, don't decide;
 ## FOD-7
 
 Added 2026-10-20. The start key is a two-position hold: COWS's NG page says "Hold starter till 500RPM", the XLS's "Max 10s". `CrankKey` presses the key through the definition (the NG's `DA40_START_STARTER_ENGAGE`, the XLS's `DA40_MAG_KEY` START, both `L:STARTER_SPAD:1`, DA40E-12 and DA40X-1), polls the engine's RPM (`DA40FoStateEvaluator.RpmKey`) every 200 ms, and releases at `StarterReleaseRpm` or `MaxCrankSeconds`, whatever happened. The release is recorded in `HeldPresses`, so the flow's Stop, a disconnect and the window's close all release the key at once. On the XLS, "When engine fires: Mixture: Full rich" happens in the same composite, before the release, because an engine that fires on its prime with the mixture at cut-off dies again in a second; and the key stays in START until the engine has held 500 RPM for `XlsCatchMs` (at most `XlsCatchMaxMs`), because a release in the same instant as the mixture let the reprime start stumble to 250 RPM and read stopped before it caught (VCBI, 2026-10-20). A crank that never reached 500 RPM fails its step, whose policy STOPS the flow. `PrimeKey` holds the XLS mixture full rich for its seconds and always ends at cut-off, also on Stop and close. Not unit-tested: the timing in the sim (CORE-5).
+
+## FOD-8
+
+Added 2026-12-30 at the owner's request; until then the flaps were the Captain's on this aircraft. The speeds are the flight manual's, as every flap readout uses them (`DA40Speeds`): up at Vy with flaps T/O (NG 72, XLS 67) above 400 ft, T/O and LDG at least 5 kt under their limits (NG 110 and 98, XLS 108 and 91). The heights are BA's choice, by where COWS's checklist puts them: "FAF: Flaps T/O. Landing: Flaps LDG" on an instrument approach, "Abeam: Flaps T/O. Final: Flaps LDG" in the circuit. 1,500 ft above the ground is about the final approach fix; 600 ft leaves LDG about half a minute before the light aircraft's stable gate (300 ft). A circuit is flown at 1,000 ft, so T/O comes on the base leg, once 300 ft down, and LDG at 600 ft nearer the final; at 800 ft it followed T/O by the ten seconds between two movements.
+
+The schedule never slows the aircraft and never says to: too fast, the flaps wait. It is one-way per approach, so a setting the pilot took back is not put out again, and a go-around leaves them to the pilot, as on the Citation (FOC-11). LDG after take-off (a short-field start) is the pilot's too.
+
+Pinned by `DA40FlapScheduleTests`.
+
+## FOD-9
+
+Added 2026-12-30 at the owner's request. The engine burns from the MAIN tank, so the AUXILIARY ends up fuller; the AFM and COWS's checklist allow 9 gallons between them ("Max difference: 9gal. Set timer"). The pump moves about 1 gal/min and stops itself only near 14 gallons in the main (docs/da40.md, "The NG's fuel system"), so the pilot's timer is what keeps it from overshooting. The First Officer starts it at 6 gallons, in the air above 1,500 ft with the engine running, and stops it when the tanks are even, below 1,500 ft (the approach checklist has the transfer off), or on the ground.
+
+The quantities are the true ones (`DA40_FUEL_MAIN_ACTUAL`, `DA40_FUEL_AUX_ACTUAL`), not the indicated: the gauges stop at 14 gallons and move in a sideslip. Only a transfer it started is stopped; one the pilot started is left alone. The switch reading off again while its own transfer runs means the pilot or a flow did it, and it waits until the difference has been back under 6 before it starts another. The cached switch is up to a second behind the write, so it must have read on once before reading off counts. The XLS has a selector instead and is not touched.
+
+Pinned by `DA40FuelTransferTests`.
+
+## FOD-10
+
+Added 2026-12-30, after the engine died on the owner twice at KSAF (6,322 ft, 7 degrees, density altitude 6,700 ft): on the flooded start, and as the throttle went forward for take-off. The fuel servo does not correct for thin air, and its idle jet follows the throttle LEVER, not the airflow (`TB_FF_JET_THROTTLE_KG/HR`), so a throttle moved faster than the RPM follows drowns the engine; under about 7 parts air to 1 of fuel nothing burns. Measured there:
+
+- Idle at full rich, throttle closed: runs (10 to 1). It is the push that kills it, not the idle.
+- Throttle 0 to 60 at once: dies at mixture 100 and 85, lives at 70, 60 and 50. 0 to 100 at once dies at 73 too; in 1.5 seconds it lives at 73 and 60. At full rich, 3 seconds is enough and leaves less power (2,156 RPM and 23.0 inches after three seconds more, against 2,640 and 26.3 at 73).
+- Flooded start at half throttle: dies as the mixture goes in at 100 and 70, lives at 60; with the throttle put back to the starting position as it fires, lives at 73.
+
+The percentage is COWS's own: its auto-start runs the mixture in to 100 less 4 per 1,000 ft of density altitude (`AUTOSTART_MIX`), and it skips the prime on a flooded engine and cranks at the starting position. Below 5,000 ft the checklist and the flight manual (4A: "RICH (below 5000 ft)") have full rich, and the formula is not used. Not measured at a low airfield. A mixture the pilot set between the altitude's setting and best power (15 under it) counts as set (`Suits`); a ground lean below that does not.
+
+The mixture goes to cut-off before the pump: an engine that died running has its lever still in, and without the prime nothing else would close it.
+
+Pinned by `DA40FoXlsMixtureTests`.
